@@ -403,6 +403,35 @@ to the Python default perturbation of HIRDLS and SABER give 0 at the 855
 and 225 interior points, as Python, and also 0 at the 512 and 352 end
 points that Python leaves NaN; the other values are unchanged in both.
 
+`fill_ends` (2026-11-28, new code). Known answers in `tests/test_detrend.py`
+(linear and zero, the background untouched at the ends, a row with no
+value left, the run limit at an end, segment ends on a swath,
+`bad_geolocation`, flags, `validate`, `fill_ends=False` identical). Real
+data: with `fill_ends` not given, the outputs of `fill_nan=None`,
+`"linear"` and `"zero"` (values, flags and attributes) are bit-identical to
+the previous version for HIRDLS and SABER 2007-01-01 (default grid), IASI
+2007-11-06 granules 100-101 and the DWD radiosondes of 2010-01-15 through
+`to_profiles`. With `fill_ends=True` (default `fill_dim`, no run limit),
+for both methods: every output passes `validate`; no profile (or segment
+row) with a value keeps a NaN, and none had no value at all; no NaN has
+`filled`; the end values are exactly 0; elsewhere the perturbation, and
+the whole background (NaN at every end), are bit-identical to
+`fill_ends=False`:
+
+| Case | Interior values filled | End values set to 0 |
+|---|---|---|
+| HIRDLS, default 18-60 km grid | 855 | 512 |
+| SABER, default grid | 225 | 352 |
+| HIRDLS, 5-60 km grid every 0.5 km | 42,705 | 54 |
+| DWD radiosondes | 1,442 | 2,975 |
+| IASI (along track) | 0 | 0 |
+
+Against MATLAB (R2024b): `gwanalyse_limb.m` lines 400-401 applied to the
+Python default perturbation equal the `fill_nan="zero", fill_ends=True`
+perturbation exactly at all 472,005 (HIRDLS) and 120,020 (SABER) points,
+0 mismatches. Neither day has a profile without a value (where MATLAB
+would give 0 and Python NaN); that case is checked by a known-answer test.
+
 `to_profiles` for radiosondes (new code): `tests/test_convert_trajectory.py`
 against known answers (linear and exponential profiles, burst, wiggles,
 gaps, the dateline, the grid options).

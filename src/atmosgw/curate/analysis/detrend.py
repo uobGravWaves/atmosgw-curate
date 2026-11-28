@@ -14,7 +14,7 @@ Inputs and outputs
 require_regular=True, mask_tropopause_kink=True, tropopause_kink_km=None,
 mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
 keep_steps=False, fill_nan=None, fill_dim=None, fill_max_points=None,
-**params)``
+fill_ends=False, **params)``
 -> a new ``xarray.Dataset`` (the input is not altered) with two added
 variables, ``<var>_perturbation`` and ``<var>_background``, each with a
 ``_flag`` variable.
@@ -148,8 +148,9 @@ never see filled values; ``keep_steps`` outputs are not filled):
   those between two finite values of the same row along ``fill_dim`` (a
   profile, or a row within one along-track ``segment`` of a swath: never
   across a change of ``segment``). NaN above the top or below the bottom
-  value stay NaN (nothing is extrapolated). Points with ``bad_geolocation``
-  are never filled. Even spacing is assumed, as everywhere in ``detrend``.
+  value stay NaN (nothing is extrapolated), unless ``fill_ends``. Points
+  with ``bad_geolocation`` are never filled. Even spacing is assumed, as
+  everywhere in ``detrend``.
 - ``fill_dim`` (None): the dimension filled along; None is ``level`` for
   profiles and time-height data and ``along_track`` for swaths. Allowed:
   ``level`` (profiles, time-height); ``along_track``, ``cross_track`` or
@@ -158,12 +159,23 @@ never see filled values; ``keep_steps`` outputs are not filled):
 - ``fill_max_points`` (None: no limit): a run of more than this many
   successive NaN along ``fill_dim`` (``bad_geolocation`` points included)
   is left as it is, all of it.
+- ``fill_ends`` (False; needs ``fill_nan``): also set to 0, with either
+  method, every NaN of the perturbation beyond a row's first or last
+  finite value (within a segment, as above), as MATLAB before its
+  S-transform: 0 is "no wave"; nothing is extrapolated. The background is
+  not filled there. A row (or segment) with no perturbation value is left
+  NaN (MATLAB skips such profiles). ``fill_max_points`` (counting from the
+  row's end) and ``bad_geolocation`` apply as above. With no run limit and
+  no ``bad_geolocation``, no NaN is left in a row that has a value.
 
 Filled values have the states ``filled`` and ``derived`` and none of the
 "no value" states; a value still NaN never has ``filled`` (nor one the
 input had, with or without ``fill_nan``). A
 ``FilledValuesWarning`` gives the counts, which are also in the
-``detrending`` attribute (``fill_nan``) and the variables' ``comment``.
+``detrending`` attribute (``fill_nan``) and the variables' ``comment``; the
+end values are counted separately (``perturbation_end_values_filled``,
+``perturbation_end_nan_left``; ``perturbation_values_filled`` is the
+interior only).
 
 ``overwrite`` (bool, False): replace an existing ``<var>_perturbation`` or
 ``<var>_background`` (e.g. the producer's perturbation in AIRS 2-D files);
@@ -213,7 +225,10 @@ Differences from MATLAB
   of the perturbation to 0 before its S-transform, the ends of a profile
   included, and puts NaN back in its results afterwards; here only
   interior NaN are set to 0, the ends stay NaN, and the output keeps the
-  zeros (flagged ``filled``).
+  zeros (flagged ``filled``). With ``fill_nan="zero", fill_ends=True``, no
+  ``fill_max_points`` and no ``bad_geolocation`` points, the perturbation
+  equals MATLAB's zeroed array wherever a row has any value (a row with
+  none stays NaN here, all 0 in MATLAB, which skips it).
 - Outputs are float32.
 
 MATLAB -> Python: ``Tp`` -> ``<var>_perturbation``; ``BG`` ->
@@ -255,7 +270,8 @@ The group's own MATLAB (port freely): ``func_filter_sgolay.m`` and
 written from its documented behaviour (MathWorks ``sgolayfilt`` was not
 copied). ``skip_nan``, chaining, the tropopause kink mask,
 ``find_tropopause_kink`` and ``fill_nan`` are new code (``"zero"`` follows
-``gwanalyse_limb.m`` lines 398-402, at interior points only).
+``gwanalyse_limb.m`` lines 398-402, at interior points only, or also at
+the ends with ``fill_ends``).
 
 Validation
 ----------
@@ -279,6 +295,7 @@ Usage
 >>> out = detrend(swath, steps=[("smooth", {"size": {"cross_track": 3,
 ...     "along_track": 3}}), "polynomial"])  # doctest: +SKIP
 >>> out = detrend(ds, fill_nan="linear")  # doctest: +SKIP
+>>> out = detrend(ds, fill_nan="zero", fill_ends=True)  # doctest: +SKIP
 
 Change log
 ----------
@@ -289,6 +306,7 @@ Change log
 2026/11/28 [Claude] require_regular; all-NaN-height profiles NaN; kink figures redone
 2026/11/28 [Claude] fill_nan ("linear", "zero"): interior NaN of outputs, state filled
 2026/11/28 [Claude] no filled on NaN outputs (inherited from the nadir gap fill)
+2026/11/28 [Claude] fill_ends: perturbation NaN beyond a row's first/last value set to 0
 
 """
 
@@ -343,7 +361,7 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
             require_regular=True, mask_tropopause_kink=True, tropopause_kink_km=None,
             mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
             keep_steps=False, fill_nan=None, fill_dim=None, fill_max_points=None,
-            **params):
+            fill_ends=False, **params):
     """Add ``<var>_perturbation`` and ``<var>_background`` to a copy of ds.
     See the module docstring."""
     kind = ds.attrs.get("format")
@@ -358,9 +376,13 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
     if fill_nan not in (None, "linear", "zero"):
         raise ValueError(f"fill_nan is {fill_nan!r}; it must be None, 'linear' or "
                          "'zero'.")
-    if fill_nan is None and (fill_dim is not None or fill_max_points is not None):
-        raise ValueError("fill_dim and fill_max_points need fill_nan ('linear' or "
-                         "'zero').")
+    if not isinstance(fill_ends, (bool, np.bool_)):
+        raise ValueError(f"fill_ends is {fill_ends!r}; it must be True or False.")
+    fill_ends = bool(fill_ends)
+    if fill_nan is None and (fill_dim is not None or fill_max_points is not None
+                             or fill_ends):
+        raise ValueError("fill_dim, fill_max_points and fill_ends need fill_nan "
+                         "('linear' or 'zero').")
     if fill_max_points is not None and (isinstance(fill_max_points, bool) or not
                                         isinstance(fill_max_points, (int, np.integer))
                                         or fill_max_points < 1):
@@ -447,20 +469,26 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
                    and "segment" in ds and ds["segment"].dims == ("along_track",)
                    else None)
         axis = dims.index(fill_dim)
-        current, was_filled[names[0]], left = _fill_gaps(
-            current, flag, axis, fill_nan, fill_max_points, segment)
+        current, was_filled[names[0]], left, end_filled, end_left = _fill_gaps(
+            current, flag, axis, fill_nan, fill_max_points, segment, fill_ends)
         n_background = 0
         if fill_nan == "linear":  # ("zero": the background stays NaN there)
-            background, was_filled[names[1]], _ = _fill_gaps(
+            # (the background's ends are never filled)
+            background, was_filled[names[1]], *_ = _fill_gaps(
                 background, flag, axis, fill_nan, fill_max_points, segment)
             n_background = int(np.count_nonzero(was_filled[names[1]]))
-        n_filled = int(np.count_nonzero(was_filled[names[0]]))
+        n_end = int(np.count_nonzero(end_filled))
+        n_filled = int(np.count_nonzero(was_filled[names[0]])) - n_end  # (interior)
         fill_info = {"method": fill_nan, "dim": fill_dim,
                      "max_points": fill_max_points,
                      "within_segments": segment is not None,
                      "perturbation_values_filled": n_filled,
                      "background_values_filled": n_background,
                      "perturbation_interior_nan_left": left}
+        if fill_ends:  # (absent when off: the record as before)
+            fill_info.update({"fill_ends": True,
+                              "perturbation_end_values_filled": n_end,
+                              "perturbation_end_nan_left": end_left})
         _warn_filled(fill_info, int(np.count_nonzero(np.isfinite(current))))
 
     # assemble the output
@@ -493,11 +521,23 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
             here = was_filled[name]
             this_flag[here] = (this_flag[here] & ~_NO_VALUE_BITS) | states.FLAG_DTYPE(
                 states.state("filled").bit)
-            comment += (f"; {int(np.count_nonzero(here))} NaN between two values "
+            n_interior = (fill_info["perturbation_values_filled"]
+                          if what == "perturbation"
+                          else int(np.count_nonzero(here)))
+            comment += (f"; {n_interior} NaN between two values "
                         f"along {fill_dim} filled ({fill_nan}), state 'filled'"
                         + (f", {fill_info['perturbation_interior_nan_left']} left"
                            if what == "perturbation" else ""))
-        elif fill_info is not None and fill_info["perturbation_values_filled"]:
+            if fill_ends and what == "perturbation":
+                comment += (f"; {fill_info['perturbation_end_values_filled']} NaN "
+                            f"beyond the first or last value along {fill_dim} set "
+                            f"to 0 (fill_ends), state 'filled', "
+                            f"{fill_info['perturbation_end_nan_left']} left")
+            elif fill_ends:
+                comment += "; the ends not filled (fill_ends: perturbation only)"
+        elif fill_info is not None and (fill_info["perturbation_values_filled"]
+                                        or fill_info.get(
+                                            "perturbation_end_values_filled", 0)):
             comment += "; background not filled (fill_nan='zero')"
         # (no "filled" on a NaN output: e.g. an input value filled by the nadir
         # loader but NaN here; it keeps a "no value" state: the input's, or
@@ -1053,7 +1093,7 @@ def _clean_profile(altitude, temperature, resolution_km):
 # supporting functions: filling NaN (fill_nan)
 
 
-def _fill_gaps(values, flags, axis, method, max_points, segment=None):
+def _fill_gaps(values, flags, axis, method, max_points, segment=None, ends=False):
     """Fill the interior NaN of values along axis (a filled copy).
 
     Interior: between two finite values of the same row along axis, and,
@@ -1062,11 +1102,16 @@ def _fill_gaps(values, flags, axis, method, max_points, segment=None):
     index between those two values; "zero": 0. Points whose flags (same
     shape) have bad_geolocation are never filled. max_points (None: no
     limit): a run of more than this many successive NaN (bad_geolocation
-    points included) is left, all of it.
-    Returns (values, filled (bool, same shape), interior NaN left unfilled).
+    points included) is left, all of it. ends (fill_ends): also 0, under
+    either method, at the NaN beyond the first or last finite value of a
+    row (or segment run) that has one, with the same two rules.
+    Returns (values, filled (bool, same shape; ends included), interior NaN
+    left unfilled, end values filled (bool, same shape), end NaN left
+    unfilled in rows with a value).
     """
     if values.size == 0:  # (e.g. an empty fill axis: nothing to fill)
-        return values.copy(), np.zeros(values.shape, dtype=bool), 0
+        none = np.zeros(values.shape, dtype=bool)
+        return values.copy(), none, 0, none.copy(), 0
     moved = np.moveaxis(values, axis, -1)
     rows = moved.reshape(-1, moved.shape[-1]).copy()  # [row x points along axis]
     geo = np.moveaxis(states.has_state(flags, "bad_geolocation"), axis,
@@ -1076,7 +1121,8 @@ def _fill_gaps(values, flags, axis, method, max_points, segment=None):
               else np.flatnonzero(np.r_[True, segment[1:] != segment[:-1]]))
     edges = np.r_[starts, n].astype(int)
     filled = np.zeros(rows.shape, dtype=bool)
-    left = 0
+    end_filled = np.zeros(rows.shape, dtype=bool)
+    left = end_left = 0
     for first, last in zip(edges[:-1], edges[1:]):
         v = rows[:, first:last]  # (a view: filled in place)
         m = last - first
@@ -1087,9 +1133,20 @@ def _fill_gaps(values, flags, axis, method, max_points, segment=None):
                                       axis=1)[:, ::-1]
         inside = ~good & (before >= 0) & (after < m)
         fill = inside & ~geo[:, first:last]
+        # (the ends: NaN outside the first..last value of a row that has one;
+        # their run length below is after - before - 1 too, as before = -1
+        # at the start and after = m at the end)
+        outside = (~good & ~inside & np.any(good, axis=1, keepdims=True) if ends
+                   else np.zeros(v.shape, dtype=bool))
+        end_fill = outside & ~geo[:, first:last]
         if max_points is not None:
             fill &= (after - before - 1) <= max_points  # (the run's length)
+            end_fill &= (after - before - 1) <= max_points
         left += int(np.count_nonzero(inside & ~fill))
+        end_left += int(np.count_nonzero(outside & ~end_fill))
+        v[end_fill] = 0.0  # (both methods: nothing is extrapolated)
+        end_filled[:, first:last] = end_fill
+        filled[:, first:last] = end_fill
         if not fill.any():
             continue
         if method == "linear":
@@ -1101,24 +1158,33 @@ def _fill_gaps(values, flags, axis, method, max_points, segment=None):
         else:  # zero
             new = np.zeros(v.shape)
         v[fill] = new[fill]
-        filled[:, first:last] = fill
+        filled[:, first:last] = fill | end_fill
     return (np.moveaxis(rows.reshape(moved.shape), -1, axis),
-            np.moveaxis(filled.reshape(moved.shape), -1, axis), left)
+            np.moveaxis(filled.reshape(moved.shape), -1, axis), left,
+            np.moveaxis(end_filled.reshape(moved.shape), -1, axis), end_left)
 
 
 def _warn_filled(info, present):
     """FilledValuesWarning with the counts of info (fill_nan record);
     present: finite perturbation values after filling."""
     n = info["perturbation_values_filled"]
-    if not n and not info["perturbation_interior_nan_left"]:
+    n_end = info.get("perturbation_end_values_filled", 0)
+    end_left = info.get("perturbation_end_nan_left", 0)
+    if not (n or info["perturbation_interior_nan_left"] or n_end or end_left):
         return
     background = ("the background not filled" if info["method"] == "zero"
                   else f"{info['background_values_filled']} in the background")
+    ends = (f" fill_ends: {n_end} NaN of the perturbation beyond a row's first "
+            f"or last value were set to 0 ({100 * n_end / max(present, 1):.2f} % "
+            "of its values now present, which include them; the background "
+            "not filled there); "
+            f"{end_left} were left (runs longer than fill_max_points, or "
+            "bad_geolocation)." if info.get("fill_ends") else "")
     warnings.warn(
         f"detrend: FILLED VALUES: {n} NaN in the perturbation "
         f"({100 * n / max(present, 1):.2f} % of its values now present) were "
         f"filled ({info['method']!r}, along {info['dim']!r}, only between two "
         f"values; {background}); {info['perturbation_interior_nan_left']} "
         "interior NaN were left (runs longer than fill_max_points, or "
-        "bad_geolocation). Filled values have the state 'filled'.",
+        f"bad_geolocation).{ends} Filled values have the state 'filled'.",
         FilledValuesWarning, stacklevel=3)
