@@ -2,8 +2,8 @@
 
 **Status:** design of 2026-11-25, implemented in 0.4-0.5 (format version 1).
 Built later (CHANGELOG, Unreleased): `data.to_netcdf` with packing, and
-detrending and smoothing as `analysis.detrend` (2026-11-28; §7). Still
-planned, not implemented: `analysis.fill`.
+detrending and smoothing as `analysis.detrend` (2026-11-28; §7), and gap
+filling as the loader's `fill_gaps` and `detrend`'s `fill_nan`.
 Decisions marked *agreed* were agreed with C. Wright on 2026-11-25; anything
 else is a proposal.
 

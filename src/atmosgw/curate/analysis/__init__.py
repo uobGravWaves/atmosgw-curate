@@ -8,10 +8,12 @@ tropopause) that ``detrend`` masks around.
 """
 
 from atmosgw.curate.analysis.detrend import (
+    FilledValuesWarning,
     TropopauseKinkWarning,
     detrend,
     find_tropopause_kink,
 )
 from atmosgw.curate.analysis.smooth import smooth_array
 
-__all__ = ["TropopauseKinkWarning", "detrend", "find_tropopause_kink", "smooth_array"]
+__all__ = ["FilledValuesWarning", "TropopauseKinkWarning", "detrend",
+           "find_tropopause_kink", "smooth_array"]

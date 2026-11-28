@@ -5,8 +5,9 @@ Added after 0.6.0 (CHANGELOG, Unreleased): `data.to_netcdf` with packing
 (§11) and, on 2026-11-27, profile format versions 2 and 3 (§3), swath
 version 2 (§4) and the trajectory format (§4b); on 2026-11-28,
 `analysis.detrend` (detrending and smoothing; its variables in §4c), the
-state `not_computed` (§6.2) and radiosondes to profiles (§8). Still
-planned, not implemented: a fill step and the Stockwell wrappers. Points
+state `not_computed` (§6.2), radiosondes to profiles (§8) and
+`analysis.detrend`'s `fill_nan` (state `filled`, §4c). Still
+planned, not implemented: the Stockwell wrappers. Points
 marked *agreed* were agreed with C. Wright on 2026-11-25.
 
 The Curate plan gives "common interfaces and data structures" very high
@@ -57,6 +58,9 @@ The specification lives in code in `atmosgw/curate/data/`: `formats.py`
   loader's along-track gap filling (`fill_gaps`; on by default for IASI
   only, as MATLAB fills IASI): a filled value has the state `filled` and no
   "no value" state, and the numbers filled are in the variable's `comment`.
+  The same rule holds for `analysis.detrend(fill_nan=...)` (off by
+  default), which fills NaN between two values in its outputs; its
+  `comment` gives the totals filled and left.
   No fill values in outputs.
 - Source indices (rows, profiles, files): 1-based, as stored in the data.
 - Signs and wave conventions: as `CONTRIBUTING.md` (upward propagation
@@ -276,7 +280,7 @@ detrended after conversion to profiles.
 |---|---|---|---|
 | `<var>_perturbation` | as `<var>` | as `<var>` | optional: what the detrending chain left; `origin` "derived" |
 | `<var>_background` | as `<var>` | as `<var>` | optional: the sum of the backgrounds removed; `origin` "derived" |
-| `<var>_perturbation_flag`, `<var>_background_flag` | as `<var>` | — | with each: the input's states (without `missing`, `no_observation` and `outside_requested_range` where the output has a value; the states of values removed as bad are kept), `derived` on every value, `not_computed` where the input has a value but none could be computed: a NaN in the filter's frame or the polynomial's row, or the tropopause kink mask (§6.2) |
+| `<var>_perturbation_flag`, `<var>_background_flag` | as `<var>` | — | with each: the input's states (without `missing`, `no_observation` and `outside_requested_range` where the output has a value; the states of values removed as bad are kept), `derived` on every value, `not_computed` where the input has a value but none could be computed: a NaN in the filter's frame or the polynomial's row, or the tropopause kink mask (§6.2); with `fill_nan`, `filled` (and `derived`, no "no value" state) on the values filled |
 | `tropopause_kink_altitude` | the dimensions of `<var>` other than `level` | km | after a Savitzky-Golay step with the tropopause kink mask: the height of each profile's strongest tropopause kink (a sharp reversal of the temperature gradient, cooling below and warming above, most likely the tropopause), found or given (`tropopause_kink_km`); NaN where there is none |
 | `tropopause_kink_strength` | the dimensions of `<var>` other than `level` | K km-1 | with `tropopause_kink_altitude` when the tropopause kinks were found, not given: the mean gradient over the 2 km above minus that over the 2 km below; NaN where there is none |
 | `<var>_perturbation_step<k>` | as `<var>` | as `<var>` | with `keep_steps`: what was left after step k (1-based) |
@@ -364,7 +368,7 @@ Initial registry (proposal), in four groups:
 | 64 | `instrument_flag` | NaN | the instrument's own QC marks it bad (limb, with `instrument_qc`: MLS, its data quality documents' rules; SOFIE, outside the endorsed 15-88 km; ROMEX `is_bad`; Aeolus `valid` 0. Trajectories, always: IAGOS validity flags 3 and 7, FAAM non-zero flags) |
 | | **Value present, but qualified** | | |
 | 128 | `derived` | value | computed, not measured or retrieved (e.g. pressure from height) |
-| 256 | `filled` | value | filled from neighbours after loading (nadir `fill_gaps`: along track, before regridding; IASI by default). Carries no "no value" state, so `states.no_value_mask` keeps it; how many filled values had been removed as bad and how many were missing is in the variable's `comment` |
+| 256 | `filled` | value | filled from neighbours after loading (nadir `fill_gaps`: along track, before regridding; IASI by default), or by `analysis.detrend(fill_nan=...)` in its outputs (linear between two values, or 0 in the perturbation). Carries no "no value" state, so `states.no_value_mask` keeps it; for the nadir loader's `fill_gaps`, how many filled values had been removed as bad and how many were missing is in the variable's `comment`; for `detrend`, the `comment` gives the totals filled and left. A NaN `detrend` output never has it |
 | 512 | `extrapolated` | value | outside the source data's coverage (with `extrapolate`; nadir: also cross-track edge columns taking a segment's edge value) |
 | 1024 | `a_priori_dominated` | value | the retrieval has little information here, as the provider marks it (with `instrument_qc`: HIRDLS negative precision); later perhaps also from the CPs' averaging kernels |
 | 2048 | `qc_incomplete` | value | the provider's quality control could not be completed: a quality field it needs is missing from the file (with `instrument_qc`: MLS); the other rules were applied (added 2026-11-28, C. Wright) |

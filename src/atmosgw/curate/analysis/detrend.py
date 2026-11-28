@@ -13,7 +13,8 @@ Inputs and outputs
 ``detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
 require_regular=True, mask_tropopause_kink=True, tropopause_kink_km=None,
 mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
-keep_steps=False, **params)``
+keep_steps=False, fill_nan=None, fill_dim=None, fill_max_points=None,
+**params)``
 -> a new ``xarray.Dataset`` (the input is not altered) with two added
 variables, ``<var>_perturbation`` and ``<var>_background``, each with a
 ``_flag`` variable.
@@ -133,6 +134,37 @@ NaN where none). Neither is returned without the mask (switched off, no
 is a guard for the filter, not a tropopause product: it finds tropopause kinks
 wherever they are in the data, including noise that looks like one.
 
+Filling NaN (``fill_nan``, off by default): the S-transform cannot take
+NaN, and the perturbation keeps them (the tropopause kink mask, a NaN in a
+frame or row, gaps in the input). Applied last, to the final
+``<var>_perturbation`` and ``<var>_background`` (the fits and the mask
+never see filled values; ``keep_steps`` outputs are not filled):
+
+- ``fill_nan`` (None): ``"linear"``: linear in index between the nearest
+  values either side; ``"zero"``: 0 in the perturbation (as MATLAB's
+  ``gwanalyse_limb`` before its S-transform), with the background not
+  filled (NaN there unless it already has a value, as with ``"hindley23"``;
+  a zero background would be wrong). Only interior NaN are filled:
+  those between two finite values of the same row along ``fill_dim`` (a
+  profile, or a row within one along-track ``segment`` of a swath: never
+  across a change of ``segment``). NaN above the top or below the bottom
+  value stay NaN (nothing is extrapolated). Points with ``bad_geolocation``
+  are never filled. Even spacing is assumed, as everywhere in ``detrend``.
+- ``fill_dim`` (None): the dimension filled along; None is ``level`` for
+  profiles and time-height data and ``along_track`` for swaths. Allowed:
+  ``level`` (profiles, time-height); ``along_track``, ``cross_track`` or
+  ``level`` (swaths, if the variable has it); anything else is a
+  ValueError.
+- ``fill_max_points`` (None: no limit): a run of more than this many
+  successive NaN along ``fill_dim`` (``bad_geolocation`` points included)
+  is left as it is, all of it.
+
+Filled values have the states ``filled`` and ``derived`` and none of the
+"no value" states; a value still NaN never has ``filled`` (nor one the
+input had, with or without ``fill_nan``). A
+``FilledValuesWarning`` gives the counts, which are also in the
+``detrending`` attribute (``fill_nan``) and the variables' ``comment``.
+
 ``overwrite`` (bool, False): replace an existing ``<var>_perturbation`` or
 ``<var>_background`` (e.g. the producer's perturbation in AIRS 2-D files);
 otherwise that is an error.
@@ -146,12 +178,13 @@ and units of ``var``:
 - ``<var>_perturbation``: what the chain left; ``<var>_background``: the
   sum of the backgrounds removed. ``origin`` "derived"; the ``detrending``
   attribute is the chain as JSON, with every option and the frame used.
-- flags: the input's states (so a nadir ``filled`` value stays ``filled``;
+- flags: the input's states (so a nadir ``filled`` value stays ``filled``
+  where the output has a value, and loses it where the output is NaN;
   without ``missing``, ``no_observation`` and
   ``outside_requested_range`` where the output has a value), plus
   ``derived`` on every value, and ``not_computed`` where the input has a
   value but none could be computed (a NaN in the frame or row, the
-  tropopause kink mask).
+  tropopause kink mask); with ``fill_nan``, ``filled`` on filled values.
 - ``<var>_perturbation_uncertainty`` and ``<var>_background_uncertainty``
   are listed in ``availability`` as ``not_provided``.
 
@@ -176,6 +209,11 @@ Differences from MATLAB
   (``require_regular``).
 - A profile whose heights are all NaN (or that has no two adjacent heights)
   gives NaN, ``not_computed`` where the input has a value (MATLAB stops).
+- ``fill_nan="zero"``: ``gwanalyse_limb`` (lines 398-402) sets every NaN
+  of the perturbation to 0 before its S-transform, the ends of a profile
+  included, and puts NaN back in its results afterwards; here only
+  interior NaN are set to 0, the ends stay NaN, and the output keeps the
+  zeros (flagged ``filled``).
 - Outputs are float32.
 
 MATLAB -> Python: ``Tp`` -> ``<var>_perturbation``; ``BG`` ->
@@ -215,8 +253,9 @@ The group's own MATLAB (port freely): ``func_filter_sgolay.m`` and
 52518fc) and ``airs_4dp_detrend`` in ``prep_airs_3d.m``
 (MatlabFunctions-Personal 5112703). The Savitzky-Golay filter itself is
 written from its documented behaviour (MathWorks ``sgolayfilt`` was not
-copied). ``skip_nan``, chaining, the tropopause kink mask and
-``find_tropopause_kink`` are new code.
+copied). ``skip_nan``, chaining, the tropopause kink mask,
+``find_tropopause_kink`` and ``fill_nan`` are new code (``"zero"`` follows
+``gwanalyse_limb.m`` lines 398-402, at interior points only).
 
 Validation
 ----------
@@ -224,13 +263,14 @@ Validation
 against MATLAB R2024b outputs for HIRDLS and SABER, 2007-01-01; the
 polynomial against the ``Tp`` and ``BG`` of ``prep_airs_3d_reference.mat``
 (tolerances stated there). ``tests/test_detrend.py``: known answers,
-``skip_nan``, chains, the tropopause kink mask, formats and flags.
+``skip_nan``, chains, the tropopause kink mask, ``fill_nan``, formats and
+flags.
 
 Status
 ------
 Matching MATLAB for the ported methods (see Validation); ``skip_nan``, the
-tropopause kink mask and chains are new and preliminary. AI-ported (Claude); to
-be reviewed by C. Wright.
+tropopause kink mask, chains and ``fill_nan`` are new and preliminary.
+AI-ported (Claude); to be reviewed by C. Wright.
 
 Usage
 -----
@@ -238,6 +278,7 @@ Usage
 >>> out = detrend(load_limb_sounders("2007-01-01", "HIRDLS"))  # doctest: +SKIP
 >>> out = detrend(swath, steps=[("smooth", {"size": {"cross_track": 3,
 ...     "along_track": 3}}), "polynomial"])  # doctest: +SKIP
+>>> out = detrend(ds, fill_nan="linear")  # doctest: +SKIP
 
 Change log
 ----------
@@ -246,6 +287,8 @@ Change log
 2026/11/28 [Claude] tropopause kink mask (sharp gradient reversal, 2 km),
     not a tropopause mask
 2026/11/28 [Claude] require_regular; all-NaN-height profiles NaN; kink figures redone
+2026/11/28 [Claude] fill_nan ("linear", "zero"): interior NaN of outputs, state filled
+2026/11/28 [Claude] no filled on NaN outputs (inherited from the nadir gap fill)
 
 """
 
@@ -279,6 +322,12 @@ _BACKGROUND_METHODS = ("savgol", "polynomial", "hindley23")
 _ABSENT_BITS = states.FLAG_DTYPE(sum(s.bit for s in states.STATES if s.no_value
                                      and s.group != "removed as bad"))
 _CHUNK_VALUES = 2.0e7  # values per block of sliding frames (memory)
+# fill_nan: the dimensions it may work along, and the default, by format
+_FILL_DIMS = {"profile": ("level",), "time_height": ("level",),
+              "swath": ("along_track", "cross_track", "level")}
+_FILL_DEFAULT_DIM = {"profile": "level", "time_height": "level",
+                     "swath": "along_track"}
+_NO_VALUE_BITS = states.FLAG_DTYPE(sum(s.bit for s in states.STATES if s.no_value))
 
 
 class TropopauseKinkWarning(UserWarning):
@@ -286,10 +335,15 @@ class TropopauseKinkWarning(UserWarning):
     likely the tropopause) were removed after a vertical filter."""
 
 
+class FilledValuesWarning(UserWarning):
+    """NaN in the detrended outputs were filled (fill_nan)."""
+
+
 def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
             require_regular=True, mask_tropopause_kink=True, tropopause_kink_km=None,
             mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
-            keep_steps=False, **params):
+            keep_steps=False, fill_nan=None, fill_dim=None, fill_max_points=None,
+            **params):
     """Add ``<var>_perturbation`` and ``<var>_background`` to a copy of ds.
     See the module docstring."""
     kind = ds.attrs.get("format")
@@ -301,6 +355,19 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
     if kind not in ("profile", "swath", "time_height"):
         raise ValueError(f"detrend needs a Dataset from a loader; its 'format' "
                          f"attribute is {kind!r}.")
+    if fill_nan not in (None, "linear", "zero"):
+        raise ValueError(f"fill_nan is {fill_nan!r}; it must be None, 'linear' or "
+                         "'zero'.")
+    if fill_nan is None and (fill_dim is not None or fill_max_points is not None):
+        raise ValueError("fill_dim and fill_max_points need fill_nan ('linear' or "
+                         "'zero').")
+    if fill_max_points is not None and (isinstance(fill_max_points, bool) or not
+                                        isinstance(fill_max_points, (int, np.integer))
+                                        or fill_max_points < 1):
+        raise ValueError(f"fill_max_points is {fill_max_points!r}; it must be None "
+                         "or a whole number of at least 1.")
+    if fill_max_points is not None:
+        fill_max_points = int(fill_max_points)  # (e.g. np.int64: for the JSON record)
     chain = _chain(ds, method, steps, params)
     first_is_pw = chain[0][0] == "hindley23"
     if any(name == "hindley23" for name, _ in chain[1:]):
@@ -331,6 +398,13 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
         raise ValueError(f"{' and '.join(present)} already in the Dataset (e.g. the "
                          "producer's own perturbation); pass overwrite=True to "
                          "replace.")
+    if fill_nan is not None:
+        fill_dim = _FILL_DEFAULT_DIM[kind] if fill_dim is None else fill_dim
+        valid = [d for d in _FILL_DIMS[kind] if d in dims]
+        if fill_dim not in valid:
+            raise ValueError(f"fill_dim {fill_dim!r} is not valid for {kind} data "
+                             f"with dimensions {dims}; valid: "
+                             f"{', '.join(repr(d) for d in valid)}.")
 
     # apply the chain
     record, kept, frames_km, filtered = [], [], [], None
@@ -365,15 +439,41 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
             tropopause_kink_km, float(mask_half_width_km),
             {**TROPOPAUSE_KINK_DEFAULTS, **(tropopause_kink_options or {})})
 
+    # NaN filled in the final outputs (fill_nan), last: the fits never see them
+    was_filled = {}
+    fill_info = None
+    if fill_nan is not None:
+        segment = (np.asarray(ds["segment"].values) if fill_dim == "along_track"
+                   and "segment" in ds and ds["segment"].dims == ("along_track",)
+                   else None)
+        axis = dims.index(fill_dim)
+        current, was_filled[names[0]], left = _fill_gaps(
+            current, flag, axis, fill_nan, fill_max_points, segment)
+        n_background = 0
+        if fill_nan == "linear":  # ("zero": the background stays NaN there)
+            background, was_filled[names[1]], _ = _fill_gaps(
+                background, flag, axis, fill_nan, fill_max_points, segment)
+            n_background = int(np.count_nonzero(was_filled[names[1]]))
+        n_filled = int(np.count_nonzero(was_filled[names[0]]))
+        fill_info = {"method": fill_nan, "dim": fill_dim,
+                     "max_points": fill_max_points,
+                     "within_segments": segment is not None,
+                     "perturbation_values_filled": n_filled,
+                     "background_values_filled": n_background,
+                     "perturbation_interior_nan_left": left}
+        _warn_filled(fill_info, int(np.count_nonzero(np.isfinite(current))))
+
     # assemble the output
     out = ds.copy()
     if overwrite:
         out = out.drop_vars([n for n in out.variables
                              if n in names or n in [f"{m}_flag" for m in names]])
-    detrending = json.dumps({"variable": base, "steps": record,
-                             "skip_nan": bool(skip_nan),
-                             "require_regular": bool(require_regular),
-                             "tropopause_kink_mask": mask_note})
+    detrending = {"variable": base, "steps": record, "skip_nan": bool(skip_nan),
+                  "require_regular": bool(require_regular),
+                  "tropopause_kink_mask": mask_note}
+    if fill_info is not None:  # (absent when off: the record as before)
+        detrending["fill_nan"] = fill_info
+    detrending = json.dumps(detrending)
     flags = {}
     for name, values, what in ((names[0], current, "perturbation"),
                                (names[1], background, "background")):
@@ -385,6 +485,24 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
         states.set_state(this_flag,
                          np.isnan(values) & ~states.no_value_mask(flag),
                          "not_computed")
+        comment = (f"{what} from analysis.detrend ("
+                   + ", ".join(step["method"] for step in record) + ")")
+        if name in was_filled:
+            # (a filled value: "filled" and "derived", no "no value" state,
+            # as the nadir loader's fill_gaps)
+            here = was_filled[name]
+            this_flag[here] = (this_flag[here] & ~_NO_VALUE_BITS) | states.FLAG_DTYPE(
+                states.state("filled").bit)
+            comment += (f"; {int(np.count_nonzero(here))} NaN between two values "
+                        f"along {fill_dim} filled ({fill_nan}), state 'filled'"
+                        + (f", {fill_info['perturbation_interior_nan_left']} left"
+                           if what == "perturbation" else ""))
+        elif fill_info is not None and fill_info["perturbation_values_filled"]:
+            comment += "; background not filled (fill_nan='zero')"
+        # (no "filled" on a NaN output: e.g. an input value filled by the nadir
+        # loader but NaN here; it keeps a "no value" state: the input's, or
+        # not_computed)
+        this_flag[np.isnan(values)] &= ~states.FLAG_DTYPE(states.state("filled").bit)
         flags[name] = this_flag
         out[name] = (dims, values.astype(np.float32), {
             "units": attrs.get("units", ""),
@@ -392,8 +510,7 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
             "origin": "derived",
             "ancillary_variables": f"{name}_flag",
             "detrending": detrending,
-            "comment": f"{what} from analysis.detrend ("
-                       + ", ".join(step["method"] for step in record) + ")"})
+            "comment": comment})
         out[f"{name}_flag"] = (dims, this_flag, states.flag_attrs())
     if keep_steps:
         for k, values in enumerate(kept, start=1):
@@ -931,3 +1048,77 @@ def _clean_profile(altitude, temperature, resolution_km):
         t = np.bincount(layer, weights=t)[used] / count[used]
     distinct = np.diff(z, prepend=-np.inf) > 0  # (empty profile: empty)
     return z[distinct], t[distinct]
+
+
+# supporting functions: filling NaN (fill_nan)
+
+
+def _fill_gaps(values, flags, axis, method, max_points, segment=None):
+    """Fill the interior NaN of values along axis (a filled copy).
+
+    Interior: between two finite values of the same row along axis, and,
+    with segment (one label per index along axis), of the same run of equal
+    labels (never across a change of label). method "linear": linear in
+    index between those two values; "zero": 0. Points whose flags (same
+    shape) have bad_geolocation are never filled. max_points (None: no
+    limit): a run of more than this many successive NaN (bad_geolocation
+    points included) is left, all of it.
+    Returns (values, filled (bool, same shape), interior NaN left unfilled).
+    """
+    if values.size == 0:  # (e.g. an empty fill axis: nothing to fill)
+        return values.copy(), np.zeros(values.shape, dtype=bool), 0
+    moved = np.moveaxis(values, axis, -1)
+    rows = moved.reshape(-1, moved.shape[-1]).copy()  # [row x points along axis]
+    geo = np.moveaxis(states.has_state(flags, "bad_geolocation"), axis,
+                      -1).reshape(rows.shape)
+    n = rows.shape[1]
+    starts = ([0] if segment is None
+              else np.flatnonzero(np.r_[True, segment[1:] != segment[:-1]]))
+    edges = np.r_[starts, n].astype(int)
+    filled = np.zeros(rows.shape, dtype=bool)
+    left = 0
+    for first, last in zip(edges[:-1], edges[1:]):
+        v = rows[:, first:last]  # (a view: filled in place)
+        m = last - first
+        index = np.arange(m)
+        good = np.isfinite(v)
+        before = np.maximum.accumulate(np.where(good, index, -1), axis=1)
+        after = np.minimum.accumulate(np.where(good, index, m)[:, ::-1],
+                                      axis=1)[:, ::-1]
+        inside = ~good & (before >= 0) & (after < m)
+        fill = inside & ~geo[:, first:last]
+        if max_points is not None:
+            fill &= (after - before - 1) <= max_points  # (the run's length)
+        left += int(np.count_nonzero(inside & ~fill))
+        if not fill.any():
+            continue
+        if method == "linear":
+            v_before = np.take_along_axis(v, np.clip(before, 0, m - 1), axis=1)
+            v_after = np.take_along_axis(v, np.clip(after, 0, m - 1), axis=1)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                new = v_before + (v_after - v_before) * (index - before) / (after
+                                                                           - before)
+        else:  # zero
+            new = np.zeros(v.shape)
+        v[fill] = new[fill]
+        filled[:, first:last] = fill
+    return (np.moveaxis(rows.reshape(moved.shape), -1, axis),
+            np.moveaxis(filled.reshape(moved.shape), -1, axis), left)
+
+
+def _warn_filled(info, present):
+    """FilledValuesWarning with the counts of info (fill_nan record);
+    present: finite perturbation values after filling."""
+    n = info["perturbation_values_filled"]
+    if not n and not info["perturbation_interior_nan_left"]:
+        return
+    background = ("the background not filled" if info["method"] == "zero"
+                  else f"{info['background_values_filled']} in the background")
+    warnings.warn(
+        f"detrend: FILLED VALUES: {n} NaN in the perturbation "
+        f"({100 * n / max(present, 1):.2f} % of its values now present) were "
+        f"filled ({info['method']!r}, along {info['dim']!r}, only between two "
+        f"values; {background}); {info['perturbation_interior_nan_left']} "
+        "interior NaN were left (runs longer than fill_max_points, or "
+        "bad_geolocation). Filled values have the state 'filled'.",
+        FilledValuesWarning, stacklevel=3)
