@@ -62,7 +62,7 @@ What this asks of a loader, and how this design answers it:
 | 7 | Shared helpers | Moved out of `obs/_limb_tools.py` into `obs/_common.py`, limb outputs bit-identical (*agreed*) |
 | 8 | Selecting data | By `time_range` and `time_handling`, as limb; `granules=` as an option (*agreed*) |
 | 9 | Formats | Written down and checked (`data_formats.md`) (*agreed*) |
-| 10 | Bad points | NaN in every reader, never refilled by the loader; gaps are filled, if wanted, by a separate function before spectral analysis (*agreed*) |
+| 10 | Bad points | NaN in every reader (*agreed*). Gaps are filled in the loader only by the visible, flagged `fill_gaps` step (2026-11-28; IASI default `"linear"`, others `"none"`; §6, §9), not by a separate function as first planned (§7) |
 | 11 | Absent quantities | "Never available" (e.g. geometry not in the files) is recorded separately from "missing here" and "bad" (*agreed*; `data_formats.md` §6) |
 | 12 | Smoothing | Our own boxcar implementation, not a port of `smoothn` (*agreed*) |
 | 13 | Leap seconds | Ignored: well below wave timescales (*agreed*) |
@@ -136,7 +136,7 @@ As `INSTRUMENTS` in `limb.py`, one entry per instrument:
 | `granules_per_day` | 240 | 240 |
 | granule origin | from the files (granule numbers) | pseudo-granules: [6(k-1), 6k) min after 00:00 UTC |
 | default `n_along` per granule | 135 | 90 (rows in a pseudo-granule) |
-| `time_range` | 2002-08-30 onwards (UNVERIFIED: check first file) | 2007-05-29 onwards on eepc-0184 |
+| `time_range` | 2002-08-30 onwards (UNVERIFIED: check first file) | 2007-05-29 onwards in the group's archive |
 | `products` | `"3d"` (Hoffmann and Alexander retrieval); `"2d"` later | `"3d"`; `"2d"` later |
 | CP id (placeholder, *agreed*) | `AIRS-3D-placeholder/0` | `IASI-3D-placeholder/0` |
 
@@ -162,9 +162,12 @@ load_nadir_sounders(time_range, instrument, *,
     original_z=False, height_scale=None, height_range=(0, np.inf),
     interp_type="linear", extrapolate=False,
     keep_outliers=False,
+    screen=None, fill_gaps=None, fill_max_scans=5,
+    channels=None, satellite=None,
     day_night=False,
     keep_native_geolocation=False,
     additional_vars=(), file_source=False, file_path=None,
+    sampled_from=None,
     date_warning=True, verbose=False,
 ) -> xarray.Dataset
 ```
@@ -182,10 +185,12 @@ defaults (`time_handling`, `lat_range`, `lon_range`, `original_z`,
 | `product` | `"3d"` or `"2d"` | — (3-D only) |
 | `lat_range`, `lon_range` | Keep rows of the swath that enter the box (whole rows, so the grid stays rectangular) | — |
 | `original_grid` | Return the native geometry, no horizontal regridding | `LoadOnly` (also skips vertical) |
-| `n_cross`, `n_along` / `dx_cross`, `dx_along` | Regular grid: number of points, or spacing in km (spacing overrides number) | `NXT`, `NAT`, `dXT`, `dAT` |
+| `n_cross`, `n_along` / `dx_cross`, `dx_along` | Regular grid: number of points, or spacing in km (spacing overrides number). The `dx_cross` axis is centred on the middle of the swath's cross-track range (not the reference pixel), with a point on it, for CrIS too (MATLAB: from the first scan's edge pixel; `docs/quirks.md` Q20) | `NXT`, `NAT`, `dXT`, `dAT` |
 | `original_z`, `height_scale`, `height_range` | Vertical grid; default: regular 3 km grid from the lowest native level, as MATLAB (its comment says "from the middle outwards", but the code starts at the bottom) | `VerticallyInterpolate`, `VerticalSpacing` |
 | `interp_type`, `extrapolate` | Horizontal and vertical interpolation | `Interpolant`, `Extrapolant` |
 | `keep_outliers` | Do not set flagged points to NaN (flags are always returned) | — |
+| `screen` | Statistical outlier screen; None: the instrument's default (IASI rolling, AIRS none) | MATLAB's pooled IASI screen is `"pooled"` |
+| `fill_gaps`, `fill_max_scans` | Fill NaN values along track before regridding, within segments: `"linear"`, `"nearest"` or `"none"`; None: the instrument's default (IASI `"linear"`, others `"none"`); runs of more than `fill_max_scans` (5; None: no limit) missing along-track rows are left (rows of the loaded array, not 8-s scans: IASI has 2 rows per scan, CrIS 3, AIRS 1). Filled values have the state `filled` only; counts in the variable's `comment`, the choice in the attribute `gap_fill`; a warning when more than 5 % of all the values loaded are filled (MATLAB's `IasiFracBad` is also over the whole call, but counts NaN values before filling). `"nearest"` with no limit is identical to MATLAB's IASI fill where the load is one segment (the three reference cases); MATLAB fills across the whole loaded array, this within segments of placeable scans | `fillmissing(..., 'nearest', 3)`, `IasiFracBad` |
 | `day_night` | Add `day_retrieval` (solar zenith angle < 96 deg, the angle at which L. Hoffmann's retrieval switches between its day and night set-ups, per C. Wright) | `DayNightFlag` |
 | `keep_native_geolocation` | Also return native latitude, longitude and time before regridding (for the sampler and CPs) | `KeepOldTime` (time only) |
 | `additional_vars` | Extra file variables | — |
@@ -194,7 +199,7 @@ defaults (`time_handling`, `lat_range`, `lon_range`, `original_z`,
 Not ported: `InputStruct` (use `swath.regrid` on your own arrays instead),
 `NoISCheck`, `Python`, `PreSmooth` and `NoDetrend`/`DetrendMethod`
 (analysis functions, §7), `IasiFracBad`/`IasiRegionFracBad` (replaced by the
-flags and their counts in the attributes).
+flags, their counts in the attributes, and the `fill_gaps` warning).
 
 ### Output
 
@@ -211,8 +216,9 @@ A Dataset in the **swath** format of `data_formats.md`, version 1 (version
   are best loaded a day at a time; lazy loading (dask) can come later if
   needed.
 
-**Segments:** the swath is regridded segment by segment. A gap of more than
-1.5 nominal scan intervals ends a segment; rows between segments are not
+**Segments:** the swath is regridded segment by segment. A gap between
+successive rows of more than 180 s (AIRS, whose daily files store times as
+float32) or 12 s (IASI and CrIS, 1.5 scans) ends a segment; rows between segments are not
 interpolated across, and the output has no rows for the gap (each segment is
 regridded on its own distance axis, and segments are joined along track).
 This reproduces MATLAB's joined multi-granule swath where the granules are
@@ -227,7 +233,10 @@ pixel numbers 1..N, as `airs_4dp_detrend`, and adds
 `temperature_perturbation` and `temperature_background` (`Tp`, `BG`;
 matching MATLAB, `docs/validation.md`). `PreSmooth` is a smoothing step
 before it, box or Gaussian (`analysis.smooth`, our own code written from
-`smoothn`'s documented behaviour):
+`smoothn`'s documented behaviour). As both work in pixel index, the
+spacing must be regular (`require_regular=True`, the default): it is
+checked on `distance_cross` and `distance_along` of regridded swaths, and
+not at all on the native grid, which has no distance coordinates.
 
 ```python
 from atmosgw.curate.analysis import detrend
@@ -236,7 +245,9 @@ out = detrend(swath, steps=[("smooth", {"size": {"cross_track": 3, "along_track"
                             "polynomial"])             # with PreSmooth [3, 3, 1]
 ```
 
-`analysis.fill` is not implemented. The plan, as agreed on 2026-11-25:
+`analysis.fill` is not implemented: gap filling became the loader's
+`fill_gaps` option (2026-11-28; §6), at MATLAB's stage, after the screen and
+before regridding. The original plan, from 2026-11-25:
 
 - `analysis.detrend.polynomial(ds, var="temperature", dim="cross_track",
   order=4)`: fits and removes a polynomial along one dimension for each line
@@ -262,7 +273,7 @@ The swath format has optional variables for viewing geometry
 interpolates them like latitude and longitude. A variable the files do not
 hold is not in the output, and the dataset's `availability` attribute says
 why (`not_in_files` here), so it can never be mistaken for a bad or missing
-value (`data_formats.md` §6). The AIRS files on eepc-0184 had `l1_sat_*`
+value (`data_formats.md` §6). The group's AIRS files had `l1_sat_*`
 removed to save space; re-fetching the raw files will let the AIRS reader
 fill them.
 `scan_position` (the native cross-track index) is always available and is
@@ -282,11 +293,14 @@ As MATLAB, so the step-by-step core can be compared with it:
    positions and times are then `bad_geolocation`; scans with any such
    position or time are their own segments, not regridded;
 3. IASI screen (`obs._screen`; default rolling 5 x IQR) and the 100-400 K range check, setting
-   their states; flagged points become NaN. (MATLAB refills IASI points from
-   the nearest along-track value; Python does not, by design. The MATLAB
-   comparison is therefore made on the screened values before MATLAB's
-   refill; a comparison on `fill_missing` output with `method="nearest"`
-   along track was planned, but `analysis.fill` is not implemented.)
+   their states; flagged points become NaN. Then segments are found and, with
+   `fill_gaps` (IASI default `"linear"`, runs of up to 5 along-track rows),
+   NaN values are filled along track within each segment, flagged `filled`
+   (never values with `bad_geolocation`). (MATLAB refills every IASI NaN from
+   the nearest along-track value, across the whole loaded array; Python's
+   `fill_gaps="nearest", fill_max_scans=None` is identical where the load is
+   one segment, as in the three reference cases compared with MATLAB in
+   `tests/test_nadir_matlab.py`.)
 4. missing heights: the AIRS fallback height grid, as MATLAB (flagged in a
    variable note);
 5. split into segments; regrid each horizontally (distance space, dateline

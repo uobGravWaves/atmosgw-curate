@@ -13,7 +13,9 @@ spacing, nearest, no vertical interpolation, day/night and load-only options;
 granule 3, which crosses the dateline; granules 240 and 241 across midnight).
 MATLAB has no outlier screen for AIRS, so keep_outliers=True. The IASI cases
 (2007-11-06 and 07) are compared with screen="pooled" (see the IASI section
-below). Detrended
+below), without filling (fill_gaps="none": wherever Python has a value) and
+with MATLAB's fill (fill_gaps="nearest", fill_max_scans=None: everywhere).
+Detrended
 fields (Tp, BG) are compared when analysis.detrend is ported.
 
 Tolerances (trig functions round differently in the last bits between MATLAB
@@ -129,10 +131,12 @@ def test_against_matlab(reference, case):
 
 # ------------------------------------------------------------------- IASI
 #
-# MATLAB refills screened IASI points from the nearest along-track value;
-# Python leaves them NaN, with their state (agreed design). So: identical
+# MATLAB refills screened IASI points from the nearest along-track value.
+# With fill_gaps="none" Python leaves them NaN, with their state: identical
 # (within the tolerances above) wherever Python has a value; every Python NaN
 # has a "no value" state; and NaN is rare (below 1 % in these granules).
+# With fill_gaps="nearest", fill_max_scans=None (MATLAB's fill): identical
+# everywhere (each case is one segment, so the segment rule does not enter).
 
 DI, DIP = "2007-11-07", "2007-11-06"
 IASI_CASES = {
@@ -163,6 +167,7 @@ def test_iasi_against_matlab(iasi_reference, case):
     # rolling screen flags slightly different points; see obs._screen)
     data, _ = _load_nadir_arrays(None, "IASI", **{**DEFAULTS, **IASI_CASES[case],
                                                   "screen": "pooled",
+                                                  "fill_gaps": "none",
                                                   "_cross_axis": "first_scan"})
     exact = case == "IASI_loadonly"
     temp = want["ret_temp"]
@@ -187,3 +192,27 @@ def test_iasi_against_matlab(iasi_reference, case):
         assert_close(data["Spacing"], np.ravel(ref["Spacing"]), KM, "spacing")
     if "DayNightFlag" in want:
         np.testing.assert_array_equal(data["DayNight"], want["DayNightFlag"])
+
+
+@pytest.mark.parametrize("case", list(IASI_CASES))
+def test_iasi_filled_as_matlab_everywhere(iasi_reference, case):
+    # MATLAB's fill (fillmissing 'nearest' along track, no limit) reproduced:
+    # every value, NaN pattern included, within the tolerances above (exact
+    # for load-only). Single-scan gaps are ties, so this also checks the tie
+    # rule (the later scan). Filled values are flagged "filled".
+    from atmosgw.curate.data import states
+
+    want = iasi_reference[case]["Data"]
+    data, _ = _load_nadir_arrays(None, "IASI", **{**DEFAULTS, **IASI_CASES[case],
+                                                  "screen": "pooled",
+                                                  "fill_gaps": "nearest",
+                                                  "fill_max_scans": None,
+                                                  "_cross_axis": "first_scan"})
+    exact = case == "IASI_loadonly"
+    temp = want["ret_temp"]
+    if exact:
+        temp = np.transpose(temp, (1, 2, 0))
+    assert_close(data["Temp"], temp, 0 if exact else KELVIN, "temperature")
+    filled = states.has_state(data["Flags"]["Temp"], "filled")
+    assert filled.any()
+    assert not np.any(states.has_state(data["Flags"]["Temp"], "missing") & filled)

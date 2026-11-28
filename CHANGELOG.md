@@ -9,7 +9,8 @@ reference outputs.
   current detrending to any loader's Dataset and adds
   `<var>_perturbation` and `<var>_background` (float32, each with a flag):
   a Savitzky-Golay filter in height for profiles and time-height series
-  (18 km, order 2; 5 km for radiosondes; port of `func_filter_sgolay`), a
+  (18 km, order 2; 5 km for radiosondes, not yet checked against the
+  paper: UNVERIFIED; port of `func_filter_sgolay`), a
   4th-order polynomial across track for 3-D and 2-D swaths (port of
   `airs_4dp_detrend` in `prep_airs_3d`), the Hindley23 planetary-wave files
   loaded with `hindley_pws=True` (`method="hindley23"`, from
@@ -28,6 +29,47 @@ reference outputs.
   (`outlier_removal=True`). Existing variables are replaced only with
   `overwrite=True`. Matches MATLAB R2024b at array level within 7e-13 K
   (`docs/validation.md`). [Claude]
+- `analysis.detrend(require_regular=True)`: the Savitzky-Golay filter, the
+  polynomial in pixel index and smoothing refuse spacing whose spread
+  (standard deviation over mean of the steps) is 1 % or more, checked on
+  `altitude` along `level`, `distance_cross`, and `distance_along` within
+  each segment (not along `time` or `channel`, nor on native-grid swaths).
+  MATLAB's `gwanalyse_limb` regularises heights itself before filtering;
+  `detrend` does not. `require_regular=False` keeps a frame per profile. A
+  profile whose heights are all NaN gives NaN (`not_computed`). Default
+  outputs are bit-identical to before on every case checked; HIRDLS on its
+  original heights (spread 11 %) is now refused. [Claude]
+- `load_nadir_sounders`: new options `fill_gaps` (None: the instrument's
+  default, IASI `"linear"`, others `"none"`; or `"linear"`, `"nearest"`,
+  `"none"`) and `fill_max_scans` (5 along-track rows, not 8-s scans: IASI has
+  2 rows per scan, CrIS 3, AIRS 1; None: no limit). NaN temperatures are
+  filled along track within segments before regridding, with the state
+  `filled` and none of the "no value" states (so `states.no_value_mask`
+  keeps them); the numbers filled, split into values removed as bad and
+  values missing, are in the variable's `comment`, the choice in the
+  attribute `gap_fill`, and more than 5 % of all the values loaded filled
+  gives a warning. Values with `bad_geolocation` are not filled, nor the
+  producer's perturbation and variance of 2-D products. IASI
+  values change by default: on 2007-11-06 granules 100-101, 198 of 291,600
+  native values are filled (0.068 %), and the default detrend leaves no
+  NaN in the perturbation instead of 6.13 %. `fill_gaps="nearest",
+  fill_max_scans=None` is identical to MATLAB's IASI fill where the load is
+  one segment (the three reference cases, within 1.0e-12 K); MATLAB fills
+  across the whole loaded array, this within segments. [Claude]
+- Not MATLAB-equivalent (Q20): with `dx_cross`, the cross-track axis is
+  centred on the middle of the swath's cross-track range (not the reference
+  pixel), with a point on it, instead of starting at the edge pixel; AIRS,
+  IASI and CrIS (the footprint regridder) alike. AIRS 2007-01-01 granule 240
+  and 2007-01-02 granule 1, `dx_cross=10`: against the previous Python axis
+  (median cross-track distances, from the edge), 179 points instead of 180,
+  temperatures changed by a median 0.04 K, at most 1.96 K; against MATLAB's
+  own first-scan axis (178 points from -883.0 km), a median 0.11 K (99 %:
+  1.95 K, max 6.8 K). The default `n_cross` grid is unchanged. [Claude]
+- IASI files are found in a chain (the day's usual folder; then everything
+  outside day folders; the whole archive walk only when a requested day,
+  not one of the padding days either side, still has no file): about
+  0.02 s per load instead of about 0.5 s for the whole walk, with the same
+  files on the 10 days tested. [Claude]
 - `data.to_profiles` also converts radiosonde trajectories (instrument
   ending in "sondes", e.g. `"DWDsondes"`): each ascent is interpolated
   linearly in height (pressure in log(pressure)) to one regular grid (new
@@ -126,7 +168,7 @@ reference outputs.
 - Of several copies of a file, the newest wins. Not MATLAB-equivalent
   (Q19): HIRDLS, SABER, SOFIE and MIPAS take the newest data version in the
   file names when several files match a day (SABER: a month), as MLS does
-  (Q8); no file on eepc-0184 changes. IAGOS ranks copies of a flight by
+  (Q8); no file in the group's archive changes. IAGOS ranks copies of a flight by
   version, then the file's date, then unzipped before zipped; FAAM by core
   version, then revision. [Claude]
 - The providers' screening rules for ROMEX, Aeolus, IAGOS and FAAM are
@@ -595,9 +637,7 @@ reference outputs.
   `datenum_to_datetime()` and `datetime_to_datenum()`. [Claude]
 - Added numpy and xarray (>= 2025.1.2, for non-nanosecond times) as
   dependencies. [Claude]
-- Replaced AGENTS.md with CONTRIBUTING.md (contributor guidelines). [Claude]
-- Local AI-agent instruction files (AGENTS.md, CLAUDE.md, .claude/) are
-  git-ignored. [Claude]
+- Added CONTRIBUTING.md (contributor guidelines). [Claude]
 
 ## [0.0.1] - 2026-11-23
 - Initial skeleton: `atmosgw` namespace package with the `atmosgw.curate`

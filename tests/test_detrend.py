@@ -217,14 +217,21 @@ def test_frame_from_the_grid():
 
 
 def test_irregular_grid_gets_a_frame_per_profile():
+    # (require_regular=False: the opt-out; detrend's default refuses this grid)
     alt = np.vstack([0.5 * np.arange(121), 0.25 * np.arange(121)])
     t = wave_profiles(2, alt)
-    bg, info = DT._savgol_step(alt, t, PL, SG, False)
+    bg, info = DT._savgol_step(alt, t, PL, SG, False, require_regular=False)
     assert not info["regular_grid"] and info["frame_levels"] == [37, 73]
     for p in range(2):  # each profile as if alone (then regular)
-        alone, one = DT._savgol_step(alt[p:p + 1], t[p:p + 1], PL, SG, False)
+        alone, one = DT._savgol_step(alt[p:p + 1], t[p:p + 1], PL, SG, False,
+                                     require_regular=True)
         assert one["regular_grid"]
-        np.testing.assert_array_equal(bg[p], alone[0])
+        # (4 float64 spacings of the largest value: the fit of one profile and
+        # of a batch need not round identically, e.g. in the matrix products)
+        np.testing.assert_allclose(bg[p], alone[0], rtol=0,
+                                   atol=4 * np.spacing(np.nanmax(np.abs(alone))))
+    with pytest.raises(ValueError, match="require_regular=False"):
+        DT._savgol_step(alt, t, PL, SG, False, require_regular=True)
 
 
 @pytest.mark.parametrize("n_levels, options", [
@@ -243,6 +250,167 @@ def test_one_nan_removes_half_a_frame_either_side():
     bg, _ = DT._savgol_step(Z[None, :], t, PL, SG, False)
     lost = np.abs(np.arange(121) - 60) <= 18  # half of 37
     np.testing.assert_array_equal(np.isnan(bg[0]), lost)
+
+
+# ------------------------------------------------------ regular spacing
+
+
+def _irregular_profiles():
+    """Two profiles, 0.5 km and 0.25 km levels: spacing spread far above 1 %."""
+    alt = np.vstack([0.5 * np.arange(121), 0.25 * np.arange(121)])
+    return example_profile(wave_profiles(2, alt), alt), alt
+
+
+def test_savgol_refuses_an_irregular_grid():
+    ds, alt = _irregular_profiles()
+    with pytest.raises(ValueError, match="'savgol'.*varies by.*height_scale.*"
+                                         "to_profiles.*require_regular=False"):
+        detrend(ds)
+    # the opt-out: the old behaviour, a frame per profile
+    out = detrend(ds, require_regular=False, mask_tropopause_kink=False)
+    t = ds["temperature"].values
+    bg, info = DT._savgol_step(alt, t, PL, SG, False)
+    assert info["frame_levels"] == [37, 73]
+    np.testing.assert_array_equal(out["temperature_background"],
+                                  bg.astype(np.float32))
+    np.testing.assert_array_equal(out["temperature_perturbation"],
+                                  (t - bg).astype(np.float32))
+    info = record(out)
+    assert info["require_regular"] is False
+    assert info["steps"][0]["regular_grid"] is False
+
+
+def test_spacing_spread_threshold():
+    # 0.9 % spread passes, 1.1 % is refused (std / mean of the level steps)
+    rng = np.random.default_rng(11)
+    noise = rng.standard_normal(120)
+    noise = (noise - noise.mean()) / noise.std(ddof=1)
+    for spread, refused in ((0.009, False), (0.011, True)):
+        alt = np.concatenate([[0.0], np.cumsum(0.5 * (1 + spread * noise))])
+        ds = example_profile(wave_profiles(1, alt), alt)
+        np.testing.assert_allclose(DT._spacing_spread(ds, PL, "level")[0], spread,
+                                   rtol=1e-12)  # (float64 rounding of a cumsum)
+        if refused:
+            with pytest.raises(ValueError, match="varies by 1.1 %"):
+                detrend(ds, mask_tropopause_kink=False)
+        else:
+            detrend(ds, mask_tropopause_kink=False)
+
+
+def test_polynomial_index_refuses_irregular_cross_track():
+    rng = np.random.default_rng(12)
+    t = polynomial_rows((3, 11, 2), 4, rng)
+    ds = example_3d_swath(t)
+    x = 10 * np.arange(11, dtype=float) ** 1.5  # km: uneven
+    ds["distance_cross"] = (("cross_track",), x, {"units": "km"})
+    with pytest.raises(ValueError, match="'polynomial'.*'cross_track'.*"
+                                         "distance_cross"):
+        detrend(ds)
+    # a named coordinate as abscissa needs no check
+    detrend(ds, abscissa="distance_cross")
+    # opt-out: the old result
+    out = detrend(ds, require_regular=False)
+    bg, _ = DT._polynomial_step(ds, t, ds["temperature"].dims, POLY, False)
+    np.testing.assert_array_equal(out["temperature_background"],
+                                  bg.astype(np.float32))
+    # along track (distance_along) too, and along level (altitude)
+    ds = example_3d_swath(t)
+    ds["distance_along"] = (("along_track",), np.array([0.0, 1.0, 3.0]),
+                            {"units": "km"})
+    with pytest.raises(ValueError, match="'along_track'.*within a segment"):
+        detrend(ds, dim="along_track", order=1)
+    detrend(ds, order=1)  # (across track: regular)
+    ds = example_3d_swath(polynomial_rows((3, 11, 7), 4, rng),
+                          altitude=[0, 1, 2, 3, 5, 8, 13])
+    with pytest.raises(ValueError, match="'level'.*altitude"):
+        detrend(ds, dim="level", order=2)
+
+
+def test_smooth_refuses_irregular_spacing():
+    t = np.full((6, 9, 2), 250.0)
+    steps = [("smooth", {"size": {"cross_track": 3, "along_track": 3}}),
+             "polynomial"]
+    # two segments with different steps (1 and 2 km), each regular: passes
+    ds = example_3d_swath(t, segment=[1, 1, 1, 2, 2, 2])
+    ds["distance_along"] = (("along_track",),
+                            np.array([0.0, 1, 2, 0, 2, 4]), {"units": "km"})
+    out = detrend(ds, steps=steps)
+    # uneven within a segment: refused when smoothed along track only
+    ds["distance_along"] = (("along_track",),
+                            np.array([0.0, 1, 2, 0, 2, 5]), {"units": "km"})
+    with pytest.raises(ValueError, match="'smooth'.*'along_track'"):
+        detrend(ds, steps=steps)
+    detrend(ds, steps=[("smooth", {"size": {"cross_track": 3}}), "polynomial"])
+    old = detrend(ds, steps=steps, require_regular=False)
+    # (exact: distance_along enters only the check, not the arithmetic, so the
+    # same operations run on the same values with or without it)
+    np.testing.assert_array_equal(old["temperature_perturbation"],
+                                  out["temperature_perturbation"])
+    # along level, from altitude
+    ds, _ = _irregular_profiles()
+    with pytest.raises(ValueError, match="'smooth'.*'level'"):
+        detrend(ds, steps=[("smooth", {"size": {"level": 3}}), "savgol"])
+
+
+def test_no_spacing_known_no_check():
+    # a native swath (no distance coordinates) and a time-height series with
+    # repeated times (time is not checked) pass
+    rng = np.random.default_rng(13)
+    ds = example_3d_swath(polynomial_rows((3, 11, 2), 4, rng)).drop_vars(
+        ["distance_along", "distance_cross"])
+    ds.attrs["grid"] = "native"
+    assert DT._spacing_spread(ds, ds["temperature"].dims, "cross_track") == (None,
+                                                                             None)
+    detrend(ds, steps=[("smooth", {"size": {"cross_track": 3, "along_track": 3}}),
+                       "polynomial"])
+    th = example_time_height(n_time=4, n_level=Z.size)
+    th = th.assign_coords(altitude=(("level",), Z, {"units": "km"}))
+    th["temperature"].values[1:] = wave_profiles(3)
+    detrend(th, steps=[("smooth", {"size": {"time": 3}}), "savgol"])
+
+
+def test_regular_inputs_unchanged_by_require_regular():
+    th = example_time_height(n_time=4, n_level=Z.size)
+    th = th.assign_coords(altitude=(("level",), Z, {"units": "km"}))
+    th["temperature"].values[1:] = wave_profiles(3)
+    smooth = [("smooth", {"size": {"cross_track": 3, "along_track": 3}}),
+              "polynomial"]
+    cases = [(_flagged_profile(), {}), (th, {}), (_random_swath()[0], {}),
+             (_random_swath(segment=[1, 1, 1, 1, 2, 2, 2, 2])[0], {"steps": smooth}),
+             (example_profile(wave_profiles(), Z[::-1]), {})]
+    for ds, options in cases:
+        new = detrend(ds, **options)
+        old = detrend(ds, require_regular=False, **options)
+        for name in ("temperature_perturbation", "temperature_background"):
+            for v in (name, f"{name}_flag"):
+                np.testing.assert_array_equal(new[v].values, old[v].values)
+        assert record(new)["require_regular"] is True
+
+
+def test_profile_with_all_nan_heights():
+    """On an otherwise regular grid a profile whose heights are all NaN gets
+    NaN, not_computed where it has a value (it used to get the common frame)."""
+    t = wave_profiles(3)
+    alt = np.broadcast_to(Z, t.shape).copy()
+    alt[1] = np.nan
+    ds = example_profile(t, alt)
+    out = detrend(ds)
+    for name in ("temperature_perturbation", "temperature_background"):
+        values, flag = out[name].values, out[f"{name}_flag"].values
+        assert np.isnan(values[1]).all()
+        assert states.has_state(flag, "not_computed")[1].all()
+        assert np.isfinite(values[[0, 2]]).all()
+    rest = detrend(example_profile(t[[0, 2]], Z))  # the others as if alone
+    # (one float32 spacing of the largest value: float64 fits of different
+    # batches may round differently, which can flip the float32 rounding)
+    alone = rest["temperature_perturbation"].values
+    np.testing.assert_allclose(out["temperature_perturbation"].values[[0, 2]], alone,
+                               rtol=0, atol=np.spacing(np.nanmax(np.abs(alone))))
+    assert record(out)["steps"][0]["regular_grid"] is True
+    # the same in the array function, and with only one height left
+    alt[1, 60] = 30.0
+    bg, info = DT._savgol_step(alt, t, PL, SG, False)
+    assert np.isnan(bg[1]).all() and info["frame_levels"] == [37, 37]
 
 
 # ------------------------------------------------------------ skip_nan
@@ -505,12 +673,14 @@ def test_smooth_constant_unchanged():
 def test_box_mean_known_answer():
     x = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
     # edges repeated: (1 + 1 + 2) / 3 and (4 + 5 + 5) / 3
+    # (1e-14: means of three values up to 11, float64 spacing 1.8e-15 there,
+    # so a few roundings; any real error is far larger)
     np.testing.assert_allclose(smooth_array(x, 3), [4 / 3, 2, 3, 4, 14 / 3],
                                atol=1e-14)
     y = np.arange(12, dtype=float).reshape(3, 4)
     got = smooth_array(y, (3, 1))
     expected = np.vstack([(2 * y[0] + y[1]) / 3, y[1], (y[1] + 2 * y[2]) / 3])
-    np.testing.assert_allclose(got, expected, atol=1e-14)
+    np.testing.assert_allclose(got, expected, atol=1e-14)  # (as above)
     np.testing.assert_array_equal(smooth_array(y, (1, 1)), y)
 
 
@@ -522,6 +692,8 @@ def test_gaussian_weights(size, sigma):
     got = smooth_array(impulse, size, "gaussian", sigma)[size - half:size + half + 1]
     k = np.arange(-half, half + 1)
     expected = np.exp(-k ** 2 / (2 * (sigma * half) ** 2))  # std: sigma * half
+    # (weights below 1, float64 spacing at most 1.1e-16: 1e-15 is a few
+    # roundings; their sum of up to 7 terms near 1, 1e-14)
     np.testing.assert_allclose(got, expected / expected.sum(), atol=1e-15)
     assert abs(got.sum() - 1) < 1e-14
 
@@ -538,6 +710,7 @@ def test_smooth_nan():
                                   [False, True, True, True, False, False, False])
     got = smooth_array(x, 3, skip_nan=True)
     np.testing.assert_array_equal(np.isnan(got), np.isnan(x))
+    # (1e-14: means of up to three values below 8, as test_box_mean_known_answer)
     np.testing.assert_allclose(got[[0, 1, 3, 4]], [4 / 3, 1.5, 4.5, 5], atol=1e-14)
 
 

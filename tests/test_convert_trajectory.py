@@ -244,6 +244,9 @@ def test_dateline_longitude():
     expected = np.where(expected > 180, expected - 360, expected)
     out = p.longitude.values[0]
     assert np.all((out >= -180) & (out <= 180))
+    # 1e-9 degrees (about 0.1 mm): unwrapping by 360, interpolating and
+    # wrapping back round near |lon| = 180 to a few 1e-14 (largest seen
+    # 2.8e-14); a missed or doubled unwrap would be off by degrees
     np.testing.assert_allclose(out, expected, rtol=0, atol=1e-9)
     assert (out > 179).any() and (out < -179).any()
 

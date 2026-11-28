@@ -11,8 +11,9 @@ and the values used are recorded in the output.
 Inputs and outputs
 ------------------
 ``detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
-mask_tropopause_kink=True, tropopause_kink_km=None, mask_half_width_km=2.0,
-tropopause_kink_options=None, overwrite=False, keep_steps=False, **params)``
+require_regular=True, mask_tropopause_kink=True, tropopause_kink_km=None,
+mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
+keep_steps=False, **params)``
 -> a new ``xarray.Dataset`` (the input is not altered) with two added
 variables, ``<var>_perturbation`` and ``<var>_background``, each with a
 ``_flag`` variable.
@@ -25,6 +26,8 @@ Data (``format``, ``product``, ``data``)        Default
 profile, planetary-wave-filtered                ``"hindley23"``
 profile (limb, GNSS ...)                        ``"savgol"``, 18 km, order 2
 profile converted from radiosondes              ``"savgol"``, 5 km, order 2
+                                                (5 km: UNVERIFIED, see
+                                                ``SONDE_LENGTH_KM``)
 time_height                                     ``"savgol"``, 18 km, order 2
                                                 (the limb default; not a
                                                 lidar-community method)
@@ -42,14 +45,17 @@ Methods and their options (``**params`` for a single method; defaults in
 ``DEFAULTS``):
 
 - ``"savgol"``: Savitzky-Golay low-pass along ``level`` as the background.
-  ``order`` (2), ``length_km`` (18; 5 for radiosondes), ``min_points``
-  (None; ``skip_nan`` only: valid points needed in a frame, default just
-  over half the frame). The frame is ``length_km`` divided by the mean
-  level spacing, rounded, and raised to the next odd number if even (for a
-  descending grid, lowered: MATLAB's arithmetic), so 18 km at 0.5 km
-  spacing is 37 levels, 18.5 km. If the spacing varies by 1 % or more
-  (``REGULAR_GRID_TOLERANCE``) each profile gets its own frame from its own
-  mean spacing; the filter always works in level index, not height.
+  ``order`` (2), ``length_km`` (18; 5 for radiosondes, as Wright et al.
+  2016 are understood to have used, not checked against the paper:
+  UNVERIFIED),
+  ``min_points`` (None; ``skip_nan`` only: valid points needed in a frame,
+  default just over half the frame). The frame is ``length_km`` divided by
+  the mean level spacing, rounded, and raised to the next odd number if even
+  (for a descending grid, lowered: MATLAB's arithmetic), so 18 km at 0.5 km
+  spacing is 37 levels, 18.5 km. The filter works in level index, not
+  height, so the level spacing must be regular (``require_regular``); with
+  ``require_regular=False`` a grid whose spacing varies by 1 % or more gets
+  a frame per profile from that profile's mean spacing (still in index).
 - ``"polynomial"``: a polynomial fitted along ``dim`` ("cross_track") for
   every other index, as the background. ``order`` (4), ``abscissa``
   ("index": pixel number 1..N as MATLAB; or the name of a 1-D coordinate
@@ -81,10 +87,30 @@ perturbation + background is the smoothed input, not the input.
 - False (MATLAB): a polynomial row with any NaN is all NaN; a
   Savitzky-Golay value is NaN if any value in its frame is NaN (so one NaN
   removes half a frame either side); smoothing spreads NaN over the kernel.
-- True: each fit uses the values present in the same row or frame, so only
-  the missing values stay missing. Where nothing is missing the result is
-  the same as with False (identical for the fits; to rounding, 1e-13 K,
-  for smoothing). New behaviour, not in MATLAB.
+- True: each fit uses the values present in the same row or frame, if
+  there are at least ``min_points`` of them; a missing value stays missing,
+  and a value present is NaN (``not_computed``) only where its row or frame
+  has fewer (smoothing has no ``min_points``: there only the missing values
+  stay missing). Where nothing is missing the result is the same as with False
+  (identical for the fits; to rounding, 1e-13 K, for smoothing). New
+  behaviour, not in MATLAB.
+
+``require_regular`` (bool, True): methods that work in index need evenly
+spaced data. A ValueError is raised if the spacing spread (std / mean of
+the steps) is 1 % or more (``REGULAR_GRID_TOLERANCE``, MATLAB's test in
+``func_filter_sgolay.m``) along a dimension used: ``"savgol"`` along
+``level`` (``altitude``, every profile together); ``"polynomial"`` with
+``abscissa="index"`` along ``dim``; ``"smooth"`` along each dimension whose
+kernel ``size`` is above 1. Spacing is taken from ``altitude`` for ``level``,
+``distance_cross`` for ``cross_track`` and ``distance_along`` for
+``along_track`` (within each segment, as it restarts at each); along other
+dimensions (``time``, ``channel``), in swaths without these coordinates
+(``grid`` "native"), or where fewer than two steps are known, nothing is
+checked. A polynomial in a named coordinate needs no check. The fix: load
+on a regular height grid (the limb loaders' default grid, or a
+``height_scale``), radiosondes through ``data.to_profiles``, swaths
+regridded (the default); or pass False (the old behaviour, see
+``"savgol"``).
 
 Tropopause kink mask (``"savgol"`` steps): a tropopause kink is a sharp reversal of the
 temperature gradient (cooling with height below, warming above), most
@@ -98,8 +124,12 @@ looked for in the values given to the first ``"savgol"`` step
 ``min_strength`` 3 K/km, ``depth_km`` 2, ``search_km`` (5, 22),
 ``resolution_km`` 0.25), or its height is given as ``tropopause_kink_km`` (a
 number, or one per profile). Only variables in K are searched.
-``mask_tropopause_kink=False`` switches the mask off. The heights and strengths
-used are returned as ``tropopause_kink_altitude`` and ``tropopause_kink_strength``. This
+``mask_tropopause_kink=False`` switches the mask off. Where the mask is
+applied, ``tropopause_kink_altitude`` (one per profile, km) is returned: the
+height found (NaN where none) or the height given; and, only where the
+heights were found rather than given, ``tropopause_kink_strength`` (K/km,
+NaN where none). Neither is returned without the mask (switched off, no
+``"savgol"`` step, or a variable not in K and no heights given). This
 is a guard for the filter, not a tropopause product: it finds tropopause kinks
 wherever they are in the data, including noise that looks like one.
 
@@ -116,7 +146,8 @@ and units of ``var``:
 - ``<var>_perturbation``: what the chain left; ``<var>_background``: the
   sum of the backgrounds removed. ``origin`` "derived"; the ``detrending``
   attribute is the chain as JSON, with every option and the frame used.
-- flags: the input's states (without ``missing``, ``no_observation`` and
+- flags: the input's states (so a nadir ``filled`` value stays ``filled``;
+  without ``missing``, ``no_observation`` and
   ``outside_requested_range`` where the output has a value), plus
   ``derived`` on every value, and ``not_computed`` where the input has a
   value but none could be computed (a NaN in the frame or row, the
@@ -138,7 +169,13 @@ Differences from MATLAB
 - ``savgol`` in a chain subtracts the background from the current residual
   on regular and irregular grids alike (MATLAB's regular branch subtracts
   it from the temperature; the same for a single filter).
-- A profile whose heights are all NaN gives NaN (MATLAB stops).
+- MATLAB's ``gwanalyse_limb`` interpolates the data to a regular height
+  grid (``RegulariseZ``, ``func_regularise_data_z.m``) before the
+  Savitzky-Golay filter, and for Hindley23 after the filter and its outlier
+  removal. This function has no such step: it requires regular input
+  (``require_regular``).
+- A profile whose heights are all NaN (or that has no two adjacent heights)
+  gives NaN, ``not_computed`` where the input has a value (MATLAB stops).
 - Outputs are float32.
 
 MATLAB -> Python: ``Tp`` -> ``<var>_perturbation``; ``BG`` ->
@@ -157,16 +194,19 @@ Science
   above, its strength the difference of the two (K/km); the strongest in
   the profile counts if it reaches ``min_strength``. Profiles finer than
   0.25 km are first averaged to 0.25 km, against noise.
-- Why 3 K/km and 2 km (HIRDLS, 2007-01-01, 5-60 km grid, 18 km filter, no
-  mask; median size of the perturbation, 1.14 K away from any tropopause
-  kink): tropopause kinks weaker than 3 K/km leave no spike (1.05 K at the
+- Why 3 K/km and 2 km (HIRDLS, 2007-01-01, 5-60 km grid every 0.5 km,
+  18 km filter, no mask; median |perturbation| at the levels at a given
+  distance from the tropopause kink; 1.14 K more than 8 km from any):
+  tropopause kinks weaker than 3 K/km leave no spike (1.05 K at the
   tropopause kink); 3-5 K/km give 3.3 K, 5-8 K/km 5.8 K, 8-12 K/km 8.5 K
   at the tropopause kink, falling to 1.4, 1.6 and 2.7 K at 2 km from it.
-  A weaker second lobe remains near 5 km (1.5, 2.3, 3.9 K), outside the default mask.
+  A weaker second lobe remains at 5 km from it (1.5, 2.3, 3.9 K), outside
+  the default mask (``docs/validation.md``).
 - A lapse-rate tropopause (the lowest level with a lapse rate of 2 K/km or
   less) was tried first and rejected: in data starting above the
-  tropopause it marked 560 of 5553 HIRDLS profiles at 18.5-22 km, mostly
-  where the winter polar stratosphere cools with height.
+  tropopause (the default 18-60 km grid) it lies at 18.5-22 km in 352 of
+  5553 HIRDLS profiles, 321 of them north of 50 N, where the winter polar
+  stratosphere cools with height.
 
 Origin
 ------
@@ -205,6 +245,7 @@ Change log
 2026/11/28 [Claude] hindley23 outlier removal (H23_OutRem); kept outliers keep states
 2026/11/28 [Claude] tropopause kink mask (sharp gradient reversal, 2 km),
     not a tropopause mask
+2026/11/28 [Claude] require_regular; all-NaN-height profiles NaN; kink figures redone
 
 """
 
@@ -246,8 +287,9 @@ class TropopauseKinkWarning(UserWarning):
 
 
 def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
-            mask_tropopause_kink=True, tropopause_kink_km=None, mask_half_width_km=2.0,
-            tropopause_kink_options=None, overwrite=False, keep_steps=False, **params):
+            require_regular=True, mask_tropopause_kink=True, tropopause_kink_km=None,
+            mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
+            keep_steps=False, **params):
     """Add ``<var>_perturbation`` and ``<var>_background`` to a copy of ds.
     See the module docstring."""
     kind = ds.attrs.get("format")
@@ -300,15 +342,17 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
             if filtered is None:
                 filtered = current.copy()  # (what the vertical filter is given)
             removed, info = _savgol_step(_heights(ds, dims), current, dims,
-                                         options, skip_nan)
+                                         options, skip_nan, require_regular)
             current, background = current - removed, background + removed
             frames_km.append(info["frame_km"])
         elif name == "polynomial":
             _need_dim(dims, options["dim"], name)
-            removed, info = _polynomial_step(ds, current, dims, options, skip_nan)
+            removed, info = _polynomial_step(ds, current, dims, options, skip_nan,
+                                             require_regular)
             current, background = current - removed, background + removed
         else:  # smooth
-            current, info = _smooth_step(ds, current, dims, options, skip_nan)
+            current, info = _smooth_step(ds, current, dims, options, skip_nan,
+                                         require_regular)
         record.append({"method": name, **_plain(options), **info})
         kept.append(current.copy())
 
@@ -328,6 +372,7 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
                              if n in names or n in [f"{m}_flag" for m in names]])
     detrending = json.dumps({"variable": base, "steps": record,
                              "skip_nan": bool(skip_nan),
+                             "require_regular": bool(require_regular),
                              "tropopause_kink_mask": mask_note})
     flags = {}
     for name, values, what in ((names[0], current, "perturbation"),
@@ -532,12 +577,71 @@ def _level_back(rows, shape, axis):
     return np.moveaxis(rows.reshape(shape), -1, axis)
 
 
+# supporting functions: regular spacing
+
+_SPACING_COORDS = {"cross_track": "distance_cross", "along_track": "distance_along"}
+
+
+def _spread(steps):
+    """Spread of the steps, std / mean (NaN ignored; NaN if fewer than two)."""
+    return np.nanstd(steps, ddof=1) / np.nanmean(steps)
+
+
+def _spacing_spread(ds, dims, dim):
+    """(spread of the steps along dim, the coordinate used), or (None, None)
+    where no spacing is known. level: altitude, every profile together (the
+    savgol test); cross_track: distance_cross; along_track: distance_along,
+    the largest spread within one segment (it restarts at each segment)."""
+    with warnings.catch_warnings(), np.errstate(invalid="ignore", divide="ignore"):
+        warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN, one step)
+        if dim == "level" and "altitude" in ds:
+            alt = _level_last(_heights(ds, dims), dims)[0]
+            return _spread(np.diff(alt, axis=1)), "altitude"
+        name = _SPACING_COORDS.get(dim)
+        if name is None or name not in ds or ds[name].dims != (dim,):
+            return None, None
+        steps = np.diff(np.asarray(ds[name].values, dtype=np.float64))
+        if dim == "along_track" and "segment" in ds and ds["segment"].dims == (dim,):
+            segment = np.asarray(ds["segment"].values)
+            spreads = [_spread(steps[(segment[1:] == s) & (segment[:-1] == s)])
+                       for s in np.unique(segment)]
+            spreads = [s for s in spreads if np.isfinite(s)]
+            return (max(spreads, key=abs) if spreads else np.nan), name
+        return _spread(steps), name
+
+
+def _require_regular(ds, dims, dim, method):
+    """ValueError if the spacing along dim is known (_spacing_spread) and
+    varies by REGULAR_GRID_TOLERANCE or more."""
+    spread, source = _spacing_spread(ds, dims, dim)
+    if (spread is not None and np.isfinite(spread)
+            and not abs(spread) < REGULAR_GRID_TOLERANCE):
+        raise ValueError(_irregular_message(method, dim, source, spread))
+
+
+def _irregular_message(method, dim, source, spread):
+    fix = ("load the data on a regular height grid (the limb loaders' default "
+           "grid, or a height_scale), or put radiosonde ascents on one with "
+           "data.to_profiles" if dim == "level" else
+           "use a regridded swath (load_nadir_sounders' default)")
+    within = " within a segment" if dim == "along_track" else ""
+    then = ("a frame per profile from its own mean spacing, still filtering in "
+            "level index" if method == "savgol" else "the index used as it is")
+    return (f"detrend: {method!r} works in index along {dim!r}, so it needs "
+            f"even spacing, but the spacing ({source}) varies by "
+            f"{100 * abs(spread):.2g} %{within} (std / mean of the steps; "
+            f"regular: below {100 * REGULAR_GRID_TOLERANCE:g} %). To fix: {fix}; "
+            f"or pass require_regular=False ({then}).")
+
+
 # supporting functions: Savitzky-Golay
 
 
-def _savgol_step(altitude, current, dims, options, skip_nan):
+def _savgol_step(altitude, current, dims, options, skip_nan, require_regular=False):
     """The Savitzky-Golay background of current along level, and what was
-    used. Frame lengths follow func_filter_sgolay.m."""
+    used. Frame lengths follow func_filter_sgolay.m. require_regular: a
+    ValueError if the level spacing is not regular (spread known and
+    REGULAR_GRID_TOLERANCE or more)."""
     order, length = int(options["order"]), float(options["length_km"])
     alt, shape, axis = _level_last(altitude, dims)
     values = _level_last(current, dims)[0]
@@ -545,10 +649,16 @@ def _savgol_step(altitude, current, dims, options, skip_nan):
     with warnings.catch_warnings(), np.errstate(invalid="ignore", divide="ignore"):
         warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN rows)
         steps = np.diff(alt, axis=1)
-        spread = np.nanstd(steps, ddof=1) / np.nanmean(steps)
+        spread = _spread(steps)
         regular = bool(abs(spread) < REGULAR_GRID_TOLERANCE)
+        if require_regular and np.isfinite(spread) and not regular:
+            raise ValueError(_irregular_message("savgol", "level", "altitude",
+                                                spread))
         spacing = (np.full(alt.shape[0], np.nanmean(steps)) if regular
                    else np.nanmean(steps, axis=1))
+        # (a profile without two adjacent heights, e.g. all NaN, has no
+        # spacing, so no frame: NaN, also on a regular grid)
+        spacing = np.where(np.any(np.isfinite(steps), axis=1), spacing, np.nan)
     frames = _frame_levels(length, spacing)  # one per profile (NaN: no heights)
     background = np.full(values.shape, np.nan)
     for frame in np.unique(frames[np.isfinite(frames)]).astype(int):
@@ -642,9 +752,13 @@ def _savgol_gappy(values, plain, order, frame, needed):
 # supporting functions: polynomial
 
 
-def _polynomial_step(ds, current, dims, options, skip_nan):
-    """The polynomial background along options['dim'] (airs_4dp_detrend)."""
+def _polynomial_step(ds, current, dims, options, skip_nan, require_regular=False):
+    """The polynomial background along options['dim'] (airs_4dp_detrend).
+    require_regular: with abscissa "index", a ValueError if the spacing
+    along dim is known and not regular (_require_regular)."""
     dim, order = options["dim"], int(options["order"])
+    if require_regular and options["abscissa"] == "index":
+        _require_regular(ds, dims, dim, "polynomial")
     axis = dims.index(dim)
     moved = np.moveaxis(current, axis, -1)
     rows = moved.reshape(-1, moved.shape[-1])
@@ -686,15 +800,17 @@ def _least_squares(design, values):
     """Least-squares coefficients by QR with column pivoting, as MATLAB's
     backslash. (The design matrix of pixel numbers to the 4th power has a
     condition number of 1e8 to 1e9; the SVD route differs from MATLAB by up
-    to 2e-7 K in the fitted values, this one by under 2e-12 K.)"""
+    to 2.4e-7 K in the fitted values, this one by under 2e-12 K.)"""
     return scipy.linalg.lstsq(design, values, lapack_driver="gelsy")[0]
 
 
 # supporting functions: smoothing
 
 
-def _smooth_step(ds, current, dims, options, skip_nan):
-    """Smooth current (within each along-track segment of a swath)."""
+def _smooth_step(ds, current, dims, options, skip_nan, require_regular=False):
+    """Smooth current (within each along-track segment of a swath).
+    require_regular: a ValueError if the spacing along a dimension smoothed
+    over (size > 1) is known and not regular (_require_regular)."""
     if options["size"] is None:
         raise TypeError("'smooth' needs size: odd points per dimension, e.g. "
                         "{'cross_track': 3, 'along_track': 3}.")
@@ -703,6 +819,10 @@ def _smooth_step(ds, current, dims, options, skip_nan):
     if "profile" in dims and size[dims.index("profile")] != 1:
         raise ValueError("Profiles are not neighbours on a grid: smooth along "
                          "'level' only.")
+    if require_regular:
+        for dim, points in zip(dims, size):
+            if points > 1:
+                _require_regular(ds, dims, dim, "smooth")
     kernel = options["kernel"]
     if ("along_track" in dims and "segment" in ds
             and size[dims.index("along_track")] > 1):

@@ -125,11 +125,11 @@ Trajectories: the default 50 m grid is the spacing used by Moffat-Griffin
 et al. for radiosondes (the paper was not checked here:
 UNVERIFIED). Pressure is interpolated in
 log(pressure), exact for an isothermal layer in geopotential height (R3 of
-``docs/theory/relations.md``; DWD heights are geopotential). Caveat, to
-revisit: putting 1-s sonde
-samples (about 5 m apart) on a 50 m grid by linear interpolation neither
-averages nor filters them, so structure finer than the grid is aliased
-onto it rather than removed; a layer average would be the alternative.
+``docs/theory/relations.md``; DWD heights are geopotential). Limitation:
+putting 1-s sonde samples (about 10 m apart: DWD 2020, 2024) on a 50 m grid
+by linear interpolation neither averages nor filters them, so structure finer than
+the grid is aliased onto it rather than removed; a layer average would
+avoid this, and is not implemented.
 
 Origin
 ------
@@ -160,6 +160,7 @@ Change log
 2026/11/26 [Claude] time_height to profiles
 2026/11/28 [Claude] review: time_height file versions, pressure uncertainty, copies
 2026/11/28 [Claude] radiosonde trajectories to profiles on a regular height grid
+2026/11/28 [Claude] docstring: aliasing stated as a limitation
 
 """
 

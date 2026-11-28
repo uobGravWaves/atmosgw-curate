@@ -2,8 +2,7 @@
 
 What each part of the package was compared with, at which version, and what
 was not covered. Tolerances, and the largest differences seen, are in the
-tests' docstrings. Runs were on the group's Linux machine (eepc-0184) with
-MATLAB R2024b Update 6.
+tests' docstrings. The MATLAB runs used R2024b Update 6, on Linux.
 
 The MATLAB comparisons use the loaders' private layer (`_load_limb_arrays`,
 `_load_nadir_arrays`): MATLAB names, array layout and datenum times, before
@@ -55,8 +54,13 @@ still checked against MATLAB; to reproduce a MATLAB-era result, install
 Against MATLAB [`prep_airs_3d`][prep_airs_3d]. IASI is run with
 `screen="pooled"`, MATLAB's screen. MATLAB fills in every NaN from the
 nearest point along track: screened points, and NaNs already in the files
-(up to about 10 % of profiles on some days, e.g. 2007-05-31). Python leaves
-them NaN and flagged, so IASI is compared wherever Python has a value.
+(up to about 10 % of profiles on some days, e.g. 2007-05-31). Python fills
+them only with `fill_gaps` (IASI default `"linear"`, runs of up to 5
+along-track rows, i.e. 2.5 of IASI's 8-s scans; state `filled`), so IASI is
+compared twice: with `fill_gaps="none"` wherever Python has a value, and
+with `fill_gaps="nearest", fill_max_scans=None` everywhere (MATLAB's fill
+where the load is one segment, as in the three cases: MATLAB fills across
+the whole loaded array, Python within segments).
 
 - **`tests/test_nadir_matlab.py`** (run when the reference files and data are
   installed), reference made
@@ -64,7 +68,8 @@ them NaN and flagged, so IASI is compared wherever Python has a value.
   default, spacing, nearest, no vertical interpolation, day/night,
   load-only, the dateline and midnight. Load-only is bit-identical; the rest
   differ in the last bits. IASI 3-D, 3 cases on 2007-11-06 and 07: identical
-  wherever Python has a value.
+  wherever Python has a value without filling, and with MATLAB's fill
+  identical everywhere (largest difference 1.0e-12 K).
 - **Sweep** at 0.4.1 (2026-11-25/26; MatlabFunctions@5112703): 878
   real-data calls. AIRS 3-D every year 2002-2025 (672 calls) and IASI 3-D
   every year 2007-2018 (206), each with default, load-only and midnight
@@ -77,8 +82,22 @@ them NaN and flagged, so IASI is compared wherever Python has a value.
 - Not compared with MATLAB: the AIRS granule-file reader (every day with
   granule files also has a daily file, which both prefer), the default IASI
   screen, the `extrapolate`, `lat_range`/`lon_range`, `height_scale` and
-  `n_cross`/`n_along` options, AIRS 2-D, and the fill-value handling added
-  after the sweep (MATLAB reads fill values as data).
+  `n_cross`/`n_along` options, AIRS 2-D, the fill-value handling added
+  after the sweep (MATLAB reads fill values as data), the default
+  `fill_gaps="linear"` with its 5-row limit, and the centred `dx_cross`
+  axis (Q20; the MATLAB comparison uses the private `_cross_axis="first_scan"`).
+
+Gap filling (`fill_gaps`, 2026-11-28; `tests/test_nadir_gapfill.py`, known
+answers on synthetic arrays and files). IASI 2007-11-06 granules 100-101:
+198 of 291,600 native values filled (0.068 %; 171 had been removed as bad,
+27 were missing in the files); the default cross-track polynomial detrend
+then leaves 0.00 % of the perturbation NaN, against 6.13 % without the
+fill. The IASI file search (2026-11-28) found the same files as before on
+the 10 days tested. Timed on 2012-06-15 and on the archive's first day,
+2007-05-29 (5 runs each): the chain about 0.02 s per load, the whole walk
+(3,877 folders, 57,318 entries) about 0.5 s. The walk now runs only when a
+requested day has no file; before, 2007-05-29 also walked the whole tree,
+as its padding day before has no file.
 
 The fill-value handling (`CHANGELOG.md`, 0.5.1) comes from a census of
 every AIRS daily file (8,431) and IASI file (53,439) on 2026-11-26. Against
@@ -89,7 +108,8 @@ AIRS 2-D: tests on synthetic files in the files' layout
 (`tests/test_nadir_airs2d.py`); loads of real files (2020-01-20, a processed
 test copy of L. Hoffmann's files) gave valid swaths. L. Hoffmann's daily
 files as published (2016-01-01 and 2019-01-01, downloaded to a scratch
-folder on 2026-11-27 and deleted after the checks; not kept on eepc-0184):
+folder on 2026-11-27 and deleted after the checks; not kept in the group's
+archive):
 
 - **Layout:** 32,400 x 90, 240 granules of 135 rows, the first row at
   00:05:31 (granule 1); no NaN or fill values. Hour and whole-day loads
@@ -155,7 +175,7 @@ CrIS 2-D (new code, 2026-11-27; L. Hoffmann's daily files):
   exactly 0 or 8 s. The 12.3 s step is a timing irregularity, not a missing
   scan (16 s), so the 12 s rule splits a swath where none is missing; a
   threshold of about 14 s would bridge it and still split at 16 s and 19 s
-  (open choice, C. Wright). Row times are the median of each row's pixels
+  (an open choice). Row times are the median of each row's pixels
   (one stray pixel time, up to 600 s off, cannot fake a gap); unchanged
   results on every case above. An independent review of the nadir changes
   and a quality review of the whole set found nothing else that changes
@@ -224,8 +244,8 @@ session.
 ## New readers: LIMS, ROMEX, Aeolus, sampled data, trajectories
 
 These readers are new code (2026-11-27) with no MATLAB counterpart, so they
-were checked against their own files and against other data, on eepc-0184
-with the package's interpreter (the scripts are not in the repository).
+were checked against their own files and against other data, with the
+package's own environment (the scripts are not in the repository).
 The ERA5 used here is 1.5 degrees and 3-hourly, so its comparisons test
 units, signs, time bases and gross errors, not accuracy.
 
@@ -340,8 +360,16 @@ installed):
   mask and `find_tropopause_kink`, chains other than smoothing then the
   polynomial, and radiosonde and time-height data.
 
-The tropopause kink figures below were computed on eepc-0184 with Python
-3.12.4 and default options, unless stated.
+The figures below were computed with Python 3.12.4 and default options,
+unless stated.
+
+`require_regular` (2026-11-28): default outputs are bit-identical to the
+previous version for HIRDLS and SABER 2007-01-01 (default grid,
+Savitzky-Golay), AIRS 2007-01-01 granules 239-240 (polynomial; smoothing
+then polynomial; native grid), ALOMAR 2007-01-23 and January 2007, and the
+DWD radiosondes of 2010-01-15 through `to_profiles`. HIRDLS on its original
+heights (spacing spread 11 %) is refused; with `require_regular=False` it
+matches the previous result bit for bit.
 
 `to_profiles` for radiosondes (new code): `tests/test_convert_trajectory.py`
 against known answers (linear and exponential profiles, burst, wiggles,
@@ -358,22 +386,30 @@ gaps, the dateline, the grid options).
   output). HIRDLS: a tropopause kink in 156 profiles (19.5-22.0 km); 1,367
   values masked (0.3 % of those computed). SABER: 68 tropopause kinks, 577
   values masked (0.5 %). A lapse-rate tropopause finder was tried first
-  and rejected: on this grid it marked 560 of the 5,553 HIRDLS profiles at
-  18.5-22 km, mostly in the winter polar stratosphere, where the
-  temperature falls with height.
+  and rejected. On this grid the lowest level whose lapse rate to the next
+  level is 2 K/km or less lies at 18.5-22 km in 352 of the 5,553 HIRDLS
+  profiles, 321 of them north of 50 N, in the winter polar stratosphere,
+  where the temperature falls with height; at the grid's lowest level,
+  18 km, in most of the rest.
 - **HIRDLS, 2007-01-01, on a 5-60 km grid** (`height_scale`): a tropopause
   kink in 4,751 of the 5,553 profiles, median height 17.0 km at 0-30
   degrees latitude, 11.0 km at 30-60 and 9.0 km at 60-90; 42,759 values
   masked (6.9 % of those computed). The RMS perturbation at 10-20 km is
   2.59 K with the mask and 3.11 K without (5-10 km: 4.19 and 4.22 K;
   20-30 km: 1.78 K both).
-- **Why 3 K/km and 2 km** (the same 5-60 km grid, no mask): the median size
-  of the 18 km Savitzky-Golay perturbation is 1.14 K away from any
-  tropopause kink. At a tropopause kink of strength below 3 K/km it is
-  1.05 K (no spike); 3-5 K/km, 3.27 K; 5-8 K/km, 5.84 K; 8-12 K/km,
-  8.51 K. At 2 km from the tropopause kink it is 1.37, 1.64 and 2.66 K for
-  those three classes. A second lobe near 5 km (1.53, 2.28 and 3.87 K) is
-  outside the default mask.
+- **Why 3 K/km and 2 km** (the same 5-60 km grid, every 0.5 km, no mask;
+  sizes are medians of |perturbation| of the 18 km Savitzky-Golay filter,
+  at the levels at the given distance above and below each profile's
+  tropopause kink, by its strength): 1.14 K away from any tropopause kink
+  (levels more than 8 km from it, and every level of profiles without
+  one; the median over all levels farther than d from it is 1.13-1.14 K
+  for any threshold d from 7 to 12 km). At a tropopause kink
+  of strength below 3 K/km (the strongest gradient reversal of any
+  strength, where `find_tropopause_kink` finds none) it is 1.05 K (no
+  spike); 3-5 K/km, 3.27 K; 5-8 K/km, 5.84 K; 8-12 K/km, 8.51 K. At 2 km
+  from the tropopause kink it is 1.37, 1.64 and 2.66 K for those three
+  classes. A second lobe, at 5 km from it (1.53, 2.28 and 3.87 K; larger
+  below the tropopause kink than above), is outside the default mask.
 - **Hindley23 files, HIRDLS, 2007-01-01:** the perturbation is the stored
   residual exactly and the background the sum of the stored modes; the
   chain with Savitzky-Golay after it passes `validate`.
@@ -381,22 +417,23 @@ gaps, the dateline, the grid options).
   2007-11-06:** outputs pass `validate`. Through the private layer with
   the MATLAB cross-track axis, the AIRS perturbation matches MATLAB's `Tp`
   to 9e-13 K; the public loader's axis differs (Q14), so its values are
-  not MATLAB's. IASI: the perturbation is present at 89.8 % of points by
-  default and at 99.6 % with `skip_nan=True` (429 rows with gaps fitted),
-  which is every point that has a temperature.
+  not MATLAB's. IASI: with the default gap filling, the temperature and the
+  perturbation are present at every point; with `fill_gaps="none"` the
+  perturbation is present at 89.7 % of points by default and at 99.6 % with
+  `skip_nan=True`, which is every point that has a temperature.
 - **CrIS 2-D, 2016-01-17 00-01 UTC:** `detrend` refuses to replace the
   producer's perturbation unless `overwrite=True`; with it, the output
   passes `validate`, and correlates with the producer's perturbation at
   0.83-0.89 in the three channels that have one (the producer's method
   was not compared step by step).
-- **ALOMAR, 2007-01-01 to 2007-02-28** (2,429 profiles, 0.15 km levels):
-  frame 121 levels (18.15 km); temperature is present at 31.9 % of points,
-  the perturbation at 20.6 % by default and 31.8 % with `skip_nan=True`;
-  where the default has a value the two are identical (0 of 382,476
-  differ). (The `skip_nan=True` figure was computed before the tropopause
-  kink mask and has not been rechecked.) A tropopause kink in 319
-  profiles, at 18.5-22 km, near the bottom of the lidar's range, where the
-  default filter gives no values anyway: 0 values masked.
+- **ALOMAR, 2007-01-01 to 2007-02-28** (`load_time_height`: 2,429 rows,
+  0.15 km levels): frame 121 levels (18.15 km); temperature is present at
+  31.9 % of points, the perturbation at 20.6 % by default and 31.4 % with
+  `skip_nan=True` (31.8 % without the tropopause kink mask); where the
+  default has a value the two are identical (0 of 382,476 differ). A
+  tropopause kink in 319 profiles, at 18.5-22 km, near the bottom of the
+  lidar's range. By default the filter gives no values there anyway, so
+  none are masked; with `skip_nan=True` the mask removes 8,245.
 
 ## Changes since the MATLAB comparisons
 

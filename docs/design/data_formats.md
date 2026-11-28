@@ -53,8 +53,11 @@ The specification lives in code in `atmosgw/curate/data/`: `formats.py`
 - Altitude: km (geometric, as given by each instrument's data; a variable
   `comment` says if it is geopotential). Pressure: hPa. Temperature: K.
 - No value: NaN (NaT for times), always with a state saying why (§6). Bad
-  points are NaN in every loader, never refilled (*agreed*). No fill values
-  in outputs.
+  points are NaN in every loader (*agreed*). The one exception is the nadir
+  loader's along-track gap filling (`fill_gaps`; on by default for IASI
+  only, as MATLAB fills IASI): a filled value has the state `filled` and no
+  "no value" state, and the numbers filled are in the variable's `comment`.
+  No fill values in outputs.
 - Source indices (rows, profiles, files): 1-based, as stored in the data.
 - Signs and wave conventions: as `CONTRIBUTING.md` (upward propagation
   m <= 0; wavenumbers as 1/wavelength in km^-1; bearings clockwise from
@@ -361,7 +364,7 @@ Initial registry (proposal), in four groups:
 | 64 | `instrument_flag` | NaN | the instrument's own QC marks it bad (limb, with `instrument_qc`: MLS, its data quality documents' rules; SOFIE, outside the endorsed 15-88 km; ROMEX `is_bad`; Aeolus `valid` 0. Trajectories, always: IAGOS validity flags 3 and 7, FAAM non-zero flags) |
 | | **Value present, but qualified** | | |
 | 128 | `derived` | value | computed, not measured or retrieved (e.g. pressure from height) |
-| 256 | `filled` | value | filled from neighbours after loading (for a planned fill step; nothing sets it yet) |
+| 256 | `filled` | value | filled from neighbours after loading (nadir `fill_gaps`: along track, before regridding; IASI by default). Carries no "no value" state, so `states.no_value_mask` keeps it; how many filled values had been removed as bad and how many were missing is in the variable's `comment` |
 | 512 | `extrapolated` | value | outside the source data's coverage (with `extrapolate`; nadir: also cross-track edge columns taking a segment's edge value) |
 | 1024 | `a_priori_dominated` | value | the retrieval has little information here, as the provider marks it (with `instrument_qc`: HIRDLS negative precision); later perhaps also from the CPs' averaging kernels |
 | 2048 | `qc_incomplete` | value | the provider's quality control could not be completed: a quality field it needs is missing from the file (with `instrument_qc`: MLS); the other rules were applied (added 2026-11-28, C. Wright) |
@@ -405,7 +408,9 @@ trajectories by `tests/test_new_loaders.py`):
   sensors, so a bad temperature or a provider's flag on one variable
   removes only that variable; a bad position removes them all.
 - **Qualified states** (`derived`, `extrapolated`, `filled`) are set only on
-  values that exist.
+  values that exist. A `filled` value loses the "no value" state that
+  explained the gap (`missing`, `statistical_outlier` ...), so masking by
+  state does not undo the fill.
 - **`bad_geolocation`.** Nadir: latitude or longitude NaN or out of range,
   or time NaN (fill values and bad times in the files, `obs._common.nadir_fill_to_nan`).
   Limb: out of range only, as MATLAB, because some files have values at

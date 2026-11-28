@@ -68,7 +68,8 @@ releases fix problems found in review that the MATLAB loaders share (ACE and
 GNSS pressure units, GNSS times and repeated occultations, box selection,
 bad points blended by interpolation, nadir positions and spacing, MLS
 screening, HIRDLS and SOFIE quality marks, pchip/spline/makima, the choice
-between file versions: Q9-Q19 in [`docs/quirks.md`](docs/quirks.md)); to
+between file versions, the `dx_cross` axis: Q9-Q20 in
+[`docs/quirks.md`](docs/quirks.md)); to
 reproduce a MATLAB-era result, install 0.5.1.
 
 In brief; [`docs/validation.md`](docs/validation.md) has the full record,
@@ -81,9 +82,14 @@ with versions, dates and what was not covered.
   the code has not been reviewed line by line.
 - `load_nadir_sounders` matches MATLAB [`prep_airs_3d`][prep_airs_3d] for
   AIRS 3-D and IASI 3-D in 11 reference cases and in 878 real-data calls
-  (AIRS 2002-2025, IASI 2007-2018; 0.4.1). IASI is compared wherever Python
-  has a value: MATLAB fills in missing and screened points, Python leaves
-  them NaN and flagged. AIRS 2-D is not compared with MATLAB.
+  (AIRS 2002-2025, IASI 2007-2018; 0.4.1). MATLAB fills in every missing
+  and screened IASI point from the nearest along-track row; Python fills
+  IASI gaps of up to 5 along-track rows linearly by default (`fill_gaps`,
+  state `filled`; rows of the loaded array: IASI has 2 per 8-s scan), and
+  with `fill_gaps="nearest", fill_max_scans=None` matches MATLAB everywhere
+  in the 3 IASI reference cases (each one segment; MATLAB fills across the
+  whole loaded array, Python within segments). AIRS 2-D is not compared
+  with MATLAB.
 - These MATLAB comparisons check internal arrays (MATLAB names, datenum
   times), not the public Dataset.
 - `analysis.detrend` matches the MATLAB Savitzky-Golay, Hindley23 and
@@ -91,6 +97,8 @@ with versions, dates and what was not covered.
   `prep_airs_3d` (11 AIRS and IASI cases): within 7e-13 K at array level
   (float64), and within float32 rounding in the Dataset. `skip_nan`, chains
   and the tropopause kink mask are new code, checked by known-answer tests.
+  Unlike MATLAB's `gwanalyse_limb`, it does not regularise heights itself:
+  by default it refuses irregular spacing (`require_regular`).
 - `load_time_height` (new code) gives the same values, rows and states as
   `load_limb_sounders(..., "ALOMAR", original_z=True)`.
 - The newer readers (LIMS, ROMEX, Aeolus, CrIS and `load_trajectories`;
@@ -113,7 +121,7 @@ with versions, dates and what was not covered.
 | `docs/data_supply.md` | the input files each loader reads, and their provenance |
 | `docs/design/data_formats.md` | the profile, swath, time_height and trajectory formats; data states |
 | `docs/validation.md` | every check against MATLAB and real data, and what was not covered |
-| `docs/quirks.md` | MATLAB behaviour found wrong and fixed (Q1-Q19), with sizes |
+| `docs/quirks.md` | MATLAB behaviour found wrong and fixed (Q1-Q20), with sizes |
 | `docs/theory/relations.md` | physical relations [R1]-[R3], their sources and checks |
 | `CHANGELOG.md` | changes by version |
 | `CONTRIBUTING.md` | package layout, style, porting, documentation and tests |
