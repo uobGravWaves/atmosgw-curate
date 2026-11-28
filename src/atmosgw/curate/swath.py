@@ -146,7 +146,8 @@ missing footprint).
 
 Status
 ------
-Preliminary. AI-ported (Claude) from the MATLAB; to be reviewed by C. Wright.
+Preliminary. AI-ported (Claude) from the MATLAB; not yet reviewed line by
+line.
 
 Usage
 -----

@@ -19,12 +19,12 @@ FAAM's naming is the ambient air temperature), ``U_C``, ``V_C``, ``W_C``
 
 Choices: ``TAT_DI_R`` rather than the non-deiced ``TAT_ND_R`` (available
 as an extra), as it is usable in icing too (UNVERIFIED which FAAM
-recommends for general use); ``Alt`` = ``ALT_GIN`` (GPS, decided by C.
-Wright, 2026-11-27), pressure altitude ``PALT_RVS`` as an extra. A sample
+recommends for general use); ``Alt`` = ``ALT_GIN`` (GPS, decided
+2026-11-27), pressure altitude ``PALT_RVS`` as an extra. A sample
 whose flag is non-zero is ``instrument_flag`` (``<key>Bad``; the rule is in
 each variable's ``comment``).
 
-Sample rate (``sample_rate``, decided by C. Wright, 2026-11-27): "1hz"
+Sample rate (``sample_rate``, decided 2026-11-27): "1hz"
 (default): for each second, the mean of that second's unflagged samples
 (longitude: the mean on the circle, so a second across the dateline stays
 there; a position sample outside -90..90 or -180..360 gives the second

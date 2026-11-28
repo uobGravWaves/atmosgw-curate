@@ -31,7 +31,7 @@ Both: ``UTC_time`` (s since the departure day, from ``units``), ``lat``,
 -9999 (and 0 for new files' time) as fill; ``departure_airport``,
 ``arrival_airport``, ``flight_name`` attributes.
 
-Output (decided by C. Wright, 2026-11-27): ``Temp`` = the IAGOS package
+Output (decided 2026-11-27): ``Temp`` = the IAGOS package
 temperature (P1 or PM) where the flight has values not flagged 3 or 7 (3
 of 150 L2 3.1 flights reviewed had none), else the aircraft's
 (``air_temp_AC``), per flight in ``temperature_source``; ``Alt`` = GPS
@@ -114,7 +114,7 @@ def load(settings, inst_info):
     sources = _sources(inst_info["path"])
     # the files whose name time is within a day of the request; one copy of
     # each flight (same departure time and number, whatever the version),
-    # ranked (decided by C. Wright, 2026-11-27): the newest L2 version (from
+    # ranked (decided 2026-11-27): the newest L2 version (from
     # the name); then the newest date stored in the file (date_modified, else
     # date_created; read only for copies tied on version); then unzipped
     # before zip; then search order. An unzipped copy chosen over zip copies

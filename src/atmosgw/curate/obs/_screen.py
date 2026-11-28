@@ -23,7 +23,7 @@ recorded in the output attribute ``screen``.
 
 Registered screens
 ------------------
-``"rolling"`` (default for IASI; agreed with C. Wright, 2026-11-25):
+``"rolling"`` (default for IASI; agreed 2026-11-25):
 
 - scans are grouped into blocks of ``step_minutes`` (1 min) on a fixed UTC
   grid, by the mean time of each along-track row;
@@ -32,7 +32,7 @@ Registered screens
   separately for day and night points if ``split_day_night`` (solar zenith
   angle below or above 96 degrees, where the retrieval switches between its
   day and night set-ups: L. Hoffmann's AIRS retrieval; believed the same for
-  IASI by C. Wright, to be confirmed with L. Hoffmann: UNVERIFIED);
+  IASI, to be confirmed with L. Hoffmann: UNVERIFIED);
 - a block's points are outliers if more than ``factor`` (5) interquartile
   ranges beyond the quartiles of their own group (5, agreed 2026-11-25: at 3,
   about 2 % of IASI flags were within 50 K of the level median, most of them
@@ -74,8 +74,8 @@ MatlabFunctions, commit f1a78c0). ``rolling``: new.
 
 Status
 ------
-AI-originated (Claude), from the method agreed with C. Wright; to be
-reviewed by C. Wright.
+AI-originated (Claude), from the agreed method; not yet reviewed line by
+line.
 
 Change log
 ----------

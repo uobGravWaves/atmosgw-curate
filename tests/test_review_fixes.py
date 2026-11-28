@@ -318,7 +318,7 @@ def test_new_file_not_replaced_by_a_second_writer(tmp_path):
     assert path.read_bytes() == b"first" and not first.exists()
 
 
-# ------------------------------------------- file longitudes (C. Wright)
+# ------------------------------------------- file longitudes (decided 2026-11-28)
 
 
 def test_file_longitudes_0_360_accepted_outside_bad_in_every_loader(tmp_path):

@@ -76,8 +76,8 @@ and swath versions 1-2 also in ``tests/test_new_loaders.py``.
 Status
 ------
 Proposal (the format versions are drafts for agreement). AI-originated
-(Claude), from the design agreed with C. Wright on 2026-11-25; to be
-reviewed by C. Wright.
+(Claude), from the design agreed on 2026-11-25; not yet reviewed line by
+line.
 
 Usage
 -----

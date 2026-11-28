@@ -34,7 +34,7 @@ Against MATLAB [`get_limbsounders`][get_limbsounders]:
   real-data calls, every instrument and year with data, interpolated and
   `original_z`, and the planetary-wave files. 409 bit-identical, 807 within
   the tolerances, 204 explained last-bit rounding, none unexplained.
-- **C. Wright** compared outputs with MATLAB's (SABER, HIRDLS; 2026-11-25).
+- Outputs have been compared with MATLAB's (SABER, HIRDLS; 2026-11-25).
   The code has not been reviewed line by line.
 - `tests/test_limb_known.py`: the MATLAB test's known-answer checks, on
   synthetic files and real data.
@@ -43,7 +43,8 @@ Each deliberate change from MATLAB (Q1-Q8) was measured before and after;
 the sizes are in [`quirks.md`](quirks.md).
 
 0.5.1 is the last release that reproduces `get_limbsounders`. Later changes
-made in Python only (Q9-Q11, ACE and GNSS; Q12, boxes) are applied to the
+made in Python only (Q9-Q11, ACE and GNSS; Q12, boxes; Q13 with
+`original_z`, file longitudes below -180 made NaN) are applied to the
 MATLAB output in `tests/test_limb_matlab.py` before the comparison, and MLS
 and SOFIE run there with `instrument_qc` off (Q15, Q17), so the rest is
 still checked against MATLAB; to reproduce a MATLAB-era result, install
@@ -100,7 +101,8 @@ requested day has no file; before, 2007-05-29 also walked the whole tree,
 as its padding day before has no file.
 
 The fill-value handling (`CHANGELOG.md`, 0.5.1) comes from a census of
-every AIRS daily file (8,431) and IASI file (53,439) on 2026-11-26. Against
+every AIRS daily file (8,431 at the time) and IASI file (53,439) on
+2026-11-26. Against
 the previous Python version, on 994 real-data calls: 974 bit-identical, 9
 that crashed now load, 11 differ only at bad data.
 
@@ -175,7 +177,7 @@ CrIS 2-D (new code, 2026-11-27; L. Hoffmann's daily files):
   exactly 0 or 8 s. The 12.3 s step is a timing irregularity, not a missing
   scan (16 s), so the 12 s rule splits a swath where none is missing; a
   threshold of about 14 s would bridge it and still split at 16 s and 19 s
-  (an open choice). Row times are the median of each row's pixels
+  (not yet decided). Row times are the median of each row's pixels
   (one stray pixel time, up to 600 s off, cannot fake a gap); unchanged
   results on every case above. An independent review of the nadir changes
   and a quality review of the whole set found nothing else that changes
@@ -265,7 +267,7 @@ units, signs, time bases and gross errors, not accuracy.
   - LIMS, all 201 files (214 days): each of the 630,053 scans is returned
     once.
   - ROMEX, every day of 2022-09 to 11: 3,126,854 profiles, every file
-    profile that has a time.
+    profile whose time lies in those months (3,126,862 have a time).
   - Aeolus, the 15th of each month 2020-02 to 2023-04: every load passes
     `validate` (2022-10 and 11 are empty, a gap in the data, with a
     warning).
@@ -312,7 +314,7 @@ units, signs, time bases and gross errors, not accuracy.
   were fixed, with tests.
 - **Found in the data, and not screened:** ROMEX profiles above 330 K and
   IAGOS samples of exactly 173.16 K (`docs/data_supply.md`).
-- **Later the same day** the formats (profile 3, swath 2), the choice
+- **After these checks** (2026-11-27) the formats (profile 3, swath 2), the choice
   between copies of a file (Q19, IAGOS, FAAM), the screening comments and
   `files_without_data` changed. Twenty-three real-data outputs (every
   loader, `to_profiles` and the new readers) were compared old against new:
@@ -329,8 +331,8 @@ installed):
 
 - **References:** `detrend_sgolay_ref.mat`, made by
   `tests/matlab/make_detrend_reference.m` from
-  corwin365/MatlabFunctions-Common@52518fc and
-  MatlabFunctions-Personal@5112703: `func_filter_sgolay` on HIRDLS and
+  uobGravWaves/MultiInstrumentFunctions@52518fc and
+  corwin365/MatlabFunctions@5112703: `func_filter_sgolay` on HIRDLS and
   SABER 2007-01-01 (five length and order cases, SABER also on its own
   descending, irregular heights), `func_filter_hindley23` (with and without
   `H23_OutRem`) and `smoothn` (box and Gaussian, with and without a NaN).

@@ -27,7 +27,8 @@ Data (``format``, ``product``, ``data``)        Default
 profile, planetary-wave-filtered                ``"hindley23"``
 profile (limb, GNSS ...)                        ``"savgol"``, 18 km, order 2
 profile converted from radiosondes              ``"savgol"``, 5 km, order 2
-                                                (5 km: UNVERIFIED, see
+                                                (5 km: confirmed by the group
+                                                (2026-11-28), see
                                                 ``SONDE_LENGTH_KM``)
 time_height                                     ``"savgol"``, 18 km, order 2
                                                 (the limb default; not a
@@ -47,8 +48,7 @@ Methods and their options (``**params`` for a single method; defaults in
 
 - ``"savgol"``: Savitzky-Golay low-pass along ``level`` as the background.
   ``order`` (2), ``length_km`` (18; 5 for radiosondes, as Wright et al.
-  2016 are understood to have used, not checked against the paper:
-  UNVERIFIED),
+  2016; confirmed by the group (2026-11-28)),
   ``min_points`` (None; ``skip_nan`` only: valid points needed in a frame,
   default just over half the frame). The frame is ``length_km`` divided by
   the mean level spacing, rounded, and raised to the next odd number if even
@@ -264,11 +264,11 @@ Science
 Origin
 ------
 The group's own MATLAB (port freely): ``func_filter_sgolay.m`` and
-``func_filter_hindley23.m`` (gwanalyse_limb, corwin365/MatlabFunctions-Common
-52518fc) and ``airs_4dp_detrend`` in ``prep_airs_3d.m``
-(MatlabFunctions-Personal 5112703). The Savitzky-Golay filter itself is
-written from its documented behaviour (MathWorks ``sgolayfilt`` was not
-copied). ``skip_nan``, chaining, the tropopause kink mask,
+``func_filter_hindley23.m`` (gwanalyse_limb,
+uobGravWaves/MultiInstrumentFunctions 52518fc) and ``airs_4dp_detrend`` in
+``prep_airs_3d.m`` (corwin365/MatlabFunctions 5112703). The Savitzky-Golay
+filter itself is written from its documented behaviour (MathWorks
+``sgolayfilt`` was not copied). ``skip_nan``, chaining, the tropopause kink mask,
 ``find_tropopause_kink`` and ``fill_nan`` are new code (``"zero"`` follows
 ``gwanalyse_limb.m`` lines 398-402, at interior points only, or also at
 the ends with ``fill_ends``).
@@ -286,7 +286,7 @@ Status
 ------
 Matching MATLAB for the ported methods (see Validation); ``skip_nan``, the
 tropopause kink mask, chains and ``fill_nan`` are new and preliminary.
-AI-ported (Claude); to be reviewed by C. Wright.
+AI-ported (Claude); not yet reviewed line by line.
 
 Usage
 -----
@@ -326,8 +326,8 @@ DEFAULTS = {
     "hindley23": {"outlier_removal": True},
     "smooth": {"size": None, "kernel": "box", "sigma": 0.65},
 }
-# Savitzky-Golay frame for radiosondes (as Wright et al. 2016, AMT 9, 877, are
-# understood to have used; not checked against the paper: UNVERIFIED)
+# Savitzky-Golay frame for radiosondes (as Wright et al. 2016, AMT 9, 877;
+# confirmed by the group (2026-11-28))
 SONDE_LENGTH_KM = 5.0
 REGULAR_GRID_TOLERANCE = 0.01  # spacing spread below which a grid is regular (MATLAB)
 TROPOPAUSE_KINK_DEFAULTS = {"min_strength": 3.0, "depth_km": 2.0,

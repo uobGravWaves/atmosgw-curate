@@ -56,7 +56,7 @@ the move left both loaders' outputs bit-identical.
 
 Status
 ------
-AI-moved (Claude); to be reviewed by C. Wright.
+AI-moved (Claude); not yet reviewed line by line.
 
 Change log
 ----------
@@ -412,8 +412,8 @@ MISDATED_DAYS = 1.0  # a scan this far outside its file's span is misdated
 def wrap_file_longitudes(lon):
     """File longitudes with those in (180, 360] wrapped to (-180, 0]; others
     unchanged, so values outside -180..360 stay out of range and are marked
-    bad_geolocation by the loaders (the rule for every loader, as Q13; C.
-    Wright, 2026-11-28). The requested lon_range is wrapped separately, by any
+    bad_geolocation by the loaders (the rule for every loader, as Q13;
+    decided 2026-11-28). The requested lon_range is wrapped separately, by any
     number of turns (check_lon_range). Returns lon itself if nothing is
     wrapped, else a copy (in lon's own floating type)."""
     array = np.asarray(lon)

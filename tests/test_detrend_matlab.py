@@ -2,12 +2,12 @@
 
 References (in reference_dir; SHA-256 pinned below, a different file fails):
 - detrend_sgolay_ref.mat, made by tests/matlab/make_detrend_reference.m with
-  MATLAB R2024b Update 6, corwin365/MatlabFunctions-Common 52518fc and
-  -Personal 5112703: func_filter_sgolay (HIRDLS and SABER 2007-01-01, five
-  length/order cases, SABER also on its original descending, irregular
-  heights, compared with require_regular=False), func_filter_hindley23
-  (with and without H23_OutRem) and smoothn (box and Gaussian, with and
-  without a NaN).
+  MATLAB R2024b Update 6, uobGravWaves/MultiInstrumentFunctions 52518fc and
+  corwin365/MatlabFunctions 5112703: func_filter_sgolay (HIRDLS
+  and SABER 2007-01-01, five length/order cases, SABER also on its
+  original descending, irregular heights, compared with
+  require_regular=False), func_filter_hindley23 (with and without
+  H23_OutRem) and smoothn (box and Gaussian, with and without a NaN).
 - prep_airs_3d_reference.mat (see tests/test_nadir_matlab.py): ret_temp, Tp
   and BG, [cross x along x level], for every AIRS and IASI case with Tp
   (the 4th-order cross-track polynomial of airs_4dp_detrend;

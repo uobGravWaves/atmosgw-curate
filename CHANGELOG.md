@@ -5,12 +5,40 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+
+## [0.7.0] - 2026-11-28
+- New: detrending (`analysis.detrend`: Savitzky-Golay, polynomial,
+  Hindley23 and smoothing steps, chains, `skip_nan`, the tropopause kink
+  mask, `require_regular`, `fill_nan` and `fill_ends`); limb instruments
+  LIMS, ROMEX and Aeolus, and the sampler's netCDF output (e.g. SWANS);
+  `obs.load_trajectories` for DWD radiosondes, IAGOS and FAAM; CrIS in
+  `load_nadir_sounders`; radiosonde ascents in `data.to_profiles`;
+  `data.to_netcdf` and `data.load_netcdf`. Default output changes from
+  0.6.0: IASI gaps are filled along track (`fill_gaps="linear"`, state
+  `filled`); IASI swaths are split where scans are more than 12 s apart
+  (180 s in 0.6.0); nadir scans are judged against the instrument's nominal
+  width (Q14); nadir file longitudes of 180-360 are wrapped and kept (0.6.0:
+  `bad_geolocation`); IASI reads a day's files from every folder layout;
+  an MLS file missing a quality field is screened by the other rules and
+  marked `qc_incomplete`; AIRS 2-D also reads the published daily files;
+  `to_profiles` of a time-height series keeps file versions, pressure
+  uncertainty and `session`; profile format version 3 and swath format
+  version 2 (`format_version`, `availability`, new `options` keys,
+  Sampler's attributes); new warnings for loads that return nothing;
+  HIRDLS, SABER, SOFIE and MIPAS take the newest version when several
+  files match (Q19); `lon_range` accepts any value (0.6.0 refused values
+  outside [-180, 180]); GNSS files without pressure get it estimated from
+  `MSL_alt` (0.6.0: an error). With
+  options: the `dx_cross` axis is centred (Q20); "pchip", "spline" and
+  "makima" no longer extrapolate or bridge gaps (Q18); with
+  `original_z=True`, limb file longitudes outside -180 to 360 are
+  `bad_geolocation`. Install 0.6.0 for the previous behaviour. [Claude]
 - New `analysis` package: `analysis.detrend(ds, ...)` applies the group's
   current detrending to any loader's Dataset and adds
   `<var>_perturbation` and `<var>_background` (float32, each with a flag):
   a Savitzky-Golay filter in height for profiles and time-height series
-  (18 km, order 2; 5 km for radiosondes, not yet checked against the
-  paper: UNVERIFIED; port of `func_filter_sgolay`), a
+  (18 km, order 2; 5 km for radiosondes, confirmed by the group
+  (2026-11-28); port of `func_filter_sgolay`), a
   4th-order polynomial across track for 3-D and 2-D swaths (port of
   `airs_4dp_detrend` in `prep_airs_3d`), the Hindley23 planetary-wave files
   loaded with `hindley_pws=True` (`method="hindley23"`, from
@@ -36,10 +64,9 @@ reference outputs.
   each segment (not along `time` or `channel`, nor on native-grid swaths).
   MATLAB's `gwanalyse_limb` regularises heights itself before filtering;
   `detrend` does not. `require_regular=False` keeps a frame per profile. A
-  profile whose heights are all NaN gives NaN (`not_computed`). Default
-  outputs are bit-identical to before on every case checked; HIRDLS on its
-  original heights (spread 11 %) is now refused. [Claude]
-- `analysis.detrend(fill_nan=None)`: new options `fill_nan` (`"linear"`:
+  profile whose heights are all NaN gives NaN (`not_computed`). HIRDLS on
+  its original heights (spread 11 %) is refused. [Claude]
+- `analysis.detrend(fill_nan=None)`: options `fill_nan` (`"linear"`:
   linear in index between the values either side; `"zero"`: 0 in the
   perturbation, as MATLAB's `gwanalyse_limb` before its S-transform, with
   the background not filled), `fill_dim` (default `level` for profiles and
@@ -48,19 +75,17 @@ reference outputs.
   outputs; only NaN between two values of the same row are filled (MATLAB
   also zeroes the ends), never `bad_geolocation`. Filled values have the
   state `filled`, a `FilledValuesWarning` gives the counts, also in the
-  `detrending` attribute and the `comment`. Off by default (outputs
-  bit-identical on six real-data cases); on HIRDLS 2007-01-01 on a 5-60 km
-  grid it fills 42,705 values (6.9 % of those present after; the mask
-  removes 42,759). `detrend` outputs that are NaN no longer keep an input's
-  `filled` (e.g. from the IASI gap fill). [Claude]
+  `detrending` attribute and the `comment`. Off by default; on HIRDLS
+  2007-01-01 on a 5-60 km grid it fills 42,705 values (6.9 % of those
+  present after; the mask removes 42,759). A NaN `detrend` output never
+  keeps an input's `filled` (e.g. from the IASI gap fill). [Claude]
 - `analysis.detrend(fill_ends=False)`: with `fill_nan`, `fill_ends=True`
   also sets to 0 every NaN of the perturbation beyond a row's first or last
   value (within segments; either method, nothing extrapolated), as MATLAB's
   `gwanalyse_limb` before its S-transform; the background is not filled
   there, a row with no value is left NaN, and `fill_max_points` and
   `bad_geolocation` apply as to interior runs. End values are counted
-  separately (warning, `detrending` attribute, `comment`). With the default
-  `False`, outputs are unchanged. [Claude]
+  separately (warning, `detrending` attribute, `comment`). [Claude]
 - `load_nadir_sounders`: new options `fill_gaps` (None: the instrument's
   default, IASI `"linear"`, others `"none"`; or `"linear"`, `"nearest"`,
   `"none"`) and `fill_max_scans` (5 along-track rows, not 8-s scans: IASI has
@@ -75,14 +100,15 @@ reference outputs.
   values change by default: on 2007-11-06 granules 100-101, 198 of 291,600
   native values are filled (0.068 %), and the default detrend leaves no
   NaN in the perturbation instead of 6.13 %. `fill_gaps="nearest",
-  fill_max_scans=None` is identical to MATLAB's IASI fill where the load is
-  one segment (the three reference cases, within 1.0e-12 K); MATLAB fills
-  across the whole loaded array, this within segments. [Claude]
+  fill_max_scans=None` matches MATLAB's IASI fill to rounding where the
+  load is one segment (the three reference cases, within 1.0e-12 K);
+  MATLAB fills across the whole loaded array, this within segments.
+  [Claude]
 - Not MATLAB-equivalent (Q20): with `dx_cross`, the cross-track axis is
   centred on the middle of the swath's cross-track range (not the reference
   pixel), with a point on it, instead of starting at the edge pixel; AIRS,
   IASI and CrIS (the footprint regridder) alike. AIRS 2007-01-01 granule 240
-  and 2007-01-02 granule 1, `dx_cross=10`: against the previous Python axis
+  and 2007-01-02 granule 1, `dx_cross=10`: against 0.6.0's axis
   (median cross-track distances, from the edge), 179 points instead of 180,
   temperatures changed by a median 0.04 K, at most 1.96 K; against MATLAB's
   own first-scan axis (178 points from -883.0 km), a median 0.11 K (99 %:
@@ -105,45 +131,42 @@ reference outputs.
   before the new state stay valid. [Claude]
 - Fixes from an external review (2026-11-28), each with a test. [Claude]
   - `load_nadir_sounders`: IASI and CrIS swaths are split where successive
-    scans are more than 12 s apart (1.5 scans; was 180 s, still used for
-    AIRS), so a missing scan is no longer bridged by the regridding with
+    scans are more than 12 s apart (1.5 scans; 180 s in 0.6.0 and still
+    for AIRS), so a missing scan is not bridged by the regridding with
     good-looking values. On the IASI and CrIS days checked only SNPP
-    2016-01-17 changes (up to 0.019 K). CrIS: the fields of regard left out
-    of the regridding (1 and 30, empty in the files) are fixed, so the grid
-    and each channel's missing values no longer depend on which channels
-    are asked for; `interp_type="nearest"` takes the nearest footprint (it
-    could take one up to 16 km farther). A row's time for this rule is the
-    median of its pixels' times, so one stray pixel cannot fake a gap.
-    Segments are numbered on the native grid too; for IASI, splitting at a
-    missing scan is a new difference from MATLAB.
-  - IAGOS: a time stored as the file's fill (-9999 in old files) is NaT
-    instead of a time the day before; samples of the flight's altitude
-    (GPS, else barometric) flagged 3 or 7 are NaN, with `keep_outliers` too
-    (a flight whose only altitude is all flagged has none).
+    2016-01-17 changes (up to 0.019 K). CrIS: fields of regard 1 and 30
+    (empty in the files) are always left out of the regridding, so the grid
+    and each channel's missing values do not depend on which channels are
+    asked for; `interp_type="nearest"` takes the nearest footprint. A row's
+    time for this rule is the median of its pixels' times, so one stray
+    pixel cannot fake a gap. Segments are numbered on the native grid too;
+    for IASI, splitting at a missing scan is a new difference from MATLAB.
+  - IAGOS: a time stored as the file's fill (-9999 in old files) is NaT;
+    samples of the flight's altitude (GPS, else barometric) flagged 3 or 7
+    are NaN, with `keep_outliers` too (a flight whose only altitude is all
+    flagged has none).
   - `load_trajectories`: an extra named like an internal mask (e.g.
-    `TempBad`) is refused; it had removed every temperature.
+    `TempBad`) is refused.
   - FAAM: 1 Hz longitudes are averaged on the circle at the dateline.
-  - Aeolus: azimuths are interpolated across north (359 and 1 gave 180);
-    copies are matched on every field and across monthly files (none in the
-    files held: they abut, and no azimuth crosses north).
+  - Aeolus: azimuths are interpolated across north; copies are matched on
+    every field and across monthly files (none in the files held: they
+    abut, and no azimuth crosses north).
   - DWD: a file found out of order at the row where reading stops, or at its
-    last row, is read in full (an ascent moved to the end was missed).
+    last row, is read in full.
   - GNSS without pressure: estimated from `MSL_alt` (was a KeyError).
   - MLS: a file missing a quality field gets the other rules, and its values
-    the new state `qc_incomplete` (bit 2048; was: no screening, no mark).
-    Files saved before it (whose flags list the earlier states) stay valid
-    for `validate` and `load_netcdf`.
-  - File longitudes must lie in -180 to 360, in every loader (C. Wright):
-    180-360 are wrapped and kept, beyond is `bad_geolocation` (Q13). This
-    now applies with `original_z=True` (which wrapped -200 to 160), and
-    nadir and trajectory files may hold 180-360 (they were marked
-    `bad_geolocation`). FAAM: a second with one position sample out of
-    range is `bad_geolocation`, not averaged into a plausible value. The
-    requested `lon_range` takes any value, wrapped, as before.
+    the new state `qc_incomplete` (bit 2048; was: no screening, no mark). Files saved before it (whose flags list the
+    earlier states) stay valid for `validate` and `load_netcdf`.
+  - File longitudes must lie in -180 to 360, in every loader (decided
+    2026-11-28): 180-360 are wrapped and kept, beyond is `bad_geolocation`
+    (Q13). This also applies with `original_z=True` (which in 0.6.0
+    wrapped -200 to 160), and nadir files may hold 180-360 (0.6.0 marked
+    them `bad_geolocation`). FAAM: a second with one position sample out of
+    range is `bad_geolocation`, not averaged into a plausible value.
   - `to_profiles` (time-height): file versions and pressure uncertainty
     kept, `session` copied, dangling `ancillary_variables` dropped.
   - `to_netcdf`: a new file is published by hard link, so of two jobs
-    writing it one fails (both had succeeded).
+    writing it one fails.
   - `load_nadir_sounders`: `additional_vars` with a 2-D product is a clear
     TypeError (was a KeyError); docs: nadir extras keep their own levels.
 - New `load_nadir_sounders` instrument `"CrIS"` (new code): 2-D brightness
@@ -171,22 +194,23 @@ reference outputs.
   for `"DWDsondes"` (DWD high-resolution radiosondes, 1990-2024; option
   `stations`), `"IAGOS"` (in-service aircraft, from unzipped files or the
   zip archive; validity flags 3 and 7 removed) and `"FAAM"` (core data;
-  option `sample_rate`, "1hz" by default or "full"). [Claude]
+  option `sample_rate`, "1hz" by default or "full"). Trajectory files may
+  hold longitudes of 180-360. [Claude]
 - `"Sampler"` also reads the sampler's netCDF output (e.g. SWANS) where a
   day has no `sampled_<datenum>.mat`. The new option `sampled_from` (limb
   and nadir) names the model: `data` is then "sampled", the attribute
   `sampled_from` is set, and `origin` and state are `derived` (always so
   for Sampler). [Claude]
-- Profile format version 2: the product "hlos_wind" (`hlos_wind`,
-  `hlos_wind_uncertainty`, `line_of_sight_azimuth`), which needs no
-  temperature. [Claude]
 - Profile format version 3 and swath format version 2: temperature,
   pressure and the three winds are always accounted for. Where one is
   absent and not required, `availability` says why (`not_measured` or
-  `not_in_files`), as time_height and trajectory already did. Older
-  versions still validate, and no value changes: other limb outputs differ
-  only in `format_version`, `availability`, the new `options` keys and
-  Sampler's attributes. [Claude]
+  `not_in_files`), as time_height and trajectory do. The profile format has
+  the product "hlos_wind" (`hlos_wind`, `hlos_wind_uncertainty`,
+  `line_of_sight_azimuth`), which needs no temperature (profile version 2,
+  with that product alone, is also accepted). Older versions still
+  validate, and no value changes: other limb outputs differ only in
+  `format_version`, `availability`, the new `options` keys and Sampler's
+  attributes. [Claude]
 - Of several copies of a file, the newest wins. Not MATLAB-equivalent
   (Q19): HIRDLS, SABER, SOFIE and MIPAS take the newest data version in the
   file names when several files match a day (SABER: a month), as MLS does
@@ -207,7 +231,7 @@ reference outputs.
   against the median of the scans loaded, so a collapsed granule is found
   when loaded alone and no longer stops a healthy granule loaded beside it
   being regridded (Q14). The warning for a swath that cannot be regridded
-  now names scan widths as a possible cause. [Claude]
+  names scan widths as a possible cause. [Claude]
 - Loads that return nothing although nothing was recorded as missing now
   warn (files read that hold nothing in the requested times, e.g. an ALOMAR
   day without a session, or no file read at all); a missing SABER month is
@@ -225,8 +249,8 @@ reference outputs.
 - `lon_range` (limb and nadir loaders) may be given in any longitude
   convention, with any number of turns: (350, 370) is (-10, 10), (170, 190)
   crosses the dateline as (170, -170), and a box 360 degrees or wider, e.g.
-  (0, 360), is the whole globe. Before, values outside [-180, 180] were
-  refused. Ranges accepted before select the same data. A `lon_range` that
+  (0, 360), is the whole globe. In 0.6.0, values outside [-180, 180] were
+  refused; ranges it accepted select the same data. A `lon_range` that
   is not two finite numbers is refused with a message. [Claude]
 - New `data.to_netcdf(ds, path, pack=False, clobber=False)` and
   `data.load_netcdf(path)`: save a Dataset in one of the formats and read it
@@ -586,7 +610,7 @@ reference outputs.
   MATLAB. [Claude]
 
 ## [0.1.0] - 2026-11-25
-- `load_limb_sounders` checked by C. Wright, by comparing its outputs with
+- `load_limb_sounders` checked by comparing its outputs with
   the MATLAB `get_limbsounders` (SABER, HIRDLS); README and docstring
   updated to say so. [Claude]
 - `load_limb_sounders(verbose=True)` now prints a line as each variable is

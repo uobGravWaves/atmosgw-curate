@@ -1,11 +1,11 @@
 # Design: `load_nadir_sounders` (port of [`prep_airs_3d`](https://github.com/corwin365/MatlabFunctions/blob/master/DatasetSpecific/AIRS/prep_airs_3d.m))
 
 **Status:** design of 2026-11-25, implemented in 0.4-0.5 (format version 1).
-Built later (CHANGELOG, Unreleased): `data.to_netcdf` with packing, and
+Built later, in 0.7.0 (CHANGELOG): `data.to_netcdf` with packing, and
 detrending and smoothing as `analysis.detrend` (2026-11-28; §7), and gap
 filling as the loader's `fill_gaps` and `detrend`'s `fill_nan`.
-Decisions marked *agreed* were agreed with C. Wright on 2026-11-25; anything
-else is a proposal.
+Decisions marked *agreed* were agreed on 2026-11-25; anything else was a
+proposal at the time.
 
 Companion document: [`data_formats.md`](data_formats.md), which defines the
 output format this loader produces.
@@ -21,8 +21,8 @@ return them in a common format, on a regular grid by default.
 - **Instruments later**, without changing the core: IASI-NG and similar
   cross-track scanners.
 - **Products:** 3-D (retrieved temperature on levels) and 2-D (a single layer,
-  e.g. brightness temperature in one or more channels). The core handles both
-  now; 2-D readers come later.
+  e.g. brightness temperature in one or more channels). The core handles both;
+  2-D readers exist for AIRS (0.3.5) and CrIS (0.7.0).
 - **Not in the loader:** detrending and smoothing, which become general
   analysis functions (§7), as the Curate pipeline has a separate Detrender.
 
@@ -76,7 +76,7 @@ What this asks of a loader, and how this design answers it:
 | Instrument readers | `obs/_limb_<inst>.py` | `obs/_nadir_airs.py`, `obs/_nadir_airs2d.py`, `obs/_nadir_iasi.py`, `obs/_nadir_cris.py`; later `_nadir_iasing.py` |
 | Load-time helpers | `obs/_limb_tools.py` | `obs/_common.py`, shared by both |
 | Array maths | `profiles.py` | `profiles.py` (vertical interpolation, unchanged) + new `swath.py` |
-| Formats and flags | (implicit) | `data/formats.py`, `data/flags.py`, `data.validate` |
+| Formats and flags | (implicit) | `data/formats.py`, `data/states.py`, `data.validate` |
 | Analysis | — | `analysis/detrend.py`, `analysis/smooth.py` |
 
 ### Shared with the limb loader
@@ -126,19 +126,24 @@ in time order, and the core splits the swath into `segment`s at gaps (§6).
 
 ### Instrument registry
 
-As `INSTRUMENTS` in `limb.py`, one entry per instrument:
+`INSTRUMENTS` in `obs/nadir.py` (as `INSTRUMENTS` in `limb.py`), one
+entry per instrument; the main fields, as built:
 
-| Field | AIRS | IASI |
-|---|---|---|
-| `reader` | `_nadir_airs` | `_nadir_iasi` |
-| `n_cross` | 90 | 60 |
-| `granule_seconds` | 360 | 360 |
-| `granules_per_day` | 240 | 240 |
-| granule origin | from the files (granule numbers) | pseudo-granules: [6(k-1), 6k) min after 00:00 UTC |
-| default `n_along` per granule | 135 | 90 (rows in a pseudo-granule) |
-| `time_range` | 2002-08-30 onwards (UNVERIFIED: check first file) | 2007-05-29 onwards in the group's archive |
-| `products` | `"3d"` (Hoffmann and Alexander retrieval); `"2d"` later | `"3d"`; `"2d"` later |
-| CP id (placeholder, *agreed*) | `AIRS-3D-placeholder/0` | `IASI-3D-placeholder/0` |
+| Field | AIRS | IASI | CrIS |
+|---|---|---|---|
+| `reader` | `_nadir_airs` (3-D), `_nadir_airs2d` (2-D) | `_nadir_iasi` | `_nadir_cris` |
+| `n_cross` (default regridded width) | 90 | 90 (native 60) | 90 |
+| `rows_per_granule` (default `n_along` per granule) | 135 | 135 | 135 |
+| `row_seconds` (one along-track row) | 8/3 | 4 (2 rows per 8-s scan) | 8/3 (3 rows per 8-s scan) |
+| `max_row_gap_seconds` (a longer gap ends a segment) | 180 | 12 | 12 |
+| `scan_width_km` (nominal scan width) | 1785 | 2125 | 2145 |
+| granule origin | from the files (granule numbers) | pseudo-granules: [6(k-1), 6k) min after 00:00 UTC | as IASI |
+| `time_range` | 2002-08-30 onwards (the first daily file, `airs_2002d242.nc`) | 2007-05-29 onwards in the group's archive | 2012-01-20 onwards (UNVERIFIED) |
+| `products` | `"3d"` (Hoffmann and Alexander retrieval), `"2d"` | `"3d"` | `"2d"` |
+| `screen` (default) | none | rolling | none |
+| `fill_gaps` (default) | none | `"linear"` | none |
+| `regrid` | along scan lines | along scan lines | `"footprints"` |
+| CP id (placeholder, *agreed*) | `AIRS-3D-placeholder/0`, `AIRS-2D-placeholder/0` | `IASI-3D-placeholder/0` | `CrIS-2D-placeholder/0` |
 
 Adding an instrument means one registry entry, one reader and one
 `datasets.toml` entry. The only constraint on a reader is that it delivers a
@@ -147,7 +152,7 @@ x 3 fields of view out as rows and columns (the index layout); as that
 pattern rotates towards the swath edges, CrIS is regridded from the
 footprints' own positions (`swath.regrid_footprints`, chosen by the
 registry entry's `"regrid": "footprints"`) instead of along scan lines
-(C. Wright, 2026-11-27).
+(decided 2026-11-27).
 
 ## 6. Public interface
 
@@ -190,11 +195,15 @@ defaults (`time_handling`, `lat_range`, `lon_range`, `original_z`,
 | `interp_type`, `extrapolate` | Horizontal and vertical interpolation | `Interpolant`, `Extrapolant` |
 | `keep_outliers` | Do not set flagged points to NaN (flags are always returned) | — |
 | `screen` | Statistical outlier screen; None: the instrument's default (IASI rolling, AIRS none) | MATLAB's pooled IASI screen is `"pooled"` |
-| `fill_gaps`, `fill_max_scans` | Fill NaN values along track before regridding, within segments: `"linear"`, `"nearest"` or `"none"`; None: the instrument's default (IASI `"linear"`, others `"none"`); runs of more than `fill_max_scans` (5; None: no limit) missing along-track rows are left (rows of the loaded array, not 8-s scans: IASI has 2 rows per scan, CrIS 3, AIRS 1). Filled values have the state `filled` only; counts in the variable's `comment`, the choice in the attribute `gap_fill`; a warning when more than 5 % of all the values loaded are filled (MATLAB's `IasiFracBad` is also over the whole call, but counts NaN values before filling). `"nearest"` with no limit is identical to MATLAB's IASI fill where the load is one segment (the three reference cases); MATLAB fills across the whole loaded array, this within segments of placeable scans | `fillmissing(..., 'nearest', 3)`, `IasiFracBad` |
-| `day_night` | Add `day_retrieval` (solar zenith angle < 96 deg, the angle at which L. Hoffmann's retrieval switches between its day and night set-ups, per C. Wright) | `DayNightFlag` |
+| `fill_gaps`, `fill_max_scans` | Fill NaN values along track before regridding, within segments: `"linear"`, `"nearest"` or `"none"`; None: the instrument's default (IASI `"linear"`, others `"none"`); runs of more than `fill_max_scans` (5; None: no limit) missing along-track rows are left (rows of the loaded array, not 8-s scans: IASI has 2 rows per scan, CrIS 3, AIRS 1). Filled values have the state `filled` only; counts in the variable's `comment`, the choice in the attribute `gap_fill`; a warning when more than 5 % of all the values loaded are filled (MATLAB's `IasiFracBad` is also over the whole call, but counts NaN values before filling). `"nearest"` with no limit matches MATLAB's IASI fill to rounding (1e-12 K) where the load is one segment (the three reference cases); MATLAB fills across the whole loaded array, this within segments of placeable scans | `fillmissing(..., 'nearest', 3)`, `IasiFracBad` |
+| `channels` | 2-D products: which channels or channel groups, in that order (AIRS "4mu", "8mu", "15mu_low", "15mu_high"; CrIS also "10mu"); None: all | — |
+| `satellite` | CrIS only: "SNPP" (None, the default) or "NOAA-20"; recorded in the attribute `satellite` | — |
+| `day_night` | Add `day_retrieval` (solar zenith angle < 96 deg, the angle at which L. Hoffmann's retrieval switches between its day and night set-ups, as stated by the group) | `DayNightFlag` |
 | `keep_native_geolocation` | Also return native latitude, longitude and time before regridding (for the sampler and CPs) | `KeepOldTime` (time only) |
 | `additional_vars` | Extra file variables | — |
 | `file_source` | Also return `source_file`, `source_row` per row and `original_files` | `Source` |
+| `sampled_from` | The files are a model sampled as the instrument (e.g. SWANS, read with `file_path`); names the model: `data` "sampled", attribute `sampled_from`, values `derived` | — |
+| `date_warning`, `verbose` | As `load_limb_sounders`: warn of missing granules or days, and of loads that return nothing; print progress | — |
 
 Not ported: `InputStruct` (use `swath.regrid` on your own arrays instead),
 `NoISCheck`, `Python`, `PreSmooth` and `NoDetrend`/`DetrendMethod`
@@ -208,7 +217,7 @@ A Dataset in the **swath** format of `data_formats.md`, version 1 (version
 
 - dimensions `(along_track, cross_track, level)`; 2-D products
   `(along_track, cross_track)` or `(along_track, cross_track, channel)`;
-- `granule`, `granule_day` and `segment` as coordinates along `along_track`,
+- `granule`, `granule_day` and `segment` as data variables along `along_track`,
   so any row can be traced to its granule, and data can be split by granule
   for collaborators;
 - data in float32 (a whole day of AIRS on the default grid is about
@@ -232,7 +241,7 @@ planned below. For swaths it fits a 4th-order polynomial across track to
 pixel numbers 1..N, as `airs_4dp_detrend`, and adds
 `temperature_perturbation` and `temperature_background` (`Tp`, `BG`;
 matching MATLAB, `docs/validation.md`). `PreSmooth` is a smoothing step
-before it, box or Gaussian (`analysis.smooth`, our own code written from
+before it, box or Gaussian (`analysis.smooth_array`, our own code written from
 `smoothn`'s documented behaviour). As both work in pixel index, the
 spacing must be regular (`require_regular=True`, the default): it is
 checked on `distance_cross` and `distance_along` of regridded swaths, and
@@ -247,7 +256,14 @@ out = detrend(swath, steps=[("smooth", {"size": {"cross_track": 3, "along_track"
 
 `analysis.fill` is not implemented: gap filling became the loader's
 `fill_gaps` option (2026-11-28; §6), at MATLAB's stage, after the screen and
-before regridding. The original plan, from 2026-11-25:
+before regridding, and `detrend`'s `fill_nan` for its outputs.
+
+*Superseded:* the original plan, from 2026-11-25, kept for the record. None
+of these functions exists; what was built instead: `analysis.detrend`
+(`method="polynomial"`, or a step in `steps=[...]`) for the polynomial,
+`analysis.smooth_array(kernel="box")` (also a `"smooth"` step of `detrend`)
+for the boxcar, and the loader's `fill_gaps` and `detrend`'s `fill_nan` for
+filling.
 
 - `analysis.detrend.polynomial(ds, var="temperature", dim="cross_track",
   order=4)`: fits and removes a polynomial along one dimension for each line
@@ -314,8 +330,8 @@ As MATLAB, so the step-by-step core can be compared with it:
 
 - **MATLAB reference:** `test_prep_airs_3d.m` (corwin365/MatlabFunctions-Tests)
   and its reference outputs (`prep_airs_3d_reference.mat`, made from
-  MatlabFunctions commit 059037e; to be remade from the commit with the
-  November 2026 fixes once merged). The private layer `_load_nadir_arrays`
+  MatlabFunctions commit 059037e; the AIRS outputs are unchanged at f1a78c0,
+  checked in MATLAB on 2026-11-25). The private layer `_load_nadir_arrays`
   is compared case by case, as the limb port. Where Python differs by design
   (continuous swath across gaps, float32 output), the comparison is on the
   matching cases (contiguous granules, float64 inside the core).
@@ -327,16 +343,12 @@ As MATLAB, so the step-by-step core can be compared with it:
 
 ## 11. Checkpoints
 
-Work happens in a separate worktree (`~/Code/atmosgw-curate-nadir`), on its
-own branches, so it can run alongside the limb-loader work.
-
-0. This design and `data_formats.md` (this pull request).
+0. This design and `data_formats.md` (the first pull request).
 1. `data/` (format spec, flag registry, validator) and `swath.py`, solar
    zenith angle; known-answer tests. *New files only.*
 2. AIRS 3-D reader and `load_nadir_sounders`, matching the MATLAB reference.
-3. *Deferred (agreed 2026-11-25), waiting for a general Detrender:*
-   `analysis.detrend`, `analysis.smooth` (MATLAB `Tp`, `BG`). Until then the
-   loader returns temperatures only, with no perturbations. *Done*
+3. `analysis.detrend`, `analysis.smooth` (MATLAB `Tp`, `BG`): at first
+   deferred (agreed 2026-11-25) until a general Detrender. *Done*
    (2026-11-28) as the general `analysis.detrend` (§7), outside the loader,
    which still returns temperatures only: `detrend(swath)` gives `Tp` and
    `BG`, matching MATLAB for the 11 AIRS and IASI reference cases.
@@ -346,18 +358,18 @@ own branches, so it can run alongside the limb-loader work.
    AIRS has none (its 3 x IQR flags were real variability); MATLAB's
    pooled screen is kept for comparison. Regridding defaults to 90 x 135 per
    granule, as MATLAB (native 60 x 90).
-5. The 2-D path, `data.to_profiles`, docs. *Done* (release left for C. Wright).
+5. The 2-D path, `data.to_profiles`, docs. *Done*.
    2-D products work in the core (tested with a stand-in reader, and on
    L. Hoffmann's AIRS 2-D perturbation files in a throwaway reader). Those
-   files (`airs_YYYY_DDD_GGG.nc`, 135 x 90 per granule; e.g. 2020 days 20-60
-   on the group's Linux machine) hold
+   files (`airs_YYYY_DDD_GGG.nc`, 135 x 90 per granule; e.g. 2020 days
+   20-60) hold
    brightness temperature in channel groups `bt_4mu`, `bt_8mu`,
    `bt_15mu_low`, `bt_15mu_high`, each with a perturbation (`_pt`) and a
    variance (`_var`): an AIRS 2-D reader must decide which to load, the
    channel wavenumbers, and how to label the file's own perturbations
    (already detrended by their producer).
    *AIRS 2-D reader done* (`obs/_nadir_airs2d.py`), with these choices
-   (proposals): all four channel groups by default (`channels=` to choose);
+   (implemented): all four channel groups by default (`channels=` to choose);
    nominal wavenumbers 10^4 / wavelength (UNVERIFIED) and a `channel_name`
    label, as both 15 micron groups share one; the files' perturbations and
    variances returned as `brightness_temperature_perturbation` and
@@ -372,7 +384,10 @@ own branches, so it can run alongside the limb-loader work.
 
 ## 12. Open items
 
-- Start dates of AIRS and IASI data, for the registry. UNVERIFIED.
+- Start dates for the registry: AIRS 2002-08-30 is its first daily file
+  (checked 2026-11-28); IASI's 2007-05-29 is the first day in the group's
+  archive and CrIS's 2012-01-20 is not checked against any file
+  (UNVERIFIED).
 - **AIRS daily files store time as float32**: `l1_time` (seconds since 2000)
   comes in steps of 16 s in 2007 and 64 s in 2025, so times are up to 8-32 s
   off (checked 2025-10-08, granule 93: up to 32.0 s against the granule

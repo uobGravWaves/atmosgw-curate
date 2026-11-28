@@ -10,9 +10,10 @@ give times as datenums; inside ``atmosgw.curate`` all times are
 
 Inputs and outputs
 ------------------
-- ``datenum(y, m=1, d=1, h=0, mi=0, s=0)``: numbers or arrays (broadcast
-  together, like MATLAB) -> float, or float64 array.
-- ``make_datetime(y, m=1, d=1, h=0, mi=0, s=0)``: as ``datenum`` ->
+- ``datenum(year, month=1, day=1, hour=0, minute=0, second=0)``: numbers
+  or arrays (broadcast together, like MATLAB) -> float, or float64 array.
+- ``make_datetime(year, month=1, day=1, hour=0, minute=0, second=0)``: as
+  ``datenum`` ->
   ``datetime64[us]``.
 - ``datenum_to_datetime(dn, resolution="ms")``: datenum(s) ->
   ``datetime64[us]``, rounded to ``"ms"`` (default) or ``"us"``.
@@ -60,7 +61,7 @@ used in ``get_limbsounders``. Not yet compared against MATLAB itself.
 
 Status
 ------
-Preliminary. AI-originated (Claude), reviewed by Corwin Wright.
+Preliminary. AI-originated (Claude), reviewed.
 
 Usage
 -----

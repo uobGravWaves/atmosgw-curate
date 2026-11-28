@@ -43,7 +43,9 @@ Function                                                        Returns
   levels]) to ``new_alt`` (1-D) with ``matlab_compat.interp1``. Only levels
   with a finite height are used, and of repeated heights only the first. A
   profile with fewer than three such levels is all NaN. ``extrap`` is passed
-  to ``interp1``: None gives MATLAB's default for the method.
+  to ``interp1``: None gives MATLAB's default for the method. ``plan``
+  (keyword, default None): ``interpolation_plan(alt, new_alt)``, to save
+  recomputing it (piecewise methods; the result is identical).
 - ``clip_to_height_range``: points with ``alt`` outside ``height_range`` are
   set to NaN in every variable shaped like ``alt`` (all trailing slices), then
   levels with no finite in-range height are removed from every variable.
@@ -79,7 +81,8 @@ and ``tests/test_limb_known.py`` (known answers), and directly in
 
 Status
 ------
-Preliminary. AI-ported (Claude) from the MATLAB, to be reviewed by C. Wright.
+Preliminary. AI-ported (Claude) from the MATLAB, not yet reviewed line by
+line.
 
 Usage
 -----

@@ -9,7 +9,7 @@
 %
 %Covered:
 %  group's own code:  func_filter_sgolay, func_filter_hindley23 (private
-%                     functions of gwanalyse_limb, corwin365/MatlabFunctions),
+%                     functions of gwanalyse_limb, uobGravWaves/MultiInstrumentFunctions),
 %                     called exactly as gwanalyse_limb calls them (Data.Tp = Data.Temp)
 %  third party:       smoothn (A. Gannepali, File Exchange 725), box and gaussian
 %  (the cross-track polynomial is compared against prep_airs_3d_reference.mat)
@@ -19,7 +19,7 @@
 %HIRDLS_PW the Hindley23 planetary-wave files).
 %
 %How to run (set the variables first; the run records them in the file):
-%   MatlabFunctionsDir = '<path to checkouts of corwin365/MatlabFunctions-Common and -Personal>';
+%   MatlabFunctionsDir = '<path holding Common (uobGravWaves/MultiInstrumentFunctions) and Personal (corwin365/MatlabFunctions)>';
 %   CommonCommit       = '<commit of Common>';   PersonalCommit = '<commit of Personal>';
 %   LimbReference      = '<full path>/gwanalyse_limb_reference.mat';
 %   OutFile            = '<full path>/detrend_sgolay_ref.mat';

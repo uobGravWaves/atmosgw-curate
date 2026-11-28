@@ -56,8 +56,8 @@ testing and counting states, CF attributes, availability text);
 Status
 ------
 Proposal (the state list is a draft). AI-originated (Claude), from the
-design in ``docs/design/data_formats.md`` (2026-11-25); to be reviewed by
-C. Wright.
+design in ``docs/design/data_formats.md`` (2026-11-25); not yet reviewed
+line by line.
 
 Usage
 -----
@@ -194,7 +194,8 @@ def state_counts(flags):
 
 
 def counts_text(flags_by_variable):
-    """The ``state_counts`` attribute text for {variable: flag array}, e.g.
+    """The ``state_counts`` attribute text for ``flags_by_variable``
+    ({variable: flag array}, in output order), e.g.
     'temperature: missing 3, derived 10; pressure: none'."""
     parts = []
     for name, flags in flags_by_variable.items():

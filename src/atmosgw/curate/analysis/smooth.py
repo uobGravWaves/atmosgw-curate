@@ -36,8 +36,8 @@ known answers and ``skip_nan``.
 
 Status
 ------
-Matching MATLAB (see Validation). AI-written (Claude); to be reviewed by
-C. Wright.
+Matching MATLAB (see Validation). AI-written (Claude); not yet reviewed
+line by line.
 
 Change log
 ----------
