@@ -194,9 +194,10 @@ ds = load_nadir_sounders(["2019-01-01T00:00", "2019-01-01T01:00"], "CrIS",
 Each field of regard holds 3 x 3 fields of view, a regular grid at nadir
 but rotated by up to about 50 degrees towards the swath edges. So the
 regridded swath is interpolated from every footprint's own position, not
-along scan lines: values stay within about 1 km of their grid point even at
-the edges (95%: 23 km; the scan-line method would put them about 50 km
-away). With
+along scan lines: the median value lies within about 1 km of its grid
+point even in the outer columns, though 5 % lie more than 23 km away there
+(the scan-line method would put the median about 50 km away;
+`docs/validation.md`). With
 `original_grid=True` the footprints are laid out in rows and columns (3 x
 field of regard + column across), each with its own position. The outermost
 fields of regard, 1 and 30, hold no values in these files.
@@ -228,9 +229,9 @@ their number, split into values removed as bad and values missing, is in
 the temperature's `comment`, and the choice in the `gap_fill` attribute;
 more than 5 % of all the values loaded filled gives a warning. AIRS and
 CrIS are not filled unless asked. `fill_gaps="nearest", fill_max_scans=None`
-is identical to MATLAB's fill where the load is one segment (as in the
-three reference cases): MATLAB fills across the whole loaded array, this
-within segments of placeable scans.
+matches MATLAB's fill to rounding (1e-12 K) where the load is one segment
+(as in the three reference cases): MATLAB fills across the whole loaded
+array, this within segments of placeable scans.
 
 ```python
 ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-06", 100)])
@@ -250,8 +251,9 @@ for every nadir instrument (MATLAB starts at the edge pixel; Q20 in
 ## Ground-based time-height series
 
 Instruments: `"ALOMAR"` (the lidar at Andoya). The data stay on their own
-heights at the site: one 0.15 km grid holds every ALOMAR session, with no
-interpolation.
+heights at the site, with no interpolation: every ALOMAR session's heights
+lie on one 0.15 km lattice, and the number of levels depends on the days
+loaded (765 for 2007-01-23, 766 for 2007-06-01).
 
 ```python
 ds = load_time_height("2007-01-23", "ALOMAR")
@@ -269,8 +271,9 @@ ds = load_time_height(["2007-01-23T13:00", "2007-01-23T15:00"], "ALOMAR",
 ds = load_time_height("2007-01-23", "ALOMAR", additional_vars=["T2_lidar", "T_ecmwf"])
 ```
 
-Times can repeat: about 29% of ALOMAR rows share their time stamp with
-another row, and the files do not say why. `ds.sel(time=slice(...))` works,
+Times can repeat: over the whole archive about 29% of ALOMAR rows share
+their time stamp with another row, all of them in 2003-2010 (20-80 % of
+each year's rows; none from 2011 on), and the files do not say why. `ds.sel(time=slice(...))` works,
 but aligning or merging with another Dataset on `time` does not.
 `to_profiles(ds)` gives one profile per row (pressure estimated from
 height). A whole archive is about 1.7 GB per variable.
@@ -454,8 +457,8 @@ methods and returns a copy of the Dataset with two variables added,
 `var` is `temperature`, or `brightness_temperature` for 2-D swaths). The
 method is chosen from the data: a Savitzky-Golay filter in height for
 profiles and time-height series (18 km, order 2; 5 km for radiosondes,
-as Wright et al. 2016 are understood to have used, not checked against the
-paper: UNVERIFIED), a 4th-order polynomial across track for swaths, and
+as Wright et al. 2016 are understood to have used; confirmed by the group
+(2026-11-28)), a 4th-order polynomial across track for swaths, and
 `"hindley23"` for planetary-wave-filtered profiles. Every number is an
 option.
 
@@ -616,9 +619,8 @@ bit for bit. (`ds.to_netcdf` from xarray works too, but writes invalid
 Datasets as well, and times come back as `datetime64[ns]`.)
 
 A regridded day of AIRS is 0.6 GB returned and needs about 2.6 GB while
-loading (2007-01-01); IASI is similar. Save to a disk with
-room (on the group's Linux machine, under `~/Data/<you>/`, not your home
-folder).
+loading (2007-01-01); IASI is similar. Save large outputs to a data disk
+with room, not to your home folder.
 
 ## Same option, different behaviour
 
@@ -634,9 +636,9 @@ folder).
   off, and temperatures rounded to whole kelvin (about 0.3 K rms).
 - Limb data keep the type the files give (mostly float64); nadir data are
   float32. Either is far finer than the data's precision.
-- UNVERIFIED: the AIRS and IASI start dates in the loaders, and that IASI's
-  retrieval switches between day and night at the same 96 degree solar zenith
-  angle as AIRS.
+- UNVERIFIED: the IASI start date in the loader (AIRS's, 2002-08-30, is
+  the date of its first daily file), and that IASI's retrieval switches
+  between day and night at the same 96 degree solar zenith angle as AIRS.
 - HIRDLS and MLS times are converted without leap seconds (a few seconds).
 - MLS heights come from a standard atmosphere on MLS's pressure levels.
 - GNSS: the group's merged files hold the same occultation from several

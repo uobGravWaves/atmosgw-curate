@@ -35,8 +35,8 @@ These are the U.S. Naval Observatory's approximate solar coordinates
 0.01-0.1 degrees, ample for the day/night switch.
 
 Day/night: the retrieval uses its day set-up where the angle is below 96
-degrees. 96 degrees is where L. Hoffmann's retrieval switches (per
-C. Wright, 2026-11-25), not a property of the Sun.
+degrees. 96 degrees is where L. Hoffmann's retrieval switches (as stated
+by the group, 2026-11-25), not a property of the Sun.
 
 Origin
 ------
@@ -54,7 +54,8 @@ supplement on opposite sides of the Earth). Tolerances stated in the test.
 
 Status
 ------
-Preliminary. AI-ported (Claude) from the MATLAB; to be reviewed by C. Wright.
+Preliminary. AI-ported (Claude) from the MATLAB; not yet reviewed line by
+line.
 
 Usage
 -----

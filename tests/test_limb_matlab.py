@@ -230,7 +230,8 @@ REAL = {
 
 
 def test_every_reference_case_is_tested(reference):
-    # AIRS and IASI are not ported; the MATLAB reference has no cases for them
+    # AIRS and IASI are read by load_nadir_sounders, not here; the MATLAB
+    # reference has no cases for them
     assert sorted(reference) == sorted(SYNTHETIC + list(REAL))
 
 

@@ -393,16 +393,18 @@ read instead: the first file below `sample_path` whose name ends
 - Files: one per flight,
   `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` in
   `TimeSeries/iagos_<yyyy>/`, unzipped or in a zip archive (`iagos.zip` in
-  the group's archive: 67,321 flights 1994-2024, 13 GB, about 111 GB unzipped).
+  the group's archive: 67,289 flight files, 67,260 flights, 1994-2024, 13 GB,
+  about 111 GB unzipped).
 - Copies of a flight (the same departure time and number) are ranked
-  (C. Wright, 2026-11-27): the newest L2 version in the file name; then the
+  (decided 2026-11-27): the newest L2 version in the file name; then the
   latest `date_modified` (else `date_created`) stated in the file; then
   unzipped before zipped; then search order. An unzipped copy chosen over
   the archive's is silent; any other choice is listed in
   `multiple_matches`. In the group's archive (2026-11-27) 16,578 names carry versions
   3.1.0-3.1.4 and the 50,711 MOZAIC-era `.nc` names carry none (the one
-  checked states no date either). The archive holds 29 flights of January
-  2023 in both `iagos_2022/` and `iagos_2023/`; one copy is read.
+  checked states no date either). The archive holds 29 flights in two
+  year folders (27 of January 2023 in `iagos_2022/` and `iagos_2023/`, 2
+  of December 2021 in `iagos_2021/` and `iagos_2022/`); one copy is read.
 - Variables (every 4 s): `UTC_time` (s since the departure day), `lat`,
   `lon`, `gps_alt_AC`, `baro_alt_AC` (m), `air_press_AC` (Pa),
   `air_temp_AC` and the package's `air_temp_P1` (L2 3.1) or `air_temp_PM`

@@ -1,14 +1,14 @@
 # Design: common data formats
 
 **Status:** design of 2026-11-25, implemented in 0.4-0.5 (format version 1).
-Added after 0.6.0 (CHANGELOG, Unreleased): `data.to_netcdf` with packing
+Added in 0.7.0 (CHANGELOG): `data.to_netcdf` with packing
 (§11) and, on 2026-11-27, profile format versions 2 and 3 (§3), swath
 version 2 (§4) and the trajectory format (§4b); on 2026-11-28,
 `analysis.detrend` (detrending and smoothing; its variables in §4c), the
 state `not_computed` (§6.2), radiosondes to profiles (§8) and
 `analysis.detrend`'s `fill_nan` and `fill_ends` (state `filled`, §4c). Still
 planned, not implemented: the Stockwell wrappers. Points
-marked *agreed* were agreed with C. Wright on 2026-11-25.
+marked *agreed* were agreed on 2026-11-25.
 
 The Curate plan gives "common interfaces and data structures" very high
 priority: every loader's output must be usable by the same Detrender,
@@ -79,7 +79,7 @@ The specification lives in code in `atmosgw/curate/data/`: `formats.py`
   than the data (about 1 K for nadir sounders, about 0.1 K at best for limb
   sounders and GNSS: rough figures, UNVERIFIED), so nothing is lost, and
   memory is half of float64.
-  *Proposal (2026-11-25):* the "profile" format also accepts float64 data
+  *Implemented (2026-11-25, 0.3.5):* the "profile" format also accepts float64 data
   variables, so `load_limb_sounders` keeps its values exactly as loaded
   (most of its readers give float64); the validator checks this per format.
 - **Coordinates and distances: float64**; times `datetime64[us]`.
@@ -97,7 +97,7 @@ version:
 - **2** (2026-11-27) adds the "hlos_wind" product (Aeolus), which needs
   `hlos_wind` and `line_of_sight_azimuth` instead of `temperature`, so
   would fail a version 1 check.
-- **3** (2026-11-27) follows a rule set by C. Wright for every format:
+- **3** (2026-11-27) follows a rule decided for every format:
   return temperature, pressure and the three winds where present, and say
   why where not. The winds, and temperature where it is not required, are
   therefore tracked in `availability`. Pressure stays required.
@@ -132,7 +132,7 @@ profile's first and last value), `no_observation` (every other NaN),
 `extrapolated` (with `extrapolate`), `derived` (estimated pressure, point by
 point; planetary-wave data, sampled data).
 
-*Proposals:* `product` "temperature" and `characterisation`
+*Implemented:* `product` "temperature" and `characterisation`
 `<instrument>-TEMPERATURE-placeholder/0` for every limb instrument but
 Aeolus ("hlos_wind", `Aeolus-HLOS_WIND-placeholder/0`); `origin`
 "retrieved" for limb temperatures and pressures.
@@ -171,7 +171,7 @@ fixed. `along_track` may have length 0.
 | `source_file`, `source_row` | (along_track) | — | optional |
 | `original_files` | (file) | — | optional |
 | `day_retrieval` | (along_track, cross_track) | — | optional |
-| native geolocation: `native_latitude`, `native_longitude`, `native_time`, `scan_position` | (native_along, native_cross) | — | optional |
+| native geolocation: `native_latitude`, `native_longitude`, `native_time`; `scan_position` | (native_along, native_cross); `scan_position` (native_cross) | — | optional |
 | viewing geometry: `satellite_latitude`, `satellite_longitude`, `satellite_altitude` (km), `view_zenith_angle`, `view_azimuth_angle` (degrees) | (along_track, cross_track) | — | optional; if not in the files, recorded in `availability` (§6.1) |
 
 **Dimensionality metadata** (dataset attributes): `spatial_dims =
@@ -181,7 +181,7 @@ dz]` (NaN where not regular; MATLAB's `Spacing`, reordered), `grid =
 
 ## 4a. Format "time_height", version 1
 
-*Agreed 2026-11-26 (C. Wright): names, one row per time step even where
+*Agreed 2026-11-26: names, one row per time step even where
 times repeat, and wind variables defined now for radars.* Measurements at
 one fixed site, as a time series of profiles.
 
@@ -190,7 +190,8 @@ one fixed site, as a time series of profiles.
 same time keep their file order), with repeated times allowed. *Flagged
 convention:* repeated times make `xr.align` and `merge` on `time` fail;
 the alternative would be a `record` dimension with `time(record)`. ALOMAR
-has repeated time stamps (about 29% of its rows, cause UNVERIFIED).
+has repeated time stamps (about 29% of its rows, all in 2003-2010; cause
+UNVERIFIED).
 
 | Variable | Dimensions | Units | Required |
 |---|---|---|---|
@@ -220,7 +221,7 @@ UNVERIFIED), `pressure` and the winds `not_in_files`. States:
 ## 4b. Format "trajectory", version 1
 
 In-situ measurements along a path: radiosondes and aircraft now, balloons
-later. Agreed with C. Wright on 2026-11-27: it uses the other formats'
+later. Agreed on 2026-11-27: it uses the other formats'
 names, flags, origins and attributes, without a level grid.
 
 **Dimensions:** `flight`, `sample`; optional `file`. One row per flight,
@@ -354,7 +355,7 @@ is a new entry; nothing else changes, and saved files stay readable because
 each carries its own `flag_masks` and `flag_meanings`. uint16 gives 16
 states, uint32 32 (the registry decides the type).
 
-Initial registry (proposal), in four groups:
+The registry (`data/states.py`), in four groups:
 
 | Bit | State | Value | Meaning |
 |---|---|---|---|
@@ -372,9 +373,9 @@ Initial registry (proposal), in four groups:
 | 256 | `filled` | value | filled from neighbours after loading (nadir `fill_gaps`: along track, before regridding; IASI by default), or by `analysis.detrend(fill_nan=...)` in its outputs (linear between two values, or 0 in the perturbation; with `fill_ends`, also 0 in the perturbation beyond a row's first or last value). Carries no "no value" state, so `states.no_value_mask` keeps it; for the nadir loader's `fill_gaps`, how many filled values had been removed as bad and how many were missing is in the variable's `comment`; for `detrend`, the `comment` gives the totals filled and left. A NaN `detrend` output never has it |
 | 512 | `extrapolated` | value | outside the source data's coverage (with `extrapolate`; nadir: also cross-track edge columns taking a segment's edge value) |
 | 1024 | `a_priori_dominated` | value | the retrieval has little information here, as the provider marks it (with `instrument_qc`: HIRDLS negative precision); later perhaps also from the CPs' averaging kernels |
-| 2048 | `qc_incomplete` | value | the provider's quality control could not be completed: a quality field it needs is missing from the file (with `instrument_qc`: MLS); the other rules were applied (added 2026-11-28, C. Wright) |
+| 2048 | `qc_incomplete` | value | the provider's quality control could not be completed: a quality field it needs is missing from the file (with `instrument_qc`: MLS); the other rules were applied (added 2026-11-28) |
 | | **No value: not computed** | | |
-| 4096 | `not_computed` | NaN | the input has a value here, but an analysis step could not compute one: e.g. a missing value within the filter's frame or the fitted row, or the tropopause kink mask (values within 2 km, by default, of a sharp reversal of the temperature gradient; `analysis.detrend`; added 2026-11-28, C. Wright) |
+| 4096 | `not_computed` | NaN | the input has a value here, but an analysis step could not compute one: e.g. a missing value within the filter's frame or the fitted row, or the tropopause kink mask (values within 2 km, by default, of a sharp reversal of the temperature gradient; `analysis.detrend`; added 2026-11-28) |
 
 Several bits can be set together (e.g. `derived` and `extrapolated`). With
 `keep_outliers`, points in the "removed as bad" group keep their values,

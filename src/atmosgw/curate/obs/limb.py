@@ -43,7 +43,8 @@ Options (type, default):
 - ``original_z`` (bool, False): keep the original levels instead of
   interpolating to ``height_scale``.
 - ``keep_outliers`` (bool, False): do not remove outliers (see Science).
-- ``height_scale`` (array, km, 18:0.5:60): heights to interpolate to.
+- ``height_scale`` (array, km, None gives 18:0.5:60): heights to interpolate
+  to.
 - ``height_range`` ((min, max), km, (0, inf)): clips ``height_scale``, or the
   data if ``original_z``.
 - ``lat_range`` ((min, max), (-90, 90)) and ``lon_range`` ((west, east),
@@ -306,8 +307,8 @@ changes are listed in ``docs/quirks.md`` (Q9-Q19), and how the MATLAB
 comparison allows for them in Validation. First released in 0.1.0.
 AI-ported (Claude) from the MATLAB. LIMS, ROMEX, Aeolus and the netCDF
 sampler output are new code, checked as in ``docs/validation.md``. Checked
-by C. Wright on 2026-11-25 by comparing its outputs with the MATLAB
-function's (SABER, HIRDLS); the code has not been reviewed line by line.
+on 2026-11-25 by comparing its outputs with the MATLAB function's (SABER,
+HIRDLS); the code has not been reviewed line by line.
 
 Usage
 -----
@@ -321,7 +322,7 @@ Change log
 2026/11/24 [Claude] added HIRDLS, SABER, MLS, MIPAS, SOFIE and ALOMAR readers
 2026/11/25 [Claude] verbose: a progress line for each variable interpolated
 2026/11/25 [Claude] source indices not interpolated unless file_source (faster)
-2026/11/25 [Claude] status: checked by C. Wright; released in 0.1.0
+2026/11/25 [Claude] status: checked; released in 0.1.0
 2026/11/25 [Claude] shared helpers moved to obs/_common.py (outputs unchanged)
 2026/11/25 [Claude] output in the profile format: state flags, origins, attributes
 2026/11/25 [Claude] states: estimated pressure marked per point; extrapolated
@@ -418,7 +419,8 @@ _READER_QUALIFIED = {"APrioriDominated": "a_priori_dominated",
                      "QcIncomplete": "qc_incomplete"}
 
 # instruments, with the dates and heights they have data for, and their reader
-# (None: not ported yet). Heights are for information only, as in MATLAB.
+# (None: not ported; every instrument has a reader now). Heights are for
+# information only, as in MATLAB.
 INSTRUMENTS = {
     "ACE": {"time_range": (datenum(2004, 1, 35), _FAR), "height_range": (18, 125),
             "reader": _limb_ace_gnss},
@@ -430,7 +432,7 @@ INSTRUMENTS = {
                "reader": _limb_alomar},
     "GNSS": {"time_range": (datenum(2000, 1, 1), _FAR), "height_range": (0, 40),
              "reader": _limb_ace_gnss,
-             # (C. Wright, 2026-11-25: the files are not the provider's raw data)
+             # (confirmed 2026-11-25: the files are not the provider's raw data)
              "preprocessing": "files pre-interpolated to a fixed height grid by C. "
                               "Wright, to reduce their size; positions are missing "
                               "at some levels"},
@@ -761,7 +763,7 @@ def _load_limb_arrays(time_range, instrument, **options):
         levels = np.flatnonzero(np.any(np.isfinite(alt) & ~outside, axis=0))
         outside_requested = outside[:, levels]
         # raw positions out of range, as Q13 (before longitudes are wrapped
-        # below, which made -200 160; C. Wright, 2026-11-28)
+        # below, which made -200 160; decided 2026-11-28)
         contributed["bad_geolocation"] = _native_bad(data)["bad_geolocation"][:, levels]
         if instrument_bad is not None:  # (on the levels kept)
             contributed["instrument_flag"] = instrument_bad[:, levels]

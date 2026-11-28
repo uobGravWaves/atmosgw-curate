@@ -78,8 +78,8 @@ with versions, dates and what was not covered.
 - `load_limb_sounders` matches MATLAB [`get_limbsounders`][get_limbsounders]
   in 37 reference cases (run by `pytest`) and in 1,420 real-data calls
   covering every instrument and year with data (0.3.4): bit-identical or
-  last-bit differences. C. Wright has compared its outputs with MATLAB's;
-  the code has not been reviewed line by line.
+  last-bit differences. Its outputs have been compared with MATLAB's; the
+  code has not been reviewed line by line.
 - `load_nadir_sounders` matches MATLAB [`prep_airs_3d`][prep_airs_3d] for
   AIRS 3-D and IASI 3-D in 11 reference cases and in 878 real-data calls
   (AIRS 2002-2025, IASI 2007-2018; 0.4.1). MATLAB fills in every missing
@@ -87,7 +87,8 @@ with versions, dates and what was not covered.
   IASI gaps of up to 5 along-track rows linearly by default (`fill_gaps`,
   state `filled`; rows of the loaded array: IASI has 2 per 8-s scan), and
   with `fill_gaps="nearest", fill_max_scans=None` matches MATLAB everywhere
-  in the 3 IASI reference cases (each one segment; MATLAB fills across the
+  to rounding (1e-12 K) in the 3 IASI reference cases (each one segment;
+  MATLAB fills across the
   whole loaded array, Python within segments). AIRS 2-D is not compared
   with MATLAB.
 - These MATLAB comparisons check internal arrays (MATLAB names, datenum
@@ -105,13 +106,13 @@ with versions, dates and what was not covered.
 - `load_time_height` (new code) gives the same values, rows and states as
   `load_limb_sounders(..., "ALOMAR", original_z=True)`.
 - The newer readers (LIMS, ROMEX, Aeolus, CrIS and `load_trajectories`;
-  not yet released) have no MATLAB counterpart. They are checked by
+  new in 0.7.0) have no MATLAB counterpart. They are checked by
   known-answer tests on synthetic files, censuses of whole archives, and
   comparisons with ERA5 and the merged GNSS files (CrIS: with AIRS 2-D and
   3-D, and between its two satellites).
 - Data states and the other metadata have no MATLAB counterpart. They are
   checked against shared rules by tests, and are still being reviewed.
-- Deliberate scientific changes from MATLAB (Q1-Q8) are listed with their
+- Deliberate scientific changes from MATLAB (Q1-Q20) are listed with their
   sizes in [`docs/quirks.md`](docs/quirks.md). Reproducing an older result
   needs the MATLAB version named there.
 

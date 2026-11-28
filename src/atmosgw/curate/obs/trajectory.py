@@ -116,8 +116,8 @@ censuses and day-boundary checks: ``docs/validation.md``.
 Status
 ------
 Proposal (format version 1 is a draft for agreement). AI-originated
-(Claude), from the design agreed with C. Wright on 2026-11-27; to be
-reviewed by C. Wright.
+(Claude), from the design agreed on 2026-11-27; not yet reviewed line by
+line.
 
 Usage
 -----

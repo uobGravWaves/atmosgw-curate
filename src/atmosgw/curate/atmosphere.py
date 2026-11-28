@@ -77,8 +77,8 @@ Tolerances stated in the test.
 Status
 ------
 Implements the standard. Written by Claude from the standard's document
-(constants and equations checked against it, as above); to be reviewed by
-C. Wright.
+(constants and equations checked against it, as above); not yet reviewed
+line by line.
 
 Usage
 -----

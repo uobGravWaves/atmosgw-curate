@@ -9,7 +9,8 @@ is exact), Lat linspace(-60, 60, 8), Lon linspace(-157.5, 157.5, 8), and time
 (k - 0.5)/8 of the day.
 
 Differences from the MATLAB checks: the out-of-range date check uses ACE (the
-MATLAB one uses HIRDLS, whose reader is not ported yet); the check of the
+MATLAB one uses HIRDLS, whose reader was not ported when this test was
+written); the check of the
 MATLAB helper list_non_modal_size has no Python counterpart.
 
 Tolerances: 1e-9 (K, km, degrees) for values that are exact in exact

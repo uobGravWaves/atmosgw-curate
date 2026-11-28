@@ -26,9 +26,9 @@ src/atmosgw/curate/
     solar.py                  solar zenith angle; AIRS/IASI day-night switch
     readers.py                find files; read .mat, HDF5 and netCDF files
     data/         data formats, data states, validate, to_profiles,
-                  to_netcdf/load_netcdf (proposal)
-    obs/          instrument loaders: load_limb_sounders, load_nadir_sounders
-                  (preliminary), load_time_height, load_trajectories
+                  to_netcdf/load_netcdf
+    obs/          instrument loaders: load_limb_sounders, load_nadir_sounders,
+                  load_time_height, load_trajectories
     instrument/   instrument characterisations (CPs)        (planned)
     context/      global context (GC) interface             (planned)
     analysis/     detrending and smoothing (detrend, smooth);
@@ -120,8 +120,9 @@ module.
   versions on Python 3.11, 3.12 and 3.13 (Linux and Windows), and with the
   latest versions on 3.11 and 3.13 (Linux).
 - Tests that compare against MATLAB reference outputs find them in
-  `reference_dir`, set in the settings file of `README.md` ("Where the data
-  are"; relative paths are under `data_dir`). They skip if it is not set or
+  `reference_dir`, set in the settings file described in `README.md`
+  ("Where the data are"; the entry itself is described in
+  `help(atmosgw.curate.paths)`; relative paths are under `data_dir`). They skip if it is not set or
   the data are absent; a skip is not a pass.
 - State the tolerance in every numerical comparison.
 

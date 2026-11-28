@@ -112,8 +112,8 @@ the repository.
 Status
 ------
 Proposal (format version 1 is a draft for agreement). AI-originated
-(Claude), from the plan agreed with C. Wright on 2026-11-26; to be reviewed
-by C. Wright.
+(Claude), from the plan agreed on 2026-11-26; not yet reviewed line by
+line.
 
 Usage
 -----

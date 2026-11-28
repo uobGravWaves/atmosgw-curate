@@ -250,7 +250,8 @@ true along- and cross-track distance returned as the grid's distances to
 
 Status
 ------
-Preliminary. AI-ported (Claude) from the MATLAB; to be reviewed by C. Wright.
+Preliminary. AI-ported (Claude) from the MATLAB; not yet reviewed line by
+line.
 
 Usage
 -----
@@ -373,7 +374,7 @@ INSTRUMENTS["IASI"] = {
     # exactly 100 K is the retrieval's lower bound, not a measurement: the
     # files are float32 and never below 100.0 K, and 100.0 occurs in whole
     # bad profiles (2010-07-01: 30,805 points in 6,467 profiles); removed as
-    # outside_physical_range (C. Wright, 2026-11-25; UNVERIFIED with L. Hoffmann)
+    # outside_physical_range (decided 2026-11-25; UNVERIFIED with L. Hoffmann)
     "floor_is_bad": True,
     "not_in_files": INSTRUMENTS["AIRS"]["not_in_files"],
 }

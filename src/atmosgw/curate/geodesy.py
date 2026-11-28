@@ -80,7 +80,7 @@ Tolerances stated in the test.
 
 Status
 ------
-Preliminary. AI-originated (Claude), to be reviewed by C. Wright.
+Preliminary. AI-originated (Claude), not yet reviewed line by line.
 
 Usage
 -----

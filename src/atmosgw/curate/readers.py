@@ -6,8 +6,10 @@ wildcard pattern anywhere below a folder, and read MATLAB ``.mat`` files.
 
 Inputs and outputs
 ------------------
-``find_files(root, pattern, case_sensitive=False)``: list of paths (str) of
-files, and folders, below ``root`` whose path matches ``pattern``.
+``find_files(root, pattern, case_sensitive=False, listing=None)``: list of
+paths (str) of files, and folders, below ``root`` whose path matches
+``pattern``. ``listing``: ``list_tree(root)``, to search a folder many times
+without listing it again (the same result).
 
 ``read_mat(path)``: dict of the variables in a ``.mat`` file.
 
@@ -78,7 +80,7 @@ loader test that reads files found by a pattern.
 
 Status
 ------
-Preliminary. AI-originated (Claude), to be reviewed by C. Wright.
+Preliminary. AI-originated (Claude), not yet reviewed line by line.
 
 Usage
 -----

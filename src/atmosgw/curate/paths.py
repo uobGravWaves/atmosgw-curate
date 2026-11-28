@@ -59,10 +59,10 @@ Origin
 ------
 ``local_data_dir`` replaces ``cjwtools.paths.local_data_dir`` (python-common,
 C. Wright), which chose the folder from the computer's name and so worked only
-on the author's machines. Lookup design agreed with C. Wright, 2026-11-23.
+on the author's machines. Lookup design agreed 2026-11-23.
 ``dataset_dir`` and ``reference_dir`` replace the folder names written into
 the group's MATLAB loaders (e.g. ``[LocalDataDir,'/SABER/raw/']`` in
-``get_limbsounders``); design agreed with C. Wright, 2026-11-24.
+``get_limbsounders``); design agreed 2026-11-24.
 
 Validation
 ----------
@@ -74,7 +74,7 @@ folder set, relative and unset.
 
 Status
 ------
-Preliminary. AI-originated (Claude), to be reviewed by C. Wright.
+Preliminary. AI-originated (Claude), not yet reviewed line by line.
 
 Usage
 -----

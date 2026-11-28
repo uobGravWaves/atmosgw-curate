@@ -90,9 +90,9 @@ as ``datetime64[us]`` and checks the result with ``data.validate``
 Origin
 ------
 New code (no MATLAB equivalent), from the design in
-``docs/design/data_formats.md`` section 11 (agreed with C. Wright,
-2026-11-25), with packing of positions and heights and the names ``clobber``
-and ``load_netcdf`` agreed with C. Wright on 2026-11-26.
+``docs/design/data_formats.md`` section 11 (agreed 2026-11-25), with
+packing of positions and heights and the names ``clobber`` and
+``load_netcdf`` agreed on 2026-11-26.
 
 Validation
 ----------
@@ -110,8 +110,8 @@ half again packed.
 
 Status
 ------
-Proposal. AI-originated (Claude), from the design agreed with C. Wright; to
-be reviewed by C. Wright.
+Proposal. AI-originated (Claude), from the agreed design; not yet reviewed
+line by line.
 
 Usage
 -----

@@ -122,10 +122,10 @@ Swaths and time_height: reshaping only, apart from the pressure estimate
 (``atmosphere``, U.S. Standard Atmosphere 1976 [R1]).
 
 Trajectories: the default 50 m grid is the spacing used by Moffat-Griffin
-et al. for radiosondes (the paper was not checked here:
-UNVERIFIED). Pressure is interpolated in
-log(pressure), exact for an isothermal layer in geopotential height (R3 of
-``docs/theory/relations.md``; DWD heights are geopotential). Limitation:
+et al. for radiosondes (confirmed by the group (2026-11-28)). Pressure is
+interpolated in log(pressure), exact for an isothermal layer in geopotential
+height (R3 of ``docs/theory/relations.md``; DWD heights are geopotential).
+Limitation:
 putting 1-s sonde samples (about 10 m apart: DWD 2020, 2024) on a 50 m grid
 by linear interpolation neither averages nor filters them, so structure finer than
 the grid is aliased onto it rather than removed; a layer average would
@@ -145,7 +145,7 @@ profiles, burst, wiggles, gaps, the dateline, the grid options).
 
 Status
 ------
-Proposal. AI-originated (Claude); to be reviewed by C. Wright.
+Proposal. AI-originated (Claude); not yet reviewed line by line.
 
 Usage
 -----

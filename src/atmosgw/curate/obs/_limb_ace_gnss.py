@@ -38,7 +38,7 @@ reads the files as they are; Q9-Q11 in ``docs/quirks.md``):
   positions and a good time (if any), the finest original vertical
   resolution (smallest median ``PTRes``: UCAR about 0.1, JPL 0.4, ROM SAF
   1.2, units not stated in the files), the first in the file if equal
-  (decided by C. Wright, 2026-11-26). In practice UCAR or ROM SAF is kept
+  (decided 2026-11-26). In practice UCAR or ROM SAF is kept
   over JPL, and UCAR over ROM SAF.
 """
 
