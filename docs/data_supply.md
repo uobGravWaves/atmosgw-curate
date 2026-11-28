@@ -213,7 +213,7 @@ read instead: the first file below `sample_path` whose name ends
     (K), radiances, gradients, mixing ratios, `geo_heights` (km); fill 1e24.
     `zt_std` is geometric height and `geo_heights` geopotential
     (hypsometric check, 1978-11-08).
-- Checked: the 201 files of 1978-10-25 to 1979-05-28 on eepc-0184. Every
+- Checked: the 201 files of 1978-10-25 to 1979-05-28 in the group's archive. Every
   header is in range, the User's Guide example is reproduced, and each of
   the 630,053 scans is returned once over the 214 days they cover. The
   files of 1978-12-01 to 12-06 also have `idn` 0, which the guide does not
@@ -232,7 +232,7 @@ read instead: the first file below `sample_path` whose name ends
   `is_bad`, `filestamp`. No global attributes.
 - `altitude` is geometric height. The files do not say so: it follows from
   the hypsometric and ERA5 checks (`docs/validation.md`).
-- Checked: the 15 files on eepc-0184, every day 2022-09-01 to 11-30
+- Checked: the 15 files in the group's archive, every day 2022-09-01 to 11-30
   (3,126,854 profiles, about 34,000 a day), against the merged GNSS files
   (the same occultations: median differences -0.26 to +0.08 K) and ERA5.
 - Left as distributed: about 0.1% of profiles not marked `is_bad` exceed
@@ -299,7 +299,7 @@ read instead: the first file below `sample_path` whose name ends
   a 4th-order polynomial fitted across track to each row (to 1e-4 K in the
   daily files checked).
 - Checked: test copies (granule files, 2020-01-20) and the daily files of
-  2016-01-01 and 2019-01-01 (not kept on eepc-0184; `docs/validation.md`).
+  2016-01-01 and 2019-01-01 (not kept in the group's archive; `docs/validation.md`).
 - Provenance: L. Hoffmann's AIRS brightness-temperature perturbation files,
   published at
   <https://datapub.fz-juelich.de/slcs/airs/gravity_waves/data/perturbation/>
@@ -323,7 +323,7 @@ read instead: the first file below `sample_path` whose name ends
 **CrIS 2-D brightness temperatures** (SNPP, NOAA-20; folder `CrIS`)
 
 - Files: one per day and satellite, `pert_cris_<sat>_yyyy_ddd.nc` (`<sat>`
-  `snpp` or `j1`, NOAA-20), anywhere below the folder (on eepc-0184
+  `snpp` or `j1`, NOAA-20), anywhere below the folder (in the group's archive
   `CRIS/hoffmanns/2016/`, `2019/SNPP/`, `2019/J1/`); netCDF. Chosen with the
   option `satellite` ("SNPP", the default, or "NOAA-20").
 - Variables: [NTRACK x NXTRACK x NFOV] (usually 10,800 scans a day, every
@@ -392,14 +392,14 @@ read instead: the first file below `sample_path` whose name ends
 
 - Files: one per flight,
   `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` in
-  `TimeSeries/iagos_<yyyy>/`, unzipped or in a zip archive (`iagos.zip` on
-  eepc-0184: 67,321 flights 1994-2024, 13 GB, about 111 GB unzipped).
+  `TimeSeries/iagos_<yyyy>/`, unzipped or in a zip archive (`iagos.zip` in
+  the group's archive: 67,321 flights 1994-2024, 13 GB, about 111 GB unzipped).
 - Copies of a flight (the same departure time and number) are ranked
   (C. Wright, 2026-11-27): the newest L2 version in the file name; then the
   latest `date_modified` (else `date_created`) stated in the file; then
   unzipped before zipped; then search order. An unzipped copy chosen over
   the archive's is silent; any other choice is listed in
-  `multiple_matches`. On eepc-0184 (2026-11-27) 16,578 names carry versions
+  `multiple_matches`. In the group's archive (2026-11-27) 16,578 names carry versions
   3.1.0-3.1.4 and the 50,711 MOZAIC-era `.nc` names carry none (the one
   checked states no date either). The archive holds 29 flights of January
   2023 in both `iagos_2022/` and `iagos_2023/`; one copy is read.
@@ -434,7 +434,7 @@ read instead: the first file below `sample_path` whose name ends
   `PALT_RVS` (m) and about 150 more (some at 2, 4, 20 or 64 per second).
 - Copies: of several copies of a flight, the one with the highest core
   version (`_v<nnn>_`), then the highest revision (`_r<rev>_`), is read.
-- Checked: the 27 flights of 2025-07-09 to 2025-08-01 on eepc-0184 (v005,
+- Checked: the 27 flights of 2025-07-09 to 2025-08-01 in the group's archive (v005,
   revision 0, processing software 25.0.0); three days against ERA5.
 - Provenance: FAAM core data (the files state the UK Government Open
   Licence); placeholder, to be updated later: where these copies were

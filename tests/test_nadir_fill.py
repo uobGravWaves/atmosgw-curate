@@ -1,7 +1,7 @@
 """Known-answer tests for fill values and bad times in nadir files (AIRS, IASI).
 
 The files declare no fill values; obs._common.nadir_fill_to_nan sets them to
-NaN (census of the eepc-0184 archive, 2026-11-26): -999 (padded AIRS daily-file
+NaN (census of the group's archive, 2026-11-26): -999 (padded AIRS daily-file
 granules), -9999 AIRS positions, latitude = longitude = 0 and zero times
 (IASI, one AIRS granule), stray pixel times and misdated scans. Synthetic files
 only; states, counts and NaN patterns are exact.

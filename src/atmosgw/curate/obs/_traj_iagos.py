@@ -6,7 +6,7 @@ flight, 1994-2024.
 Files: ``IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<version>].nc[4]``
 (departure time and a two-digit number), in ``TimeSeries/iagos_<yyyy>/``.
 Files anywhere below the folder are read, unzipped or from zip archives (in
-memory; on eepc-0184 ``IAGOS/iagos.zip``, the version used in Wright et al.
+memory; in the group's archive ``IAGOS/iagos.zip``, the version used in Wright et al.
 (2024, ACP; UNVERIFIED: reference not checked here)). Copies of a flight
 (same departure time and number) are ranked: newest L2 version (file name),
 then newest date in the file (``date_modified``, else ``date_created``),

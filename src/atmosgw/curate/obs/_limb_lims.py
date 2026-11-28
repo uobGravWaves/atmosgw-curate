@@ -13,7 +13,7 @@ the standard pressure grid (1000 to 0.001 mb), top level first.
   (e.g. ``gt2`` and ``icloud`` as ``0.00100``) and the time has blanks
   (``0: 2: 8``), so it is read by column (``HEADER_COLUMNS``), not by
   splitting on blanks. The columns were found from the files: every header
-  of the 201 files held on eepc-0184 parses to values in range.
+  of the 201 files held in the group's archive parses to values in range.
 - Level lines: ``dang_std zt_std pt_std tt_std rad_std1..6 tg_std1..2
   qmix_std1..5 geo_heights`` (``LEVEL_NAMES``); 1e24 is missing (NaN).
 

@@ -3,11 +3,11 @@ Nadir-sounder reader for CrIS 2-D brightness temperatures (L. Hoffmann's
 daily perturbation files), for SNPP and NOAA-20.
 
 Files, below the CrIS folder (``datasets.toml``, ``CrIS``):
-``pert_cris_<sat>_<yyyy>_<ddd>.nc`` anywhere below it (on eepc-0184
+``pert_cris_<sat>_<yyyy>_<ddd>.nc`` anywhere below it (in the group's archive
 ``2016/`` for SNPP, ``2019/SNPP/`` and ``2019/J1/``), ``<sat>`` "snpp" or
 "j1" (NOAA-20), one per day: dimensions ``NTRACK`` (scans: usually 10,800
 a day, every 8 s, the first with a mean time of 00:00:12.88 in all 90 files
-on eepc-0184; SNPP 2016-01-17 has 8,820, with a 4.6-hour gap),
+in the group's archive; SNPP 2016-01-17 has 8,820, with a 4.6-hour gap),
 ``NXTRACK`` (30 fields of regard, FOR, across
 the scan) and ``NFOV`` (the 9 fields of view, FOV, of each FOR); per
 footprint ``time`` (seconds since 2000-01-01T00:00Z; the same for the 9 FOVs

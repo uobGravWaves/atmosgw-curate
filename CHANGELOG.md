@@ -331,7 +331,7 @@ reference outputs.
   in `docs/quirks.md` and `docs/validation.md`). Later releases fix
   problems found in review that the MATLAB loaders share. [Claude]
 - Nadir: fill values and impossible times in the AIRS and IASI files (none
-  declared as `_FillValue`; census of every file on eepc-0184) now become NaN
+  declared as `_FillValue`; census of every file in the group's archive) now become NaN
   instead of being read as data: -999 (30,355 padded AIRS daily-file
   granules), -9999 AIRS positions (missing scans, 1,071 granules), latitude =
   longitude = 0 and zero times (IASI, 357 files with temperatures; one AIRS
