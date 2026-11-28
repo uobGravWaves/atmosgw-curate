@@ -97,7 +97,8 @@ with versions, dates and what was not covered.
   `prep_airs_3d` (11 AIRS and IASI cases): within 7e-13 K at array level
   (float64), and within float32 rounding in the Dataset. `skip_nan`, chains,
   the tropopause kink mask and `fill_nan` (NaN between two values filled,
-  linearly or with 0, state `filled`; off by default) are new code, checked
+  linearly or with 0, and with `fill_ends` the perturbation's ends set to
+  0; state `filled`; off by default) are new code, checked
   by known-answer tests.
   Unlike MATLAB's `gwanalyse_limb`, it does not regularise heights itself:
   by default it refuses irregular spacing (`require_regular`).

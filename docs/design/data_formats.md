@@ -6,7 +6,7 @@ Added after 0.6.0 (CHANGELOG, Unreleased): `data.to_netcdf` with packing
 version 2 (§4) and the trajectory format (§4b); on 2026-11-28,
 `analysis.detrend` (detrending and smoothing; its variables in §4c), the
 state `not_computed` (§6.2), radiosondes to profiles (§8) and
-`analysis.detrend`'s `fill_nan` (state `filled`, §4c). Still
+`analysis.detrend`'s `fill_nan` and `fill_ends` (state `filled`, §4c). Still
 planned, not implemented: the Stockwell wrappers. Points
 marked *agreed* were agreed with C. Wright on 2026-11-25.
 
@@ -59,8 +59,9 @@ The specification lives in code in `atmosgw/curate/data/`: `formats.py`
   only, as MATLAB fills IASI): a filled value has the state `filled` and no
   "no value" state, and the numbers filled are in the variable's `comment`.
   The same rule holds for `analysis.detrend(fill_nan=...)` (off by
-  default), which fills NaN between two values in its outputs; its
-  `comment` gives the totals filled and left.
+  default), which fills NaN between two values in its outputs (with
+  `fill_ends`, also 0 in the perturbation beyond a row's first or last
+  value); its `comment` gives the totals filled and left.
   No fill values in outputs.
 - Source indices (rows, profiles, files): 1-based, as stored in the data.
 - Signs and wave conventions: as `CONTRIBUTING.md` (upward propagation
@@ -368,7 +369,7 @@ Initial registry (proposal), in four groups:
 | 64 | `instrument_flag` | NaN | the instrument's own QC marks it bad (limb, with `instrument_qc`: MLS, its data quality documents' rules; SOFIE, outside the endorsed 15-88 km; ROMEX `is_bad`; Aeolus `valid` 0. Trajectories, always: IAGOS validity flags 3 and 7, FAAM non-zero flags) |
 | | **Value present, but qualified** | | |
 | 128 | `derived` | value | computed, not measured or retrieved (e.g. pressure from height) |
-| 256 | `filled` | value | filled from neighbours after loading (nadir `fill_gaps`: along track, before regridding; IASI by default), or by `analysis.detrend(fill_nan=...)` in its outputs (linear between two values, or 0 in the perturbation). Carries no "no value" state, so `states.no_value_mask` keeps it; for the nadir loader's `fill_gaps`, how many filled values had been removed as bad and how many were missing is in the variable's `comment`; for `detrend`, the `comment` gives the totals filled and left. A NaN `detrend` output never has it |
+| 256 | `filled` | value | filled from neighbours after loading (nadir `fill_gaps`: along track, before regridding; IASI by default), or by `analysis.detrend(fill_nan=...)` in its outputs (linear between two values, or 0 in the perturbation; with `fill_ends`, also 0 in the perturbation beyond a row's first or last value). Carries no "no value" state, so `states.no_value_mask` keeps it; for the nadir loader's `fill_gaps`, how many filled values had been removed as bad and how many were missing is in the variable's `comment`; for `detrend`, the `comment` gives the totals filled and left. A NaN `detrend` output never has it |
 | 512 | `extrapolated` | value | outside the source data's coverage (with `extrapolate`; nadir: also cross-track edge columns taking a segment's edge value) |
 | 1024 | `a_priori_dominated` | value | the retrieval has little information here, as the provider marks it (with `instrument_qc`: HIRDLS negative precision); later perhaps also from the CPs' averaging kernels |
 | 2048 | `qc_incomplete` | value | the provider's quality control could not be completed: a quality field it needs is missing from the file (with `instrument_qc`: MLS); the other rules were applied (added 2026-11-28, C. Wright) |

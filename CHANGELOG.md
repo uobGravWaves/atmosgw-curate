@@ -53,6 +53,14 @@ reference outputs.
   grid it fills 42,705 values (6.9 % of those present after; the mask
   removes 42,759). `detrend` outputs that are NaN no longer keep an input's
   `filled` (e.g. from the IASI gap fill). [Claude]
+- `analysis.detrend(fill_ends=False)`: with `fill_nan`, `fill_ends=True`
+  also sets to 0 every NaN of the perturbation beyond a row's first or last
+  value (within segments; either method, nothing extrapolated), as MATLAB's
+  `gwanalyse_limb` before its S-transform; the background is not filled
+  there, a row with no value is left NaN, and `fill_max_points` and
+  `bad_geolocation` apply as to interior runs. End values are counted
+  separately (warning, `detrending` attribute, `comment`). With the default
+  `False`, outputs are unchanged. [Claude]
 - `load_nadir_sounders`: new options `fill_gaps` (None: the instrument's
   default, IASI `"linear"`, others `"none"`; or `"linear"`, `"nearest"`,
   `"none"`) and `fill_max_scans` (5 along-track rows, not 8-s scans: IASI has
