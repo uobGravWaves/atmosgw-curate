@@ -55,9 +55,9 @@ testing and counting states, CF attributes, availability text);
 
 Status
 ------
-Proposal (the state list is a draft for agreement). AI-originated
-(Claude), from the design agreed with C. Wright on 2026-11-25; to be
-reviewed by C. Wright.
+Proposal (the state list is a draft). AI-originated (Claude), from the
+design in ``docs/design/data_formats.md`` (2026-11-25); to be reviewed by
+C. Wright.
 
 Usage
 -----
@@ -74,7 +74,9 @@ Change log
 2026/11/25 [Claude] descriptions match the shared rules; counts_text
 2026/11/26 [Claude] docstring: Validation names the existing tests
 2026/11/27 [Claude] descriptions: trajectories; instrument_flag rules referenced
-2026/11/28 [Claude] qc_incomplete (bit 2048), agreed with C. Wright
+2026/11/28 [Claude] qc_incomplete (bit 2048)
+2026/11/28 [Claude] not_computed (bit 4096), for analysis steps
+2026/11/28 [Claude] filled: set by the nadir fill_gaps step
 
 """
 
@@ -112,7 +114,8 @@ STATES = (
     State("derived", 128, False, "qualified value",
           "computed, not measured or retrieved (e.g. pressure from height)"),
     State("filled", 256, False, "qualified value",
-          "filled from neighbours after loading"),
+          "filled from neighbours after loading (nadir fill_gaps); carries "
+          "no 'no value' state"),
     State("extrapolated", 512, False, "qualified value",
           "outside the source data's coverage (only on values that exist)"),
     State("a_priori_dominated", 1024, False, "qualified value",
@@ -122,6 +125,10 @@ STATES = (
           "the provider's quality control could not be completed for this "
           "value: a quality field it needs is missing from the file (MLS); "
           "the other rules were applied"),
+    State("not_computed", 4096, True, "not computed",
+          "the input has a value here, but an analysis step could not compute "
+          "one: e.g. a missing value within the filter's frame or the fitted "
+          "row, or the tropopause kink mask (analysis.detrend)"),
 )
 
 FLAG_DTYPE = np.uint16  # 16 states; change to uint32 if more are ever needed

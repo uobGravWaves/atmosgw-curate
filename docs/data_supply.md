@@ -43,7 +43,16 @@ a warning, and the choice is listed in the output attribute
 
 A file at its usual path is used without looking further, except for IASI,
 whose files of a day are gathered from its day folder and anywhere else
-below the IASI folder (files in another day's folder are left out). Do not
+below the IASI folder (files in another day's folder are left out). IASI
+searches in a chain: the day's usual folder, then everything outside day
+folders; the whole folder tree is walked only as a backup, when a day
+requested (not one of the padding days either side, which are read because
+orbits cross midnight) still has no file, so a file in a sub-folder of a day
+folder is found only then. The chain takes about 0.02 s per load and the
+whole walk about 0.5 s (2026-11-28, a mid-archive day and the archive's
+first day, 2007-05-29, which before this rule also walked the whole tree
+because its padding day before has no file); on the 10 days tested both
+found the same files. Do not
 keep two copies of a product (e.g. two versions) under one folder unless
 you want this choice made for you.
 

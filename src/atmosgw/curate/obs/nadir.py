@@ -62,6 +62,26 @@ Options (type, default; MATLAB name):
   **settings) -> bool``, or ``"none"``; see ``obs._screen``. Recorded in the
   ``screen`` attribute. Data read beyond the request for the screen are
   listed in ``files_read``.
+- ``fill_gaps`` (str, None): fill NaN values along track before regridding
+  (MATLAB fills IASI with ``fillmissing(..., 'nearest', 3)``); None uses the
+  instrument's default (IASI ``"linear"``; AIRS and CrIS ``"none"``).
+  ``"linear"``: linear in along-track row number between the nearest values
+  either side; ``"nearest"``: the nearest row's value (a tie: the later
+  row); ``"none"``. Along-track rows of the loaded array, not 8-s scans: IASI
+  has 2 rows per scan, CrIS 3, AIRS 1. For each cross-track position and
+  level of the main variable (not ``additional_vars``, nor the producer's
+  perturbation and variance of 2-D products, which stay NaN where the main
+  variable had no value), within a segment only; at a segment's ends, the
+  nearest value. Values with ``bad_geolocation`` are never filled. Filled
+  values have the state ``filled`` only (see Science); their number, split
+  into values removed as bad and values missing, is in the main variable's
+  ``comment``, and the choice in the attribute ``gap_fill``. Warns if more
+  than 5 % of all the values loaded (the whole load) are filled; MATLAB's
+  ``IasiFracBad`` test is also over the whole call, but counts the NaN
+  values before filling.
+- ``fill_max_scans`` (int, 5): a run of more than this many successive
+  missing along-track rows (at one position and level) is not filled, all of
+  it; None: no limit (as MATLAB).
 - ``day_night`` (bool, False; ``DayNightFlag``): add ``day_retrieval``.
 - ``keep_native_geolocation`` (bool, False; ``KeepOldTime`` for time): also
   return the positions and times before regridding.
@@ -95,8 +115,9 @@ pressure: ``not_measured``).
 Attributes recording the load, as ``load_limb_sounders`` (``files_read``,
 ``source_versions``: AIRS and IASI files state none; ``files_not_found`` and
 ``files_without_data``, warned; ``multiple_matches``, ``options`` ...), plus
-``grid``, ``grid_spacing_km``, ``spatial_dims``, ``screen`` and
-``geolocation`` (how the positions were made; see below). With
+``grid``, ``grid_spacing_km``, ``spatial_dims``, ``screen``, ``gap_fill``
+(e.g. "linear(max_scans=5)", or "none") and ``geolocation`` (how the
+positions were made; see below). With
 ``file_source``, ``original_file_version`` is beside ``original_files``.
 
 Positions of a regridded swath (Q14 in ``docs/quirks.md``): each value's
@@ -107,8 +128,13 @@ value, the regular grid's own position. ``distance_along`` and
 middle scan position, across from the middle of each scan). The cross-track
 axis is the median over all scans that can be placed; scans less than half
 or more than 1.5 times the instrument's nominal width (AIRS 1785 km, IASI
-2125 km) cannot be placed (``bad_geolocation``);
-cross-track points up to half a grid step beyond a segment's own edge take
+2125 km) cannot be placed (``bad_geolocation``). With ``dx_cross`` the axis
+is the middle of its range (not the reference pixel: 5.0 km from it for AIRS
+2007-01-01 granule 240 and 2007-01-02 granule 1) plus and minus whole steps,
+one point exactly on the middle (where the data are best), all within the
+range, for CrIS too (MATLAB: from the edge pixel, min:step:max; Q20); the
+``n_cross`` axis runs from edge to edge.
+Cross-track points up to half a grid step beyond a segment's own edge take
 its edge value (``extrapolated``). A segment with part of a granule gets rows
 in proportion to its scans, so its spacing is that of whole granules;
 ``grid_spacing_km`` gives the median over segments.
@@ -177,8 +203,12 @@ Science
   interquartile ranges beyond the quartiles of their height level within a
   10-minute window, day and night separately; AIRS none; see
   ``obs._screen``). Unless ``keep_outliers``, bad values are NaN before
-  regridding, so a regridded point is NaN if any input it uses is. Regridded
-  points take the states of the inputs they use (the OR of the flags of
+  regridding, so a regridded point is NaN if any input it uses is (unless
+  ``fill_gaps`` has filled it: ``filled``, and none of the "no value" states,
+  neither ``missing`` nor the "removed as bad" one that explained the gap, so
+  ``states.no_value_mask`` keeps it; how many filled values had been removed
+  as bad and how many were missing is in the main variable's ``comment``).
+  Regridded points take the states of the inputs they use (the OR of the flags of
   every input point with a non-zero weight); NaN points with no other state
   (outside the input) are ``no_observation``.
 - Day/night: ``solar.day_retrieval`` (solar zenith angle < 96 degrees, where
@@ -195,17 +225,24 @@ Validation
 (MATLAB-like names and arrays, datenum times) against the MATLAB reference
 outputs of ``test_prep_airs_3d.m`` (reference file, MATLAB commit and
 tolerances in the test's docstring): AIRS 2007-01-01 cases; IASI 2007-11-06
-and 07 cases with ``screen="pooled"``, identical wherever Python has a value
-(MATLAB fills in every NaN from the nearest point along track, screened
-points and NaNs already in the files alike; Python leaves them NaN with their
-state). A by-hand sweep at 0.4.1 compared the same layer on 878 real-data
-calls (AIRS 3-D 2002-2025, IASI 3-D 2007-2018): no unexplained differences.
+and 07 cases with ``screen="pooled"``: with ``fill_gaps="none"`` identical
+wherever Python has a value (MATLAB fills in every NaN from the nearest point
+along track, screened points and NaNs already in the files alike), and with
+``fill_gaps="nearest", fill_max_scans=None`` identical everywhere (ties to
+the earlier row instead would change 76 of the 103 filled values of the
+load-only case). That holds where the load is one segment, as in the three
+reference cases: the fill works within a segment of placeable scans, while
+MATLAB's ``fillmissing`` works across the whole loaded array. A by-hand
+sweep at 0.4.1 compared the same layer on 878 real-data calls (AIRS 3-D
+2002-2025, IASI 3-D 2007-2018): no unexplained differences.
 Not compared with MATLAB: the AIRS granule-file reader, the default IASI
 screen, AIRS 2-D, several options, and the fill handling added after the
 sweep. Full record: ``docs/validation.md`` in the repository.
 ``tests/test_nadir_known.py``, ``tests/test_nadir_iasi.py``,
 ``tests/test_nadir_airs2d.py``, ``tests/test_nadir_2d.py``,
-``tests/test_nadir_fill.py`` and ``tests/test_nadir_cris.py``: known answers
+``tests/test_nadir_fill.py``, ``tests/test_nadir_gapfill.py`` (gap filling,
+the centred ``dx_cross`` axis, the IASI file search) and
+``tests/test_nadir_cris.py``: known answers
 and format checks on synthetic files (CrIS: a field linear in position
 reproduced by the footprint regridding to 1e-3 K, and fields linear in the
 true along- and cross-track distance returned as the grid's distances to
@@ -243,9 +280,11 @@ Change log
 2026/11/27 [Claude] CrIS 2-D (SNPP, NOAA-20): satellite option; footprint regridding
 2026/11/27 [Claude] AIRS 2-D also from L. Hoffmann's published daily files
 2026/11/28 [Claude] review: IASI, CrIS split at 12 s gaps; CrIS empty FORs by fixed rule
+2026/11/28 [Claude] fill_gaps (IASI default linear, state filled); centred dx_cross axis
 
 """
 
+import numbers
 import os
 import re
 import warnings
@@ -327,6 +366,10 @@ INSTRUMENTS["IASI"] = {
     "scan_width_km": 2125.0,
     "characterisation": {"3d": "IASI-3D-placeholder/0"},
     "screen": ("rolling", {}),
+    # gaps (screened points, NaN in the files) filled along track, as MATLAB
+    # fills every one (fillmissing 'nearest'); linear here, runs of at most
+    # 5 along-track rows (2.5 scans) by default (decided 2026-11-28)
+    "fill_gaps": "linear",
     # exactly 100 K is the retrieval's lower bound, not a measurement: the
     # files are float32 and never below 100.0 K, and 100.0 occurs in whole
     # bad profiles (2010-07-01: 30,805 points in 6,467 profiles); removed as
@@ -378,6 +421,8 @@ def load_nadir_sounders(
     extrapolate=False,
     keep_outliers=False,
     screen=None,
+    fill_gaps=None,
+    fill_max_scans=5,
     channels=None,
     satellite=None,
     day_night=False,
@@ -513,6 +558,45 @@ def _load_nadir_arrays(time_range, instrument, **options):
     gap |= placeable[1:] != placeable[:-1]
     data["Segment"] = 1.0 + np.concatenate([[0.0], np.cumsum(gap)]) if n_rows else (
         np.empty(0))
+
+    # gaps filled along track (fill_gaps; IASI by default), at MATLAB's stage:
+    # after the screen, before regridding; within segments of placeable scans
+    most = settings["fill_max_scans"]
+    settings["fill_text"] = (settings["fill_gaps"] if settings["fill_gaps"] == "none"
+                             else f"{settings['fill_gaps']}(max_scans={most})")
+    if settings["fill_gaps"] != "none" and n_rows:
+        data["Temp"] = np.asarray(data["Temp"], dtype=float)
+        # producer variables (DerivedVars, e.g. AIRS 2-D perturbations) are not
+        # filled: blanked where the main variable has no value before the fill
+        if data.get("DerivedVars") and not settings["keep_outliers"]:
+            gone = states.no_value_mask(flags)
+            for key in data["DerivedVars"]:
+                data[key] = np.where(gone, np.nan, np.asarray(data[key], dtype=float))
+        n_filled, n_left, n_bad = _fill_along_track(
+            data["Temp"], flags, data["Segment"], placeable, settings["fill_gaps"],
+            most)
+        total = int(data["Temp"].size)
+        rule = ("linearly in along-track row number between the nearest values "
+                "either side" if settings["fill_gaps"] == "linear"
+                else "from the nearest along-track row")
+        limit = "" if most is None else f", runs of at most {most} along-track rows"
+        text = (f"gaps filled along track {rule} (at a segment's ends: the nearest "
+                f"value; within segments{limit}): {n_filled} of {total} values "
+                f"({100 * n_filled / max(total, 1):.2f} %; {n_bad} removed as bad, "
+                f"e.g. screened or out of range, {n_filled - n_bad} missing), "
+                "state 'filled'")
+        if n_left:
+            longer = "" if most is None else "in longer runs or "
+            text += (f"; {n_left} NaN values {longer}at a position and level with "
+                     "no value in their segment left as they were")
+        notes = settings["record"]["notes"]
+        notes["Temp"] = f"{notes['Temp']}; {text}" if notes.get("Temp") else text
+        if n_filled > 0.05 * total:
+            warnings.warn(
+                f"{100 * n_filled / total:.1f} % of the {settings['instrument']} "
+                "values loaded were filled along track (fill_gaps="
+                f"{settings['fill_gaps']!r}); they have the state 'filled' and are "
+                "counted in the main variable's comment.", stacklevel=3)
     if settings["keep_native_geolocation"]:
         data["NativeLat"], data["NativeLon"] = lat.copy(), lon.copy()
         data["NativeTime"] = np.asarray(data["Time"], float).copy()
@@ -611,6 +695,17 @@ def _prepare(time_range, instrument, options):
     if options["interp_type"].lower() not in ("linear", "nearest"):
         raise ValueError("interp_type must be 'linear' or 'nearest'.")
     _screen.resolve(options["screen"], info["screen"])  # (checks the choice)
+    fill = options["fill_gaps"]
+    if fill is not None and (not isinstance(fill, str)
+                             or fill.lower() not in ("linear", "nearest", "none")):
+        raise ValueError("fill_gaps must be None (the instrument's default), "
+                         "'linear', 'nearest' or 'none'.")
+    most = options["fill_max_scans"]
+    if most is not None and (isinstance(most, bool)
+                             or not isinstance(most, numbers.Real)
+                             or not float(most).is_integer() or most < 1):
+        raise ValueError("fill_max_scans must be a whole number of at least 1, or "
+                         "None (no limit).")
     channels = options["channels"]
     if channels is not None and (isinstance(channels, str)
                                  or not all(isinstance(c, str) for c in channels)):
@@ -669,7 +764,9 @@ def _prepare(time_range, instrument, options):
                     lat_range=tuple(float(x) for x in options["lat_range"]),
                     lon_range=check_lon_range(options["lon_range"]),
                     additional_vars=list(additional),
-                    interp_type=options["interp_type"].lower())
+                    interp_type=options["interp_type"].lower(),
+                    fill_gaps=(fill or info.get("fill_gaps", "none")).lower(),
+                    fill_max_scans=None if most is None else int(most))
     if settings["original_grid"]:
         settings["original_z"] = True  # as MATLAB LoadOnly
     reader = info["reader"]
@@ -706,8 +803,11 @@ def _regrid(data, flags, settings, info):
         # else is loaded (Q14)
         cross_all = _scan_cross_distances(lat, lon)  # [cross x rows]
         cross = np.nanmedian(cross_all[:, placeable], axis=1)
+    # (dx_cross: whole steps either side of the swath's middle, one point on
+    # it, where the data are best; MATLAB, kept with "first_scan": from the
+    # edge pixel. n_cross: linspace over the range either way)
     cross_axis = swath.regular_axis(cross, settings["n_cross"] or info["n_cross"],
-                                    settings["dx_cross"])
+                                    settings["dx_cross"], centred=by_median)
     native_rows = 360 / info["row_seconds"]  # (native rows per granule)
     extra = [n for n in settings["additional_vars"] + list(data.get("DerivedVars", {}))
              if np.ndim(data[n]) >= 2 and np.shape(data[n])[:2] == lat.shape]
@@ -752,6 +852,7 @@ def _regrid(data, flags, settings, info):
         # states: those of every input point used (swath.regrid), and
         # no_observation for NaN points outside the input
         new_flags = out["flags"]
+        _drop_filled_where_nan(new_flags, out["fields"]["Temp"])
         unexplained = np.isnan(out["fields"]["Temp"]) & ~states.no_value_mask(new_flags)
         states.set_state(new_flags, unexplained, "no_observation")
         d_seg = swath.swath_distances(lat[:, take], lon[:, take])
@@ -857,7 +958,7 @@ def _regrid_footprints(data, flags, settings, info):
         high = float(np.nanmedian(np.nanmax(cross_all, axis=0)))
     cross_axis = swath.regular_axis(np.array([low, high]),
                                     settings["n_cross"] or info["n_cross"],
-                                    settings["dx_cross"])
+                                    settings["dx_cross"], centred=True)
     edge = 0.5 * abs(cross_axis[1] - cross_axis[0]) if cross_axis.size > 1 else 0.0
     native_rows = 360 / info["row_seconds"]
     extra = [n for n in settings["additional_vars"] + list(data.get("DerivedVars", {}))
@@ -888,6 +989,7 @@ def _regrid_footprints(data, flags, settings, info):
                                       flags=flags[:, take], edge=edge,
                                       vertices=vertices)
         new_flags = out["flags"]
+        _drop_filled_where_nan(new_flags, out["fields"]["Temp"])
         unexplained = np.isnan(out["fields"]["Temp"]) & ~states.no_value_mask(new_flags)
         states.set_state(new_flags, unexplained, "no_observation")
         if out["extrapolated"].any():
@@ -1009,14 +1111,106 @@ def _regriddable(segment, placeable):
     return bool(np.any(counts >= 2))
 
 
+# "no value" states, none of which stays on a filled value: a value now
+# exists, and a "removed as bad" state on it would make states.no_value_mask
+# drop the filled value again; why the gap was there is kept as counts
+_NO_VALUE = states.FLAG_DTYPE(sum(s.bit for s in states.STATES if s.no_value))
+_REMOVED_AS_BAD = states.FLAG_DTYPE(sum(s.bit for s in states.STATES
+                                        if s.group == "removed as bad"))
+
+
+def _fill_along_track(temp, flags, segment, placeable, method, max_scans):
+    """
+    Fill NaN values of temp [cross x along (x level ...)] along track, in
+    place, for each cross-track position and level separately, within each
+    segment of placeable scans (never across a segment break; segments of
+    scans without positions are left alone). Points with ``bad_geolocation``
+    (e.g. a pixel without a valid time in a scan that can be placed) are
+    never filled and keep their states; being NaN, they are no donors either.
+
+    - method "linear": linear in along-track row number between the nearest
+      valid rows either side; "nearest": the value of the nearest valid row, a
+      tie going to the later row (assumed to be MATLAB's fillmissing 'nearest'
+      rule; the MATLAB comparison in tests/test_nadir_matlab.py checks it on
+      real data). At a segment's ends (valid values on one side only), both
+      take the nearest valid value.
+    - max_scans: a run of more than this many successive NaN along-track rows
+      (at one position and level) is left as it is, all of it; None: no limit.
+    - flags (same shape): filled values get "filled" and lose every "no
+      value" state ("missing", and the "removed as bad" ones such as
+      "statistical_outlier"), in place.
+
+    Returns (number of values filled, number of NaN values left (in runs
+    longer than max_scans, or in a position and level with no value in its
+    segment), number of the filled values that had a "removed as bad" state,
+    e.g. screened or out of range; the rest were missing). Points with
+    ``bad_geolocation`` are in none of the counts.
+    """
+    filled_bit = states.FLAG_DTYPE(states.state("filled").bit)
+    geo_bit = states.FLAG_DTYPE(states.state("bad_geolocation").bit)
+    n_filled = n_left = n_bad = 0
+    segment = np.asarray(segment)
+    for seg in np.unique(segment[placeable]):
+        rows = np.flatnonzero(segment == seg)
+        part = slice(int(rows[0]), int(rows[-1]) + 1)  # (segments are runs of rows)
+        block, block_flags = temp[:, part], flags[:, part]
+        n = block.shape[1]
+        scan = np.arange(n)
+        for k in np.ndindex(block.shape[2:]):  # (each level or channel)
+            where = (slice(None), slice(None)) + k
+            v, f = block[where], block_flags[where]  # [cross x scans] views
+            bad = np.isnan(v)
+            if not bad.any():
+                continue
+            good = ~bad
+            fillable = bad & ((f & geo_bit) == 0)  # (bad_geolocation: never filled)
+            before = np.maximum.accumulate(np.where(good, scan, -1), axis=1)
+            after = np.minimum.accumulate(np.where(good, scan, n)[:, ::-1],
+                                          axis=1)[:, ::-1]
+            has_before, has_after = before >= 0, after < n
+            run = after - before - 1  # (length of the NaN run each NaN is in)
+            fill = fillable & (has_before | has_after)
+            # (no value at this position and level in the segment: left)
+            n_left += int(np.count_nonzero(fillable & ~(has_before | has_after)))
+            if max_scans is not None:
+                n_left += int(np.count_nonzero(fill & (run > max_scans)))
+                fill &= run <= max_scans
+            if not fill.any():
+                continue
+            v_before = np.take_along_axis(v, np.clip(before, 0, n - 1), axis=1)
+            v_after = np.take_along_axis(v, np.clip(after, 0, n - 1), axis=1)
+            both = has_before & has_after
+            if method == "linear":
+                with np.errstate(invalid="ignore", divide="ignore"):
+                    w = (scan - before) / (after - before)
+                    inner = v_before + (v_after - v_before) * w
+            else:  # nearest (a tie: the later scan)
+                inner = np.where(scan - before < after - scan, v_before, v_after)
+            new = np.where(both, inner, np.where(has_before, v_before, v_after))
+            v[fill] = new[fill]
+            n_bad += int(np.count_nonzero(f[fill] & _REMOVED_AS_BAD))
+            f[fill] = (f[fill] & ~_NO_VALUE) | filled_bit
+            n_filled += int(np.count_nonzero(fill))
+    return n_filled, n_left, n_bad
+
+
 def _interpolate_with_states(z, values, flags, new_z):
     """Linear interpolation to new_z; each new level takes the states of the
     levels used (swath.interpolate_level_flags)."""
     out = swath.interpolate_levels(z, values, new_z)
     new_flags = swath.interpolate_level_flags(z, flags, new_z)
+    _drop_filled_where_nan(new_flags, out)
     unexplained = np.isnan(out) & ~states.no_value_mask(new_flags)
     states.set_state(new_flags, unexplained, "no_observation")
     return out, new_flags
+
+
+def _drop_filled_where_nan(flags, values):
+    """Clear "filled" (in place) where values are NaN: after regridding a
+    point takes the OR of its inputs' states, but "filled" sits only on
+    values that exist. The point keeps its inputs' "no value" states (or
+    gets no_observation from the caller where it has none)."""
+    flags[np.isnan(values)] &= ~states.FLAG_DTYPE(states.state("filled").bit)
 
 
 def _with_neighbours(granules, minutes=5.0):
@@ -1149,10 +1343,10 @@ def _to_dataset(data, settings, call=None):
         if not settings["keep_outliers"]:
             value[states.no_value_mask(flags)] = np.nan
         dflag = flags.copy()
-        # (qualified states only where this variable has a value)
-        for name in ("extrapolated", "filled"):
-            bit = states.FLAG_DTYPE(states.state(name).bit)
-            dflag[np.isnan(value)] &= ~bit
+        # (qualified states only where this variable has a value; never
+        # "filled": fill_gaps fills the main variable only)
+        dflag[np.isnan(value)] &= ~states.FLAG_DTYPE(states.state("extrapolated").bit)
+        dflag &= ~states.FLAG_DTYPE(states.state("filled").bit)
         states.set_state(dflag, np.isfinite(value), "derived")
         states.set_state(dflag, np.isnan(value) & ~states.no_value_mask(dflag),
                          "no_observation")
@@ -1254,6 +1448,7 @@ def _to_dataset(data, settings, call=None):
                         "weights as the values (where there is no value: the "
                         "regular grid's position)"),
         "screen": settings["screen_text"],
+        "gap_fill": settings.get("fill_text", "none"),
     }
     if sampled:
         ds.attrs["sampled_from"] = str(sampled)

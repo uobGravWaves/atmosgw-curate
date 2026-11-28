@@ -27,8 +27,11 @@ Function                                                Returns
                                                         ``heading`` (degrees),
                                                         ``basis`` (0-based
                                                         middle cross index)
-``regular_axis(values, n=None, spacing=None)``          regular 1-D axis over
-                                                        the range of values
+``regular_axis(values, n=None, spacing=None,           regular 1-D axis over
+centred=False)``                                        the range of values
+                                                        (centred: a spacing
+                                                        axis symmetric about
+                                                        the middle)
 ``regrid(lat, lon, fields, ...)``                       dict (see below)
 ``footprint_track(lat, lon)``                           dict: the track of a
                                                         swath of footprints
@@ -42,8 +45,9 @@ Function                                                Returns
                                                         degrees removed
 ======================================================  ========================
 
-``regrid(lat, lon, fields, n_cross=90, n_along=None, dx_cross=None,
-dx_along=None, method="linear", extrapolate=None)``:
+``regrid(lat, lon, fields, n_cross=None, n_along=None, dx_cross=None,
+dx_along=None, method="linear", extrapolate=None, cross_axis=None,
+flags=None, cross=None, cross_edge=0.0)``:
 
 - ``lat``, ``lon``: [cross x along], degrees.
 - ``fields``: dict of arrays [cross x along (x ...)] to regrid (e.g.
@@ -157,6 +161,7 @@ Change log
 2026/11/27 [Claude] footprint_track, footprint_coordinates, regrid_footprints (CrIS)
 2026/11/27 [Claude] review: track smoothed over a scan; vertices option
 2026/11/28 [Claude] review: "nearest" is the nearest footprint, not the largest weight
+2026/11/28 [Claude] regular_axis centred option (a spacing axis on the middle; new code)
 
 """
 
@@ -207,10 +212,19 @@ def swath_distances(lat, lon):
     return {"cross": cross, "along": along, "heading": heading, "basis": basis}
 
 
-def regular_axis(values, n=None, spacing=None):
-    """Regular axis over [min, max] of values: n points, or a step of spacing."""
+def regular_axis(values, n=None, spacing=None, centred=False):
+    """Regular axis over [min, max] of values: n points, or a step of spacing.
+
+    With spacing: min:spacing:max (MATLAB, anchored on min), or with centred
+    the middle of [min, max] plus and minus whole steps, so one point lies
+    exactly on the middle and the axis is symmetric about it; every point
+    within [min, max] (a point within a few rounding errors of an end is kept,
+    and put on it, as _matlab_colon). centred does not change the n-point
+    axis (linspace from min to max)."""
     low, high = float(np.nanmin(values)), float(np.nanmax(values))
     if spacing is not None:
+        if centred:
+            return _centred_colon(low, abs(float(spacing)), high)
         return _matlab_colon(low, abs(float(spacing)), high)
     return _matlab_linspace(low, high, int(n))
 
@@ -683,3 +697,16 @@ def _matlab_colon(low, step, high):
     tol = 2 * np.finfo(float).eps * max(abs(low), abs(high)) / step
     n = int(np.floor((high - low) / step + tol))
     return low + step * np.arange(n + 1)
+
+
+def _centred_colon(low, step, high):
+    """middle + step * (-k..k), middle = (low + high) / 2, with the largest k
+    keeping every point within [low, high] (a half-range within a few
+    rounding errors of k steps keeps k, as _matlab_colon; the end points are
+    then clipped onto [low, high]). New code, no MATLAB equivalent."""
+    if step <= 0 or high < low:
+        return np.empty(0)
+    middle = 0.5 * (low + high)
+    tol = 2 * np.finfo(float).eps * max(abs(low), abs(high)) / step
+    k = int(np.floor(0.5 * (high - low) / step + tol))
+    return np.clip(middle + step * np.arange(-k, k + 1), low, high)

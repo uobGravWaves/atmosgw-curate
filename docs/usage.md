@@ -2,9 +2,10 @@
 
 How to load limb-sounder and other profiles, nadir-sounder swaths,
 ground-based time-height series and in-situ trajectories (radiosondes,
-aircraft), and how to read what comes back. Every option is listed in the
-loaders' docstrings (`help(load_limb_sounders)`, `help(load_nadir_sounders)`,
-`help(load_time_height)`, `help(load_trajectories)`).
+aircraft), how to read what comes back, and how to detrend it. Every
+option is listed in the loaders' docstrings (`help(load_limb_sounders)`,
+`help(load_nadir_sounders)`, `help(load_time_height)`,
+`help(load_trajectories)`) and in `help(atmosgw.curate.analysis.detrend)`.
 
 | Loader | Format, dimensions | Instruments |
 |---|---|---|
@@ -170,8 +171,9 @@ ds = load_nadir_sounders(["2020-01-20T00:00", "2020-01-20T01:00"], "AIRS",
 ```
 
 The swath is split into `segment`s wherever successive scans are more than
-180 s apart (a missing granule, or separate times), or rows were left out
-by a box. Each value's `latitude` and `longitude` are those of the native
+180 s apart for AIRS (a missing granule, or separate times) or 12 s for
+IASI and CrIS (1.5 scans, so a single missing scan splits it), or rows
+were left out by a box. Each value's `latitude` and `longitude` are those of the native
 pixels it comes from (`ds.attrs["geolocation"]`); `distance_along` and
 `distance_cross` are the grid's swath coordinates, for spectral analysis. Each segment is
 regridded on its own, and `distance_along` restarts at each. `granule` and
@@ -212,6 +214,38 @@ more than 5 interquartile ranges beyond the quartiles of their height level
 within a 10-minute window, day and night separately); AIRS has none. Choose
 another with `screen=` (`"none"`, `"pooled"` as MATLAB, or a function); the
 choice is recorded in the `screen` attribute.
+
+IASI gaps (screened points, and NaNs in the files) are filled along track
+by default, before regridding, at the stage where MATLAB fills them (MATLAB
+takes the nearest value, with no limit): `fill_gaps="linear"` (linear in
+along-track row number between the nearest values either side, the
+nearest value at a segment's ends), within segments, for runs of up to
+`fill_max_scans=5` missing along-track rows. The limit counts rows of the
+loaded array, not 8-s scans: IASI has 2 rows per scan, CrIS 3, AIRS 1.
+Values with `bad_geolocation` are not filled. Filled values have the state
+`filled` (and no "no value" state, so `states.no_value_mask` keeps them);
+their number, split into values removed as bad and values missing, is in
+the temperature's `comment`, and the choice in the `gap_fill` attribute;
+more than 5 % of all the values loaded filled gives a warning. AIRS and
+CrIS are not filled unless asked. `fill_gaps="nearest", fill_max_scans=None`
+is identical to MATLAB's fill where the load is one segment (as in the
+three reference cases): MATLAB fills across the whole loaded array, this
+within segments of placeable scans.
+
+```python
+ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-06", 100)])
+ds.attrs["gap_fill"]                                       # "linear(max_scans=5)"
+states.has_state(ds.temperature_flag.values, "filled")     # where values were filled
+ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-06", 100)],
+                         fill_gaps="none")                 # gaps left as NaN
+ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-06", 100)],
+                         fill_gaps="nearest", fill_max_scans=None)   # as MATLAB
+```
+
+With `dx_cross` (km), the cross-track axis is centred on the middle of the
+swath's cross-track range (not the reference pixel), with one point on it,
+for every nadir instrument (MATLAB starts at the edge pixel; Q20 in
+`docs/quirks.md`); the default `n_cross` axis runs from edge to edge.
 
 ## Ground-based time-height series
 
@@ -324,10 +358,12 @@ ds.attrs["state_counts"]                           # e.g. "temperature: no_obser
 | `outside_physical_range` | NaN | temperature < 100 K (IASI: also exactly 100 K, the retrieval's lower bound), or > 400 K (limb, time-height and trajectories: only below 100 km; nadir: at any height) |
 | `statistical_outlier` | NaN | marked by the instrument's screen (IASI) |
 | `derived` | value | computed, not measured or retrieved (e.g. pressure from height) |
+| `filled` | value | filled along track from neighbouring along-track rows (nadir `fill_gaps`; IASI by default) |
 | `extrapolated` | value | outside the data's own coverage, with `extrapolate=True` (nadir: also edge columns given a segment's edge value, Q14) |
 | `instrument_flag` | NaN | failed the provider's own screening (below) |
 | `a_priori_dominated` | value | mostly a priori, as the provider marks it (HIRDLS negative precision) |
 | `qc_incomplete` | value | the provider's screening could not be completed (an MLS file missing a quality field) |
+| `not_computed` | NaN | the input has a value, but an analysis step could not compute one (e.g. a gap in the filter's frame, or the tropopause kink mask; `analysis.detrend`) |
 
 A zero flag means that none of these states applies, not that every
 possible check was made: what each loader checks is in its docstring.
@@ -347,8 +383,8 @@ applied. For the other instruments, request their quality fields with
 The same rules hold in every format (`docs/design/data_formats.md` section
 6.3). A point removed as bad is removed in every data variable at that
 point; in trajectories, only in the failed sensor's variable, unless the
-position itself is bad. The value states (`derived`, `extrapolated`) are
-set only on values that exist. To judge coverage, use `missing` and
+position itself is bad. The value states (`derived`, `filled`,
+`extrapolated`) are set only on values that exist. To judge coverage, use `missing` and
 `no_observation` together, not `no_observation` alone. With
 `keep_outliers=True` (every loader) the values removed as bad are kept,
 with their states still set. The full list is `states.STATES`.
@@ -382,22 +418,153 @@ or flight with more than one candidate, and the one used),
 and per variable `source_variable` and `comment`. All are text, so they
 survive saving.
 
-## Swaths and time-height series as profiles
+## Swaths, time-height series and radiosondes as profiles
 
-`to_profiles` turns a 3-D swath (one profile per swath point) or a
-time-height series (one profile per time) into the profile format, so
-profile tools can use them too:
+`to_profiles` turns a 3-D swath (one profile per swath point), a
+time-height series (one profile per time) or radiosonde ascents (one
+profile per flight) into the profile format, so profile tools can use them
+too:
 
 ```python
 prof = to_profiles(load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T01:00"], "AIRS"))
 prof.temperature                   # (profile, level)
 prof.pressure                      # estimated from altitude, marked derived
 prof = to_profiles(load_time_height("2007-01-23", "ALOMAR"))
+
+# radiosondes: each ascent on one regular height grid (0.05 km by default)
+prof = to_profiles(load_trajectories("2010-01-15", "DWDsondes"))
+prof = to_profiles(load_trajectories("2010-01-15", "DWDsondes"), dz_km=0.1,
+                   height_range=(0, 30))
 ```
+
+For radiosondes, each flight's ascent (up to its highest altitude) is
+interpolated linearly in height, pressure in log(pressure), with no
+extrapolation and no bridging of a missing sample; the choices are in the
+`conversion` attribute. Aircraft trajectories are refused.
 
 Combining limb profiles with `to_profiles(swath)` output mixes float64 and
 float32 data variables: both are valid profile data, but stacking them gives
 float64.
+
+## Detrending
+
+`analysis.detrend` removes the background with the group's current
+methods and returns a copy of the Dataset with two variables added,
+`<var>_perturbation` and `<var>_background` (float32, each with a `_flag`;
+`var` is `temperature`, or `brightness_temperature` for 2-D swaths). The
+method is chosen from the data: a Savitzky-Golay filter in height for
+profiles and time-height series (18 km, order 2; 5 km for radiosondes,
+as Wright et al. 2016 are understood to have used, not checked against the
+paper: UNVERIFIED), a 4th-order polynomial across track for swaths, and
+`"hindley23"` for planetary-wave-filtered profiles. Every number is an
+option.
+
+```python
+import json
+from atmosgw.curate.analysis import detrend, TropopauseKinkWarning
+
+ds = load_limb_sounders("2007-01-01", "HIRDLS")
+out = detrend(ds)                              # Savitzky-Golay, 18 km, order 2
+out.temperature_perturbation                   # (profile, level), K, float32
+out.temperature_background
+out = detrend(ds, length_km=10, order=3)       # any number can be changed
+
+# AIRS: smooth 3 x 3 (cross x along track), then the polynomial across track
+airs = load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T01:00"], "AIRS")
+out = detrend(airs, steps=[("smooth", {"size": {"cross_track": 3, "along_track": 3}}),
+                           "polynomial"])
+
+# planetary-wave-filtered files: load them, then use them as the background
+pw = load_limb_sounders("2007-01-01", "HIRDLS", hindley_pws=True)
+out = detrend(pw, method="hindley23")          # (also the default for these data)
+out = detrend(pw, steps=["hindley23", ("savgol", {"length_km": 18})])
+
+# radiosondes: convert to profiles first (detrend refuses trajectories)
+out = detrend(to_profiles(load_trajectories("2010-01-15", "DWDsondes")))
+
+# time-height series
+out = detrend(load_time_height("2007-01-23", "ALOMAR"))
+```
+
+In a chain each step acts on what the previous one left, the backgrounds
+are added, and `"hindley23"` must come first. After a smoothing step
+(`kernel="box"` or `"gaussian"`), perturbation plus background is the
+smoothed input, not the input. Time-height series get the limb default
+(Savitzky-Golay, 18 km, order 2), because the package has no
+lidar-specific method. Existing variables of the same names (e.g. the
+producer's `brightness_temperature_perturbation` in AIRS 2-D files) are an
+error unless `overwrite=True`.
+
+**Missing values.** By default they spread as in MATLAB: a polynomial row
+with any NaN gives NaN, and one NaN in a Savitzky-Golay frame removes half
+a frame either side. With `skip_nan=True` each fit uses the values present,
+so only the missing values stay missing. Values the input has but the
+output could not compute are `not_computed` in the output's flags. The
+input's other states are kept (e.g. `filled` on gap-filled IASI values).
+
+**Regular spacing.** The Savitzky-Golay filter, the polynomial in pixel
+index and smoothing work in index, not distance, so by default
+(`require_regular=True`) they refuse data whose spacing varies by 1 % or
+more (standard deviation over mean of the steps): `altitude` along
+`level`, `distance_cross`, and `distance_along` within each segment.
+Along `time` or `channel`, and on native-grid swaths (no distance
+coordinates), nothing is checked. The loaders' default grids, `to_profiles`
+for radiosondes and `load_time_height` are regular; a file's own heights
+usually are not:
+
+```python
+hirdls = load_limb_sounders("2007-01-01", "HIRDLS", original_z=True)
+# detrend(hirdls) raises ValueError: the spacing (altitude) varies by 11 %
+out = detrend(hirdls, require_regular=False)   # a frame per profile, from its mean spacing
+```
+
+MATLAB's `gwanalyse_limb` interpolates to a regular height grid itself
+before filtering; `detrend` does not, so load on a regular grid instead
+(the default, or `height_scale`).
+
+**Tropopause kink mask.** A tropopause kink is a sharp reversal of the
+temperature gradient, cooling with height below and warming above, most
+likely the tropopause. A vertical filter leaves a spike in the perturbation
+there, so after a Savitzky-Golay step the perturbation and background
+within 2 km either side of each profile's strongest tropopause kink are set
+to NaN (`not_computed`), with a `TropopauseKinkWarning` saying how many
+values. A tropopause kink is a level between 5 and 22 km where the mean
+gradient over the 2 km below is negative, the one over the 2 km above is
+positive, and the difference (its strength) is at least 3 K/km. It is
+looked for in the values given to the first Savitzky-Golay step (for
+`["hindley23", "savgol"]`, in the residual), and only for variables in K.
+The heights and strengths are returned as `tropopause_kink_altitude` and
+`tropopause_kink_strength` (NaN where there is none). This is a guard for
+the filter, not a tropopause product: it finds such reversals wherever they
+are in the data, including noise that looks like one.
+`find_tropopause_kink(altitude, temperature)` applies the same rule to any
+[profile x level] arrays.
+
+```python
+out = detrend(ds, mask_half_width_km=3)        # a wider mask (default 2 km)
+out = detrend(ds, tropopause_kink_options={"min_strength": 5, "search_km": (8, 20)})
+                                               # passed to find_tropopause_kink; also
+                                               # depth_km (2) and resolution_km (0.25)
+out = detrend(ds, tropopause_kink_km=16)       # given heights: one, or one per profile
+out = detrend(ds, mask_tropopause_kink=False)  # no mask (not recommended)
+
+import warnings
+warnings.simplefilter("ignore", TropopauseKinkWarning)   # keep the mask, drop the warning
+```
+
+**The record.** Each output variable's `detrending` attribute holds the
+chain as JSON, with every option, the frame used and the mask:
+
+```python
+out = detrend(ds)
+json.loads(out.temperature_perturbation.attrs["detrending"])
+# {'variable': 'temperature', 'steps': [{'method': 'savgol', 'order': 2,
+#   'length_km': 18.0, ..., 'frame_levels': [37, 37], 'frame_km': 18.5}],
+#  'skip_nan': False, 'require_regular': True,
+#  'tropopause_kink_mask': {'half_width_km': 2.0, ...}}
+```
+
+The output still passes `validate` in its format.
 
 ## Saving
 

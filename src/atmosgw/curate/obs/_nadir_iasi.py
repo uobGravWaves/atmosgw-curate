@@ -13,7 +13,11 @@ nesting), so a day split between layouts is read whole; files whose date is
 not that of the ``YYYY/DDD`` folder they are in are left out (misfiled). A
 name found more than once is read once (the copy in the usual folder) and
 listed in ``multiple_matches``; a day with no file of its own anywhere is
-listed in ``files_not_found``. Files are
+listed in ``files_not_found``. The tree is searched without entering other
+days' day folders, and walked whole only if a requested day (not one of the
+padding days either side) has no file otherwise (``list_files``; a file in a
+sub-folder of a day folder is found only then).
+Files are
 back-to-back (the next starts one 8-s scan after the last ends; checked at
 67 boundaries, 2007-2016), so a file covers [its start, the next file's
 start). Files of the day before and after are listed too, as orbits cross
@@ -34,17 +38,20 @@ level], ``Alt``, and per row ``Granule``, ``Day``, ``SourceFile``,
 
 Differences from MATLAB, by design:
 
-- files without temperature (e.g. all of 2007-05-29 and 2007-11-08 on
-  eepc-0184) are skipped and recorded ("<file>: no ret_temp"); MATLAB stops
+- files without temperature (e.g. all of 2007-05-29 and 2007-11-08 in the
+  group's archive) are skipped and recorded ("<file>: no ret_temp"); MATLAB stops
   with an error;
 - the outlier screen (now the swappable ``obs._screen``, rolling by default)
-  marks points but does not refill them: MATLAB fills in every NaN from the
-  nearest along-track value (screened points, and NaNs already in the files:
-  up to about 10 % of profiles on some days, e.g. 2007-05-31); here they are
-  NaN with their state, and filling is a separate, visible step (agreed);
+  marks points but this reader does not refill them: MATLAB fills in every
+  NaN from the nearest along-track value (screened points, and NaNs already
+  in the files: up to about 10 % of profiles on some days, e.g. 2007-05-31);
+  the loader does it as a separate, flagged step (``fill_gaps``, IASI
+  default "linear" within runs of 5 along-track rows, state ``filled``;
+  ``obs.nadir``);
 - MATLAB's warnings when more than 5 % (``IasiFracBad``) or a connected 3 %
-  (``IasiRegionFracBad``) of a granule is bad are replaced by the state
-  counts in the output attributes;
+  (``IasiRegionFracBad``) of the data loaded is bad are replaced by the
+  state counts in the output attributes (and the loader's warning when more
+  than 5 % of the values loaded are filled);
 - fill values and bad times (``_common.nadir_fill_to_nan``; the files declare
   no fill values): latitude = longitude = 0 (scans without geolocation),
   times of 0, stray pixel times (> 600 s from their scan, mostly at the swath
@@ -59,6 +66,7 @@ Differences from MATLAB, by design:
 Change log:
 2026/11/26 [Claude] fill values, bad times to NaN; granule by scan median if col. 1 bad
 2026/11/26 [Claude] files of a day found in every layout; empty day folders reported
+2026/11/28 [Claude] file search: whole walk only if a requested day has no file
 """
 
 import os
@@ -87,7 +95,7 @@ _NAME = re.compile(r"^iasi_(\d{14})\.nc$")
 FILE_NAMES = {"Lat": "l1_lat", "Lon": "l1_lon", "Temp": "ret_temp", "Alt": "ret_z"}
 
 
-def list_files(root, first_day, last_day, inst_info=None):
+def list_files(root, first_day, last_day, inst_info=None, requested=None):
     """(start datenum, path, copies) of every file for the days, in time
     order: the files of each day in its usual yyyy/ddd/ folder and (with
     inst_info) those of that date anywhere else below root (a flat folder, or
@@ -95,10 +103,45 @@ def list_files(root, first_day, last_day, inst_info=None):
     in another day's yyyy/ddd/ folder are left out (misfiled). A name found
     more than once is read once: path is the copy in the usual folder, else
     the first in search order; copies lists them all (the loader records
-    those it uses in multiple_matches)."""
-    by_date = _files_by_date(root, inst_info) if inst_info is not None else {}
+    those it uses in multiple_matches).
+
+    Searched in a chain, so a load does not walk the whole archive (walking
+    the group's archive whole takes about 0.5 s, against about 0.02 s for
+    steps 1 and 2; 2026-11-28): (1) each day's usual root/yyyy/ddd/
+    folder, read directly; (2) with inst_info, the rest of the tree, without
+    entering day folders (a folder ddd in a folder yyyy, at any depth) other
+    than those of the days asked for, and of those only their own files; (3)
+    only if a requested day still has no file, the whole tree, as before
+    2026-11-28. requested: (first, last) day datenums of the days actually
+    requested, within first_day..last_day (the loader pads the range by a
+    day each side, as orbits cross midnight); None: every day. A padding day
+    without a file does not start (3), so the files found do not depend on
+    whether the padding days have files, and a request at either end of the
+    archive keeps the speed-up. So a file in a sub-folder of a day folder
+    (yyyy/ddd/sub/file) is found only through (3), i.e. only when a
+    requested day has no other file."""
+    days = range(int(first_day), int(last_day) + 1)
+    if inst_info is None:
+        return _list_days(root, days, {})
+    stamps = {_stamp(day) for day in days}
+    out = _list_days(root, days, _files_by_date(root, inst_info, stamps))
+    found = {int(np.floor(start)) for start, _, _ in out}
+    asked = (days if requested is None
+             else range(int(np.floor(requested[0])), int(np.floor(requested[1])) + 1))
+    if any(day not in found for day in asked):  # (3) backup: the whole tree
+        out = _list_days(root, days, _files_by_date(root, inst_info))
+    return out
+
+
+def _stamp(day):
+    """yyyymmdd of a day datenum."""
+    return str(datenum_to_datetime(day))[:10].replace("-", "")
+
+
+def _list_days(root, days, by_date):
+    """list_files for the days, given _files_by_date's {yyyymmdd: paths}."""
     out = []
-    for day in range(int(first_day), int(last_day) + 1):
+    for day in days:
         t = datenum_to_datetime(day)
         year, doy = year_and_day(day)
         folder = os.path.join(root, f"{year:04d}", f"{doy:03d}")
@@ -127,20 +170,72 @@ def list_files(root, first_day, last_day, inst_info=None):
 _DAY_FOLDER = re.compile(r"^(\d{4})$"), re.compile(r"^(\d{3})$")
 
 
-def _files_by_date(root, inst_info):
-    """{yyyymmdd: IASI file paths of that date below root, in search order},
-    made once per load from the folder listing; files in a yyyy/ddd/ folder
-    of another day are left out."""
+def _files_by_date(root, inst_info, stamps=None):
+    """{yyyymmdd: IASI file paths of that date below root, in search order};
+    files in a yyyy/ddd/ folder of another day are left out. stamps None:
+    from the whole tree (readers.list_tree, once per load); else from
+    _partial_tree for those dates (list_files step 2)."""
     from atmosgw.curate.readers import list_tree
     root = str(root)
+    if stamps is not None:
+        return _by_date(_partial_tree(root, stamps))
     cache = inst_info.setdefault("_iasi_by_date", {})
     if root in cache:
         return cache[root]
     listings = inst_info.setdefault("_listings", {})
     if root not in listings:
         listings[root] = list_tree(root)
+    cache[root] = _by_date(listings[root])
+    return cache[root]
+
+
+def _day_folder_date(parent_name, name):
+    """yyyymmdd of a day folder (name ddd in a folder named yyyy), else None."""
+    if not (_DAY_FOLDER[0].match(parent_name) and _DAY_FOLDER[1].match(name)):
+        return None
+    folder_day = (np.datetime64(f"{parent_name}-01-01")
+                  + np.timedelta64(int(name) - 1, "D"))
+    return str(folder_day).replace("-", "")
+
+
+def _partial_tree(root, stamps):
+    """As readers.list_tree(root) (folders with a trailing separator, then
+    files, in its order), but without entering day folders (yyyy/ddd, at
+    any depth) except those of the dates in stamps, of which only the files
+    directly inside are listed."""
+    found = []
+
+    def walk(folder):
+        try:
+            with os.scandir(folder) as entries:
+                listed = sorted((e.name, e.is_dir()) for e in entries)
+        except FileNotFoundError:
+            return
+        parent_name = os.path.basename(os.path.normpath(folder))
+        for name, is_dir in listed:
+            if not is_dir:
+                continue
+            path = os.path.join(folder, name) + os.sep
+            found.append(path)
+            day = _day_folder_date(parent_name, name)
+            if day is None:
+                walk(path)
+            elif day in stamps:  # (its own files only)
+                with os.scandir(path) as entries:
+                    found.extend(os.path.join(path, n) for n, d in sorted(
+                        (e.name, e.is_dir()) for e in entries) if not d)
+        found.extend(os.path.join(folder, name) for name, is_dir in listed
+                     if not is_dir)
+
+    walk(root if root.endswith(os.sep) else root + os.sep)
+    return found
+
+
+def _by_date(listing):
+    """{yyyymmdd: paths} of the IASI file names in a listing, in its order;
+    files in a yyyy/ddd/ folder of another day left out (misfiled)."""
     by_date = {}
-    for path in listings[root]:
+    for path in listing:
         if path.endswith(os.sep):
             continue
         match = _NAME.match(os.path.basename(path))
@@ -156,7 +251,6 @@ def _files_by_date(root, inst_info):
             if str(folder_day).replace("-", "") != stamp:
                 continue  # (misfiled in another day's folder)
         by_date.setdefault(stamp, []).append(path)
-    cache[root] = by_date
     return by_date
 
 
@@ -213,9 +307,15 @@ def load(settings, inst_info, var_names):
         t0, t1 = settings["time_range"]
         spans = [(t0 - 6 / 1440, t1 + 6 / 1440)]
     low, high = min(s[0] for s in spans), max(s[1] for s in spans)
+    # the days requested (not the padding days either side): only a requested
+    # day without a file starts list_files' whole-tree backup
+    if explicit is not None:
+        requested = (min(d for d, _ in wanted), max(d for d, _ in wanted))
+    else:
+        requested = settings.get("request_range", settings["time_range"])
 
     files = list_files(inst_info["path"], np.floor(low) - 1, np.floor(high) + 1,
-                       inst_info)
+                       inst_info, requested)
     if explicit is None:  # (days asked for with no file of their own, anywhere)
         r0, r1 = settings.get("request_range", settings["time_range"])
         file_days = {np.floor(s) for s, _, _ in files}
