@@ -101,7 +101,7 @@ identical (values, types, NaN and NaT, flags, attributes); packed values
 within half their resolution and of their own type; integer type chosen by
 range, unpacked when out of range; float32-exact positions left unpacked;
 invalid Datasets, existing files and failed writes leave no file; re-saving
-a packed file unpacked; empty Datasets. Real data (2026-11-26, eepc-0184):
+a packed file unpacked; empty Datasets. Real data (2026-11-26):
 SABER 2007-01-02 and 2015-07-01 (native), GNSS 2007-01-02 with MetaData,
 AIRS and IASI two and one hours, ALOMAR 2007-01-23: unpacked identical
 (except missing MetaData text, read back empty), packed within half the

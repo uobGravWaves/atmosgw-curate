@@ -7,7 +7,7 @@ Files: one or more per mission, ``romex_<mission>rmx[...]_100m_v1a[...].nc``,
 anywhere below the ROMEX folder (e.g. ``romex_coseqrmx_100m_v1a-003.nc``,
 ``romex_spirermxeum_274-304_100m_v1a.nc``). Every file is searched for each
 day. The files have no global attributes, so who processed them is not
-recorded in them. Variables (checked on eepc-0184, 2026-11-27):
+recorded in them. Variables (checked in the group's archive, 2026-11-27):
 ``t`` (profile; s since 1970-01-01; 0 in a few profiles, which have no
 time), ``altitude`` (500 levels, 10 to 59.9 km every 100 m),
 ``lat_full``/``lon_full`` (profile x level, degrees), ``lat``/``lon`` (one

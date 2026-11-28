@@ -42,7 +42,7 @@ Differences from MATLAB, by design: a missing granule is skipped and recorded
 (MATLAB fails the whole call); granules are returned in time order; the fill
 handling above (MATLAB reads fill values as data, and crashes regridding them).
 
-Note: the daily files on eepc-0184 store temperature rounded to whole kelvin
+Note: the daily files in the group's archive store temperature rounded to whole kelvin
 (``merge_airs_into_daily.sh``); the granule files have full precision. Both
 are read the same way (``readers.read_netcdf`` applies any scale factor).
 

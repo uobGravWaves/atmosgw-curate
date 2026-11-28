@@ -4,8 +4,8 @@ BAe-146-301 research aircraft) core data files: one netCDF file per flight.
 
 Files: ``core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc`` (e.g.
 ``core_faam_20250709_v005_r0_c420.nc``), anywhere below the FAAM folder.
-Variables (checked on the 27 files of 2025-07-09 to 2025-08-01 on
-eepc-0184, v005 r0): ``Time`` (s since the flight day, one per second);
+Variables (checked on the 27 files of 2025-07-09 to 2025-08-01 in
+the group's archive, v005 r0): ``Time`` (s since the flight day, one per second);
 measurements as (Time, sps<N>): N samples per second (32 for the ones read
 here), with ``<name>_FLAG`` (bit masks; 0 is good; e.g. ``TAT_DI_R_FLAG``
 1 mach_out_of_range, 2 discrepancy_threshold_exceeded, 4 in_cloud) and

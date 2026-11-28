@@ -400,7 +400,7 @@ def choose_file(found, inst_info, label, prefer=None):
 # nadir fill values
 
 # Fill values in the AIRS and IASI files, none declared as _FillValue (census of
-# every AIRS daily and IASI file on eepc-0184, 2026-11-26): -999 in every
+# every AIRS daily and IASI file in the group's archive, 2026-11-26): -999 in every
 # variable of padded AIRS daily-file granules; -9999 in AIRS latitude and
 # longitude of missing scans (times kept); latitude = longitude = 0 exactly in
 # IASI scans without geolocation (some with time 0) and AIRS 2014-01-01 g228.

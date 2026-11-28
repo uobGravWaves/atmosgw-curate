@@ -327,7 +327,7 @@ dataset attribute `availability`, with one of:
 | State | Meaning | Example |
 |---|---|---|
 | `not_measured` | the instrument cannot provide it | wind from AIRS or SABER; `upward_wind` from radiosondes |
-| `not_in_files` | it exists for this instrument, but not in the files read | AIRS satellite position (removed from the eepc-0184 copies) |
+| `not_in_files` | it exists for this instrument, but not in the files read | AIRS satellite position (removed from the group's copies) |
 | `not_requested` | not asked for in this call | `source_file` without `file_source` |
 | `not_provided` | the data supply no per-point value (the CP may describe it) | `temperature_uncertainty` |
 
