@@ -552,6 +552,28 @@ import warnings
 warnings.simplefilter("ignore", TropopauseKinkWarning)   # keep the mask, drop the warning
 ```
 
+**Filling NaN.** The S-transform cannot take NaN, and the perturbation
+keeps those of the tropopause kink mask, the filter frames and the input.
+`fill_nan="linear"` interpolates them linearly (in index) between the
+values either side; `fill_nan="zero"` sets the perturbation to 0 there, as
+MATLAB's `gwanalyse_limb` does before its S-transform, and leaves the
+background NaN. Only NaN between two values of the same row along
+`fill_dim` are filled (default `level` for profiles and time-height
+series, `along_track` for swaths, within each `segment`); NaN at the ends
+stay NaN, and points with `bad_geolocation` are never filled. It is
+applied last, so the fits never see filled values. Filled values have the
+state `filled` (and `derived`, with no "no value" state); a
+`FilledValuesWarning` gives the counts, which are also in the `detrending`
+attribute (`fill_nan`) and the variables' `comment`. Off by default.
+
+```python
+out = detrend(ds, fill_nan="linear")             # interior NaN interpolated
+out = detrend(ds, fill_nan="zero")               # 0 in the perturbation (as MATLAB)
+out = detrend(ds, fill_nan="linear", fill_max_points=8)  # runs of more than 8 NaN left
+out = detrend(airs, fill_nan="linear", fill_dim="cross_track")
+states.has_state(out.temperature_perturbation_flag.values, "filled")
+```
+
 **The record.** Each output variable's `detrending` attribute holds the
 chain as JSON, with every option, the frame used and the mask:
 

@@ -24,6 +24,7 @@ import xarray as xr
 from test_data_formats import example_swath, example_time_height
 
 from atmosgw.curate.analysis import (
+    FilledValuesWarning,
     TropopauseKinkWarning,
     detrend,
     find_tropopause_kink,
@@ -1276,3 +1277,276 @@ def test_tropopause_kink_searched_in_the_residual():
     np.testing.assert_array_equal(np.isnan(out["temperature_perturbation"][0]),
                                   np.abs(Z - 11.0) <= 2.0)
     validate(out, "profile")
+
+
+# ------------------------------------------------------------- fill_nan
+
+
+def _no_flags(shape):
+    return states.new_flags(shape)
+
+
+def test_fill_gaps_known_answers():
+    x = np.array([[np.nan, 1.0, np.nan, np.nan, 4.0, np.nan, 6.0, np.nan]])
+    got, filled, left = DT._fill_gaps(x, _no_flags(x.shape), 1, "linear", None)
+    # (KNOWN: 1 + 3 * (1/3) and 1 + 3 * (2/3) round at 1e-16)
+    np.testing.assert_allclose(got, [[np.nan, 1, 2, 3, 4, 5, 6, np.nan]], atol=KNOWN)
+    np.testing.assert_array_equal(filled[0], [0, 0, 1, 1, 0, 1, 0, 0])
+    assert left == 0
+    assert np.isnan(x[0, 2])  # (the input is not altered)
+    # zero: 0 at the same points, ends NaN (exact: 0 is assigned)
+    got, filled_zero, _ = DT._fill_gaps(x, _no_flags(x.shape), 1, "zero", None)
+    np.testing.assert_array_equal(got, [[np.nan, 1, 0, 0, 4, 0, 6, np.nan]])
+    np.testing.assert_array_equal(filled_zero, filled)
+    # along the other axis of a 2-D array (rows are columns here)
+    got, filled_t, _ = DT._fill_gaps(x.T, _no_flags(x.T.shape), 0, "linear", None)
+    np.testing.assert_array_equal(filled_t, filled.T)
+
+
+def test_fill_gaps_run_limit():
+    x = np.array([[1.0, np.nan, 3.0, np.nan, np.nan, 6.0]])
+    got, filled, left = DT._fill_gaps(x, _no_flags(x.shape), 1, "linear", 1)
+    np.testing.assert_array_equal(filled[0], [0, 1, 0, 0, 0, 0])
+    assert left == 2  # (the run of 2, all of it)
+    assert np.isnan(got[0, 3:5]).all()
+    got, filled, left = DT._fill_gaps(x, _no_flags(x.shape), 1, "linear", 2)
+    assert filled[0].sum() == 3 and left == 0
+
+
+def test_fill_gaps_segments_and_bad_geolocation():
+    x = np.array([[1.0, 2.0, np.nan, np.nan, 5.0, 6.0]])
+    segment = np.array([1, 1, 1, 2, 2, 2])
+    _, filled, left = DT._fill_gaps(x, _no_flags(x.shape), 1, "linear", None,
+                                    segment)
+    assert not filled.any() and left == 0  # (both are at a segment's end)
+    _, filled, _ = DT._fill_gaps(x, _no_flags(x.shape), 1, "linear", None)
+    assert filled.sum() == 2  # (without segments: bridged)
+    flags = _no_flags(x.shape)
+    states.set_state(flags, np.array([[0, 0, 1, 0, 0, 0]], bool), "bad_geolocation")
+    got, filled, left = DT._fill_gaps(x, flags, 1, "linear", None)
+    np.testing.assert_array_equal(filled[0], [0, 0, 0, 1, 0, 0])
+    assert left == 1 and np.isnan(got[0, 2])
+    np.testing.assert_allclose(got[0, 3], 4.0, atol=KNOWN)  # (across the bad point)
+
+
+def test_fill_bridges_the_tropopause_kink_mask():
+    ds = _kinked_dataset()
+    near = np.zeros((2, 121), bool)
+    near[0] = np.abs(Z - 11.0) <= 2.0
+    with pytest.warns(TropopauseKinkWarning):
+        with pytest.warns(FilledValuesWarning, match=(
+                r"^detrend: FILLED VALUES: 9 NaN in the perturbation "
+                r"\(3\.72 % of its values now present\)")):
+            out = detrend(ds, fill_nan="linear")
+    for name in ("temperature_perturbation", "temperature_background"):
+        values, flag = out[name].values, out[f"{name}_flag"].values
+        assert np.isfinite(values).all()
+        np.testing.assert_array_equal(states.has_state(flag, "filled"), near)
+        assert states.has_state(flag, "derived").all()
+        assert not states.no_value_mask(flag).any()
+        assert "9 NaN between two values along level filled (linear)" in out[
+            name].attrs["comment"]
+    # linear in index between the values either side (float32 output: 1e-4 K)
+    pert = out["temperature_perturbation"].values[0].astype(float)
+    k = np.flatnonzero(near[0])
+    a, b = k[0] - 1, k[-1] + 1
+    expected = pert[a] + (pert[b] - pert[a]) * (k - a) / (b - a)
+    np.testing.assert_allclose(pert[k], expected, atol=F32)
+    info = record(out)["fill_nan"]
+    assert info == {"method": "linear", "dim": "level", "max_points": None,
+                    "within_segments": False, "perturbation_values_filled": 9,
+                    "background_values_filled": 9,
+                    "perturbation_interior_nan_left": 0}
+    validate(out, "profile")
+
+
+def test_fill_zero():
+    ds = _kinked_dataset()
+    near = np.zeros((2, 121), bool)
+    near[0] = np.abs(Z - 11.0) <= 2.0
+    with pytest.warns(TropopauseKinkWarning), pytest.warns(
+            FilledValuesWarning, match="background not filled"):
+        out = detrend(ds, fill_nan="zero")
+    with pytest.warns(TropopauseKinkWarning):
+        plain = detrend(ds)
+    pert = out["temperature_perturbation"].values
+    np.testing.assert_array_equal(pert[near], 0.0)  # (exact: 0 is assigned)
+    np.testing.assert_array_equal(pert[~near],
+                                  plain["temperature_perturbation"].values[~near])
+    np.testing.assert_array_equal(
+        states.has_state(out["temperature_perturbation_flag"].values, "filled"), near)
+    bg, bg_flag = (out["temperature_background"].values,
+                   out["temperature_background_flag"].values)
+    np.testing.assert_array_equal(np.isnan(bg), near)
+    np.testing.assert_array_equal(bg_flag, plain["temperature_background_flag"].values)
+    assert not states.has_state(bg_flag, "filled").any()
+    assert record(out)["fill_nan"]["background_values_filled"] == 0
+    assert out["temperature_background"].attrs["comment"].endswith(
+        "; background not filled (fill_nan='zero')")
+    validate(out, "profile")
+    # nothing filled: no such sentence
+    out = detrend(example_profile(wave_profiles(2), Z), fill_nan="zero")
+    assert "not filled" not in out["temperature_background"].attrs["comment"]
+
+
+def test_fill_leaves_the_ends():
+    t = wave_profiles(2)
+    t[0, :3] = np.nan  # (the savgol frame then removes levels 0-20 of profile 0)
+    with _no_kink_warning(), warnings.catch_warnings():
+        warnings.simplefilter("error", FilledValuesWarning)  # (nothing filled)
+        out = detrend(example_profile(t, Z), fill_nan="linear")
+    plain = detrend(example_profile(t, Z))
+    for name in ("temperature_perturbation", "temperature_background"):
+        np.testing.assert_array_equal(out[name].values, plain[name].values)
+        np.testing.assert_array_equal(out[f"{name}_flag"].values,
+                                      plain[f"{name}_flag"].values)
+    assert np.isnan(out["temperature_perturbation"].values[0, :21]).all()
+    assert record(out)["fill_nan"]["perturbation_values_filled"] == 0
+    validate(out, "profile")
+
+
+def test_fill_keep_steps_not_filled():
+    t = wave_profiles(2)
+    t[0, 60] = np.nan  # (the savgol frame then removes the levels around it)
+    with _no_kink_warning(), pytest.warns(FilledValuesWarning):
+        out = detrend(example_profile(t, Z), fill_nan="linear", keep_steps=True)
+    with _no_kink_warning():
+        plain = detrend(example_profile(t, Z), keep_steps=True)
+    step = out["temperature_perturbation_step1"].values
+    gap = np.isnan(plain["temperature_perturbation_step1"].values)
+    assert gap[0].sum() > 1 and not gap[1].any()
+    # filled in the final perturbation, still NaN in the step output
+    np.testing.assert_array_equal(
+        states.has_state(out["temperature_perturbation_flag"].values, "filled"), gap)
+    assert np.isnan(step[gap]).all()
+    np.testing.assert_array_equal(step, plain["temperature_perturbation_step1"].values)
+    assert "temperature_perturbation_step1_flag" not in out  # (no flags, no 'filled')
+
+
+def test_no_filled_on_nan_outputs():
+    # an input value filled by the nadir loader (finite, state filled) in a
+    # cross-track row with a NaN: the polynomial gives NaN all along the row
+    ds, _ = _random_swath()
+    ds["temperature"].values[3, 6, 2] = np.nan
+    flag = ds["temperature_flag"].values
+    states.set_state(flag, np.isnan(ds["temperature"].values), "missing")
+    loader_filled = np.zeros(flag.shape, bool)
+    loader_filled[3, 5, 2] = True
+    states.set_state(flag, loader_filled, "filled")
+    names = ("temperature_perturbation", "temperature_background")
+
+    def check(out, nan_names):
+        for name in names:
+            values, f = out[name].values, out[f"{name}_flag"].values
+            assert not (np.isnan(values) & states.has_state(f, "filled")).any()
+            if name in nan_names:
+                assert np.isnan(values[3, 5, 2])
+                assert states.has_state(f, "not_computed")[3, 5, 2]
+                assert states.no_value_mask(f)[3, 5, 2]
+        validate(out, "swath")
+
+    # default (no fill_nan): both outputs NaN there
+    check(detrend(ds), names)
+    # linear along track, the row at the end of a segment: not fillable
+    at_end = ds.copy()
+    at_end["segment"] = (("along_track",), np.array([1, 1, 1, 1, 2, 2, 2, 2.0]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FilledValuesWarning)  # (nothing filled)
+        check(detrend(at_end, fill_nan="linear"), names)
+    # zero: the perturbation is filled (0, 'filled'), the background stays NaN
+    with pytest.warns(FilledValuesWarning):
+        out = detrend(ds, fill_nan="zero")
+    check(out, names[1:])
+    assert out["temperature_perturbation"].values[3, 5, 2] == 0.0  # (assigned)
+    assert states.has_state(out["temperature_perturbation_flag"].values,
+                            "filled")[3, 5, 2]
+
+
+def test_fill_run_limit_only():
+    # a 10-point gap, wider still after the savgol frame, with fill_max_points
+    # 2 (np.int64): nothing filled, the run left, and a warning saying so
+    t = wave_profiles(2)
+    t[0, 60:70] = np.nan
+    with _no_kink_warning(), pytest.warns(FilledValuesWarning, match=(
+            r"^detrend: FILLED VALUES: 0 NaN in the perturbation")):
+        out = detrend(example_profile(t, Z), fill_nan="linear",
+                      fill_max_points=np.int64(2))
+    info = record(out)["fill_nan"]
+    assert info["max_points"] == 2 and type(info["max_points"]) is int
+    assert info["perturbation_values_filled"] == 0
+    assert info["perturbation_interior_nan_left"] > 10
+    assert not states.has_state(out["temperature_perturbation_flag"].values,
+                                "filled").any()
+    validate(out, "profile")
+
+
+def test_fill_gaps_empty_axis():
+    v = np.zeros((3, 0))
+    got, filled, left = DT._fill_gaps(v, _no_flags(v.shape), 1, "linear", None)
+    assert got.shape == (3, 0) and filled.shape == (3, 0) and left == 0
+
+
+def test_fill_swath_along_track_within_segments():
+    ds, _ = _random_swath()
+    ds["temperature"].values[3, 5, 2] = np.nan  # (the polynomial row goes NaN)
+    states.set_state(ds["temperature_flag"].values, np.isnan(ds["temperature"].values),
+                     "missing")
+    with pytest.warns(FilledValuesWarning, match="11 NaN in the perturbation"):
+        out = detrend(ds, fill_nan="linear")
+    plain = detrend(ds)
+    pert = plain["temperature_perturbation"].values.astype(float)
+    got = out["temperature_perturbation"].values
+    assert np.isfinite(got).all()
+    # (1e-6 K: the mean of two float32 values near 1 K, spacing 1.2e-7 K)
+    np.testing.assert_allclose(got[3, :, 2], 0.5 * (pert[2, :, 2] + pert[4, :, 2]),
+                               atol=1e-6)
+    flag = out["temperature_perturbation_flag"].values
+    assert states.has_state(flag, "filled")[3, :, 2].all()
+    assert states.has_state(flag, "filled").sum() == 11
+    assert not states.has_state(flag, "missing")[3, 5, 2]
+    assert record(out)["fill_nan"]["within_segments"] is True
+    validate(out, "swath")
+    # the same row at the end of a segment: not filled
+    ds["segment"] = (("along_track",), np.array([1, 1, 1, 1, 2, 2, 2, 2.0]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FilledValuesWarning)
+        out = detrend(ds, fill_nan="linear")
+    assert np.isnan(out["temperature_perturbation"].values[3, :, 2]).all()
+    validate(out, "swath")
+    # across track instead: the row has no value, so nothing to fill
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FilledValuesWarning)
+        out = detrend(ds, fill_nan="linear", fill_dim="cross_track")
+    assert record(out)["fill_nan"]["dim"] == "cross_track"
+
+
+def test_fill_off_by_default():
+    with pytest.warns(TropopauseKinkWarning):
+        out = detrend(_kinked_dataset())
+    assert "fill_nan" not in record(out)
+    assert "filled" not in out["temperature_perturbation"].attrs["comment"]
+    assert not states.has_state(out["temperature_perturbation_flag"].values,
+                                "filled").any()
+
+
+@pytest.mark.parametrize("options, match", [
+    ({"fill_nan": "cubic"}, "fill_nan is 'cubic'"),
+    ({"fill_dim": "level"}, "need fill_nan"),
+    ({"fill_max_points": 3}, "need fill_nan"),
+    ({"fill_nan": "linear", "fill_max_points": 0}, "at least 1"),
+    ({"fill_nan": "linear", "fill_max_points": 2.5}, "whole number"),
+    ({"fill_nan": "linear", "fill_dim": "profile"}, "valid: 'level'"),
+])
+def test_fill_options_checked(options, match):
+    with pytest.raises(ValueError, match=match):
+        detrend(_flagged_profile(), **options)
+
+
+def test_fill_dim_for_swaths():
+    ds, _ = _random_swath()
+    with pytest.raises(ValueError, match="'along_track', 'cross_track', 'level'"):
+        detrend(ds, fill_nan="linear", fill_dim="time")
+    rng = np.random.default_rng(9)
+    two_d = example_2d_swath(250 + rng.normal(size=(4, 11, 2)))
+    with pytest.raises(ValueError, match="valid: 'along_track', 'cross_track'.$"):
+        detrend(two_d, fill_nan="linear", fill_dim="level")

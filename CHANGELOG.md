@@ -39,6 +39,20 @@ reference outputs.
   profile whose heights are all NaN gives NaN (`not_computed`). Default
   outputs are bit-identical to before on every case checked; HIRDLS on its
   original heights (spread 11 %) is now refused. [Claude]
+- `analysis.detrend(fill_nan=None)`: new options `fill_nan` (`"linear"`:
+  linear in index between the values either side; `"zero"`: 0 in the
+  perturbation, as MATLAB's `gwanalyse_limb` before its S-transform, with
+  the background not filled), `fill_dim` (default `level` for profiles and
+  time-height series, `along_track` for swaths, within each segment) and
+  `fill_max_points` (runs of more NaN are left). Applied last to the
+  outputs; only NaN between two values of the same row are filled (MATLAB
+  also zeroes the ends), never `bad_geolocation`. Filled values have the
+  state `filled`, a `FilledValuesWarning` gives the counts, also in the
+  `detrending` attribute and the `comment`. Off by default (outputs
+  bit-identical on six real-data cases); on HIRDLS 2007-01-01 on a 5-60 km
+  grid it fills 42,705 values (6.9 % of those present after; the mask
+  removes 42,759). `detrend` outputs that are NaN no longer keep an input's
+  `filled` (e.g. from the IASI gap fill). [Claude]
 - `load_nadir_sounders`: new options `fill_gaps` (None: the instrument's
   default, IASI `"linear"`, others `"none"`; or `"linear"`, `"nearest"`,
   `"none"`) and `fill_max_scans` (5 along-track rows, not 8-s scans: IASI has

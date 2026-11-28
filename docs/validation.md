@@ -371,6 +371,38 @@ DWD radiosondes of 2010-01-15 through `to_profiles`. HIRDLS on its original
 heights (spacing spread 11 %) is refused; with `require_regular=False` it
 matches the previous result bit for bit.
 
+`fill_nan` (2026-11-28, new code). Known answers in `tests/test_detrend.py`
+(linear and zero, ends not filled, the run limit, no fill across a
+segment change, `bad_geolocation` left, the tropopause kink mask bridged,
+flags, `validate`). Real data: with the default `fill_nan=None`,
+perturbation, background and their flags are bit-identical to the previous
+version for HIRDLS and SABER 2007-01-01 (default grid), AIRS 2007-01-01
+granules 239-240, IASI 2007-11-06 granules 100-101, ALOMAR January 2007
+and the DWD radiosondes of 2010-01-15 through `to_profiles`. With
+`"linear"` and with `"zero"` (default `fill_dim`, no run limit), every
+output passes `validate`, no NaN is left between a row's first and last
+value, no NaN has `filled`, and values not filled are bit-identical to the
+default:
+
+| Case | Values filled (% of those present after) | NaN left at the ends |
+|---|---|---|
+| HIRDLS, default 18-60 km grid | 855 (0.18 %) | 512, in 61 profiles (tropopause kinks near the bottom) |
+| SABER, default grid | 225 (0.19 %) | 352, in 43 profiles |
+| HIRDLS, 5-60 km grid every 0.5 km | 42,705 (6.93 %) | - |
+| DWD radiosondes | 1,442 (15.4 %) | - |
+| AIRS, IASI (along track), ALOMAR | 0 (no interior NaN) | - |
+
+`detrend` outputs that are NaN no longer keep an input's `filled` (from the
+IASI gap fill, with or without `fill_nan`): on IASI 2010-08-12 and
+2017-12-28 (one granule group each) 1,829 and 2,976 NaN values of the
+default perturbation and background had kept it; now 0, with values
+bit-identical and HIRDLS 2007-01-01 unchanged in values and flags.
+
+`"zero"` against MATLAB (R2024b): `gwanalyse_limb.m` lines 400-401 applied
+to the Python default perturbation of HIRDLS and SABER give 0 at the 855
+and 225 interior points, as Python, and also 0 at the 512 and 352 end
+points that Python leaves NaN; the other values are unchanged in both.
+
 `to_profiles` for radiosondes (new code): `tests/test_convert_trajectory.py`
 against known answers (linear and exponential profiles, burst, wiggles,
 gaps, the dateline, the grid options).
