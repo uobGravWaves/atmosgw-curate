@@ -256,6 +256,8 @@ part of the day, and for the three `time_handling` modes; with
 `original_z=True`, identical on every level the monthly files have, and 2,639
 extra levels in 1,286 profiles (155-158 km) with no temperature.
 
+## New readers: LIMS, ROMEX, Aeolus, sampled data, trajectories
+
 These readers are new code (2026-11-27) with no MATLAB counterpart, so they
 were checked against their own files and against other data, with the
 package's own environment (the scripts are not in the repository).

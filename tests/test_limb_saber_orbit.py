@@ -7,6 +7,8 @@ comparison is exact (``np.array_equal``): both readers read the same float32
 values from copies of the same data and apply the same time rule.
 """
 
+import os
+
 import netCDF4
 import numpy as np
 import pytest
@@ -17,11 +19,13 @@ KW = {"original_z": True, "keep_outliers": True}  # (levels as in the files)
 ALT = np.array([20.0, 25.0, 30.0])
 
 
-def _orbit(root, start_day, orbit, version, date, ms, temp0=200.0, extra=True):
-    """One orbit file, in <root>/<yyyy>/<ddd>/ of its start day (yyyyddd),
-    with one event per (date, ms) pair and 3 levels; event k has ktemp
-    temp0 + 10 k + level and per-event ``mode`` k % 2."""
-    folder = root / str(start_day)[:4] / str(start_day)[4:]
+def _orbit(root, start_day, orbit, version, date, ms, temp0=200.0, extra=True,
+           flat=False):
+    """One orbit file, in <root>/<yyyy>/<ddd>/ of its start day (yyyyddd), or in
+    root itself if flat, with one event per (date, ms) pair and 3 levels (ms
+    may be [events x 3]); event k has ktemp temp0 + 10 k + level and per-event
+    ``mode`` k % 2."""
+    folder = root if flat else root / str(start_day)[:4] / str(start_day)[4:]
     folder.mkdir(parents=True, exist_ok=True)
     n = len(date)
     path = folder / f"SABER_L2A_{start_day}_{orbit}_{version}.nc"
@@ -36,7 +40,9 @@ def _orbit(root, start_day, orbit, version, date, ms, temp0=200.0, extra=True):
             v.missing_value = np.array(-999, dtype=kind)
             v[:] = value
         var("date", np.array(date), ("event",), "i4")
-        var("time", np.tile(np.array(ms, dtype=float)[:, None], (1, 3)), kind="i4")
+        ms = np.array(ms, dtype=float)
+        ms = np.tile(ms[:, None], (1, 3)) if ms.ndim == 1 else ms
+        var("time", ms, kind="i4")
         var("tpaltitude", np.tile(ALT, (n, 1)))
         var("tplatitude", np.full((n, 3), 10.0))
         var("tplongitude", np.full((n, 3), 20.0))
@@ -45,8 +51,10 @@ def _orbit(root, start_day, orbit, version, date, ms, temp0=200.0, extra=True):
         if extra:
             var("mode", np.arange(n) % 2, ("event",), "i2")
             var("O", np.full((n, 3), 7.0))
-            var("time_top", np.tile(np.array(ms, dtype=float)[:, None], (1, 3)),
-                kind="i4")
+            var("time_top", ms, kind="i4")
+            var("lev", [1.0, 2.0, 3.0], ("altitude",))  # (one per level)
+            scalar = f.createVariable("scal", "f4", ())  # (one value in all)
+            scalar.assignValue(3.0)
     return path
 
 
@@ -172,6 +180,98 @@ def test_monthly_records_its_choice(tmp_path):
     assert ds.attrs["saber_files"] == "monthly"
 
 
+def test_per_level_and_odd_variables(orbits):
+    ds = load_limb_sounders("2007-01-01", "SABER", saber_files="orbit",
+                            file_path=orbits, additional_vars=["lev"], **KW)
+    # (one value per level: repeated over the profiles)
+    np.testing.assert_array_equal(ds["lev"].values, np.tile([1.0, 2.0, 3.0], (4, 1)))
+    with pytest.raises(ValueError, match="scal"):  # (a scalar: refused)
+        load_limb_sounders("2007-01-01", "SABER", saber_files="orbit",
+                           file_path=orbits, additional_vars=["scal"], **KW)
+
+
+def test_time_exactly_24h_and_fill_times(tmp_path):
+    ms = np.array([[86_400_000] * 3, [43_200_000, -999, 43_201_000]])
+    _orbit(tmp_path, 2006365, 5, "02.07", [2007001, 2007001], ms, extra=False)
+    ds = load_limb_sounders("2007-01-01", "SABER", saber_files="orbit",
+                            file_path=tmp_path, **KW)
+    np.testing.assert_array_equal(
+        ds.time.values[0], np.full(3, np.datetime64("2007-01-01T00:00:00", "us")))
+    row = ds.time.values[1]
+    assert np.isnat(row[1]) and not np.isnat(row[[0, 2]]).any()  # (NaT only there)
+    assert row[0] == np.datetime64("2007-01-01T12:00:00", "us")
+    assert row[2] == np.datetime64("2007-01-01T12:00:01", "us")
+
+
+def _three_days(root, flat=False):
+    """Orbits over three days: 100 (2006365, no event dated in the range), 101
+    (2007001, crosses midnight into 2007002), 102 (2007002, one event), 103
+    (2007003) and 104 (2007003, every event dated 2007004: none in range)."""
+    kw = {"extra": False, "flat": flat}
+    _orbit(root, 2006365, 100, "02.07", [2006365], [80_000_000], **kw)
+    _orbit(root, 2007001, 101, "02.07", [2007001, 2007001, 2007002],
+           [3_600_000, 80_000_000, 86_500_000], **kw)
+    _orbit(root, 2007002, 102, "02.07", [2007002], [40_000_000], **kw)
+    _orbit(root, 2007003, 103, "02.07", [2007003, 2007003],
+           [1_000_000, 2_000_000], **kw)
+    _orbit(root, 2007003, 104, "02.07", [2007004], [90_000_000], **kw)
+
+
+def test_three_days_split_numbering_and_caching(tmp_path, monkeypatch):
+    from atmosgw.curate.obs import _limb_saber_orbit as reader
+    _three_days(tmp_path)
+    reads = []
+    original = reader._read_orbit
+    monkeypatch.setattr(reader, "_read_orbit",
+                        lambda path, names: reads.append(os.path.basename(path))
+                        or original(path, names))
+    ds = load_limb_sounders(["2007-01-01", "2007-01-03"], "SABER",
+                            saber_files="orbit", file_path=tmp_path,
+                            time_handling="generous", file_source=True, **KW)
+    np.testing.assert_array_equal(
+        _times(ds), np.array(["2007-01-01T01:00", "2007-01-01T22:13:20",
+                              "2007-01-02T00:01:40", "2007-01-02T11:06:40",
+                              "2007-01-03T00:16:40", "2007-01-03T00:33:20"],
+                             dtype="datetime64[us]"))
+    assert ds.source_file.values[:, 0].tolist() == [1, 1, 1, 2, 3, 3]
+    assert ds.source_profile.values[:, 0].tolist() == [1, 2, 3, 1, 1, 2]
+    # (files that gave no event are not listed: 100, 104)
+    assert ds.attrs["files_read"] == ", ".join(
+        f"SABER_L2A_{d}_{o}_02.07.nc" for d, o in
+        ((2007001, 101), (2007002, 102), (2007003, 103)))
+    assert ds.attrs["files_not_found"] == ""
+    # each file read once, though 101 serves two days
+    assert sorted(reads) == sorted(
+        f"SABER_L2A_{d}_{o}_02.07.nc" for d, o in
+        ((2006365, 100), (2007001, 101), (2007002, 102), (2007003, 103),
+         (2007003, 104)))
+
+
+def test_flat_folder_equals_server_layout(tmp_path):
+    _three_days(tmp_path / "server")
+    _three_days(tmp_path / "flat", flat=True)
+    out = {}
+    for layout in ("server", "flat"):
+        out[layout] = load_limb_sounders(
+            ["2007-01-01", "2007-01-03"], "SABER", saber_files="orbit",
+            file_path=tmp_path / layout, time_handling="generous", file_source=True,
+            **KW)
+    for name in ("latitude", "time", "temperature", "source_file", "source_profile"):
+        assert _same(out["server"][name].values, out["flat"][name].values), name
+    for key in ("files_read", "files_not_found", "multiple_matches",
+                "source_versions"):
+        assert out["server"].attrs[key] == out["flat"].attrs[key], key
+
+
+def test_day_before_first_records_nothing(orbits):
+    # two versions of an orbit of the previous day: only looked at, not recorded
+    _orbit(orbits, 2006365, 27429, "02.0", [2006365], [80_000_000])
+    ds = load_limb_sounders("2007-01-01", "SABER", saber_files="orbit",
+                            file_path=orbits, **KW)
+    assert ds.attrs["multiple_matches"] == ""
+    assert "27429_02.07" in ds.attrs["files_read"]
+
+
 # real data: the same day from the orbit and the monthly files (skipped if absent)
 
 
@@ -203,6 +303,23 @@ def test_orbit_equals_monthly_default_levels():
     assert monthly.sizes["profile"] == 1429
     for name in ("latitude", "longitude", "time", "altitude", "pressure",
                  "temperature", "temperature_flag", "pressure_flag", "dx"):
+        assert _same(monthly[name].values, orbit[name].values), name  # (exact)
+
+
+@pytest.mark.parametrize("time_range,options,n_profiles", [
+    ("2007-01-01", {"lat_range": (-30, 40)}, 672),
+    (["2007-01-01T06:00", "2007-01-01T18:30"], {"lat_range": (-30, 40)}, 345),
+    (["2007-01-01", "2007-01-01T12:00"], {"time_handling": "strict"}, 714),
+    (["2007-01-01", "2007-01-01T12:00"], {"time_handling": "generous"}, 1429),
+    (["2007-01-01", "2007-01-01T12:00"], {"time_handling": "fuzzy"}, 714),
+])
+def test_orbit_equals_monthly_selections(time_range, options, n_profiles):
+    _real_or_skip()
+    monthly = load_limb_sounders(time_range, "SABER", **options)
+    orbit = load_limb_sounders(time_range, "SABER", saber_files="orbit", **options)
+    assert monthly.sizes["profile"] == orbit.sizes["profile"] == n_profiles
+    for name in ("latitude", "longitude", "time", "altitude", "pressure",
+                 "temperature", "temperature_flag"):
         assert _same(monthly[name].values, orbit[name].values), name  # (exact)
 
 

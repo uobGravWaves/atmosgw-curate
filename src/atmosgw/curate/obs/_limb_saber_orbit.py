@@ -28,10 +28,16 @@ least one event.
 
 Missing files: a day with no file named for it is recorded in
 ``files_not_found`` (as ``yyyy-mm-dd``); the previous day before the first
-day asked for is only looked at, so is not reported.
+day asked for is only looked at, so is not reported (nor are several versions
+of an orbit there). A day's folder ``<yyyy>/<ddd>`` is listed directly; only
+if it does not exist (flat folders, other nesting) the names are searched for,
+once per load.
 
 ``additional_vars``: any variable of the orbit files, by its file name.
-Per-event variables (e.g. ``mode``, ``solKP``) are repeated over levels.
+Per-event variables (e.g. ``mode``, ``solKP``) are repeated over levels,
+per-level ones (one value per level) over events; any other shape is a
+ValueError (a variable whose first dimension has as many values as the file
+has events counts as per event, also if that equals the number of levels).
 Variables with ``_top`` in the name are on a separate altitude grid
 (about 150-280 km) and are not supported (ValueError). The orbit files hold
 levels the monthly files drop (155-158 km, with no temperature).
@@ -107,9 +113,11 @@ def load(settings, inst_info, var_names):
     for k, day in enumerate(range(first, last + 1), start=1):
         if settings["verbose"]:
             print(f"----> Loading SABER data: day {k} of {last - first + 1}")
-        for start in (day - 1, day):  # (the day before is only looked at)
+        for start in (day - 1, day):
             if start not in files_of:
-                files_of[start] = _orbit_files(inst_info, start)
+                # (the day before the first is only looked at: nothing recorded)
+                looked = inst_info if start >= first else {"path": inst_info["path"]}
+                files_of[start] = _orbit_files(inst_info, start, looked)
                 if not files_of[start] and start >= first:
                     record(inst_info)["files_not_found"].append(day_label(start))
 
@@ -136,17 +144,35 @@ def load(settings, inst_info, var_names):
     return concat_profiles(days, var_names, consume=True), file_list
 
 
-def _orbit_files(inst_info, day):
+def _orbit_files(inst_info, day, looked=None):
     """The orbit files named for a day (the newest version of each orbit), in
-    orbit order; several versions of an orbit are recorded."""
+    orbit order; several versions of an orbit are recorded in ``looked`` (by
+    default inst_info). The day's own folder <path>/<yyyy>/<ddd>/ is listed if
+    it exists; otherwise (flat folders, other nesting) the files come from an
+    index of every orbit file below the data folder, made once per load."""
     year, day_of_year = year_and_day(day)
+    stamp = year * 1000 + day_of_year
+    folder = os.path.join(str(inst_info["path"]), f"{year:04d}", f"{day_of_year:03d}")
+    if os.path.isdir(folder):
+        paths = [os.path.join(folder, name) for name in sorted(os.listdir(folder))]
+    else:
+        if "_orbit_index" not in inst_info:
+            index = {}
+            for path in find_in(inst_info, "SABER_L2A_*.nc"):
+                found = ORBIT_NAME.match(os.path.basename(path))
+                if found:
+                    index.setdefault(int(found.group(1) + found.group(2)),
+                                     []).append(path)
+            inst_info["_orbit_index"] = index
+        paths = inst_info["_orbit_index"].get(stamp, [])
     by_orbit = {}
-    for path in find_in(inst_info, f"SABER_L2A_{year}{day_of_year:03d}_*.nc"):
+    for path in paths:
         found = ORBIT_NAME.match(os.path.basename(path))
-        if found and os.path.isfile(path):
+        if (found and int(found.group(1) + found.group(2)) == stamp
+                and os.path.isfile(path)):
             by_orbit.setdefault(int(found.group(3)), []).append(path)
-    return [choose_file(by_orbit[orbit], inst_info, day_label(day),
-                        newest_version(VERSION_IN_NAME))
+    return [choose_file(by_orbit[orbit], inst_info if looked is None else looked,
+                        day_label(day), newest_version(VERSION_IN_NAME))
             for orbit in sorted(by_orbit)]
 
 
@@ -168,8 +194,19 @@ def _read_orbit(path, names):
 def _orbit_store(content, events, file_number, var_names, settings):
     """The variables of the chosen events of one orbit file, as the monthly
     reader's: [events x levels], per-event extras repeated over levels."""
-    working = {name: value[events] for name, value in content["data"].items()}
-    n_lev = working["time"].shape[1]
+    n_events = content["data"]["date"].shape[0]
+    n_lev = content["data"]["time"].shape[1]
+    working = {}
+    for name, value in content["data"].items():
+        if value.ndim >= 1 and value.shape[0] == n_events:  # (event first)
+            working[name] = value[events]
+        elif value.ndim == 1 and value.shape[0] == n_lev:  # (one per level)
+            working[name] = np.tile(value[None, :], (events.size, 1))
+        else:
+            raise ValueError(
+                f"SABER orbit variable '{name}' has shape {value.shape}: only "
+                f"variables per event ({n_events}), per event and level, or per "
+                f"level ({n_lev}) are supported.")
     store = {}
     for name in var_names:
         if name == "SourceProf":
