@@ -78,6 +78,47 @@ def test_saber_events_times_positions(tmp_path):
     assert ds.attrs["source_versions"] == "Data_Product_Version 02.07 (1 file)"
 
 
+def _saber_month(folder, name, date, ms):
+    """Monthly file with one event per (date, ms) pair, 2 levels."""
+    n = len(date)
+    with netCDF4.Dataset(folder / name, "w") as f:
+        f.createDimension("event", n)
+        f.createDimension("altitude", 2)
+        f.Data_Product_Version = "02.07"
+
+        def var(vname, value, dims=("event", "altitude"), kind="f4"):
+            v = f.createVariable(vname, kind, dims)
+            v.missing_value = np.array(-999, dtype=kind)
+            v[:] = value
+        var("date", np.array(date), ("event",), "i4")
+        var("time", np.tile(np.array(ms, dtype=float)[:, None], (1, 2)), kind="i4")
+        var("tpaltitude", np.tile([20.0, 25.0], (n, 1)))
+        var("tplatitude", np.full((n, 2), 10.0))
+        var("tplongitude", np.full((n, 2), 10.0))
+        var("pressure", np.tile(height_to_pressure(np.array([20.0, 25.0])), (n, 1)))
+        var("ktemp", np.full((n, 2), 210.0))
+
+
+def test_saber_time_past_24h_is_next_day(tmp_path):
+    # `time` counts from midnight of the orbit's start day; `date` is the event's own
+    folder = tmp_path / "2007"
+    folder.mkdir()
+    # 2007-01-01, 30 s past 24 h: 00:00:30 (not 2 January); 12:00 as usual
+    _saber_month(folder, "SABER_Temp_O3_H2O_January2007_v2.0.nc",
+                 [2007001, 2007001], [86_430_000, 43_200_000])
+    # 2006-12-31 at 86,000 s: 23:53:20, as before
+    _saber_month(folder, "SABER_Temp_O3_H2O_December2006_v2.0.nc",
+                 [2006365], [86_000_000])
+    kw = {"file_path": tmp_path, "original_z": True, "keep_outliers": True}
+    ds = load_limb_sounders("2007-01-01", "SABER", **kw)
+    np.testing.assert_array_equal(
+        np.sort(_times(ds)), np.array(["2007-01-01T00:00:30", "2007-01-01T12:00"],
+                                      dtype="datetime64[us]"))
+    ds = load_limb_sounders("2006-12-31", "SABER", **kw)
+    np.testing.assert_array_equal(
+        _times(ds), np.array(["2006-12-31T23:53:20"], dtype="datetime64[us]"))
+
+
 # ----------------------------------------------------------------- HIRDLS
 
 

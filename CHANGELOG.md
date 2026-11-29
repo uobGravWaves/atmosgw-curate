@@ -5,6 +5,18 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- New: SABER per-orbit Level 2A files, `load_limb_sounders(...,
+  saber_files="orbit")` (default "monthly", the existing reader; data folder
+  kind `orbit`). The same profiles, times and values as the monthly files
+  (checked for 2007-01-01), plus the 155-158 km levels the monthly files
+  drop (without temperature) and the orbit-only variables through
+  `additional_vars` (`_top` variables refused). The output records
+  `saber_files`. [Claude]
+- Fixed: SABER times of profiles from 00:00 to about 01:35 UTC (about 3.3 %
+  of profiles) were a day late, so a day's load returned the previous day's
+  early-hours profiles instead of its own. The file's `time` counts from
+  midnight of the day the orbit started and can exceed 24 h; a day is now
+  subtracted there (Q21). The MATLAB loader has the same fix. [Claude]
 
 ## [0.7.0] - 2026-11-28
 - New: detrending (`analysis.detrend`: Savitzky-Golay, polynomial,

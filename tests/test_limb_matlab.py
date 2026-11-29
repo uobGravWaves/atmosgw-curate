@@ -1,14 +1,17 @@
 """Regression tests: load_limb_sounders against the MATLAB get_limbsounders.
 
-Reference: <reference_dir>/get_limbsounders_reference.mat, made 2026-11-25 by
-corwin365/MatlabFunctions-Tests@1c89c4b (test_get_limbsounders.m; 37 cases)
-with MATLAB R2024b Update 6, from uobGravWaves/MultiInstrumentFunctions@52518fc
-and corwin365/MatlabFunctions@3b84a6b. Its 33 earlier cases are bit-identical
-to the previous reference, kept beside it as
-get_limbsounders_reference_9db1b4b.mat (made from
+Reference: <reference_dir>/get_limbsounders_reference.mat, made 2026-11-29 by
+corwin365/MatlabFunctions-Tests@6485601 (test_get_limbsounders.m; 37 cases)
+with MATLAB R2024b Update 6, from uobGravWaves/MultiInstrumentFunctions@54469b2
+(SABER time fix, Q21) and corwin365/MatlabFunctions@5112703. Only its three
+SABER cases differ from the previous reference, kept beside it as
+get_limbsounders_reference_52518fc.mat (made 2026-11-25 by
+MatlabFunctions-Tests@1c89c4b from MultiInstrumentFunctions@52518fc and
+MatlabFunctions@3b84a6b; its 33 earlier cases are bit-identical to
+get_limbsounders_reference_9db1b4b.mat, made from
 MultiInstrumentFunctions@9db1b4b and MatlabFunctions@d54b177); older ones:
 get_limbsounders_reference_9eb6bde.mat (before Q1-Q3) and
-get_limbsounders_reference_78eef78.mat (before Q6). Its SHA-256 is
+get_limbsounders_reference_78eef78.mat (before Q6)). Its SHA-256 is
 pinned below; a different file fails the test rather than being used.
 
 Synthetic inputs: <reference_dir>/get_limbsounders_synthetic, written by
@@ -79,7 +82,7 @@ from atmosgw.curate.obs.limb import _load_limb_arrays
 from atmosgw.curate.paths import DataDirNotSetError, dataset_dir, reference_dir
 from atmosgw.curate.readers import read_mat
 
-REFERENCE_SHA256 = "7a551d0650b5d9d6b0869905ec1fbf31bdd12945789e03f2c35935c8aefe08a7"
+REFERENCE_SHA256 = "41312569a699a7e39d93c8b70d2f4b899aab7325e2267f87806d7cdff988ec2b"
 PRESSURE_RTOL = 1e-15
 POSITION_ATOL = 1e-12  # degrees
 DX_RTOL = 1e-12

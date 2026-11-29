@@ -243,6 +243,19 @@ comparison was run once (2026-11-26) on 34 dates: a session from every
 year 2003-2026, the first day of each of the 6 height grids, and an 8-day
 session.
 
+## SABER per-orbit files (`saber_files="orbit"`)
+
+New code (2026-11-29), no MATLAB counterpart. `tests/test_limb_saber_orbit.py`:
+synthetic orbit files (day split at midnight, time >= 24 h, newest version,
+per-event extras, refused options, missing days), and, where the placeholder
+files are present, 2007-01-01 (the orbit crossing midnight from 2006-12-31
+and orbits 27430-27444) against the monthly files: 1,429 profiles in the same
+order; latitude, longitude, time, altitude, pressure, temperature and states
+identical (exact) for the default grid, with `dx`, with a `lat_range` and a
+part of the day, and for the three `time_handling` modes; with
+`original_z=True`, identical on every level the monthly files have, and 2,639
+extra levels in 1,286 profiles (155-158 km) with no temperature.
+
 ## New readers: LIMS, ROMEX, Aeolus, sampled data, trajectories
 
 These readers are new code (2026-11-27) with no MATLAB counterpart, so they
