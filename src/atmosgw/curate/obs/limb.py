@@ -94,6 +94,16 @@ Options (type, default):
 - ``aeolus_channel`` (str, "rayleigh"): Aeolus only: "rayleigh"
   (Rayleigh-clear observations) or "mie" (Mie-cloudy; the observation-type
   meanings are inferred from the files, UNVERIFIED).
+- ``saber_files`` (str, "monthly"): SABER only: "monthly" (the monthly
+  Temp_O3_H2O files) or "orbit" (the per-orbit Level 2A files, data folder
+  kind "orbit"; new code, see ``obs/_limb_saber_orbit.py``). With the same
+  events, the two give the same profiles, times and values; the orbit files
+  also hold the levels at 155-158 km that the monthly files drop (without
+  temperature), and variables the monthly files lack, available through
+  ``additional_vars`` by their names in the files (per-event ones, e.g.
+  ``mode``, repeated over levels). Variables with ``_top`` in the name, on a
+  separate altitude grid (about 150-280 km), are refused. Not with
+  ``hindley_pws``.
 - ``instrument_qc`` (bool, True): apply the provider's own screening where
   implemented: MLS, its data quality documents' temperature rules (v5.0x and
   v6.x; ``obs._limb_mls.screen``); SOFIE, the heights endorsed for
@@ -200,7 +210,7 @@ for Aeolus and ``not_in_files`` for PW data), ``state_counts``
 "preprocessed" (GNSS), "planetary-wave-filtered" or "sampled"),
 ``preprocessing`` (how the files were altered before loading, or ""),
 ``sampled_from`` (sampled data), ``aeolus_channel`` (Aeolus),
-``heights`` ("interpolated" or
+``saber_files`` (SABER), ``heights`` ("interpolated" or
 "original"), ``time_range`` (as expanded by ``time_handling``), ``source``,
 ``atmosgw_curate_version``, ``options`` (the call's arguments as a JSON
 string; infinities as "inf"), ``files_read`` (file names, comma-separated),
@@ -351,6 +361,7 @@ Change log
 2026/11/27 [Claude] profile format v3 (winds listed); newest file version (Q19)
 2026/11/28 [Claude] review: azimuths interpolated on the circle; MLS qc_incomplete;
   original_z marks raw longitudes outside -180..360 bad (Q13)
+2026/11/29 [Claude] SABER: saber_files="orbit" (per-orbit Level 2A files)
 
 """
 
@@ -377,6 +388,7 @@ from atmosgw.curate.obs import (
     _limb_pwdata,
     _limb_romex,
     _limb_saber,
+    _limb_saber_orbit,
     _limb_sampler,
     _limb_sofie,
 )
@@ -411,6 +423,7 @@ from atmosgw.curate.profiles import (
     select_profiles,
 )
 
+SABER_FILES = ("monthly", "orbit")  # the choices of saber_files
 _FAR = datenum(9999, 999, 999)  # "still running" in the MATLAB table
 _PIECEWISE = ("linear", "nearest", "next", "previous")  # (the others: pchip ...)
 _ANGLES = ("LOSAz",)  # azimuths in degrees, interpolated on the circle
@@ -524,6 +537,7 @@ def load_limb_sounders(
     keep_duplicate_occultations=False,
     instrument_qc=True,
     aeolus_channel="rayleigh",
+    saber_files="monthly",
     sampled_from=None,
 ):
     # (the module docstring, so that help(load_limb_sounders) shows it all)
@@ -850,6 +864,19 @@ def _prepare(time_range, instrument, options):
     if channel not in _limb_aeolus.CHANNELS:
         raise ValueError(f"aeolus_channel must be one of "
                          f"{', '.join(_limb_aeolus.CHANNELS)}, not {channel!r}.")
+    files_kind = str(options.get("saber_files") or "monthly").lower()
+    if files_kind not in SABER_FILES:
+        raise ValueError(f"saber_files must be one of {', '.join(SABER_FILES)}, "
+                         f"not {options.get('saber_files')!r}.")
+    if files_kind == "orbit":
+        if name != "SABER":
+            raise ValueError("saber_files='orbit' is for SABER only, not "
+                             f"{name}.")
+        if options["hindley_pws"]:
+            raise ValueError("saber_files='orbit' cannot be combined with "
+                             "hindley_pws=True (the planetary-wave files are "
+                             "monthly).")
+        _limb_saber_orbit.check_additional_vars(additional)
     sampled_from = options.get("sampled_from")
     if sampled_from is not None and not isinstance(sampled_from, str):
         raise TypeError("sampled_from must be text naming the model, or None.")
@@ -895,7 +922,8 @@ def _prepare(time_range, instrument, options):
     expanded, scalar = expand_time_range(raw, options["time_handling"])
 
     settings = dict(options, instrument=name, instrument_name=name,
-                    aeolus_channel=channel, sampled_from=sampled_from,
+                    aeolus_channel=channel, saber_files=files_kind,
+                    sampled_from=sampled_from,
                     time_range=expanded, scalar_time=scalar,
                     height_scale=height_scale, height_range=height_range,
                     lat_range=lat_range, lon_range=lon_range,
@@ -906,11 +934,14 @@ def _prepare(time_range, instrument, options):
     reader = info["reader"]
     # (with file_path given, the data root is not needed, so is not looked up)
     if name not in ("Misc", "Sampler") and options["file_path"] is None:
-        kind = "pws" if options["hindley_pws"] else "raw"
+        kind = ("pws" if options["hindley_pws"]
+                else "orbit" if files_kind == "orbit" else "raw")
         try:
             inst_info["path"] = str(dataset_dir(name, kind, must_exist=False))
         except KeyError as error:
             raise ValueError(f"No {kind} data are defined for {name}.") from error
+    if files_kind == "orbit":
+        reader = _limb_saber_orbit
     if options["hindley_pws"]:
         settings["instrument"] = "HindleyPWs"
         reader = _limb_pwdata
@@ -1190,6 +1221,8 @@ def _to_dataset(data, settings, call=None):
         attrs["sampled_from"] = settings.get("sampled_from") or "a model (not named)"
     if instrument == "Aeolus":
         attrs["aeolus_channel"] = settings["aeolus_channel"]
+    if instrument == "SABER":
+        attrs["saber_files"] = settings["saber_files"]
     return xr.Dataset(variables, coords=coords, attrs=attrs)
 
 

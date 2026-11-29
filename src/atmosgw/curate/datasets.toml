@@ -16,6 +16,7 @@
 #   pws  planetary-wave-filtered data ("Hindley23" format, made by the group's
 #        MATLAB code)
 #   2d   AIRS only: L. Hoffmann's 2-D brightness-temperature granule files
+#   orbit  SABER only: the per-orbit Level 2A files (saber_files="orbit")
 
 [datasets.ACE]
 raw = "ACE/raw"
@@ -64,6 +65,7 @@ raw = "GNSS/ROMEX"
 [datasets.SABER]
 raw = "SABER/raw"
 pws = "SABER/pws"
+orbit = "SABER/orbit"
 
 [datasets.SOFIE]
 raw = "SOFIE/raw"

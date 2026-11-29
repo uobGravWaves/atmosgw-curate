@@ -25,6 +25,7 @@ Change log
 ----------
 2026/11/29 [Claude] a day subtracted from times >= 24 h: profiles from 00:00
 to about 01:35 UTC were stamped a day late (Q21)
+2026/11/29 [Claude] event_times split out for the per-orbit reader (outputs unchanged)
 """
 
 import math
@@ -116,17 +117,25 @@ def load(settings, inst_info, var_names):
         # bad heights break the interpolation
         store["Alt"] = np.where(store["Alt"] > 1000, np.nan, store["Alt"])
 
-        # time: ``date`` is the event's own UTC date, but ``time`` counts from
-        # midnight of the day the orbit started, so it is >= 24 h just after
-        # midnight: subtract the day there (Q21)
-        date = np.tile(working["date"][:, None], (1, n_lev))
-        year_of = np.floor(date / 1000)
-        day_of_year = date - year_of * 1000
-        seconds = working["time"] / 1000
-        seconds[seconds < 0] = np.nan
-        seconds = np.where(seconds >= 86400, seconds - 86400, seconds)
-        store["Time"] = datenum(year_of, 1, day_of_year, 0, 0, seconds)
+        store["Time"] = event_times(working["date"], working["time"])
 
         days.append(conform_vars(store, settings))
 
     return concat_profiles(days, var_names, consume=True), file_list
+
+
+def event_times(date, time_ms):
+    """
+    Datenums [events x levels] of SABER events: ``date`` is each event's own
+    UTC date (yyyyddd, [events]), but ``time`` (ms, [events x levels]) counts
+    from midnight of the day the orbit started, so it is >= 24 h just after
+    midnight: the day is subtracted there (Q21). Negative times are NaN. Also
+    used by the per-orbit reader (``_limb_saber_orbit``).
+    """
+    date = np.tile(date[:, None], (1, time_ms.shape[1]))
+    year_of = np.floor(date / 1000)
+    day_of_year = date - year_of * 1000
+    seconds = time_ms / 1000
+    seconds[seconds < 0] = np.nan
+    seconds = np.where(seconds >= 86400, seconds - 86400, seconds)
+    return datenum(year_of, 1, day_of_year, 0, 0, seconds)

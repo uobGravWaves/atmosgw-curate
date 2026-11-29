@@ -8,7 +8,8 @@ comes from. Output formats are in `docs/design/data_formats.md`.
 Each dataset has a folder (`datasets.toml`; override it in your settings
 file, see the README, or pass `file_path=` to a loader). Some datasets have a
 second folder for planetary-wave-filtered files (`pws`, used with
-`hindley_pws=True`), and AIRS has one for its 2-D product (`2d`); keep those
+`hindley_pws=True`), AIRS has one for its 2-D product (`2d`) and SABER one
+for its per-orbit files (`orbit`, used with `saber_files="orbit"`); keep those
 apart from the instrument's own files.
 
 Below a dataset's folder, any layout works: a flat folder of files (e.g.
@@ -17,7 +18,7 @@ month, year or granule) a loader looks for the file's name:
 
 - the date-named readers (HIRDLS, MLS, SOFIE and MIPAS, daily; SABER,
   monthly) search the whole folder for a name containing the date, as their
-  MATLAB originals do;
+  MATLAB originals do (SABER per-orbit files: the day in the name);
 - the others (ACE, GNSS, planetary-wave files, AIRS, IASI) try the usual path
   first (e.g. `yyyy/ace_v52_yyyydddd.mat`, `yyyy/ddd/airs_yyyy_ddd_ggg.nc`),
   then search for that name anywhere below the folder (one folder listing per
@@ -110,6 +111,33 @@ netCDF file declares.
   02.08.
 - Provenance: GATS Inc. for the SABER team (https://saber.gats-inc.com);
   monthly custom files.
+- Per-orbit files (`saber_files="orbit"`, data folder kind `orbit`):
+  `SABER_L2A_<yyyyddd>_<orbit, 5 digits>_<version>.nc`, as on the server
+  <https://data.gats-inc.com/saber/Version2_0/Level2A/> (usual layout
+  `yyyy/ddd/`; any nesting works, the names are searched for). The day in
+  the name is the day the orbit started, so the orbit crossing midnight is
+  in the previous day's folder; the reader reads both folders for each day
+  and keeps the events whose `date` is that day. Each orbit is on the server
+  in two versions, `02.0` and `02.07` up to 2019, `02.02` and `02.08` from
+  2020 (`Data_Product_Version`; the 2020 `02.08` files state Software_Version
+  02.07): if both are in the folder the newest is used and the choice is
+  listed in `multiple_matches`. Dimensions `event` (about 88-98 an orbit) x
+  `altitude` (400 levels); same variables, values and `time` rule as the
+  monthly files, which are copies of these files without the 155-158 km
+  levels (no `ktemp` there; 391-396 levels), with the per-event `orbit`
+  variable instead of `event` (a counter with gaps). The orbit files add, for
+  `additional_vars`, per event `event`, `mode` (0 down, 1 up), `tpDN`,
+  `tpAD`, `moonSepAngle`, `tpaltmoonSepAngle`, `solAP`, `solKP`,
+  `solf10p7Daily`, `solF10p781dAvg`, `solSpotNo`, `scSolarZen`, `earth_sun`,
+  `L1_altoff`, `Iaurora`, and per level `sclatitude`, `sclongitude`,
+  `scaltitude`, `elevation`, `CO2`, `O`, `H`, `O2_1delta_ver`, `OH_16_ver`,
+  `OH_20_ver`, `NO_ver` and their `_unfilt` versions. The `_top` variables
+  (`time_top`, `tpaltitude_top` ... `NO_ver_top`) are on a separate altitude
+  grid (about 150-280 km) and are refused. Checked: 2007-01-01 against the
+  monthly files (`docs/validation.md`).
+  Placeholder: 2006-12-31 orbit 27429 and 2007-01-01 orbits 27430-27444,
+  version 02.07, downloaded 2026-11-29 from data.gats-inc.com (one complete
+  UTC day and the orbit crossing midnight into it).
 
 **SOFIE** (AIM)
 
