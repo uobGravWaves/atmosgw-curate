@@ -13,8 +13,8 @@ Q19) and the others are recorded in ``multiple_matches``.
 
 Days: for each UTC day asked for, the orbit files of that day's and of the
 previous day's names are read (an orbit crossing midnight is named for the
-previous day), and the events whose ``date`` (each event's own UTC date) is
-that day are kept. ``time`` is ms from midnight of the day the orbit
+previous day), and the events whose event day (below, not ``date``) is that
+day are kept. ``time`` is ms from midnight of the day the orbit
 started, which is the start day S in the file name: times are S + time, and an
 event's day is floor(S + median valid time), not ``date``; the same code as
 the monthly reader (Q21, ``_limb_saber.event_times``, ``event_days``).

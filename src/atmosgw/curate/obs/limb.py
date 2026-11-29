@@ -112,7 +112,10 @@ Options (type, default):
   nearest 35 km, repeated over its levels; NaN where fewer than 8 profiles
   lie within +-900 s along the track. It is found on all profiles read,
   including up to an hour beyond ``time_range`` (so profiles near its ends
-  have full windows), before any selection or interpolation. Accuracy
+  have full windows), before any selection or interpolation. A file read
+  only for that padding (a neighbouring month, or day for the orbit files)
+  and giving no profile in the range still appears in ``original_files`` /
+  ``files_read`` and in the version checks. Accuracy
   against spacecraft positions: 0.18 degrees rms, 0.43 max (docs/validation.md).
   Also adds ``yaw_mode`` (int8, per profile, repeated over levels) from the
   same fit: 1 north-viewing (SABER looks left of the tangent track's

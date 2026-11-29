@@ -188,6 +188,72 @@ def test_saber_orbit_piece_at_month_start(tmp_path):
                  dtype="datetime64[ms]"))
 
 
+def _saber_two_months(tmp_path):
+    """December 2006 and January 2007 files; the December file ends with the first
+    profile after midnight of an orbit that started on 31 December (date kept)."""
+    folder = tmp_path / "2007"
+    folder.mkdir()
+    _saber_month(folder, "SABER_Temp_O3_H2O_December2006_v2.0.nc",
+                 [2006365] * 4, [43_200_000, 80_000_000, 86_000_000, 86_430_000],
+                 [1, 2, 2, 2])
+    _saber_month(folder, "SABER_Temp_O3_H2O_January2007_v2.0.nc",
+                 [2007001, 2007001], [43_200_000, 50_000_000], [3, 4])
+    return {"file_path": tmp_path, "original_z": True, "keep_outliers": True,
+            "file_source": True}
+
+
+def test_saber_event_in_previous_month_file_is_returned_once(tmp_path):
+    kw = _saber_two_months(tmp_path)
+    ds = load_limb_sounders("2007-01-01", "SABER", **kw)  # (the 1 January events)
+    np.testing.assert_array_equal(
+        _times(ds), np.array(["2007-01-01T00:00:30", "2007-01-01T12:00",
+                              "2007-01-01T13:53:20"], dtype="datetime64[us]"))
+    assert ds.source_file.values[:, 0].tolist() == [1, 2, 2]  # (December file first)
+    assert ds.source_profile.values[:, 0].tolist() == [4, 1, 2]
+    ds = load_limb_sounders("2006-12-31", "SABER", **kw)  # (the other three)
+    assert ds.sizes["profile"] == 3
+    assert ds.source_profile.values[:, 0].tolist() == [1, 2, 3]
+    ds = load_limb_sounders(["2006-12-31T00:00", "2007-01-01T23:59:59"], "SABER",
+                            time_handling="strict", **kw)
+    assert ds.sizes["profile"] == 6  # (each event once)
+    assert np.unique(_times(ds)).size == 6
+    assert sorted(ds.source_file.values[:, 0].tolist()) == [1, 1, 1, 1, 2, 2]
+
+
+def test_real_saber_event_dated_30_november_belongs_to_1_december():
+    # November 2007 file, event 41354 (0-based; orbit 32383, date 30 Nov, 86,408,909 ms)
+    from atmosgw.curate.paths import DataDirNotSetError, dataset_dir
+    try:
+        raw = dataset_dir("SABER", "raw", must_exist=False)
+    except DataDirNotSetError:
+        pytest.skip("no data directory set")
+    if not all((raw / "2007" / f"SABER_Temp_O3_H2O_{m}2007_v2.0.nc").is_file()
+               for m in ("November", "December")):
+        pytest.skip("no SABER monthly files for November and December 2007")
+    kw = {"original_z": True, "keep_outliers": True, "file_source": True}
+    day = load_limb_sounders("2007-12-01", "SABER", **kw)
+    assert day.sizes["profile"] == 1428  # (1427 from the December file, and this one)
+    assert day.source_file.values[0, 0] == 1
+    assert day.source_profile.values[0, 0] == 41355
+    assert abs(_times(day)[0] - np.datetime64("2007-12-01T00:00:08.909")
+               ) <= np.timedelta64(1, "ms")
+    both = load_limb_sounders(["2007-11-30T00:00", "2007-12-01T23:59:59"], "SABER",
+                              time_handling="strict", **kw)
+    mine = (both.source_file.values[:, 0] == 1) & (both.source_profile.values[:, 0]
+                                                    == 41355)
+    assert mine.sum() == 1 and np.unique(_times(both)).size == both.sizes["profile"]
+
+
+def test_saber_nan_orbits_are_separate_groups():
+    from atmosgw.curate.obs._limb_saber import start_days
+    # two events with no orbit, dated 5 January: one late (time >= 24 h, start
+    # 4 January), one not (start 5 January); as one group the tie would give 4 for both
+    start = start_days(np.array([np.nan, np.nan, 7.0]), np.array([5.0, 5.0, 5.0]),
+                       np.array([[86_500_000.0] * 2, [80_000_000.0] * 2,
+                                 [80_000_000.0] * 2]))
+    np.testing.assert_array_equal(start, [4.0, 5.0, 5.0])
+
+
 # ----------------------------------------------------------------- HIRDLS
 
 

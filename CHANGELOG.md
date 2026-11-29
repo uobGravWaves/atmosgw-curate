@@ -29,7 +29,9 @@ reference outputs.
   midnight of the day the orbit started and can exceed 24 h, and `date` keeps
   the start day for the first profile(s) after midnight (1-7 a month): times
   are now the orbit's start day plus `time`, and a day's profiles are selected
-  by that, not by `date` (Q21). The MATLAB loader has the same fix. [Claude]
+  by that, not by `date` (Q21), also when the profile is in the previous
+  month's monthly file (an orbit starting on a month's last day). The MATLAB
+  loader has the same fix. [Claude]
 
 ## [0.7.0] - 2026-11-28
 - New: detrending (`analysis.detrend`: Savitzky-Golay, polynomial,
