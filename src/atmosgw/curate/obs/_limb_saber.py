@@ -8,8 +8,10 @@ Files: one per month, the file below the SABER folder whose path contains
 version in the name, e.g. ``_v2.0.nc``, else the first: Q19). Variables
 are read as ``rCDF`` reads them (see ``readers.read_netcdf``): float64, with
 ``missing_value`` (-999) as NaN. Each event (profile) has a date ``date``
-(yyyyddd) and, at each level, ``time`` in ms since midnight of that date
-(it can exceed a day for orbits crossing midnight).
+(yyyyddd), the event's own UTC date, and, at each level, ``time`` in ms
+since midnight of the day the orbit started, so it is >= 24 h for events
+just after midnight (00:00 to about 01:35 UTC): a day is subtracted there
+(Q21; checked against the GATS per-orbit Level 2A files).
 
 Days: from the day before the start (files are orbit-based, so a day's
 profiles can be in the previous day's month file) to the end day. Each day
@@ -18,6 +20,11 @@ NaN, as are negative times.
 
 Only the variables needed are read, and for each day only that day's events;
 the result is the same as MATLAB's, which reads whole files.
+
+Change log
+----------
+2026/11/29 [Claude] a day subtracted from times >= 24 h: profiles from 00:00
+to about 01:35 UTC were stamped a day late (Q21)
 """
 
 import math
@@ -51,7 +58,8 @@ def load(settings, inst_info, var_names):
     first = math.floor(min(settings["time_range"])) - 1  # and the day before
     last = math.floor(max(settings["time_range"]))
     note_sources(inst_info, {**FILE_NAMES, "Time": "date, time"})
-    note(inst_info, "Time", "file date (yyyyddd) + time (ms since midnight)")
+    note(inst_info, "Time", "file date (yyyyddd) + time (ms since midnight of the "
+         "orbit's start day; a day subtracted where >= 24 h)")
     file_name, event_dates, chosen = "", None, None
     months_seen = set()  # (each month is looked up once)
     months_reported = set()  # (and a missing one recorded once)
@@ -108,12 +116,15 @@ def load(settings, inst_info, var_names):
         # bad heights break the interpolation
         store["Alt"] = np.where(store["Alt"] > 1000, np.nan, store["Alt"])
 
-        # time: ms since midnight of each event's date (may exceed one day)
+        # time: ``date`` is the event's own UTC date, but ``time`` counts from
+        # midnight of the day the orbit started, so it is >= 24 h just after
+        # midnight: subtract the day there (Q21)
         date = np.tile(working["date"][:, None], (1, n_lev))
         year_of = np.floor(date / 1000)
         day_of_year = date - year_of * 1000
         seconds = working["time"] / 1000
         seconds[seconds < 0] = np.nan
+        seconds = np.where(seconds >= 86400, seconds - 86400, seconds)
         store["Time"] = datenum(year_of, 1, day_of_year, 0, 0, seconds)
 
         days.append(conform_vars(store, settings))

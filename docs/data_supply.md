@@ -103,8 +103,9 @@ netCDF file declares.
 - Files: one per month, any name containing `<Month><yyyy>` (any case),
   netCDF (e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc`).
 - Variables: [events x levels] `ktemp` (K), `pressure` (mbar), `tpaltitude`
-  (km), `tplatitude`, `tplongitude`, `time` (ms since midnight of `date`);
-  per event `date` (yyyyddd); `missing_value` -999.
+  (km), `tplatitude`, `tplongitude`, `time` (ms since midnight of the day the
+  orbit started, so 86,400,000 or more just after midnight: Q21);
+  per event `date` (yyyyddd, the event's own UTC date); `missing_value` -999.
 - Checked: Level 2A Temp_O3_H2O files v2.0, Data_Product_Version 02.07 and
   02.08.
 - Provenance: GATS Inc. for the SABER team (https://saber.gats-inc.com);
