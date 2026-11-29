@@ -114,7 +114,8 @@ version:
 | `eastward_wind`, `northward_wind`, `upward_wind` | (profile, level) | m s-1 | optional, tracked (v3) |
 | `hlos_wind` | (profile, level) | m s-1 | "hlos_wind" product: horizontal line-of-sight wind; attribute `sign_convention` states the sign |
 | `hlos_wind_uncertainty` | (profile, level) | m s-1 | optional (§7); Aeolus: the L2B error estimate as distributed |
-| `line_of_sight_azimuth` | (profile, level) | degree | "hlos_wind" product: as in the files |
+| `line_of_sight_azimuth` | (profile, level) | degree | "hlos_wind" product: as in the files, direction towards the satellite. SABER with `saber_los=True` (optional, outside the validated spec): derived from the tangent-point track, one value per profile at 35 km repeated over the levels, same direction; attributes state method and accuracy |
+| `yaw_mode` | (profile, level) | — | optional, SABER with `saber_los=True`: int8, per profile repeated over levels; 1 north-viewing (looks left of the tangent track's direction of travel), -1 south-viewing (right), 0 undetermined; `flag_values`, `flag_meanings` |
 | `pressure` | (profile, level) | hPa | yes; `origin` attribute says whether measured or derived (§6.3) |
 | `temperature_residual`, `temperature_pw` | (profile, level[, mode]) | K | PW data |
 | `<variable>_flag` | as `<variable>` | — | yes, for each data variable (§6) |

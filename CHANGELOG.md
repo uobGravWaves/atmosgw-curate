@@ -5,6 +5,17 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- New: SABER line of sight, `load_limb_sounders(..., "SABER", saber_los=True)`
+  (monthly or orbit files; not with `hindley_pws`): `line_of_sight_azimuth`
+  (degrees clockwise from north of the direction from the tangent point
+  towards the satellite, as Aeolus's; one value per profile at the level
+  nearest 35 km, repeated over its levels) and `yaw_mode` (int8: 1
+  north-viewing, -1 south-viewing, 0 undetermined), both derived from the
+  tangent-point track alone (orbit-plane fit within +-900 s; NaN with fewer
+  than 8 profiles). 0.18 degrees rms, 0.43 max against GATS spacecraft
+  positions (2,746 profiles); computed on all profiles read, including up to an
+  hour beyond `time_range`, before any selection, so values do not depend on
+  the selection. [Claude]
 - New: SABER per-orbit Level 2A files, `load_limb_sounders(...,
   saber_files="orbit")` (default "monthly", the existing reader; data folder
   kind `orbit`). The same profiles, times and values as the monthly files
@@ -15,8 +26,12 @@ reference outputs.
 - Fixed: SABER times of profiles from 00:00 to about 01:35 UTC (about 3.3 %
   of profiles) were a day late, so a day's load returned the previous day's
   early-hours profiles instead of its own. The file's `time` counts from
-  midnight of the day the orbit started and can exceed 24 h; a day is now
-  subtracted there (Q21). The MATLAB loader has the same fix. [Claude]
+  midnight of the day the orbit started and can exceed 24 h, and `date` keeps
+  the start day for the first profile(s) after midnight (1-7 a month): times
+  are now the orbit's start day plus `time`, and a day's profiles are selected
+  by that, not by `date` (Q21), also when the profile is in the previous
+  month's monthly file (an orbit starting on a month's last day). The MATLAB
+  loader has the same fix. [Claude]
 
 ## [0.7.0] - 2026-11-28
 - New: detrending (`analysis.detrend`: Savitzky-Golay, polynomial,

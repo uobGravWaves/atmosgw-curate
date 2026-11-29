@@ -256,6 +256,32 @@ part of the day, and for the three `time_handling` modes; with
 `original_z=True`, identical on every level the monthly files have, and 2,639
 extra levels in 1,286 profiles (155-158 km) with no temperature.
 
+## SABER line of sight and yaw mode (`saber_los=True`)
+
+New code (2026-11-29), no MATLAB counterpart; `obs/_saber_los.py`. The method
+(orbit-plane fit to the tangent points at the level nearest 35 km, within
++-900 s, never across gaps over 600 s) was validated in a scratch study
+against the spacecraft positions (`sclatitude`, `sclongitude`) of 29 GATS
+Level 2A orbit files (2007-01-01, -02, -03 and -12, including the yaw change
+of 2007-01-12; 2015-06-30 to 07-02 and 09-22; 2020-01-15 and -16): 2,746
+profiles, azimuth error 0.18 deg rms, 0.43 deg max (truth: spherical bearing
+towards the sub-spacecraft point), viewing side right for all. A side-dependent
+offset of about +-0.13 deg is unexplained and not corrected; the azimuth varies
+along a profile (median 0.12, 95th percentile 1.6 deg between 20 and 60 km),
+so the value is that at 35 km. A yaw change without a data gap is untested.
+
+`tests/test_saber_los.py`: a synthetic circular orbit (625 km, 74 deg, 97 min,
+Earth rotation, tangent points 26 deg to either side): azimuth within 0.05 deg
+of the construction, side right, a 40 min gap with a side switch handled,
+fewer than 8 profiles in a window give NaN and `yaw_mode` 0; the loader on
+synthetic orbit files (a part of the day, a latitude box and interpolated
+heights give the same values as the whole day). Real data, 2007-01-01
+(south-viewing), 1,429 profiles, `saber_files` "monthly" and "orbit": against
+the orbit files' spacecraft positions at the level nearest 35 km, 0.169 deg
+rms and 0.320 deg max, none NaN, no 180-degree errors; `yaw_mode` -1 for all
+and equal to the side found from the positions; with `lat_range=(-30, 40)` and
+06:00-18:30 the values equal those of the whole-day load exactly.
+
 ## New readers: LIMS, ROMEX, Aeolus, sampled data, trajectories
 
 These readers are new code (2026-11-27) with no MATLAB counterpart, so they

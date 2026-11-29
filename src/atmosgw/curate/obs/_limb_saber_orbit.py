@@ -13,13 +13,14 @@ Q19) and the others are recorded in ``multiple_matches``.
 
 Days: for each UTC day asked for, the orbit files of that day's and of the
 previous day's names are read (an orbit crossing midnight is named for the
-previous day), and the events whose ``date`` (each event's own UTC date) is
-that day are kept, as the monthly reader does. ``time`` is ms from midnight
-of the day the orbit started, so is >= 24 h just after midnight: the day is
-subtracted there, with the same code as the monthly reader (Q21,
-``_limb_saber.event_times``). Altitudes above 1000 km are NaN, as are
-negative times. Variables are read as ``readers.read_netcdf`` reads them
-(float64, -999 as NaN). Each orbit file is read once per load.
+previous day), and the events whose event day (below, not ``date``) is that
+day are kept. ``time`` is ms from midnight of the day the orbit
+started, which is the start day S in the file name: times are S + time, and an
+event's day is floor(S + median valid time), not ``date``; the same code as
+the monthly reader (Q21, ``_limb_saber.event_times``, ``event_days``).
+Altitudes above 1000 km are NaN, as are negative times. Variables are read
+as ``readers.read_netcdf`` reads them (float64, -999 as NaN). Each orbit
+file is read once per load.
 
 Source indices: ``SourceProf`` is the 1-based position of the event in its
 orbit file (not the ``event`` variable, which has gaps); ``SourceFile`` is
@@ -54,6 +55,7 @@ New code, AI-written (Claude); not reviewed line by line.
 Change log
 ----------
 2026/11/29 [Claude] initial version
+2026/11/29 [Claude] start day from the file name, events by floor(S + median time) (Q21)
 """
 
 import math
@@ -73,7 +75,7 @@ from atmosgw.curate.obs._common import (
     record,
     year_and_day,
 )
-from atmosgw.curate.obs._limb_saber import FILE_NAMES, event_times
+from atmosgw.curate.obs._limb_saber import FILE_NAMES, event_days, event_times
 from atmosgw.curate.obs._limb_tools import conform_vars, newest_version
 from atmosgw.curate.profiles import concat_profiles
 from atmosgw.curate.readers import read_attrs, read_netcdf
@@ -100,8 +102,8 @@ def load(settings, inst_info, var_names):
     last = math.floor(max(settings["time_range"]))
     check_additional_vars(settings["additional_vars"])
     note_sources(inst_info, {**FILE_NAMES, "Time": "date, time"})
-    note(inst_info, "Time", "file date (yyyyddd) + time (ms since midnight of the "
-         "orbit's start day; a day subtracted where >= 24 h)")
+    note(inst_info, "Time", "orbit start day (file name) + time (ms since midnight "
+         "of that day)")
     names = list(dict.fromkeys(
         ["date", "time"] + [FILE_NAMES.get(n, n) for n in var_names
                             if n not in ("Time", "SourceProf", "SourceFile")]))
@@ -177,17 +179,19 @@ def _orbit_files(inst_info, day, looked=None):
 
 
 def _read_orbit(path, names):
-    """One orbit file: its variables (names), the datenum of each event's date
-    and its Data_Product_Version."""
+    """One orbit file: its variables (names), the datenum of the orbit's start
+    day (file name) and of each event's day, and its Data_Product_Version."""
     try:
         data = read_netcdf(path, names)
     except KeyError as error:
         raise KeyError(f"AdditionalVar {error} was not found in the SABER orbit "
                        f"file {os.path.basename(path)}") from error
-    date = data["date"]
-    year_of = np.floor(date / 1000)
+    found = ORBIT_NAME.match(os.path.basename(path))
+    start = np.full(data["time"].shape[0],
+                    float(datenum(int(found.group(1)), 1, int(found.group(2)))))
     version = read_attrs(path).get("Data_Product_Version", "")
-    return {"data": data, "event_dates": datenum(year_of, 1, date - year_of * 1000),
+    return {"data": data, "start": start,
+            "event_dates": event_days(start, data["time"]),
             "version": f"Data_Product_Version {version}" if version else ""}
 
 
@@ -219,5 +223,5 @@ def _orbit_store(content, events, file_number, var_names, settings):
         if np.ndim(store[name]) == 1 and store[name].dtype.kind in "biuf":
             store[name] = np.tile(store[name][:, None], (1, n_lev))
     store["Alt"] = np.where(store["Alt"] > 1000, np.nan, store["Alt"])  # bad heights
-    store["Time"] = event_times(working["date"], working["time"])
+    store["Time"] = event_times(content["start"][events], working["time"])
     return store

@@ -104,6 +104,22 @@ Options (type, default):
   ``mode``, repeated over levels). Variables with ``_top`` in the name, on a
   separate altitude grid (about 150-280 km), are refused. Not with
   ``hindley_pws``.
+- ``saber_los`` (bool, False): SABER only (either ``saber_files``; not with
+  ``hindley_pws``): adds ``line_of_sight_azimuth``, derived from the
+  tangent-point track (new code, see ``obs/_saber_los.py``): degrees clockwise
+  from north, 0-360, of the horizontal direction from the tangent point
+  towards the satellite (as Aeolus's), one value per profile at the level
+  nearest 35 km, repeated over its levels; NaN where fewer than 8 profiles
+  lie within +-900 s along the track. It is found on all profiles read,
+  including up to an hour beyond ``time_range`` (so profiles near its ends
+  have full windows), before any selection or interpolation. A file read
+  only for that padding (a neighbouring month, or day for the orbit files)
+  and giving no profile in the range still appears in ``original_files`` /
+  ``files_read`` and in the version checks. Accuracy
+  against spacecraft positions: 0.18 degrees rms, 0.43 max (docs/validation.md).
+  Also adds ``yaw_mode`` (int8, per profile, repeated over levels) from the
+  same fit: 1 north-viewing (SABER looks left of the tangent track's
+  direction of travel), -1 south-viewing (right), 0 undetermined.
 - ``instrument_qc`` (bool, True): apply the provider's own screening where
   implemented: MLS, its data quality documents' temperature rules (v5.0x and
   v6.x; ``obs._limb_mls.screen``); SOFIE, the heights endorsed for
@@ -362,9 +378,11 @@ Change log
 2026/11/28 [Claude] review: azimuths interpolated on the circle; MLS qc_incomplete;
   original_z marks raw longitudes outside -180..360 bad (Q13)
 2026/11/29 [Claude] SABER: saber_files="orbit" (per-orbit Level 2A files)
+2026/11/29 [Claude] SABER: saber_los=True (line_of_sight_azimuth from the tangent track)
 
 """
 
+import math
 import os
 import warnings
 
@@ -391,6 +409,7 @@ from atmosgw.curate.obs import (
     _limb_saber_orbit,
     _limb_sampler,
     _limb_sofie,
+    _saber_los,
 )
 from atmosgw.curate.obs._common import (
     COORD_ATTRS,
@@ -398,6 +417,7 @@ from atmosgw.curate.obs._common import (
     check_flags,
     check_lon_range,
     check_time_handling,
+    day_label,
     expand_time_range,
     file_versions,
     find_instrument,
@@ -476,7 +496,7 @@ OUTPUT_NAMES = {
     "Temp_PW": "temperature_pw", "SourceProf": "source_profile",
     "SourceFile": "source_file", "OriginalFiles": "original_files", "dx": "dx",
     "HLOS": "hlos_wind", "HLOSErr": "hlos_wind_uncertainty",
-    "LOSAz": "line_of_sight_azimuth",
+    "LOSAz": "line_of_sight_azimuth", "YawMode": "yaw_mode",
 }
 
 # the data variables of the profile format (each gets a state flag)
@@ -538,6 +558,7 @@ def load_limb_sounders(
     instrument_qc=True,
     aeolus_channel="rayleigh",
     saber_files="monthly",
+    saber_los=False,
     sampled_from=None,
 ):
     # (the module docstring, so that help(load_limb_sounders) shows it all)
@@ -600,7 +621,21 @@ def _load_limb_arrays(time_range, instrument, **options):
         var_names = var_names + ["APrioriDominated"]
     if settings["instrument_qc"] and reader is _limb_mls:
         var_names = var_names + ["QcIncomplete"]
-    data, file_list = reader.load(settings, inst_info, var_names)
+    # saber_los: the azimuth needs each profile's neighbours along the track, so
+    # profiles up to PAD_DAYS beyond the requested times are read, and the
+    # azimuth is found on all of them before any selection (the selections below
+    # then carry it with the profiles; the readers read the extra day if needed)
+    read_settings = settings
+    if settings["saber_los"]:
+        low, high = min(settings["time_range"]), max(settings["time_range"])
+        read_settings = dict(settings, time_range=(low - _saber_los.PAD_DAYS,
+                                                   high + _saber_los.PAD_DAYS))
+    data, file_list = reader.load(read_settings, inst_info, var_names)
+    los = None  # (azimuth and yaw mode per profile, kept in step with the profiles)
+    if settings["saber_los"]:
+        _drop_padding_reports(inst_info, settings, reader)
+        los = _saber_los.saber_los_profiles(data["Lat"], data["Lon"], data["Alt"],
+                                            data["Time"])
     settings["record"] = record(inst_info)
     settings["files_read"] = list(file_list)
     warn_multiple_matches(settings, stacklevel=3)
@@ -623,6 +658,8 @@ def _load_limb_arrays(time_range, instrument, **options):
         mean_time <= settings["time_range"][1])
     if not keep.all():  # (all kept: nothing to do, and no copy of everything)
         data = select_profiles(data, np.flatnonzero(keep), skip)
+        if los is not None:
+            los = tuple(x[keep] for x in los)
     span = None
     if np.any(np.isfinite(mean_time)):
         span = tuple(str(datenum_to_datetime(t, "ms"))[:19] for t in
@@ -817,8 +854,15 @@ def _load_limb_arrays(time_range, instrument, **options):
         keep = profiles_in_box(data["Lat"], data["Lon"], lat_range, lon_range)
         data = select_profiles(data, np.flatnonzero(keep), skip)
         masks = select_profiles(masks, np.flatnonzero(keep))
+        if los is not None:
+            los = tuple(x[keep] for x in los)
         if verbose:
             print("----> Geographically filtered")
+
+    if los is not None:  # (one value per profile: repeated over the levels)
+        n_levels = np.shape(data["Lat"])[1]
+        data["LOSAz"] = np.repeat(los[0][:, None], n_levels, axis=1)
+        data["YawMode"] = np.repeat(los[1][:, None], n_levels, axis=1)
 
     if settings["file_source"]:
         data["OriginalFiles"] = list(file_list)
@@ -847,7 +891,7 @@ def _prepare(time_range, instrument, options):
     check_flags(options, ("original_z", "keep_outliers", "verbose", "date_warning",
                           "hindley_pws", "ignore_non_modal", "file_source", "dx",
                           "extrapolate", "keep_duplicate_occultations",
-                          "instrument_qc"))
+                          "instrument_qc", "saber_los"))
     check_time_handling(options)
     # (extras may not replace the loader's own variables: MATLAB names, output
     # names and flags, or the internal PresEstimated)
@@ -877,6 +921,13 @@ def _prepare(time_range, instrument, options):
                              "hindley_pws=True (the planetary-wave files are "
                              "monthly).")
         _limb_saber_orbit.check_additional_vars(additional)
+    if options["saber_los"]:
+        if name != "SABER":
+            raise ValueError(f"saber_los=True is for SABER only, not {name}.")
+        if options["hindley_pws"]:
+            raise ValueError("saber_los=True cannot be combined with "
+                             "hindley_pws=True (the planetary-wave files are "
+                             "monthly and hold no tangent-point track).")
     sampled_from = options.get("sampled_from")
     if sampled_from is not None and not isinstance(sampled_from, str):
         raise TypeError("sampled_from must be text naming the model, or None.")
@@ -965,6 +1016,24 @@ def _prepare(time_range, instrument, options):
     return settings, inst_info, reader
 
 
+def _drop_padding_reports(inst_info, settings, reader):
+    """saber_los reads up to an hour beyond the requested times: a file looked
+    for only because of that is not reported as not found (the labels the
+    readers record: days for the orbit files, months for the monthly ones)."""
+    first = math.floor(min(settings["time_range"]))
+    last = math.floor(max(settings["time_range"]))
+    if reader is _limb_saber_orbit:
+        wanted = {day_label(d) for d in range(first, last + 1)}
+    else:  # (the monthly reader also looks at the day before)
+        wanted = set()
+        for day in range(first - 1, last + 1):
+            t = datenum_to_datetime(day)
+            month = _limb_saber.MONTHS[int(t.astype("datetime64[M]").astype(int)) % 12]
+            wanted.add(f"{month}{int(t.astype('datetime64[Y]').astype(int)) + 1970}")
+    not_found = record(inst_info)["files_not_found"]
+    not_found[:] = [label for label in not_found if label in wanted]
+
+
 def _nanmean_rows(x):
     """Mean of each row ignoring NaN (NaN for rows with no finite values)."""
     x = np.asarray(x, dtype=float)
@@ -1043,6 +1112,10 @@ def _native_bad(data, instrument_bad=None):
 def _variable_attrs(name, out, settings):
     """Standard attributes of one output variable, plus where it came from."""
     attrs = dict(_ATTRS.get(out, {}))
+    if out == "line_of_sight_azimuth" and settings["instrument_name"] == "SABER":
+        return dict(_saber_los.ATTRS)  # (derived by saber_los, not in the files)
+    if out == "yaw_mode":
+        return dict(_saber_los.YAW_ATTRS)
     attrs.update(record_attrs(name, settings["record"],
                               interpolated=not settings["original_z"]))
     return attrs
