@@ -5,6 +5,17 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- New: SABER line of sight, `load_limb_sounders(..., "SABER", saber_los=True)`
+  (monthly or orbit files; not with `hindley_pws`): `line_of_sight_azimuth`
+  (degrees clockwise from north of the direction from the tangent point
+  towards the satellite, as Aeolus's; one value per profile at the level
+  nearest 35 km, repeated over its levels) and `yaw_mode` (int8: 1
+  north-viewing, -1 south-viewing, 0 undetermined), both derived from the
+  tangent-point track alone (orbit-plane fit within +-900 s; NaN with fewer
+  than 8 profiles). 0.18 degrees rms, 0.43 max against GATS spacecraft
+  positions (2,746 profiles); computed on all profiles read, including up to an
+  hour beyond `time_range`, before any selection, so values do not depend on
+  the selection. [Claude]
 - New: SABER per-orbit Level 2A files, `load_limb_sounders(...,
   saber_files="orbit")` (default "monthly", the existing reader; data folder
   kind `orbit`). The same profiles, times and values as the monthly files
