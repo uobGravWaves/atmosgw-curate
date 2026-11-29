@@ -106,7 +106,9 @@ netCDF file declares.
 - Variables: [events x levels] `ktemp` (K), `pressure` (mbar), `tpaltitude`
   (km), `tplatitude`, `tplongitude`, `time` (ms since midnight of the day the
   orbit started, so 86,400,000 or more just after midnight: Q21);
-  per event `date` (yyyyddd, the event's own UTC date); `missing_value` -999.
+  per event `date` (yyyyddd, mostly the event's own UTC date, but the start
+  day for the first profile(s) after midnight: Q21) and `orbit`;
+  `missing_value` -999.
 - Checked: Level 2A Temp_O3_H2O files v2.0, Data_Product_Version 02.07 and
   02.08.
 - Provenance: GATS Inc. for the SABER team (https://saber.gats-inc.com);

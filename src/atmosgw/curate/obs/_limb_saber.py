@@ -7,29 +7,33 @@ Files: one per month, the file below the SABER folder whose path contains
 ``<Month><yyyy>`` (e.g. ``January2007``, any case; of several, the newest
 version in the name, e.g. ``_v2.0.nc``, else the first: Q19). Variables
 are read as ``rCDF`` reads them (see ``readers.read_netcdf``): float64, with
-``missing_value`` (-999) as NaN. Each event (profile) has a date ``date``
-(yyyyddd), the event's own UTC date, and, at each level, ``time`` in ms
-since midnight of the day the orbit started, so it is >= 24 h for events
-just after midnight (00:00 to about 01:35 UTC): a day is subtracted there
-(Q21; checked against the GATS per-orbit Level 2A files).
+``missing_value`` (-999) as NaN. Each event (profile) has ``date`` (yyyyddd),
+``orbit`` and, at each level, ``time`` in ms since midnight of the day the
+orbit STARTED, so >= 24 h for events just after midnight (00:00 to about
+01:35 UTC). ``date`` is mostly the event's own UTC date, but for the first
+profile(s) after midnight it keeps the start day (Q21). Rule, per orbit and
+per file: late(event) = median valid time >= 24 h; start day S = most common
+value of (day of ``date``) - late (ties: the smaller); time = S + time/24 h;
+event day = floor(S + median valid time).
 
 Days: from the day before the start (files are orbit-based, so a day's
 profiles can be in the previous day's month file) to the end day. Each day
-takes the events whose date is that day. Altitudes above 1000 km are set to
-NaN, as are negative times.
+takes the events whose event day (not ``date``) is that day. Altitudes above
+1000 km are set to NaN, as are negative times.
 
-Only the variables needed are read, and for each day only that day's events;
-the result is the same as MATLAB's, which reads whole files.
+``date``, ``orbit`` and ``time`` are read for the whole file, once; then
+for each day only that day's events and the other variables needed.
 
 Change log
 ----------
-2026/11/29 [Claude] a day subtracted from times >= 24 h: profiles from 00:00
-to about 01:35 UTC were stamped a day late (Q21)
+2026/11/29 [Claude] times = orbit start day + time, events by that day (not date):
+profiles from 00:00 to about 01:35 UTC were a day late or early (Q21)
 2026/11/29 [Claude] event_times split out for the per-orbit reader (outputs unchanged)
 """
 
 import math
 import os
+import warnings
 
 import numpy as np
 
@@ -46,6 +50,8 @@ from atmosgw.curate.obs._limb_tools import VERSION_IN_NAME, conform_vars, newest
 from atmosgw.curate.profiles import concat_profiles
 from atmosgw.curate.readers import read_attrs, read_netcdf
 
+DAY_MS = 86_400_000.0
+
 MONTHS = ("January", "February", "March", "April", "May", "June", "July",
           "August", "September", "October", "November", "December")
 
@@ -59,9 +65,9 @@ def load(settings, inst_info, var_names):
     first = math.floor(min(settings["time_range"])) - 1  # and the day before
     last = math.floor(max(settings["time_range"]))
     note_sources(inst_info, {**FILE_NAMES, "Time": "date, time"})
-    note(inst_info, "Time", "file date (yyyyddd) + time (ms since midnight of the "
-         "orbit's start day; a day subtracted where >= 24 h)")
-    file_name, event_dates, chosen = "", None, None
+    note(inst_info, "Time", "orbit start day (from date, time and orbit) + time (ms "
+         "since midnight of that day)")
+    file_name, start, event_day, chosen = "", None, None, None
     months_seen = set()  # (each month is looked up once)
     months_reported = set()  # (and a missing one recorded once)
     days, file_list = [], []
@@ -92,11 +98,13 @@ def load(settings, inst_info, var_names):
             version = read_attrs(file_name).get("Data_Product_Version", "")
             note_version(inst_info, file_name,
                          f"Data_Product_Version {version}" if version else "")
-            date = read_netcdf(file_name, ["date"])["date"]
-            year_of = np.floor(date / 1000)
-            event_dates = datenum(year_of, 1, date - year_of * 1000)
+            whole = read_netcdf(file_name, ["date", "orbit", "time"])
+            start = start_days(whole["orbit"], np.floor(date_to_datenum(whole["date"])),
+                               whole["time"])
+            event_day = event_days(start, whole["time"])
+            del whole
 
-        events = np.flatnonzero(np.floor(event_dates) == day)
+        events = np.flatnonzero(event_day == day)
         if events.size == 0:
             continue
 
@@ -117,25 +125,59 @@ def load(settings, inst_info, var_names):
         # bad heights break the interpolation
         store["Alt"] = np.where(store["Alt"] > 1000, np.nan, store["Alt"])
 
-        store["Time"] = event_times(working["date"], working["time"])
+        store["Time"] = event_times(start[events], working["time"])
 
         days.append(conform_vars(store, settings))
 
     return concat_profiles(days, var_names, consume=True), file_list
 
 
-def event_times(date, time_ms):
-    """
-    Datenums [events x levels] of SABER events: ``date`` is each event's own
-    UTC date (yyyyddd, [events]), but ``time`` (ms, [events x levels]) counts
-    from midnight of the day the orbit started, so it is >= 24 h just after
-    midnight: the day is subtracted there (Q21). Negative times are NaN. Also
-    used by the per-orbit reader (``_limb_saber_orbit``).
-    """
-    date = np.tile(date[:, None], (1, time_ms.shape[1]))
+def date_to_datenum(date):
+    """Datenum of SABER ``date`` values (yyyyddd; day of year rolls over)."""
     year_of = np.floor(date / 1000)
-    day_of_year = date - year_of * 1000
-    seconds = time_ms / 1000
-    seconds[seconds < 0] = np.nan
-    seconds = np.where(seconds >= 86400, seconds - 86400, seconds)
-    return datenum(year_of, 1, day_of_year, 0, 0, seconds)
+    return datenum(year_of, 1, date - year_of * 1000)
+
+
+def _median_time(time_ms):
+    """Median of the valid (>= 0) times of each event, [events]; NaN if none."""
+    valid = np.where(time_ms >= 0, time_ms, np.nan)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN events)
+        return np.nanmedian(valid, axis=1)
+
+
+def start_days(orbit, date_day, time_ms):
+    """
+    Datenum of the day each event's orbit started, [events] (Q21). ``date_day``
+    (datenum of ``date``, [events]) is an event's own UTC day, or the start day
+    for the first events after midnight, whose ``time`` is already >= 24 h:
+    per event ``date_day - late``, late = (median valid time >= 24 h); per
+    orbit the most common value (ties: the smaller, as MATLAB ``mode``).
+    """
+    late = _median_time(time_ms) >= DAY_MS
+    vote = date_day - late
+    start = np.full(vote.shape, np.nan)
+    _, group = np.unique(orbit, return_inverse=True)
+    order = np.argsort(group, kind="stable")
+    cuts = np.flatnonzero(np.diff(group[order])) + 1
+    for rows in np.split(order, cuts):
+        values, counts = np.unique(vote[rows], return_counts=True)
+        start[rows] = values[np.argmax(counts)]  # (first maximum: smallest value)
+    return start
+
+
+def event_days(start, time_ms):
+    """Datenum (whole day) of each event, [events]: floor(start + median valid
+    time); NaN if the event has no valid time (then it is never selected)."""
+    return np.floor(start + _median_time(time_ms) / DAY_MS)
+
+
+def event_times(start, time_ms):
+    """
+    Datenums [events x levels] of SABER events: ``start`` [events] is the
+    datenum of the day the orbit started, ``time_ms`` [events x levels] counts
+    from its midnight (Q21). Negative times are NaN. Also used by the
+    per-orbit reader (``_limb_saber_orbit``).
+    """
+    time_ms = np.where(time_ms < 0, np.nan, time_ms)
+    return start[:, None] + time_ms / DAY_MS

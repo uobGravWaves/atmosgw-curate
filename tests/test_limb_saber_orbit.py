@@ -191,7 +191,8 @@ def test_per_level_and_odd_variables(orbits):
 
 
 def test_time_exactly_24h_and_fill_times(tmp_path):
-    ms = np.array([[86_400_000] * 3, [43_200_000, -999, 43_201_000]])
+    # (the orbit started on 31 December: 36 h is 12:00 on 1 January)
+    ms = np.array([[86_400_000] * 3, [129_600_000, -999, 129_601_000]])
     _orbit(tmp_path, 2006365, 5, "02.07", [2007001, 2007001], ms, extra=False)
     ds = load_limb_sounders("2007-01-01", "SABER", saber_files="orbit",
                             file_path=tmp_path, **KW)
@@ -201,6 +202,35 @@ def test_time_exactly_24h_and_fill_times(tmp_path):
     assert np.isnat(row[1]) and not np.isnat(row[[0, 2]]).any()  # (NaT only there)
     assert row[0] == np.datetime64("2007-01-01T12:00:00", "us")
     assert row[2] == np.datetime64("2007-01-01T12:00:01", "us")
+
+
+def test_first_event_after_midnight_keeps_start_date(tmp_path):
+    # `date` stays the start day (2007005) for the event 72 s after the previous
+    # one, whose time is >= 24 h: it is 2007-01-06 00:00:09.939, returned on 6 January
+    _orbit(tmp_path, 2007005, 27503, "02.07", [2007005] * 4,
+           [80_000_000, 84_000_000, 86_337_818, 86_409_939], extra=False)
+    day5 = load_limb_sounders("2007-01-05", "SABER", saber_files="orbit",
+                              file_path=tmp_path, **KW)
+    day6 = load_limb_sounders("2007-01-06", "SABER", saber_files="orbit",
+                              file_path=tmp_path, **KW)
+    assert day5.sizes["profile"] == 3
+    assert day6.sizes["profile"] == 1
+    assert abs(_times(day6)[0].astype("datetime64[ms]")
+               - np.datetime64("2007-01-06T00:00:09.939")) <= np.timedelta64(1, "ms")
+
+
+def test_profile_straddling_24h_has_no_jump(tmp_path):
+    # levels at 86,399,000 and 86,401,000 ms: 2 s apart, both start day + time;
+    # the profile (median time exactly 24 h) belongs to the next day
+    _orbit(tmp_path, 2007005, 7, "02.07", [2007005, 2007005],
+           [[80_000_000] * 3, [86_399_000, 86_400_000, 86_401_000]], extra=False)
+    ds = load_limb_sounders("2007-01-06", "SABER", saber_files="orbit",
+                            file_path=tmp_path, **KW)
+    assert ds.sizes["profile"] == 1
+    t = ds.time.values[0].astype("datetime64[ms]")
+    assert t.tolist() == np.array(["2007-01-05T23:59:59", "2007-01-06T00:00:00",
+                                   "2007-01-06T00:00:01"],
+                                  dtype="datetime64[ms]").tolist()
 
 
 def _three_days(root, flat=False):

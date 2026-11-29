@@ -15,8 +15,10 @@ reference outputs.
 - Fixed: SABER times of profiles from 00:00 to about 01:35 UTC (about 3.3 %
   of profiles) were a day late, so a day's load returned the previous day's
   early-hours profiles instead of its own. The file's `time` counts from
-  midnight of the day the orbit started and can exceed 24 h; a day is now
-  subtracted there (Q21). The MATLAB loader has the same fix. [Claude]
+  midnight of the day the orbit started and can exceed 24 h, and `date` keeps
+  the start day for the first profile(s) after midnight (1-7 a month): times
+  are now the orbit's start day plus `time`, and a day's profiles are selected
+  by that, not by `date` (Q21). The MATLAB loader has the same fix. [Claude]
 
 ## [0.7.0] - 2026-11-28
 - New: detrending (`analysis.detrend`: Savitzky-Golay, polynomial,
