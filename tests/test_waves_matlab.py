@@ -14,7 +14,7 @@ compared. Cases: HIRDLS Analysis 1 (HIRDLS_A1), HIRDLS and SABER Analysis 2
 (HIRDLS_A2, SABER_A2), HIRDLS_nodist (NoDistDiscard), HIRDLS_options (MinLz 4,
 MaxLz 25, STc 0.5, SGLength 12, SGOrder 3, MaxdX 500, MindPhi 0.05).
 
-MATLAB gives NaN where a test fails; the Core keeps the values and flags, so
+MATLAB gives NaN where a test fails; analyse_waves keeps the values and flags, so
 the comparison is made where MATLAB's FailReason is 0, the FailReason is
 rebuilt from the flag bits (precedence 4, 6, 2, 1, 3; the "input missing" test
 for pairs on the first profile only, as MATLAB), and must match exactly.
@@ -22,7 +22,7 @@ for pairs on the first profile only, as MATLAB), and must match exactly.
 Mapping: A -> amplitude_voice (Analysis 1, boosted) or amplitude_covarying
 (pairs); Lz = 1 / wavenumber_level; Lh = abs(1 / wavenumber_link); Lat, Lon
 -> latitude, longitude (pair midpoints). The last MATLAB row (no partner) is
-code 6. Time is not compared (MATLAB keeps the first profile's time; the Core
+code 6. Time is not compared (MATLAB keeps the first profile's time; analyse_waves
 the midpoint).
 
 Tolerances (largest seen 2026-11-30 in brackets; the transform runs in single

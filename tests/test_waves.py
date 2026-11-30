@@ -71,6 +71,16 @@ def waves(phases, amplitude=2.0, lz=LZ):
     return np.stack([amplitude * np.cos(2 * np.pi * Z / lz + p) for p in phases])
 
 
+def test_limb_1d_returns_position_and_time():
+    ds = make(waves([0.3, 0.5]))
+    w = analyse_waves(ds, "limb_1d")
+    for n in ("latitude", "longitude", "time", "altitude"):
+        assert n in w
+        assert w[n].dims == ds[n].dims
+        assert np.array_equal(w[n].values, ds[n].values)
+    assert w["time"].dtype == ds["time"].dtype
+
+
 def test_plane_wave_exact_wavenumber_and_amplitude():
     ds = make(waves([0.3]))
     w = analyse_waves(ds, "limb_1d")

@@ -73,13 +73,19 @@ option                 clean | matlab         meaning
                                               checks (NoDistDiscard)
 =====================  =====================  ==================================
 
-Output variables (float32; computed in float64 and, as ndst, partly single
-precision), on (profile, level) for ``limb_1d`` and (pair, level) for
-``limb_pairs``. There is no ``wave`` dimension: one wave per point.
+Output variables, on (profile, level) for ``limb_1d`` and (pair, level) for
+``limb_pairs``. There is no ``wave`` dimension: one wave per point. Data types
+(computed in float64 and, as ndst, partly single precision): the wave
+quantities, including ``time_difference``, are float32; ``separation``,
+``latitude``, ``longitude`` and ``altitude`` are float64; ``time`` is
+datetime64[us]; ``profile_a`` and ``profile_b`` are int64; ``wave_flag`` is
+uint16.
 
 - ``latitude``, ``longitude``, ``time``, ``altitude``: the input's (pairs:
   midpoint of the two profiles, by the mean of the unit vectors, and time
-  halfway between; ``altitude`` the mean of the two).
+  halfway between; ``altitude`` the mean of the two). The midpoint longitude
+  is returned in (-180, 180] whatever range the input uses (inputs 350 and 355
+  give -7.5).
 - ``amplitude_voice`` (units of the input): ``abs(S)`` of the dominant voice.
   Pairs: of the first profile of the pair; ``amplitude_voice_b``: of the second.
   With ``boost`` (``limb_1d``) it is the boosted amplitude; the attribute
@@ -100,7 +106,9 @@ precision), on (profile, level) for ``limb_1d`` and (pair, level) for
 - ``wavenumber_link`` (pairs, km^-1): ``phase_difference / (2 pi separation)``,
   the horizontal wavenumber projected on the line from a to b. PRELIMINARY
   sign: as measured, positive when the phase increases from member a to
-  member b. ``1/abs(wavenumber_link)`` is MATLAB's ``Lh``.
+  member b. ``1/abs(wavenumber_link)`` is MATLAB's ``Lh``. A true phase
+  difference of exactly +-pi (and anything beyond it) is aliased, so the sign
+  of ``wavenumber_link`` is not determined there.
 - ``profile_a``, ``profile_b`` (pairs, per pair): 1-based positions of the
   members along the input's ``profile`` dimension.
 - ``wave_flag`` (uint16): bit mask; NaN is used only where nothing could be
@@ -129,6 +137,8 @@ Differences from MATLAB (``options="matlab"`` removes those under "set")
   because the conjugation cancels in the product, and is signed here.
 - Outputs are wavenumbers, not ``Lz`` and ``Lh``, and nothing is computed from
   g, N or density (no ``MF``, ``Ep``, ``BG``).
+- MATLAB also skips a profile whose perturbations sum to exactly zero
+  (``nansum(Tp) == 0``, FailReason 6); ``analyse_waves`` does not.
 - Set: ``scales``, ``boost``, ``drop_first_scale`` (table above).
 - Not reproduced: ``PadandTaper``, ``NPeaks`` above 1, ``FullST``, the height
   regularisation and the detrending (use ``detrend``).
@@ -375,8 +385,12 @@ def _single(data, scales, opt):
         wavenumber[i] = np.where(peak, res["F1"], np.nan)
         phase[i] = np.where(peak, np.angle(res["C"]), np.nan)
         flag[i, ~peak] |= _BIT["no_peak"]
-    return {"amplitude_voice": amp, "wavenumber_level": wavenumber,
-            "phase": phase, "wave_flag": flag}
+    out = {"amplitude_voice": amp, "wavenumber_level": wavenumber,
+           "phase": phase, "wave_flag": flag}
+    for n in ("latitude", "longitude", "time", "altitude"):  # the input's
+        if n in data:
+            out[n] = data[n]
+    return out
 
 
 # supporting functions: limb_pairs

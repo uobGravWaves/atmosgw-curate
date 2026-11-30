@@ -617,7 +617,8 @@ wp.wavenumber_link                                   # horizontal, along the pai
 - `limb_pairs` results live on a `pair` dimension (profile i with i + 1; one
   fewer than profiles) with midpoint `latitude`, `longitude`, `time`, the two
   member positions (`profile_a`, `profile_b`), `separation` (km) and
-  `time_difference` (s). This layout, the flag bits, the variable names and
+  `time_difference` (s). The midpoint longitude is returned in (-180, 180]
+  whatever range the input uses (inputs 350 and 355 give -7.5). This layout, the flag bits, the variable names and
   the sign of `wavenumber_link` (positive when the phase increases from the
   first profile of the pair to the second, for a vertical wavenumber taken as
   positive) are preliminary.
@@ -633,8 +634,8 @@ amplitude = w.amplitude_covarying.where(good)
 ```
 
 - The levels must be evenly spaced and ascending, or a ValueError is raised;
-  nothing is regridded. Fill the perturbation first (`fill_nan`): the Core
-  treats `filled` values as missing input, flags them and does not fill.
+  nothing is regridded. Fill the perturbation first (`fill_nan`):
+  `analyse_waves` treats `filled` values as missing input, flags them and does not fill.
 - The input's `detrending` attribute is passed through; `analysis` records
   the preset, every option, the `ndst` version and commit and the package
   version.
