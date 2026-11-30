@@ -525,18 +525,31 @@ MATLAB's `gwanalyse_limb` interpolates to a regular height grid itself
 before filtering; `detrend` does not, so load on a regular grid instead
 (the default, or `height_scale`).
 
-**Tropopause kink mask.** A tropopause kink is a sharp reversal of the
-temperature gradient, cooling with height below and warming above, most
-likely the tropopause. A vertical filter leaves a spike in the perturbation
-there, so after a Savitzky-Golay step the perturbation and background
-within 2 km either side of each profile's strongest tropopause kink are set
-to NaN (`not_computed`), with a `TropopauseKinkWarning` saying how many
-values. A tropopause kink is a level between 5 and 22 km where the mean
+**Tropopause kink mask (off by default).** A tropopause kink is a sharp
+reversal of the temperature gradient, cooling with height below and warming
+above, most likely the tropopause. A vertical filter leaves a spike in the
+perturbation there (several K). With the mask, after a Savitzky-Golay step
+the perturbation and background within 2 km either side of each profile's
+tropopause kink are set to NaN (`not_computed`), with a
+`TropopauseKinkWarning` saying how many values. By default
+(`mask_tropopause_kink=None`) the mask is applied only at tropopause heights
+you give (`tropopause_kink_km`); `mask_tropopause_kink=True` also finds
+them. It is off by default because the finding rule also fires on gravity
+waves (about 1.5-3 K for vertical wavelengths of 3-8 km where the background
+gradient is small, as in much of the lower stratosphere) and so removes the
+strongest of them: on the default 18-60 km limb grid none of the kinks
+found in HIRDLS and about 1 in 4 of those in SABER (2007) were at the
+tropopause. It also
+misses a sharp kink into an isothermal layer. When the data reach below
+15 km and the mask is off by default, a `TropopauseKinkWarning` says so:
+wave amplitudes within about 4-6 km of a sharp tropopause are then dominated
+by the spike. A tropopause kink is a level between 5 and 22 km where the mean
 gradient over the 2 km below is negative, the one over the 2 km above is
 positive, and the difference (its strength) is at least 3 K/km. It is
 looked for in the values given to the first Savitzky-Golay step (for
 `["hindley23", "savgol"]`, in the residual), and only for variables in K.
-The heights and strengths are returned as `tropopause_kink_altitude` and
+With the mask, the heights (and, where they were found rather than given,
+the strengths) are returned as `tropopause_kink_altitude` and
 `tropopause_kink_strength` (NaN where there is none). This is a guard for
 the filter, not a tropopause product: it finds such reversals wherever they
 are in the data, including noise that looks like one.
@@ -544,15 +557,17 @@ are in the data, including noise that looks like one.
 [profile x level] arrays.
 
 ```python
-out = detrend(ds, mask_half_width_km=3)        # a wider mask (default 2 km)
-out = detrend(ds, tropopause_kink_options={"min_strength": 5, "search_km": (8, 20)})
+out = detrend(ds, tropopause_kink_km=16)       # mask at given heights: one, or one per profile
+out = detrend(ds, mask_tropopause_kink=True)   # find the tropopause kinks and mask them
+out = detrend(ds, mask_tropopause_kink=True, mask_half_width_km=3)  # a wider mask (2 km)
+out = detrend(ds, mask_tropopause_kink=True,
+              tropopause_kink_options={"min_strength": 5, "search_km": (8, 20)})
                                                # passed to find_tropopause_kink; also
                                                # depth_km (2) and resolution_km (0.25)
-out = detrend(ds, tropopause_kink_km=16)       # given heights: one, or one per profile
-out = detrend(ds, mask_tropopause_kink=False)  # no mask (not recommended)
+out = detrend(ds, mask_tropopause_kink=False)  # no mask, and no warning for low data
 
 import warnings
-warnings.simplefilter("ignore", TropopauseKinkWarning)   # keep the mask, drop the warning
+warnings.simplefilter("ignore", TropopauseKinkWarning)   # drop the warnings
 ```
 
 **Filling NaN.** The S-transform cannot take NaN, and the perturbation
@@ -583,7 +598,8 @@ states.has_state(out.temperature_perturbation_flag.values, "filled")
 ```
 
 **The record.** Each output variable's `detrending` attribute holds the
-chain as JSON, with every option, the frame used and the mask:
+chain as JSON, with every option, the frame used and the mask (None when
+it is off):
 
 ```python
 out = detrend(ds)
@@ -591,7 +607,7 @@ json.loads(out.temperature_perturbation.attrs["detrending"])
 # {'variable': 'temperature', 'steps': [{'method': 'savgol', 'order': 2,
 #   'length_km': 18.0, ..., 'frame_levels': [37, 37], 'frame_km': 18.5}],
 #  'skip_nan': False, 'require_regular': True,
-#  'tropopause_kink_mask': {'half_width_km': 2.0, ...}}
+#  'tropopause_kink_mask': None}
 ```
 
 The output still passes `validate` in its format.

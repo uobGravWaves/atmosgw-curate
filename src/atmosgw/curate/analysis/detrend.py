@@ -11,7 +11,7 @@ and the values used are recorded in the output.
 Inputs and outputs
 ------------------
 ``detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
-require_regular=True, mask_tropopause_kink=True, tropopause_kink_km=None,
+require_regular=True, mask_tropopause_kink=None, tropopause_kink_km=None,
 mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
 keep_steps=False, fill_nan=None, fill_dim=None, fill_max_points=None,
 fill_ends=False, **params)``
@@ -113,26 +113,53 @@ on a regular height grid (the limb loaders' default grid, or a
 regridded (the default); or pass False (the old behaviour, see
 ``"savgol"``).
 
-Tropopause kink mask (``"savgol"`` steps): a tropopause kink is a sharp reversal of the
-temperature gradient (cooling with height below, warming above), most
-likely the tropopause. A vertical filter leaves a spike in the perturbation
-there, which then reaches the spectral analysis. By default the
-perturbation and background within ``mask_half_width_km`` (2 km) of each
-profile's strongest tropopause kink are set to NaN, with a warning
-(``TropopauseKinkWarning``) saying how much was removed. The tropopause kink is
-looked for in the values given to the first ``"savgol"`` step
-(``find_tropopause_kink``; its options through ``tropopause_kink_options``:
-``min_strength`` 3 K/km, ``depth_km`` 2, ``search_km`` (5, 22),
-``resolution_km`` 0.25), or its height is given as ``tropopause_kink_km`` (a
-number, or one per profile). Only variables in K are searched.
-``mask_tropopause_kink=False`` switches the mask off. Where the mask is
-applied, ``tropopause_kink_altitude`` (one per profile, km) is returned: the
-height found (NaN where none) or the height given; and, only where the
-heights were found rather than given, ``tropopause_kink_strength`` (K/km,
-NaN where none). Neither is returned without the mask (switched off, no
-``"savgol"`` step, or a variable not in K and no heights given). This
+Tropopause kink mask (``"savgol"`` steps; off by default): a tropopause kink is a
+sharp reversal of the temperature gradient (cooling with height below, warming
+above), most likely the tropopause. A vertical filter leaves a spike in the
+perturbation there, which then reaches the spectral analysis. With the mask,
+the perturbation and background within ``mask_half_width_km`` (2 km) of each
+profile's tropopause kink are set to NaN, with a warning
+(``TropopauseKinkWarning``) saying how much was removed.
+
+- ``mask_tropopause_kink`` (None): None masks only at heights given as
+  ``tropopause_kink_km`` (a number, or one per profile, km; e.g. your own
+  tropopause), and otherwise leaves the values; True also finds the
+  strongest tropopause kink of each profile where no heights are given; False
+  never masks. ``tropopause_kink_km`` or ``tropopause_kink_options`` with the
+  mask off is a ValueError.
+- Finding: in the values given to the first ``"savgol"`` step
+  (``find_tropopause_kink``; its options through ``tropopause_kink_options``:
+  ``min_strength`` 3 K/km, ``depth_km`` 2, ``search_km`` (5, 22),
+  ``resolution_km`` 0.25), only for variables in K.
+- With the mask off by default (None, no heights given), a variable in K
+  and data reaching below 15 km (``UNMASKED_WARN_BELOW_KM``), a
+  ``TropopauseKinkWarning`` says the tropopause region is not masked: wave
+  amplitudes within about 4-6 km of a sharp tropopause are dominated by the
+  filter's spike there (S-transform amplitude about 4-5 K at the kinks of
+  HIRDLS on a 5-60 km grid).
+- Where the mask is applied, ``tropopause_kink_altitude`` (one per profile,
+  km) is returned: the height found (NaN where none) or the height given;
+  and, only where the heights were found rather than given,
+  ``tropopause_kink_strength`` (K/km, NaN where none). Neither is returned
+  without the mask (off, no ``"savgol"`` step, or a variable not in K and no
+  heights given).
+
+Why off by default: the finding rule also fires on gravity waves, and so
+removes the strongest of them. A wave of amplitude A and vertical wavelength
+L on a background gradient g fires it when, roughly, A > max(3, 2|g|) d /
+(4 sin^2(pi d / L)) with d = 2 km: 1.5-3 K for L of 3-8 km where |g| <= 1.5
+K/km, as in much of the lower stratosphere (new derivation, checked against
+simulations, not a source). On the 18-60 km limb grid all 230 HIRDLS
+triggers (2007-01-01 and 2007-07-01) and 52 of 69 SABER triggers
+(2007-01-01) were more than 1.5 km from the lapse-rate tropopause: the mask
+mostly removed the largest lower-stratospheric amplitudes. On 5-60 km grids
+81-92 % of triggers are at the tropopause. The rule also misses a sharp
+kink into an isothermal layer, which leaves the same spike. And with the
+S-transform's amplitude boosting (``ndst``), masking (with zero filling)
+changes amplitudes far from the hole too (median +0.09 K at 40-60 km). This
 is a guard for the filter, not a tropopause product: it finds tropopause kinks
-wherever they are in the data, including noise that looks like one.
+wherever they are in the data, including noise and waves that look like one
+(kink-mask study, 2026-11-30, HIRDLS and SABER 2007).
 
 Filling NaN (``fill_nan``, off by default): the S-transform cannot take
 NaN, and the perturbation keeps them (the tropopause kink mask, a NaN in a
@@ -307,6 +334,7 @@ Change log
 2026/11/28 [Claude] fill_nan ("linear", "zero"): interior NaN of outputs, state filled
 2026/11/28 [Claude] no filled on NaN outputs (inherited from the nadir gap fill)
 2026/11/28 [Claude] fill_ends: perturbation NaN beyond a row's first/last value set to 0
+2026/11/30 [Claude] kink mask off by default (it fires on waves); warns below 15 km
 
 """
 
@@ -332,6 +360,8 @@ SONDE_LENGTH_KM = 5.0
 REGULAR_GRID_TOLERANCE = 0.01  # spacing spread below which a grid is regular (MATLAB)
 TROPOPAUSE_KINK_DEFAULTS = {"min_strength": 3.0, "depth_km": 2.0,
                      "search_km": (5.0, 22.0), "resolution_km": 0.25}
+# with the mask off by default: warn when the filtered data reach below this (km)
+UNMASKED_WARN_BELOW_KM = 15.0
 _ALIASES = {"boxcar": ("smooth", {"kernel": "box"}),
             "gaussian": ("smooth", {"kernel": "gaussian"})}
 _BACKGROUND_METHODS = ("savgol", "polynomial", "hindley23")
@@ -358,7 +388,7 @@ class FilledValuesWarning(UserWarning):
 
 
 def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
-            require_regular=True, mask_tropopause_kink=True, tropopause_kink_km=None,
+            require_regular=True, mask_tropopause_kink=None, tropopause_kink_km=None,
             mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
             keep_steps=False, fill_nan=None, fill_dim=None, fill_max_points=None,
             fill_ends=False, **params):
@@ -390,6 +420,15 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
                          "or a whole number of at least 1.")
     if fill_max_points is not None:
         fill_max_points = int(fill_max_points)  # (e.g. np.int64: for the JSON record)
+    # the tropopause kink mask: off by default; None turns it on only for given heights
+    mask_by_default = mask_tropopause_kink is None
+    mask_tropopause_kink = (tropopause_kink_km is not None if mask_by_default
+                            else bool(mask_tropopause_kink))
+    if not mask_tropopause_kink and (tropopause_kink_km is not None
+                                     or tropopause_kink_options is not None):
+        raise ValueError("tropopause_kink_km and tropopause_kink_options need the "
+                         "tropopause kink mask: pass mask_tropopause_kink=True (or "
+                         "leave it None with tropopause_kink_km).")
     chain = _chain(ds, method, steps, params)
     first_is_pw = chain[0][0] == "hindley23"
     if any(name == "hindley23" for name, _ in chain[1:]):
@@ -460,6 +499,8 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
             ds, dims, current, background, filtered, attrs.get("units"),
             tropopause_kink_km, float(mask_half_width_km),
             {**TROPOPAUSE_KINK_DEFAULTS, **(tropopause_kink_options or {})})
+    elif frames_km and mask_by_default and attrs.get("units") == "K":
+        _warn_low_unmasked(_heights(ds, dims), filtered)
 
     # NaN filled in the final outputs (fill_nan), last: the fits never see them
     was_filled = {}
@@ -1064,13 +1105,32 @@ def _mask_tropopause_kink(ds, dims, current, background, filtered, units,
             "most likely the tropopause) and were set to NaN, because a "
             "vertical filter leaves a spike there. Change the width with "
             "mask_half_width_km or the "
-            "detection with tropopause_kink_options; mask_tropopause_kink=False "
-            "keeps the values (not recommended).",
+            "detection with tropopause_kink_options; without the mask "
+            "(mask_tropopause_kink=False, no tropopause_kink_km) they are kept.",
             TropopauseKinkWarning, stacklevel=3)
         mask = _level_back(near, shape, axis)
         current = np.where(mask, np.nan, current)
         background = np.where(mask, np.nan, background)
     return current, background, extra, note
+
+
+def _warn_low_unmasked(altitude, filtered):
+    """Warn (once) when the mask is off by default and the values given to the
+    vertical filter reach below UNMASKED_WARN_BELOW_KM, where a tropopause is
+    likely to be in the data."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN)
+        lowest = np.nanmin(np.where(np.isfinite(filtered), altitude, np.nan))
+    if lowest < UNMASKED_WARN_BELOW_KM:
+        warnings.warn(
+            f"detrend: the data reach {lowest:g} km, and the tropopause kink mask "
+            "is off (the default): a vertical filter leaves a spike of several K "
+            "in the perturbation at a sharp tropopause, so wave amplitudes within "
+            "about 4-6 km of the tropopause are unreliable. Pass your tropopause "
+            "heights as tropopause_kink_km to mask them, or "
+            "mask_tropopause_kink=True to find them (it also removes strong waves); "
+            "mask_tropopause_kink=False silences this.",
+            TropopauseKinkWarning, stacklevel=3)
 
 
 def _clean_profile(altitude, temperature, resolution_km):
