@@ -37,6 +37,35 @@ precision in both, so differences are single-precision rounding):
   more than 150 000 points).
 
 Skipped (not passed) if reference_dir is not set or the file is absent.
+
+Swaths (swath_3d, swath_2dp1, swath_2d with options="matlab"):
+``gwanalyse_airs_3d_reference.mat`` (SHA-256 below), made by
+tests/matlab/make_waves_airs_reference.m with MATLAB R2024b Update 6 on
+2026-11-30 on eepc-0184, from the AIRS granules 53 and 3 of 2007-01-01 as prepared
+by prep_airs_3d (Tp, [cross x along x level]). For each: gwanalyse_airs_3d on the
+3-D route and the 2D+1 route, with default options and with non-default ones
+(NScales 300, c, ZRange, wavelength limits, HeightScaling off), and nph_ndst on
+three single levels (swath_2d). The saved inputs go straight into a Dataset in
+the swath format (the comparison tests analyse_waves, not the loader), with the
+spacing MATLAB used; the levels are cut to ZRange as MATLAB does.
+
+What is compared, and why not exactly. ndst is nph_ndst.m with the Hilbert mask
+corrected (``ndst`` docs/validation.md, change A1): about 70 of 85,000 conjugate
+pairs per 3-D AIRS granule were assigned to the wrong half-space in MATLAB, which
+changes every voice by up to 2 % of the field maximum and so, at near-ties, which
+voice is the largest. The same code run through ndst's faithful port of nph_ndst.m
+(scratch check, docs/validation.md) agrees with this reference to single-precision
+rounding in every case, so these differences come from A1 and nothing else. The
+tests therefore measure agreement and bound it, with these measures:
+- "same vector": the point's horizontal wavenumbers (and, in 3-D, the vertical
+  one too) are those of MATLAB to 1e-6 relative: the same voice was chosen.
+- A: |A - A_matlab| / max(A_matlab), its 99th percentile and maximum.
+- the vertical wavenumber, 2D+1: relative difference at same-vector points
+  (it follows from a phase difference, so it feels the 1 % voice differences).
+- phase (3-D) and phase difference (2D+1, MATLAB's Ph = lower minus upper =
+  -phase_difference): difference modulo 2 pi at same-vector points.
+The bounds are the worst of the 2 granules x 2 cases per route (measured
+2026-11-30, noted beside each) with a margin of 1.5 to 2.
 """
 
 import hashlib
@@ -157,3 +186,165 @@ def test_against_gwanalyse_limb(reference, case):
     for out, key in (("latitude", "Lat"), ("longitude", "Lon")):
         g, w = got[out].values[good], sl[key][good]
         assert np.allclose(g, w, rtol=0, atol=ATOL_DEG), out
+
+
+# ------------------------------------------------------------------ swaths
+
+SWATH_SHA256 = "4b5d2c883e3325e3f1a7a0efa7ca147117aaa515b22e5a496f85eee3c295e14d"
+P2 = ("along_track", "cross_track")
+P3 = ("along_track", "cross_track", "level")
+SAME_RTOL = 1e-6  # the same wavenumber: float32 frequencies of the same scale
+# options of each case in the Dataset's order (along_track, cross_track, level);
+# MATLAB's are [XT AT Z] = [cross along level]; ZRange cuts the levels
+SWATH_CASES = {
+    "D3_default": ("swath_3d", {}),
+    "D3_options": ("swath_3d", dict(
+        n_scales=300, c=[0.4, 0.5, 0.5], height_scaling=None,
+        min_wavelength_km=[30, 30, 6], max_wavelength_km=[1000, 1000, 40])),
+    "P1_default": ("swath_2dp1", {}),
+    "P1_options": ("swath_2dp1", dict(
+        n_scales=300, c=[0.4, 0.5, 0.5], min_wavelength_km=[30, 30, 0],
+        max_wavelength_km=[1000, 1000, 1e9])),
+}
+# bounds: same-vector fraction at least, A quantities at most, ...
+# measured 2026-11-30 (worst of 2 granules), in brackets
+BOUNDS = {
+    "D3_default": dict(same=0.85, a99=0.006, amax=0.03, phase99=0.15,
+                       f3_equal=0.99),
+    # [0.898; 0.0030, 0.013; 0.068; 1.0]
+    "D3_options": dict(same=0.95, a99=0.008, amax=0.03, phase99=0.1,
+                       f3_equal=0.99),
+    # [0.976; 0.0036, 0.011; 0.043; 1.0]
+    "P1_default": dict(same=0.95, a99=0.004, amax=0.01, f3_5pc=0.98,
+                       ph_01=0.99),
+    # [0.982; 0.0017, 0.0043; 0.99+; 0.99+]
+    "P1_options": dict(same=0.97, a99=0.005, amax=0.03, f3_5pc=0.98,
+                       ph_01=0.99),
+    # [0.991; 0.0025, 0.014; 0.99+; 0.99+]
+}
+
+
+@pytest.fixture(scope="module")
+def airs_reference():
+    try:
+        file = reference_dir() / "gwanalyse_airs_3d_reference.mat"
+    except (DataDirNotSetError, FileNotFoundError) as error:
+        pytest.skip(f"no reference folder: {error}")
+    if not file.is_file():
+        pytest.skip(f"{file} not found")
+    digest = hashlib.sha256(file.read_bytes()).hexdigest()
+    assert digest == SWATH_SHA256, f"{file} is not the pinned reference"
+    return read_mat(file)["Ref"]
+
+
+def _along_first(x):
+    """MATLAB [cross x along x level] -> Dataset [along x cross x level]."""
+    return np.transpose(np.asarray(x), (1, 0, 2))
+
+
+def _swath(tp, altitude, spacing):
+    """Detrended swath Dataset from MATLAB's Tp and its spacing [XT AT Z]."""
+    pert = _along_first(tp).astype(float)
+    n_a, n_c, _ = pert.shape
+    flag = states.new_flags(pert.shape)
+    ds = xr.Dataset({
+        "altitude": (("level",), np.ravel(altitude).astype(float), {"units": "km"}),
+        "temperature_perturbation": (P3, pert, {"units": "K"}),
+        "temperature_perturbation_flag": (P3, flag, states.flag_attrs()),
+        "segment": (("along_track",), np.ones(n_a)),
+        "distance_along": (("along_track",), spacing[1] * np.arange(n_a)),
+        "distance_cross": (("cross_track",), spacing[0] * np.arange(n_c)),
+    })
+    ds.attrs["format"] = "swath"
+    return ds
+
+
+def _case(reference, granule, case):
+    inp, out = reference["In"][granule], reference["Out"][granule][case]
+    z = np.ravel(inp["ret_z"])
+    zrange = np.ravel(out["ZRange"])
+    cut = (z >= zrange[0]) & (z <= zrange[1])
+    spacing = np.ravel(out["Spacing"])
+    return _swath(np.asarray(inp["Tp"])[:, :, cut], z[cut], spacing), out
+
+
+def _mod_2pi(x):
+    return np.abs(np.angle(np.exp(1j * np.asarray(x, dtype=float))))
+
+
+@pytest.mark.parametrize("granule", ["G53", "G3"])
+@pytest.mark.parametrize("case", list(SWATH_CASES))
+def test_swath_against_gwanalyse_airs_3d(airs_reference, granule, case):
+    preset, options = SWATH_CASES[case]
+    bound = BOUNDS[case]
+    ds, want = _case(airs_reference, granule, case)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        got = analyse_waves(ds, preset, options="matlab", **options)
+    assert got["wave_flag"].values.max() == 0
+    amp = got["amplitude_voice"].values.astype(float)
+    a_ref = _along_first(want["A"]).astype(float)
+    assert amp.shape == a_ref.shape and amp.size > 100_000
+    rel = np.abs(amp - a_ref) / a_ref.max()  # of the field maximum
+    assert np.quantile(rel, 0.99) < bound["a99"], np.quantile(rel, 0.99)
+    assert rel.max() < bound["amax"], rel.max()
+    k1, k2 = (got["wavenumber_cross_track"].values.astype(float),
+              got["wavenumber_along_track"].values.astype(float))
+    r1 = _along_first(want["F1"]).astype(float)
+    r2 = _along_first(want["F2"]).astype(float)
+    k3, r3 = (got["wavenumber_level"].values.astype(float),
+              _along_first(want["F3"]).astype(float))
+    same = (np.abs(k1 - r1) <= SAME_RTOL * np.abs(r1)) & (
+        np.abs(k2 - r2) <= SAME_RTOL * np.abs(r2))
+    assert same.mean() >= bound["same"], same.mean()
+    assert (np.sign(k3) == np.sign(r3)).all()  # the vertical sign: MATLAB's, by "fft"
+    if preset == "swath_3d":
+        f3_equal = np.abs(k3 - r3) <= SAME_RTOL * np.abs(r3)
+        assert f3_equal[same].mean() >= bound["f3_equal"]
+        phase = got["phase"].values.astype(float) - _along_first(want["Phase"])
+        assert np.quantile(_mod_2pi(phase)[same & f3_equal], 0.99) < bound["phase99"]
+        return
+    assert (np.abs(k3 - r3) <= 0.05 * np.abs(r3))[same].mean() >= bound["f3_5pc"]
+    ph = _mod_2pi(-got["phase_difference"].values.astype(float)
+                  - _along_first(want["Ph"]))
+    assert (ph[same] < 0.1).mean() >= bound["ph_01"]
+
+
+@pytest.mark.parametrize("granule", ["G53", "G3"])
+def test_swath_2d_against_nph_ndst(airs_reference, granule):
+    """swath_2d is nph_ndst on each level (guided, 1000 scales, c 0.25): with
+    boosting (matlab set) against MATLAB's boosted A, without (default) against
+    its 'noboost' call. Same vector: 0.985-1.0 observed (>= 0.95 required);
+    |dA| / max(A): 99th percentile 0.002 observed (< 0.005), max 0.004 (< 0.01);
+    phase at same-vector points, 99th percentile 0.016 (< 0.04)."""
+    two = airs_reference["Out"][granule]["TwoD"]
+    z = np.ravel(airs_reference["In"][granule]["ret_z"])
+    levels = np.ravel(two["Level"])
+    cut = np.isin(z, levels)
+    spacing = np.ravel(two["Spacing"])
+    ds = _swath(np.asarray(airs_reference["In"][granule]["Tp"])[:, :, cut], z[cut],
+                [spacing[0], spacing[1], 3.0])
+    for options, suffix in (({"options": "matlab"}, ""), ({}, "n")):
+        got = analyse_waves(ds, "swath_2d", **options)
+        a, a_ref = (got["amplitude_voice"].values.astype(float),
+                    _along_first(two["A" + suffix]).astype(float))
+        k1 = got["wavenumber_cross_track"].values.astype(float)
+        k2 = got["wavenumber_along_track"].values.astype(float)
+        r1 = _along_first(two["F1" + suffix]).astype(float)
+        r2 = _along_first(two["F2" + suffix]).astype(float)
+        same = (np.abs(k1 - r1) <= SAME_RTOL * np.abs(r1)) & (
+            np.abs(k2 - r2) <= SAME_RTOL * np.abs(r2))
+        assert same.mean() >= 0.95, (suffix, same.mean())
+        rel = np.abs(a - a_ref) / a_ref.max()
+        assert np.quantile(rel, 0.99) < 0.005 and rel.max() < 0.01, (suffix, rel.max())
+        d = _mod_2pi(got["phase"].values.astype(float)
+                     - _along_first(two["Phase" + suffix]))
+        assert np.quantile(d[same], 0.99) < 0.04, suffix
+
+
+def test_swath_reference_covers_the_documented_cases(airs_reference):
+    assert list(airs_reference["Out"]) == ["G53", "G3"]
+    for granule in airs_reference["Out"]:
+        assert set(SWATH_CASES) <= set(airs_reference["Out"][granule])
+    meta = airs_reference["Meta"]
+    assert "R2024b" in str(np.ravel(meta["Matlab"])[0])

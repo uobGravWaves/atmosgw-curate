@@ -640,6 +640,53 @@ amplitude = w.amplitude_covarying.where(good)
   the preset, every option, the `ndst` version and commit and the package
   version.
 
+## Waves in nadir swaths (new and preliminary)
+
+The same function takes a detrended swath (`load_nadir_sounders` on its regular
+grid, then `detrend`) with three more presets. Each along-track `segment` is
+transformed on its own; the outputs are on the input's (along_track,
+cross_track, level) with its coordinates and geolocation. Dominant wave only,
+one per point; wavenumbers are 1/wavelength in km^-1, signed as measured; no
+physics (no rotation to east/north, no upward-propagation flip, no momentum
+flux). The module's help has the options, the sign convention and the flags.
+
+```python
+d = detrend(airs, fill_nan="zero", fill_ends=True)
+d = d.isel(level=(d.altitude >= 20) & (d.altitude <= 60))    # MATLAB's ZRange
+w3 = analyse_waves(d, "swath_3d")           # 3-D S-transform: amplitude, 3 wavenumbers, phase
+wp = analyse_waves(d, "swath_2dp1")         # 2-D per level + phase difference between levels
+w2 = analyse_waves(d, "swath_2d")           # 2-D per level only
+wm = analyse_waves(d, "swath_3d", options="matlab")    # gwanalyse_airs_3d's choices
+ws = analyse_waves(d, "swath_2dp1", height_scaling=7.0)  # scale height in km
+```
+
+- `swath_2dp1` gives `wavenumber_level` from the measured phase difference
+  (`phase_difference`, upper level minus lower: PRELIMINARY sign) and the
+  amplitudes `amplitude_voice` (the level's own), `amplitude_voice_a`/`_b` (the
+  linked levels) and `amplitude_covarying`. The default takes the sign of
+  `wavenumber_level` from that phase difference and reports the horizontal
+  wavevector with a positive along-track component, so the vertical sign is the
+  tilt of the wave; `vertical_sign="fft"` (the `matlab` set) takes it from the
+  3-D Fourier scale, which is always positive, and keeps that scale's horizontal
+  signs. In `swath_3d` the vertical wavenumber is positive by construction.
+- `height_scaling` (`swath_3d` and `swath_2dp1`; off by default) multiplies the
+  input by `exp(-(z - z_ref) / (2 H))` before the transform and divides the
+  amplitudes by it afterwards: give a scale height in km, `"matlab"` (the one
+  of `gwanalyse_airs_3d`, 7.29 km at its reference of 42 km) or one weight per
+  level. The output says whether amplitudes were scaled back
+  (`amplitude_scaled_back`). The `matlab` set scales on `swath_3d` only, as
+  `gwanalyse_airs_3d` does. PRELIMINARY.
+- The spacing must be regular along every dimension the preset transforms or
+  links across (checked as for `detrend`: 1 %), the levels ascending; otherwise
+  a ValueError. NaN and `filled` values count as zero and get flag 8; nothing is
+  regridded or filled. Short segments (under `min_segment_rows`, 4) are NaN with
+  flag 32. Flags and options are as for the limb presets.
+- `options="matlab"` reproduces `gwanalyse_airs_3d`'s choices (ndst's guided
+  scales, boosting, height scaling on the 3-D route, the MATLAB vertical sign
+  and top level), but not its numbers exactly: `ndst` corrects the Hilbert mask
+  of `nph_ndst`, so 1 to 10 % of the points choose another voice (see
+  `docs/validation.md`).
+
 ## Saving
 
 ```python

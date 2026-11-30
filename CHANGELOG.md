@@ -5,6 +5,12 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- New (preliminary): `analyse_waves(ds, "swath_3d" | "swath_2dp1" | "swath_2d")`
+  for detrended nadir swaths (3-D S-transform; 2-D per level with the vertical
+  wavenumber from the phase difference between levels, after `nph_2dst_plus1`;
+  2-D per level), segment by segment, optional height scaling, `options="matlab"`
+  as `gwanalyse_airs_3d` (1 to 10 % of points differ: `ndst`'s corrected
+  Hilbert mask); `tests/matlab/make_waves_airs_reference.m`. [Claude]
 - New (preliminary): `analysis.analyse_waves(ds, "limb_1d" | "limb_pairs")`,
   the Stockwell-transform wave measurement of detrended limb profiles
   (adjacent-profile pairs on a `pair` dimension; values flagged, not set to

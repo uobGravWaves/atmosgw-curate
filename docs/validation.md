@@ -586,6 +586,116 @@ on both days (wavenumber identical to 1e-6): they differ only in the boosted
 amplitude of `limb_1d`. Fraction of unflagged pairs with a positive
 `wavenumber_link`: 0.44 (HIRDLS), 0.49 (SABER).
 
+### Nadir swaths (`swath_3d`, `swath_2dp1`, `swath_2d`; new and preliminary)
+
+`options="matlab"` against `gwanalyse_airs_3d_reference.mat` (20.7 MB; MATLAB
+R2024b Update 6 on eepc-0184, 2026-11-30; `gwanalyse_airs_3d`, `nph_2dst_plus1`
+and `nph_ndst` from `corwin365/MatlabFunctions` 5112703; made by
+`tests/matlab/make_waves_airs_reference.m` in one MATLAB run; pinned by SHA-256
+in `tests/test_waves_matlab.py`). AIRS granules 53 and 3 of 2007-01-01 (the
+`prep_airs_3d_reference.mat` ones, no NaN), 90 x 135 points, levels 20-60 km every
+3 km (14); per granule four calls with `WaveMask` false: the 3-D route with
+defaults and with `NScales` 300, `c` [0.5 0.4 0.5], `ZRange` [24 54],
+`HeightScaling` false and wavelength limits; the 2D+1 route alone (so no height
+scaling, as `gwanalyse_airs_3d` does) with defaults and with the same
+non-default set; and `nph_ndst` (guided, 1000 scales, boosted and not) on three
+single levels, for `swath_2d`. The saved prepared inputs go into a Dataset in the
+swath format with the spacing MATLAB used, so `analyse_waves` itself is compared,
+not the loader.
+
+Why not exact. `ndst` corrects the Hilbert mask of `nph_ndst.m` (change A1 in
+`ndst`'s `docs/validation.md`), which changes every voice by up to a few percent
+of the field maximum and, at near-ties, which voice is the largest.
+`nph_2dst_plus1.m`'s own `nph_finddomfreqs` pairs the FFT coefficients by sorting
+and has the same fragility. Evidence that this is all of it: with `ndst`'s
+faithful port of `nph_ndst.m` (`tests/nph_ndst.py` of the `ndst` repository) and a
+Python version of `nph_finddomfreqs` (MATLAB's sort and pairing) put through the
+same `analyse_waves` code (scratch script, not kept), every case agrees with the
+reference to single-precision rounding: amplitude within 4e-7 of the field
+maximum (every case); horizontal wavenumbers identical except at 1 point of
+170,100 (one `swath_3d` case) and 2 (one `swath_2dp1` case): near-ties, where
+`F3` and `Ph` differ by up to 9e-4 km^-1 and 0.03 rad; `F3` within 1e-4 relative
+at all but at most 78 points per case (0.05 %; absolute differences below 6e-8
+km^-1, rounding of single-precision phases) and `Ph` within 2.4e-6 rad at all
+others. So the weights, the
+cospectra, the sign rule, the top-level copy, the height scaling and the option
+set reproduce the MATLAB code, and the rest is A1.
+
+Agreement of `analyse_waves(options="matlab")` with MATLAB (granule 53 | 3):
+
+| Case | Same horizontal wavevector | `abs(A - A_matlab)` / max(`A_matlab`): median, 99 %, max | Other |
+|---|---|---|---|
+| `swath_3d`, defaults (1000 scales, height scaling) | 0.898 \| 0.914 | 1.7e-4, 3.0e-3, 0.013 \| 1.2e-4, 2.5e-3, 0.010 | `F3` equal at 0.99+ of those; phase: median 0.007 rad, 99 % 0.07 rad |
+| `swath_3d`, options | 0.979 \| 0.976 | 3.1e-5, 3.5e-3, 0.011 \| 5.8e-5, 3.6e-3, 0.009 | phase 99 % 0.04 rad |
+| `swath_2dp1`, defaults | 0.982 \| 0.984 | 2e-8, 7.4e-4, 0.0027 \| 3e-8, 1.7e-3, 0.0043 | `F3`: median 3e-4, 99 % 0.02 \| 5e-4, 0.04 relative; `Ph` 99 % 0.03 rad |
+| `swath_2dp1`, options | 0.995 \| 0.991 | 4e-8, 1.0e-3, 0.0068 \| 5e-8, 2.5e-3, 0.014 | `F3` 99 % 0.012 \| 0.023; `Ph` 99 % 0.02 \| 0.04 rad |
+| `swath_2d`, matlab set (3 levels) | 0.985 \| 1.000 | 3e-8, 9e-4, 0.002 \| 2e-8, 7e-8, 2e-7 | phase 99 % 0.016 rad \| 5e-7 |
+
+Where the horizontal wavevector differs, a different voice was chosen (a
+whole-vector sign flip of the 3-D pair, the other member of a conjugate pair,
+was seen at 1e-4 of the points of `swath_3d` defaults only); the wavenumber then
+differs by whole scales, not by rounding. The vertical sign agrees at every
+point (it is +, by `vertical_sign="fft"` and ndst's positive vertical scales).
+The 2D+1 `F3` follows from a phase difference of order 1 rad, so a 1 %
+difference between voices gives about 1 % in `F3`; a few points in 10^5 are far
+off at near-ties. The tolerances in `tests/test_waves_matlab.py` are the worst of
+the two granules and two cases per route with a margin of 1.5 to 2, stated beside
+each. Equivalence with MATLAB is not claimed beyond this: the unit of comparison
+is the share of points where the same voice was chosen and how close the
+measurements are there.
+
+MATLAB observations outside this module: `gwanalyse_airs_3d` takes the along-track
+spacing from the first cross-track column of the geolocation (line 248:
+`Airs.l1_lat(1,:)`), 18.44 and 18.34 km here, where the regular grid
+`prep_airs_3d` returns 18.10 km for granule 53 (`Spacing`); the across-track
+spacing agrees for granule 53 (20.01 km). `Airs.Tp` is multiplied and then divided by the height scaling when both
+routes are called together, so the 2D+1 route sees the input to rounding only.
+`nph_finddomfreqs` reshapes the sorted FFT amplitudes into consecutive pairs,
+which assumes that conjugates are adjacent (it fails when different pairs are
+exactly tied).
+
+Known answers (`tests/test_waves.py`; 24 x 20 x 12 points, 18, 20 and 3 km
+apart): a plane wave on exact scales gives all three wavenumbers to float32
+rounding (3-D: both tilts, `(+ka, +kc, +kz)` and `(-ka, -kc, +kz)`; 2D+1: the
+vertical sign flips with the tilt, `(ka, kc, -kz)`, and the phase difference is
++-2.0944 rad; with `vertical_sign="fft"` it is `(-ka, -kc, +kz)`) and its
+amplitude to 1e-3 (the boosted 3-D amplitude of one plane wave is not stable:
+0.65 to 1.72 of the true one, as MATLAB); the phase advances by `2 pi k d`
+between neighbours; a Gaussian packet peaks within 2 points of its centre below
+its full amplitude and with its wavenumbers within two scales; two segments
+give exactly the results of each alone (every preset and both option sets);
+short segments, missing and filled input and an empty segment are flagged;
+irregular, descending or missing spacing raise (`swath_2d` does not use the
+levels); a wave growing as `exp(z / 2H)` is returned at its true amplitude at every
+level with a scale height, with the equivalent array of weights (identical) and
+with `"matlab"` (as the scale height of `gwanalyse_airs_3d.m` at 42 km, 7.29
+km), and not without; the stage 1 outputs are bit-identical to those before this
+work (46 variables, both option sets, scratch check).
+
+Real data (granules 53 and 3 through `load_nadir_sounders(keep_outliers=True)` ->
+`detrend(fill_nan="zero", fill_ends=True)`, levels 20-60 km -> `analyse_waves`;
+170,100 points per call; no flags set): the chain's temperature perturbation
+differs from MATLAB's by up to 0.68 and 0.55 K, because the loader now grids by
+the native pixels (Q14 of `docs/quirks.md`), and its spacing is the regular
+grid's (18.10 | 20.04 km), so the chain is not expected to equal the reference;
+the share of points with the same horizontal scale pair as MATLAB's own
+reference calls is 0.85 | 0.89 (`swath_3d`) and 0.92 | 0.93 (`swath_2dp1`).
+Medians for granule 53 (granule 3 similar): amplitude `swath_3d`
+1.09 K clean, 2.29 K with the `matlab` set (boosting and height scaling),
+`swath_2dp1` 1.50 K and 2.12 K, `swath_2d` 1.51 K and 2.13 K; horizontal
+wavelength about 46 km (5-95 %: 36-82 km); vertical wavelength 21.0 km (3-D clean),
+14.0 km (3-D `matlab`, height scaling changes the voice chosen) and 18.4 km (2D+1,
+both); the covarying amplitude is 0.76 (clean) and 0.54 (`matlab`) of the level's
+own. Clean and `matlab` set against each other: the same horizontal wavevector at
+5 to 7 % of the `swath_3d` points (the height scaling changes the 3-D Fourier
+scales and the voice; the boosting alone changes none: `swath_2d` 100 %); at
+41 to 56 % of the `swath_2dp1` points, 98 to 99 % up to the sign of the whole
+horizontal vector (the clean one has a positive along-track component, the `matlab`
+one the Fourier scale's); `wavenumber_level` is positive at 46 to 50 % of the clean
+`swath_2dp1` points (the tilt relative to the along-track direction; the `matlab`
+set: always). Run time per granule: `swath_3d` 4 s, `swath_2dp1` 10 s, `swath_2d` 4
+s.
+
 ## Changes since the MATLAB comparisons
 
 Every later change meant to leave values alone was checked old against new
