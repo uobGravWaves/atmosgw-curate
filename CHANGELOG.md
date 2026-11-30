@@ -5,6 +5,11 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- New (preliminary): `analysis.analyse_waves(ds, "limb_1d" | "limb_pairs")`,
+  the Stockwell-transform wave measurement of detrended limb profiles
+  (adjacent-profile pairs on a `pair` dimension; values flagged, not set to
+  NaN), `options="matlab"` matching `gwanalyse_limb`. Adds `ndst` (from Git,
+  pinned) as a dependency. [Claude]
 - New: SABER line of sight, `load_limb_sounders(..., "SABER", saber_los=True)`
   (monthly or orbit files; not with `hindley_pws`): `line_of_sight_azimuth`
   (degrees clockwise from north of the direction from the tangent point

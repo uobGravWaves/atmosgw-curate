@@ -596,6 +596,50 @@ json.loads(out.temperature_perturbation.attrs["detrending"])
 
 The output still passes `validate` in its format.
 
+## Waves in limb profiles (new and preliminary)
+
+`analyse_waves` S-transforms detrended limb profiles along height (with the
+`ndst` package) and measures the dominant wave at every level. It is signal
+processing only: no g, N, density, east/north rotation or upward-propagation
+sign flip, and wavenumbers come back as measured, as 1/wavelength in km^-1.
+`help(atmosgw.curate.analysis.waves)` has the options, outputs and flags.
+
+```python
+from atmosgw.curate.analysis import analyse_waves, detrend
+
+d = detrend(ds, fill_nan="zero", fill_ends=True)     # zeros where input is missing
+w1 = analyse_waves(d, "limb_1d")                     # (profile, level)
+wp = analyse_waves(d, "limb_pairs")                  # (pair, level), adjacent profiles
+wm = analyse_waves(d, "limb_pairs", options="matlab")  # gwanalyse_limb's choices
+wp.wavenumber_link                                   # horizontal, along the pair
+```
+
+- `limb_pairs` results live on a `pair` dimension (profile i with i + 1; one
+  fewer than profiles) with midpoint `latitude`, `longitude`, `time`, the two
+  member positions (`profile_a`, `profile_b`), `separation` (km) and
+  `time_difference` (s). The midpoint longitude is returned in (-180, 180]
+  whatever range the input uses (inputs 350 and 355 give -7.5). This layout, the flag bits, the variable names and
+  the sign of `wavenumber_link` (positive when the phase increases from the
+  first profile of the pair to the second, for a vertical wavenumber taken as
+  positive) are preliminary.
+- Amplitudes: `amplitude_voice` (one voice), and for pairs
+  `amplitude_covarying`; there is no combined best estimate.
+- Nothing is set to NaN because a test failed: `wave_flag` is a bit mask
+  (pair too far or late, too few linked levels, phase difference too small,
+  input missing or filled, no peak, not analysed). To mask as MATLAB does:
+
+```python
+good = w.wave_flag == 0
+amplitude = w.amplitude_covarying.where(good)
+```
+
+- The levels must be evenly spaced and ascending, or a ValueError is raised;
+  nothing is regridded. Fill the perturbation first (`fill_nan`):
+  `analyse_waves` treats `filled` values as missing input, flags them and does not fill.
+- The input's `detrending` attribute is passed through; `analysis` records
+  the preset, every option, the `ndst` version and commit and the package
+  version.
+
 ## Saving
 
 ```python

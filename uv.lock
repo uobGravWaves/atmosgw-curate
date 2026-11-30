@@ -20,6 +20,7 @@ source = { editable = "." }
 dependencies = [
     { name = "h5py" },
     { name = "mat-io" },
+    { name = "ndst" },
     { name = "netcdf4" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -39,6 +40,7 @@ dev = [
 requires-dist = [
     { name = "h5py", specifier = ">=3.8" },
     { name = "mat-io", specifier = ">=1.0" },
+    { name = "ndst", git = "https://github.com/uobGravWaves/ndst?rev=0abd4e34d91b47082c4f5b953624582592b7cbb3" },
     { name = "netcdf4", specifier = ">=1.6" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "pandas", specifier = ">=3.0" },
@@ -187,6 +189,17 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/17/61/53249c1292c1e426ad1eecc10fb6a4705dfa56e9a3124d405d3dcf5f418d/mat_io-1.0.2-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:c3852fffe0bd3b439172babd260e570f04be62798cbc17313bf068ff0812655e", size = 1207745, upload-time = "2026-10-24T17:07:32.612Z" },
     { url = "https://files.pythonhosted.org/packages/35/6c/698279648a1c91582a6bcfbcd63c24c096cf44a4f896f41593561b745027/mat_io-1.0.2-cp313-cp313-win32.whl", hash = "sha256:99b75886921cd5d9571a5ed916bd6c394f2d15ee7a1c807a82a8f08ac1f6670c", size = 455068, upload-time = "2026-10-24T17:07:33.905Z" },
     { url = "https://files.pythonhosted.org/packages/66/0d/9860042b98b9d6cc71eef0a73f8ceff71199aa2afb2c6efb0c78d8c149fb/mat_io-1.0.2-cp313-cp313-win_amd64.whl", hash = "sha256:58be622125c8fc8619f5064f713f6e1704c5f40140802adc846a2669830f286c", size = 466383, upload-time = "2026-10-24T17:07:35.148Z" },
+]
+
+[[package]]
+name = "ndst"
+version = "0.1.0"
+source = { git = "https://github.com/uobGravWaves/ndst?rev=0abd4e34d91b47082c4f5b953624582592b7cbb3#0abd4e34d91b47082c4f5b953624582592b7cbb3" }
+dependencies = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 
 [[package]]
