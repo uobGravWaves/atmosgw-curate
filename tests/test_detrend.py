@@ -14,6 +14,7 @@ Tolerances (each also stated where used):
 """
 
 import contextlib
+import functools
 import importlib
 import json
 import warnings
@@ -39,6 +40,8 @@ Z = np.arange(0, 60.5, 0.5)  # km: 121 levels at 0.5 km
 PL = ("profile", "level")
 SG = {"order": 2, "length_km": 18.0, "min_points": None}
 POLY = {"order": 4, "dim": "cross_track", "abscissa": "index", "min_points": None}
+# the 0.7.0 default (tropopause kink mask on): the tests written for it
+detrend_masked = functools.partial(detrend, mask_tropopause_kink=True)
 
 
 # ------------------------------------------------------------- helpers
@@ -878,7 +881,7 @@ def _flagged_profile():
 def test_outputs():
     ds = _flagged_profile()
     before = ds.copy(deep=True)
-    out = detrend(ds)
+    out = detrend_masked(ds)
     xr.testing.assert_identical(ds, before)  # (the input is not altered)
     for name in ("temperature_perturbation", "temperature_background"):
         v = out[name]
@@ -908,7 +911,7 @@ def test_outputs():
 
 def test_output_flags():
     ds = _flagged_profile()
-    out = detrend(ds)
+    out = detrend_masked(ds)
     given = ds["temperature_flag"].values
     lost = np.zeros((3, 121), bool)
     lost[0] = np.abs(np.arange(121) - 60) <= 18
@@ -927,34 +930,34 @@ def test_output_flags():
 
 
 def test_validate_each_format():
-    validate(detrend(_flagged_profile()), "profile")
-    validate(detrend(_random_swath()[0]), "swath")
+    validate(detrend_masked(_flagged_profile()), "profile")
+    validate(detrend_masked(_random_swath()[0]), "swath")
     th = example_time_height(n_time=4, n_level=Z.size)
     th = th.assign_coords(altitude=(("level",), Z, {"units": "km"}))
     th["temperature"].values[1:] = wave_profiles(3)
-    validate(detrend(th), "time_height")
+    validate(detrend_masked(th), "time_height")
 
 
 def test_existing_outputs_need_overwrite():
     ds, _ = _random_swath()
-    out = detrend(ds)
+    out = detrend_masked(ds)
     with pytest.raises(ValueError, match="overwrite=True"):
-        detrend(out)
-    again = detrend(out, steps=[("polynomial", {"order": 2})], overwrite=True)
+        detrend_masked(out)
+    again = detrend_masked(out, steps=[("polynomial", {"order": 2})], overwrite=True)
     assert _method(again)["order"] == 2
     assert again.attrs["state_counts"].count("temperature_perturbation:") == 1
     validate(again, "swath")
     # the producer's own perturbation in a 2-D swath
     rng = np.random.default_rng(9)
     two_d = example_2d_swath(250 + rng.normal(size=(4, 11, 2)))
-    first = detrend(two_d)
+    first = detrend_masked(two_d)
     with pytest.raises(ValueError, match="already in the Dataset"):
-        detrend(first)
-    validate(detrend(first, overwrite=True), "swath")
+        detrend_masked(first)
+    validate(detrend_masked(first, overwrite=True), "swath")
 
 
 def test_netcdf_round_trip(tmp_path):
-    out = detrend(_flagged_profile())
+    out = detrend_masked(_flagged_profile())
     to_netcdf(out, tmp_path / "detrended.nc")
     back = load_netcdf(tmp_path / "detrended.nc")
     for name in ("temperature_perturbation", "temperature_background",
@@ -1084,8 +1087,8 @@ def _no_kink_warning():
 def test_tropopause_kink_mask():
     ds = _kinked_dataset()
     with pytest.warns(TropopauseKinkWarning, match="^detrend: TROPOPAUSE KINK MASK:"):
-        out = detrend(ds)
-    free = detrend(ds, mask_tropopause_kink=False)
+        out = detrend_masked(ds)
+    free = detrend_masked(ds, mask_tropopause_kink=False)
     near = np.zeros((2, 121), bool)
     near[0] = np.abs(Z - 11.0) <= 2.0  # the default 2 km either side
     assert near.sum() == 9  # (9 to 13 km)
@@ -1123,7 +1126,7 @@ def test_tropopause_kink_mask():
 def test_tropopause_kink_given_heights():
     ds = _kinked_dataset()
     with pytest.warns(TropopauseKinkWarning):
-        given = detrend(ds, tropopause_kink_km=15.0)
+        given = detrend_masked(ds, tropopause_kink_km=15.0)
     expected = np.abs(Z - 15.0) <= 2.0
     np.testing.assert_array_equal(np.isnan(given["temperature_perturbation"][0]),
                                   expected)
@@ -1135,7 +1138,7 @@ def test_tropopause_kink_given_heights():
     note = record(given)["tropopause_kink_mask"]
     assert note["tropopause_kink"] == "given" and "min_strength" not in note
     with pytest.warns(TropopauseKinkWarning):
-        each = detrend(ds, tropopause_kink_km=[15.0, np.nan])
+        each = detrend_masked(ds, tropopause_kink_km=[15.0, np.nan])
     np.testing.assert_array_equal(np.isnan(each["temperature_perturbation"][0]),
                                   expected)
     assert not np.isnan(each["temperature_perturbation"][1]).any()
@@ -1147,13 +1150,13 @@ def test_tropopause_kink_given_heights():
 def test_tropopause_kink_options():
     ds = _kinked_dataset()
     with pytest.warns(TropopauseKinkWarning):
-        wide = detrend(ds, mask_half_width_km=5.0)
+        wide = detrend_masked(ds, mask_half_width_km=5.0)
     np.testing.assert_array_equal(np.isnan(wide["temperature_perturbation"][0]),
                                   np.abs(Z - 11.0) <= 5.0)
     assert record(wide)["tropopause_kink_mask"]["half_width_km"] == 5.0
     # detection options, passed to find_tropopause_kink and recorded
     with pytest.warns(TropopauseKinkWarning):
-        shallow = detrend(ds, tropopause_kink_options={"depth_km": 1.0})
+        shallow = detrend_masked(ds, tropopause_kink_options={"depth_km": 1.0})
     assert shallow["tropopause_kink_altitude"].values[0] == 11.0
     note = record(shallow)["tropopause_kink_mask"]
     assert note["depth_km"] == 1.0 and note["min_strength"] == 3.0
@@ -1161,18 +1164,18 @@ def test_tropopause_kink_options():
     # part, while at 12 km the change is still 4.25 K/km)
     for options in ({"min_strength": 9.0}, {"search_km": (13.0, 22.0)}):
         with _no_kink_warning():
-            none = detrend(ds, tropopause_kink_options=options)
+            none = detrend_masked(ds, tropopause_kink_options=options)
         assert np.isnan(none["tropopause_kink_altitude"]).all()
         assert np.isfinite(none["temperature_perturbation"]).all()
     with _no_kink_warning():
-        off = detrend(ds, mask_tropopause_kink=False)
+        off = detrend_masked(ds, mask_tropopause_kink=False)
     assert np.isfinite(off["temperature_perturbation"]).all()
 
 
 def test_no_warning_without_a_tropopause_kink():
     ds = example_profile(wave_profiles(), Z)
     with _no_kink_warning():
-        out = detrend(ds)
+        out = detrend_masked(ds)
     assert np.isnan(out["tropopause_kink_altitude"]).all()
     assert np.isnan(out["tropopause_kink_strength"]).all()
     assert np.isfinite(out["temperature_perturbation"]).all()
@@ -1186,14 +1189,14 @@ def test_tropopause_kink_only_searched_in_kelvin():
     ds["hlos_wind"].attrs.update(units="m s-1",
                                  ancillary_variables="hlos_wind_flag")
     with _no_kink_warning():
-        out = detrend(ds, var="hlos_wind")
+        out = detrend_masked(ds, var="hlos_wind")
     assert (record(out, "hlos_wind")["tropopause_kink_mask"]
             == "not applied: the variable is not in K")
     assert "tropopause_kink_altitude" not in out
     assert np.isfinite(out["hlos_wind_perturbation"]).all()
     # (given heights are applied whatever the units)
     with pytest.warns(TropopauseKinkWarning):
-        given = detrend(ds, var="hlos_wind", tropopause_kink_km=11.0)
+        given = detrend_masked(ds, var="hlos_wind", tropopause_kink_km=11.0)
     np.testing.assert_array_equal(np.isnan(given["hlos_wind_perturbation"][1]),
                                   np.abs(Z - 11.0) <= 2.0)
 
@@ -1203,7 +1206,7 @@ def test_profile_without_values():
     t = np.vstack([kinked_profile(11.0), np.full(Z.size, np.nan)])
     ds = example_profile(t, Z)
     with pytest.warns(TropopauseKinkWarning):
-        out = detrend(ds)
+        out = detrend_masked(ds)
     np.testing.assert_array_equal(out["tropopause_kink_altitude"].values,
                                   [11.0, np.nan])
     assert np.isnan(out["temperature_perturbation"][1]).all()
@@ -1218,7 +1221,7 @@ def test_tropopause_kink_mask_time_height():
     th["temperature"].values[1] = kinked_profile(11.0)
     th["temperature"].values[2] = wave_profiles(1)[0]
     with pytest.warns(TropopauseKinkWarning):
-        out = detrend(th)
+        out = detrend_masked(th)
     assert out["tropopause_kink_altitude"].dims == ("time",)
     np.testing.assert_array_equal(out["tropopause_kink_altitude"].values,
                                   [np.nan, 11.0, np.nan])
@@ -1234,7 +1237,7 @@ def test_tropopause_kink_mask_swath():
     t[0, 1] = kinked_profile(11.0)
     ds = example_3d_swath(t, altitude=Z)
     with pytest.warns(TropopauseKinkWarning):
-        out = detrend(ds, method="savgol")
+        out = detrend_masked(ds, method="savgol")
     assert out["tropopause_kink_altitude"].dims == ("along_track", "cross_track")
     expected = np.full((2, 3), np.nan)
     expected[0, 1] = 11.0
@@ -1252,7 +1255,7 @@ def test_tropopause_kink_mask_swath():
 
 def test_tropopause_kink_mask_only_for_vertical_filters():
     with _no_kink_warning():
-        out = detrend(_random_swath()[0])
+        out = detrend_masked(_random_swath()[0])
     assert "tropopause_kink_altitude" not in out
     assert record(out)["tropopause_kink_mask"] is None
 
@@ -1271,12 +1274,80 @@ def test_tropopause_kink_searched_in_the_residual():
     assert np.isnan(find_tropopause_kink(Z, total[0])[0]).all()
     ds = example_pw_profile(residual, waves, Z)
     with pytest.warns(TropopauseKinkWarning):
-        out = detrend(ds, steps=["hindley23", "savgol"])
+        out = detrend_masked(ds, steps=["hindley23", "savgol"])
     np.testing.assert_array_equal(out["tropopause_kink_altitude"].values,
                                   [11.0, np.nan])
     np.testing.assert_array_equal(np.isnan(out["temperature_perturbation"][0]),
                                   np.abs(Z - 11.0) <= 2.0)
     validate(out, "profile")
+
+
+def test_mask_off_by_default():
+    """Default (None): nothing masked, the same output as False, and a warning
+    that the data reach the tropopause region unmasked."""
+    ds = _kinked_dataset()
+    with pytest.warns(TropopauseKinkWarning) as caught:
+        out = detrend(ds)
+    assert [str(w.message)[:30] for w in caught] == ["detrend: the data reach 0 km, "]
+    assert "tropopause kink mask is off" in str(caught[0].message)
+    with _no_kink_warning():
+        free = detrend(ds, mask_tropopause_kink=False)
+    xr.testing.assert_identical(out, free)
+    assert np.isfinite(out["temperature_perturbation"]).all()
+    assert "tropopause_kink_altitude" not in out
+    assert record(out)["tropopause_kink_mask"] is None
+
+
+def test_given_heights_mask_by_default():
+    """Default (None) with tropopause_kink_km: masked as with True, and no
+    warning about unmasked data."""
+    ds = _kinked_dataset()
+    with pytest.warns(TropopauseKinkWarning) as caught:
+        given = detrend(ds, tropopause_kink_km=15.0)
+    assert [str(w.message)[:31] for w in caught] == ["detrend: TROPOPAUSE KINK MASK: "]
+    with pytest.warns(TropopauseKinkWarning):
+        on = detrend(ds, mask_tropopause_kink=True, tropopause_kink_km=15.0)
+    xr.testing.assert_identical(given, on)
+    assert record(given)["tropopause_kink_mask"]["tropopause_kink"] == "given"
+
+
+@pytest.mark.parametrize("bottom, warns", [(0.0, True), (14.5, True), (15.0, False),
+                                           (18.0, False)])
+def test_unmasked_warning_by_lowest_data(bottom, warns):
+    """The warning depends on the lowest height with a value (below 15 km),
+    not on the grid: here the grid is 0-60 km and values below `bottom` are
+    NaN."""
+    t = wave_profiles(2)
+    t[:, Z < bottom] = np.nan
+    ds = example_profile(t, Z)
+    if warns:
+        with pytest.warns(TropopauseKinkWarning, match=f"reach {bottom:g} km"):
+            detrend(ds)
+    else:
+        with _no_kink_warning():
+            detrend(ds)
+
+
+def test_unmasked_warning_not_when_chosen_or_not_applicable():
+    ds = example_profile(wave_profiles(2), Z)
+    with _no_kink_warning():
+        detrend(ds, mask_tropopause_kink=False)  # (chosen)
+        detrend(_random_swath()[0])  # (no vertical filter)
+        wind = ds.rename({"temperature": "hlos_wind",
+                          "temperature_flag": "hlos_wind_flag"})
+        wind["hlos_wind"].attrs.update(units="m s-1",
+                                       ancillary_variables="hlos_wind_flag")
+        detrend(wind, var="hlos_wind")  # (not in K)
+
+
+@pytest.mark.parametrize("options", [
+    {"tropopause_kink_options": {"min_strength": 5.0}},
+    {"mask_tropopause_kink": False, "tropopause_kink_km": 11.0},
+    {"mask_tropopause_kink": False, "tropopause_kink_options": {"depth_km": 1.0}},
+])
+def test_kink_options_need_the_mask(options):
+    with pytest.raises(ValueError, match="need the tropopause kink mask"):
+        detrend(_kinked_dataset(), **options)
 
 
 # ------------------------------------------------------------- fill_nan
@@ -1337,7 +1408,7 @@ def test_fill_bridges_the_tropopause_kink_mask():
         with pytest.warns(FilledValuesWarning, match=(
                 r"^detrend: FILLED VALUES: 9 NaN in the perturbation "
                 r"\(3\.72 % of its values now present\)")):
-            out = detrend(ds, fill_nan="linear")
+            out = detrend_masked(ds, fill_nan="linear")
     for name in ("temperature_perturbation", "temperature_background"):
         values, flag = out[name].values, out[f"{name}_flag"].values
         assert np.isfinite(values).all()
@@ -1366,9 +1437,9 @@ def test_fill_zero():
     near[0] = np.abs(Z - 11.0) <= 2.0
     with pytest.warns(TropopauseKinkWarning), pytest.warns(
             FilledValuesWarning, match="background not filled"):
-        out = detrend(ds, fill_nan="zero")
+        out = detrend_masked(ds, fill_nan="zero")
     with pytest.warns(TropopauseKinkWarning):
-        plain = detrend(ds)
+        plain = detrend_masked(ds)
     pert = out["temperature_perturbation"].values
     np.testing.assert_array_equal(pert[near], 0.0)  # (exact: 0 is assigned)
     np.testing.assert_array_equal(pert[~near],
@@ -1385,7 +1456,7 @@ def test_fill_zero():
         "; background not filled (fill_nan='zero')")
     validate(out, "profile")
     # nothing filled: no such sentence
-    out = detrend(example_profile(wave_profiles(2), Z), fill_nan="zero")
+    out = detrend_masked(example_profile(wave_profiles(2), Z), fill_nan="zero")
     assert "not filled" not in out["temperature_background"].attrs["comment"]
 
 
@@ -1394,8 +1465,8 @@ def test_fill_leaves_the_ends():
     t[0, :3] = np.nan  # (the savgol frame then removes levels 0-20 of profile 0)
     with _no_kink_warning(), warnings.catch_warnings():
         warnings.simplefilter("error", FilledValuesWarning)  # (nothing filled)
-        out = detrend(example_profile(t, Z), fill_nan="linear")
-    plain = detrend(example_profile(t, Z))
+        out = detrend_masked(example_profile(t, Z), fill_nan="linear")
+    plain = detrend_masked(example_profile(t, Z))
     for name in ("temperature_perturbation", "temperature_background"):
         np.testing.assert_array_equal(out[name].values, plain[name].values)
         np.testing.assert_array_equal(out[f"{name}_flag"].values,
@@ -1409,9 +1480,9 @@ def test_fill_keep_steps_not_filled():
     t = wave_profiles(2)
     t[0, 60] = np.nan  # (the savgol frame then removes the levels around it)
     with _no_kink_warning(), pytest.warns(FilledValuesWarning):
-        out = detrend(example_profile(t, Z), fill_nan="linear", keep_steps=True)
+        out = detrend_masked(example_profile(t, Z), fill_nan="linear", keep_steps=True)
     with _no_kink_warning():
-        plain = detrend(example_profile(t, Z), keep_steps=True)
+        plain = detrend_masked(example_profile(t, Z), keep_steps=True)
     step = out["temperature_perturbation_step1"].values
     gap = np.isnan(plain["temperature_perturbation_step1"].values)
     assert gap[0].sum() > 1 and not gap[1].any()
@@ -1446,16 +1517,16 @@ def test_no_filled_on_nan_outputs():
         validate(out, "swath")
 
     # default (no fill_nan): both outputs NaN there
-    check(detrend(ds), names)
+    check(detrend_masked(ds), names)
     # linear along track, the row at the end of a segment: not fillable
     at_end = ds.copy()
     at_end["segment"] = (("along_track",), np.array([1, 1, 1, 1, 2, 2, 2, 2.0]))
     with warnings.catch_warnings():
         warnings.simplefilter("error", FilledValuesWarning)  # (nothing filled)
-        check(detrend(at_end, fill_nan="linear"), names)
+        check(detrend_masked(at_end, fill_nan="linear"), names)
     # zero: the perturbation is filled (0, 'filled'), the background stays NaN
     with pytest.warns(FilledValuesWarning):
-        out = detrend(ds, fill_nan="zero")
+        out = detrend_masked(ds, fill_nan="zero")
     check(out, names[1:])
     assert out["temperature_perturbation"].values[3, 5, 2] == 0.0  # (assigned)
     assert states.has_state(out["temperature_perturbation_flag"].values,
@@ -1469,7 +1540,7 @@ def test_fill_run_limit_only():
     t[0, 60:70] = np.nan
     with _no_kink_warning(), pytest.warns(FilledValuesWarning, match=(
             r"^detrend: FILLED VALUES: 0 NaN in the perturbation")):
-        out = detrend(example_profile(t, Z), fill_nan="linear",
+        out = detrend_masked(example_profile(t, Z), fill_nan="linear",
                       fill_max_points=np.int64(2))
     info = record(out)["fill_nan"]
     assert info["max_points"] == 2 and type(info["max_points"]) is int
@@ -1494,8 +1565,8 @@ def test_fill_swath_along_track_within_segments():
     states.set_state(ds["temperature_flag"].values, np.isnan(ds["temperature"].values),
                      "missing")
     with pytest.warns(FilledValuesWarning, match="11 NaN in the perturbation"):
-        out = detrend(ds, fill_nan="linear")
-    plain = detrend(ds)
+        out = detrend_masked(ds, fill_nan="linear")
+    plain = detrend_masked(ds)
     pert = plain["temperature_perturbation"].values.astype(float)
     got = out["temperature_perturbation"].values
     assert np.isfinite(got).all()
@@ -1512,19 +1583,19 @@ def test_fill_swath_along_track_within_segments():
     ds["segment"] = (("along_track",), np.array([1, 1, 1, 1, 2, 2, 2, 2.0]))
     with warnings.catch_warnings():
         warnings.simplefilter("error", FilledValuesWarning)
-        out = detrend(ds, fill_nan="linear")
+        out = detrend_masked(ds, fill_nan="linear")
     assert np.isnan(out["temperature_perturbation"].values[3, :, 2]).all()
     validate(out, "swath")
     # across track instead: the row has no value, so nothing to fill
     with warnings.catch_warnings():
         warnings.simplefilter("error", FilledValuesWarning)
-        out = detrend(ds, fill_nan="linear", fill_dim="cross_track")
+        out = detrend_masked(ds, fill_nan="linear", fill_dim="cross_track")
     assert record(out)["fill_nan"]["dim"] == "cross_track"
 
 
 def test_fill_off_by_default():
     with pytest.warns(TropopauseKinkWarning):
-        out = detrend(_kinked_dataset())
+        out = detrend_masked(_kinked_dataset())
     assert "fill_nan" not in record(out)
     assert "filled" not in out["temperature_perturbation"].attrs["comment"]
     assert not states.has_state(out["temperature_perturbation_flag"].values,
@@ -1543,17 +1614,17 @@ def test_fill_off_by_default():
 ])
 def test_fill_options_checked(options, match):
     with pytest.raises(ValueError, match=match):
-        detrend(_flagged_profile(), **options)
+        detrend_masked(_flagged_profile(), **options)
 
 
 def test_fill_dim_for_swaths():
     ds, _ = _random_swath()
     with pytest.raises(ValueError, match="'along_track', 'cross_track', 'level'"):
-        detrend(ds, fill_nan="linear", fill_dim="time")
+        detrend_masked(ds, fill_nan="linear", fill_dim="time")
     rng = np.random.default_rng(9)
     two_d = example_2d_swath(250 + rng.normal(size=(4, 11, 2)))
     with pytest.raises(ValueError, match="valid: 'along_track', 'cross_track'.$"):
-        detrend(two_d, fill_nan="linear", fill_dim="level")
+        detrend_masked(two_d, fill_nan="linear", fill_dim="level")
 
 
 # ------------------------------------------------------------- fill_ends
@@ -1637,12 +1708,12 @@ def _ends_dataset():
 def test_fill_ends(method):
     ds = _ends_dataset()
     with pytest.warns(TropopauseKinkWarning):
-        plain = detrend(ds)
+        plain = detrend_masked(ds)
     with pytest.warns(TropopauseKinkWarning), pytest.warns(
             FilledValuesWarning, match=r"fill_ends: 41 NaN of the perturbation"):
-        out = detrend(ds, fill_nan=method, fill_ends=True)
+        out = detrend_masked(ds, fill_nan=method, fill_ends=True)
     with pytest.warns(TropopauseKinkWarning), pytest.warns(FilledValuesWarning):
-        interior = detrend(ds, fill_nan=method)
+        interior = detrend_masked(ds, fill_nan=method)
     p0 = plain["temperature_perturbation"].values
     ends = _ends_of(p0)
     assert ends[0].sum() == 20 and ends[1].sum() == 21 and not ends[2].any()
@@ -1683,9 +1754,9 @@ def test_fill_ends_equals_matlab_zeroed_profiles():
     # gwanalyse_limb.m lines 400-401: every NaN of a profile set to 0
     ds = _ends_dataset()
     with pytest.warns(TropopauseKinkWarning):
-        p0 = detrend(ds)["temperature_perturbation"].values
+        p0 = detrend_masked(ds)["temperature_perturbation"].values
     with pytest.warns(TropopauseKinkWarning), pytest.warns(FilledValuesWarning):
-        out = detrend(ds, fill_nan="zero", fill_ends=True)
+        out = detrend_masked(ds, fill_nan="zero", fill_ends=True)
     some = np.any(np.isfinite(p0), axis=1)
     np.testing.assert_array_equal(out["temperature_perturbation"].values[some],
                                   np.where(np.isnan(p0), 0.0, p0)[some])  # (exact)
@@ -1699,21 +1770,21 @@ def test_fill_ends_run_limit_and_bad_geolocation():
     # an end run longer than fill_max_points is left whole
     with _no_kink_warning(), pytest.warns(FilledValuesWarning,
                                           match="21 were left"):
-        out = detrend(ds, fill_nan="zero", fill_ends=True, fill_max_points=20)
+        out = detrend_masked(ds, fill_nan="zero", fill_ends=True, fill_max_points=20)
     assert np.isnan(out["temperature_perturbation"].values[1, :21]).all()
     assert not states.has_state(out["temperature_perturbation_flag"].values,
                                 "filled").any()
     assert record(out)["fill_nan"]["perturbation_end_nan_left"] == 21
     validate(out, "profile")
     with _no_kink_warning(), pytest.warns(FilledValuesWarning):
-        out = detrend(ds, fill_nan="zero", fill_ends=True, fill_max_points=21)
+        out = detrend_masked(ds, fill_nan="zero", fill_ends=True, fill_max_points=21)
     assert record(out)["fill_nan"]["perturbation_end_values_filled"] == 21
     # bad_geolocation at the bottom: that point left, the rest of the run filled
     states.set_state(ds["temperature_flag"].values,
                      np.array([[False] * Z.size, [True] + [False] * (Z.size - 1)]),
                      "bad_geolocation")
     with _no_kink_warning(), pytest.warns(FilledValuesWarning):
-        out = detrend(ds, fill_nan="linear", fill_ends=True)
+        out = detrend_masked(ds, fill_nan="linear", fill_ends=True)
     pert = out["temperature_perturbation"].values
     assert np.isnan(pert[1, 0]) and (pert[1, 1:21] == 0).all()
     assert not states.has_state(out["temperature_perturbation_flag"].values[1, 0],
@@ -1732,7 +1803,7 @@ def test_fill_ends_swath_segments():
                      "missing")
     # one segment: along-track 3-7 are an end run, set to 0
     with pytest.warns(FilledValuesWarning, match="fill_ends: 55 NaN"):
-        out = detrend(ds, fill_nan="zero", fill_ends=True)
+        out = detrend_masked(ds, fill_nan="zero", fill_ends=True)
     assert (out["temperature_perturbation"].values[3:, :, 2] == 0).all()
     assert np.isnan(out["temperature_background"].values[3:, :, 2]).all()
     validate(out, "swath")
@@ -1740,7 +1811,7 @@ def test_fill_ends_swath_segments():
     # at level 2 (left NaN)
     ds["segment"] = (("along_track",), np.array([1, 1, 1, 1, 2, 2, 2, 2.0]))
     with pytest.warns(FilledValuesWarning, match="fill_ends: 11 NaN"):
-        out = detrend(ds, fill_nan="linear", fill_ends=True)
+        out = detrend_masked(ds, fill_nan="linear", fill_ends=True)
     pert = out["temperature_perturbation"].values
     flag = out["temperature_perturbation_flag"].values
     assert (pert[3, :, 2] == 0).all() and np.isnan(pert[4:, :, 2]).all()
@@ -1753,9 +1824,9 @@ def test_fill_ends_swath_segments():
 def test_fill_ends_false_as_before(method):
     ds = _ends_dataset()
     with pytest.warns(TropopauseKinkWarning), pytest.warns(FilledValuesWarning):
-        before = detrend(ds, fill_nan=method)
+        before = detrend_masked(ds, fill_nan=method)
     with pytest.warns(TropopauseKinkWarning), pytest.warns(FilledValuesWarning):
-        out = detrend(ds, fill_nan=method, fill_ends=False)
+        out = detrend_masked(ds, fill_nan=method, fill_ends=False)
     xr.testing.assert_identical(out, before)  # (values, flags and attributes)
     assert "fill_ends" not in record(out)["fill_nan"]
     assert _ends_of(out["temperature_perturbation"].values).sum() == 41  # (left)

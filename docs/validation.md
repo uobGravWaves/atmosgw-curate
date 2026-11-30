@@ -537,6 +537,23 @@ gaps, the dateline, the grid options).
   lidar's range. By default the filter gives no values there anyway, so
   none are masked; with `skip_nan=True` the mask removes 8,245.
 
+The runs above used the 0.7.0 default, with the tropopause kink mask on.
+**Mask off by default (2026-11-30).** A study of the finding rule showed
+that it also fires on gravity waves (about 1.5-3 K for vertical
+wavelengths of 3-8 km where the background gradient is small); on the
+18-60 km grid none of the HIRDLS kinks (2007-01-01 and 2007-07-01) and 17
+of the 69 SABER kinks (2007-01-01) were within 1.5 km of the lapse-rate
+tropopause. The mask is now off unless asked for (`mask_tropopause_kink=True`)
+or given heights (`tropopause_kink_km`). Checks, HIRDLS and SABER
+2007-01-01, default grid and 5-60 km grid: `mask_tropopause_kink=True`
+gives the previous default output bit for bit (every variable and
+attribute); the new default gives the previous `mask_tropopause_kink=False`
+output bit for bit; against the previous default only the masked values
+change (HIRDLS 1,367 values in 156 profiles on 18-60 km and 42,759 in
+4,751 on 5-60 km; SABER 585 in 69 and 111 in 50). The new warning for
+data reaching below 15 km fires on the 5-60 km grids (HIRDLS from 5 km,
+SABER from 11 km) and not on the default grid.
+
 ## Changes since the MATLAB comparisons
 
 Every later change meant to leave values alone was checked old against new
