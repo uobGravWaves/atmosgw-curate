@@ -25,6 +25,7 @@ import pytest
 import xarray as xr
 
 from atmosgw.curate.analysis import analyse_waves
+from atmosgw.curate.analysis import waves as waves_module
 from atmosgw.curate.data import states
 
 PL = ("profile", "level")
@@ -692,3 +693,128 @@ def test_swath_options_attributes_and_errors():
         analyse_waves(ds, "swath_3d", options="other")
     with pytest.raises(ValueError, match="swath"):
         analyse_waves(make(waves([0.3])), "swath_3d")
+
+
+def signed_plane(sk, sl, sm, amplitude=2.0, phase=0.3):
+    """amplitude cos(2 pi (sk ka a + sl kc c + sm kz z) + phase) on the grid."""
+    a, c, z = np.meshgrid(DXA * np.arange(NA), DXC * np.arange(NC),
+                          DZS * np.arange(NL), indexing="ij")
+    return amplitude * np.cos(2 * np.pi * (sk * KA * a + sl * KC * c
+                                           + sm * KZ * z) + phase)
+
+
+def is_triple_or_negative(w, sk, sl, sm):
+    """True if every interior (along, cross, level) wavenumber is the input
+    triple, or every one is its exact negative (to float32 rounding)."""
+    got = [inside(w, n) for n in ("wavenumber_along_track",
+                                  "wavenumber_cross_track", "wavenumber_level")]
+    want = (sk * KA, sl * KC, sm * KZ)
+    same = all(np.allclose(g, v, rtol=RTOL_EXACT, atol=0) for g, v in zip(got, want))
+    flipped = all(np.allclose(g, -v, rtol=RTOL_EXACT, atol=0)
+                  for g, v in zip(got, want))
+    return same or flipped
+
+
+@pytest.mark.parametrize("sm", [1, -1])
+@pytest.mark.parametrize("sl", [1, -1])
+@pytest.mark.parametrize("sk", [1, -1])
+def test_swath_signs_of_all_eight_plane_waves(sk, sl, sm):
+    ds = make_swath(signed_plane(sk, sl, sm))
+    w3 = analyse_waves(ds, "swath_3d", n_scales=50)
+    assert is_triple_or_negative(w3, sk, sl, sm)
+    assert (inside(w3, "wavenumber_level") > 0).all()
+    wp = analyse_waves(ds, "swath_2dp1", n_scales=50)  # clean: measured signs
+    assert is_triple_or_negative(wp, sk, sl, sm)
+    assert (inside(wp, "wavenumber_along_track") > 0).all()
+    wm = analyse_waves(ds, "swath_2dp1", options="matlab", n_scales=50)
+    assert is_triple_or_negative(wm, sk, sl, sm)
+    assert (inside(wm, "wavenumber_level") > 0).all()
+    if sm == 1:  # the 2-D voice has no vertical sign: test each (sk, sl) once
+        w2 = analyse_waves(ds, "swath_2d", n_scales=50)
+        pair = [inside(w2, "wavenumber_along_track"),
+                inside(w2, "wavenumber_cross_track")]
+        want = (sk * KA, sl * KC)
+        assert (all(np.allclose(g, v, rtol=RTOL_EXACT, atol=0)
+                    for g, v in zip(pair, want))
+                or all(np.allclose(g, -v, rtol=RTOL_EXACT, atol=0)
+                       for g, v in zip(pair, want)))
+        assert (pair[0] > 0).all()
+
+
+def test_top_level_copy_with_height_scaling_keeps_the_scaling_of_its_source():
+    """copy_top_level with a scale height: the top level's amplitudes are those
+    of the level below, scaled back with that level's weights (wave growing as
+    exp(z / 2H))."""
+    scale_height = 7.0
+    ds = make_swath(plane(1, growth_km=scale_height))
+    w = analyse_waves(ds, "swath_2dp1", n_scales=50, copy_top_level=True,
+                      height_scaling=scale_height, height_reference_km=20.0)
+    for name in ("amplitude_voice", "amplitude_voice_a", "amplitude_voice_b",
+                 "amplitude_covarying"):
+        top, below = (w[name].values[INTERIOR[0], INTERIOR[1], k].astype(float)
+                      for k in (-1, -2))
+        assert np.isfinite(top).all() and np.array_equal(top, below), name
+    true = 2.0 * np.exp((ALT[-2] - 20) / (2 * scale_height))
+    assert np.allclose(w["amplitude_voice"].values[INTERIOR[0], INTERIOR[1], -1],
+                       true, rtol=2e-3)
+
+
+def test_amplitude_kind_is_boosted_for_the_dominant_voice_only():
+    ds = make_swath(plane(1))
+    for options, kind in (("default", "voice"), ("matlab", "boosted")):
+        w = analyse_waves(ds, "swath_2dp1", options=options, n_scales=30)
+        assert w["amplitude_voice"].attrs["amplitude_kind"] == kind
+        for name in ("amplitude_voice_a", "amplitude_voice_b", "amplitude_covarying"):
+            assert w[name].attrs["amplitude_kind"] == "voice", (options, name)
+
+
+@pytest.mark.parametrize("preset", SWATH_PRESETS)
+def test_every_nan_amplitude_is_flagged_with_boosting_and_a_zero_level(preset):
+    pert = plane(1)
+    pert[:, :, 5] = 0.0
+    w = analyse_waves(make_swath(pert), preset, boost=True, n_scales=50)
+    flag = w["wave_flag"].values
+    names = [n for n in w.data_vars if n.startswith("amplitude")]
+    assert names
+    for name in names:
+        nan = np.isnan(w[name].values)
+        assert ((flag[nan] & (16 | 32)) > 0).all(), (preset, name)
+    if preset == "swath_2dp1":  # the zero level itself: NaN amplitude, flag 16
+        assert np.isnan(w["amplitude_voice"].values[:, :, 5]).any()
+        assert ((flag[:, :, 5] & 16) > 0).all()
+
+
+def test_zero_phase_difference_becomes_nan_only_with_zero_phase_nan(monkeypatch):
+    """nph_2dst_plus1.m line 341: a phase difference of exactly 0 becomes NaN,
+    and so does the vertical wavenumber (matlab set); the clean default keeps 0.
+    The transform of identical levels is not exactly in phase through ndst
+    (rounding of the complex products leaves about 1e-8 rad), so the transform is
+    replaced here by its modulus (real spectra): the phase difference is then
+    exactly 0 at every peak. The rule itself is also tested on its helper."""
+    def real_ndst(*args, **kwargs):
+        st = real_ndst.original(*args, **kwargs)
+        if "ST" in st:
+            st["ST"] = np.abs(st["ST"]).astype(np.complex64)
+        return st
+
+    real_ndst.original = waves_module.ndst
+    monkeypatch.setattr(waves_module, "ndst", real_ndst)
+    ds = make_swath(signed_plane(1, 1, 1))
+    keep = analyse_waves(ds, "swath_2dp1", n_scales=50)
+    assert (inside(keep, "phase_difference") == 0).all()
+    assert (inside(keep, "wavenumber_level") == 0).all()
+    assert (keep["wave_flag"].values & 16).max() == 0
+    nan = analyse_waves(ds, "swath_2dp1", n_scales=50, zero_phase_nan=True)
+    assert np.isnan(inside(nan, "phase_difference")).all()
+    assert np.isnan(inside(nan, "wavenumber_level")).all()
+    assert np.isfinite(inside(nan, "wavenumber_along_track")).all()  # kept, as MATLAB
+    assert (nan["wave_flag"].values[:, :, :] & 16).all()  # every NaN point is flagged
+    assert json.loads(nan.attrs["analysis"])["options"]["zero_phase_nan"] is True
+    m = analyse_waves(ds, "swath_2dp1", options="matlab", n_scales=50)
+    assert json.loads(m.attrs["analysis"])["options"]["zero_phase_nan"] is True
+    assert np.isnan(inside(m, "wavenumber_level")).all()
+    # the helper alone: exact zeros only
+    ph, k = waves_module._zero_phase_to_nan(np.array([0.0, 1e-12, -0.5]),
+                                            np.array([0.0, 2.0, 3.0]))
+    assert np.isnan(ph[0]) and np.isnan(k[0])
+    assert ph[1] == 1e-12 and k[1] == 2.0 and ph[2] == -0.5 and k[2] == 3.0

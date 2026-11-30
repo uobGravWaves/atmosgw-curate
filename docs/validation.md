@@ -617,7 +617,10 @@ maximum (every case); horizontal wavenumbers identical except at 1 point of
 `F3` and `Ph` differ by up to 9e-4 km^-1 and 0.03 rad; `F3` within 1e-4 relative
 at all but at most 78 points per case (0.05 %; absolute differences below 6e-8
 km^-1, rounding of single-precision phases) and `Ph` within 2.4e-6 rad at all
-others. So the weights, the
+others. That tight check is not part of the test suite (the scratch script is
+not kept), so the suite's comparison with MATLAB bounds the agreement only as
+loosely as its stated tolerances (`BOUNDS` in `tests/test_waves_matlab.py`). So
+the weights, the
 cospectra, the sign rule, the top-level copy, the height scaling and the option
 set reproduce the MATLAB code, and the rest is A1.
 

@@ -230,6 +230,10 @@ option                   clean | matlab          meaning
                                                  takes every value but
                                                  ``phase_difference`` from the one
                                                  below (MATLAB lines 431-434)
+``zero_phase_nan``       False | True            ``swath_2dp1``: a phase difference
+                                                 of exactly 0 becomes NaN, and so
+                                                 does ``wavenumber_level`` (MATLAB
+                                                 line 341); the point is flagged 16
 ``min_segment_rows``     4 | 4                   segments shorter than this are
                                                  not analysed (at least 2)
 =======================  ======================  =================================
@@ -263,8 +267,10 @@ float64 and, as ndst, partly single precision), ``wave_flag`` uint16:
   input is missing or ``filled`` (neighbours are not checked); 16 no peak (the
   amplitude is 0: nothing in the segment or level, or in ``swath_2dp1`` the
   averaged cospectrum is 0; wavenumbers and phases NaN there, ``amplitude_voice``
-  kept); 32 not analysed (segment too short, no scale, or a level with none:
-  all values NaN). Bits 1, 2 and 4 (links between profiles) are not used. A
+  kept); also set where ``amplitude_voice`` itself is NaN or exactly 0 (and, with
+  ``zero_phase_nan``, where the phase difference is exactly 0), so every NaN
+  amplitude is flagged; 32 not analysed (segment too short, no scale, or a level
+  with none: all values NaN). Bits 1, 2 and 4 (links between profiles) are not used. A
   value is never removed because a test failed.
 - Attributes: ``format`` "wave_record_swath" (PRELIMINARY name), ``analysis``
   (JSON: option set, every option, spacing, height scaling, per-segment rows and
@@ -286,11 +292,12 @@ the vertical one is +|m|: the same wave is then (-k, -l, +m).
 Differences from MATLAB (``options="matlab"`` removes those under "set"):
 - Where nothing could be selected MATLAB sets ``Ph`` NaN (where it is exactly
   0) and gives ``F1``, ``F2`` the first scale; here every wavenumber and phase
-  is NaN and the flag says 16.
+  is NaN and the flag says 16 (MATLAB's exact-zero rule for ``Ph`` and ``F3``
+  alone is the option ``zero_phase_nan``).
 - Wavenumbers are reported as wavenumbers, not through ``k``, ``l``, ``m`` with
   east/north rotation, and ``kh``; no wave mask (``bettermask``).
-- Set: ``boost``, ``vertical_sign``, ``copy_top_level``, ``height_scaling``
-  (table above); everything else is the same in both sets.
+- Set: ``boost``, ``vertical_sign``, ``copy_top_level``, ``zero_phase_nan``,
+  ``height_scaling`` (table above); everything else is the same in both sets.
 - The scales come from ``guided_fourier_scales``: of each conjugate pair of the
   3-D FFT the one with the lower column-major index (positive vertical), ordered
   by amplitude, ties in index order, as ndst's corrected mask (change A1 of
@@ -411,7 +418,7 @@ CLEAN_SWATH = {
     "c": 0.25, "n_scales": 1000, "min_wavelength_km": None,
     "max_wavelength_km": None, "boost": False, "height_scaling": None,
     "height_reference_km": 42.0, "vertical_sign": "phase",
-    "copy_top_level": False, "min_segment_rows": 4,
+    "copy_top_level": False, "zero_phase_nan": False, "min_segment_rows": 4,
 }
 # the 2D+1 vertical average keeps levels whose Gaussian weight exceeds this, and
 # takes the FWHM as 2.355 standard deviations (nph_2dst_plus1.m lines 158, 258)
@@ -462,6 +469,7 @@ def _resolve_options(preset, set_name, given):
         opt = dict(CLEAN_SWATH)
         if set_name == "matlab":  # gwanalyse_airs_3d.m: scaling on the 3-D route only
             opt.update(boost=True, vertical_sign="fft", copy_top_level=True,
+                       zero_phase_nan=True,
                        height_scaling="matlab" if preset == "swath_3d" else None)
         unknown = sorted(set(given) - set(CLEAN_SWATH))
         if unknown:
@@ -837,6 +845,7 @@ def _analyse_swath(ds, preset, var, set_name, opt):
     out = {n: np.full(shape, np.nan) for n in _SWATH_OUTPUTS[preset]}
     flag = np.zeros(shape, dtype=FLAG_DTYPE)
     flag[data["missing"]] |= _BIT["input_missing_or_filled"]
+    flag_only = np.zeros(shape, bool)  # no_peak flag without NaN (own amplitude 0/NaN)
     segments = []
     for a0, a1 in data["runs"]:
         part = None
@@ -849,6 +858,7 @@ def _analyse_swath(ds, preset, var, set_name, opt):
         for key, values in part["out"].items():
             out[key][a0:a1] = values
         flag[a0:a1][part["no_peak"]] |= _BIT["no_peak"]
+        flag_only[a0:a1] |= part["flag_only"]
         flag[a0:a1][part["skipped"]] |= _BIT["not_analysed"]
         segments.append({"rows": [a0 + 1, a1], "analysed": True,
                          "scales": part["n_scales"]})
@@ -856,6 +866,7 @@ def _analyse_swath(ds, preset, var, set_name, opt):
         if key not in ("amplitude_voice", "amplitude_voice_a", "amplitude_voice_b",
                        "amplitude_covarying"):
             out[key][(flag & (_BIT["no_peak"] | _BIT["not_analysed"])) > 0] = np.nan
+    flag[flag_only] |= _BIT["no_peak"]  # flagged after the NaNs: those values are kept
     out["wave_flag"] = flag
     return _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out,
                            segments)
@@ -1024,6 +1035,8 @@ def _swath_segment(preset, tp, data, weights, opt):
         return None
     back = {k: np.transpose(v, DS_TO_M) for k, v in res["out"].items()}
     return {"out": back, "no_peak": np.transpose(res["no_peak"], DS_TO_M),
+            "flag_only": np.transpose(
+                res.get("flag_only", np.zeros_like(res["no_peak"])), DS_TO_M),
             "skipped": np.transpose(res["skipped"], DS_TO_M),
             "n_scales": res["n_scales"]}
 
@@ -1141,6 +1154,7 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt):
              "wavenumber_level", "phase_difference")
     out = {k: np.empty(x.shape) for k in names}
     has = np.zeros(x.shape, bool)
+    zero_phase = np.zeros(x.shape, bool)  # phase difference exactly 0 (zero_phase_nan)
     index = np.arange(n_l)
     for z in range(n_l):
         w = np.exp(-(((index - z) * dz) / (np.sqrt(2) * zstd)) ** 2)
@@ -1165,6 +1179,9 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt):
         # lower x conj(upper)); over 2 dz, both for the ends and the middle
         dphi = np.angle(np.conj(at_peak)).astype(np.float64)
         k_phase = dphi / (2 * np.pi * 2 * dz)
+        if opt["zero_phase_nan"]:  # nph_2dst_plus1.m line 341
+            zero_phase[:, :, z] = has[:, :, z] & (dphi == 0)
+            dphi, k_phase = _zero_phase_to_nan(dphi, k_phase)
         out["phase_difference"][:, :, z] = dphi
         if opt["vertical_sign"] == "fft":  # nph_2dst_plus1.m lines 368-370
             out["wavenumber_level"][:, :, z] = np.sign(scales[2][peak]) * np.abs(
@@ -1179,24 +1196,40 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt):
             out["wavenumber_level"][:, :, z] = k_phase
         out["wavenumber_cross_track"][:, :, z] = k_cross
         out["wavenumber_along_track"][:, :, z] = k_along
+    if weights.size:  # own amplitude scaled back by its own level's weight, before
+        own = own / weights  # any copy: a copied value keeps its source's scaling
     if opt["copy_top_level"]:  # MATLAB copies every field but Ph from the level below
+        # (the linked levels of the top level are those of the level below, so
+        # the scaling of a_, b_ and covarying below stays right after the copy)
         for key in out:
             if key != "phase_difference":
                 out[key][:, :, -1] = out[key][:, :, -2]
         own[:, :, -1] = own[:, :, -2]
         has[:, :, -1] = has[:, :, -2]
-    if weights.size:  # amplitudes scaled back: each by the weight of its own level
+        zero_phase[:, :, -1] |= zero_phase[:, :, -2]
+    if weights.size:  # a, b, covarying: each by the weights of its linked levels
         w_a, w_b = weights[_linked(n_l, 0)], weights[_linked(n_l, 1)]
         out["amplitude_voice_a"] /= w_a
         out["amplitude_voice_b"] /= w_b
         out["amplitude_covarying"] /= np.sqrt(w_a * w_b)  # geometric mean of the two
-        own = own / weights
     out["amplitude_voice"] = own
+    # also flagged 16, with no value changed: the level's own amplitude is NaN or 0,
+    # or the exact-zero phase difference of zero_phase_nan
+    flag_only = (~(np.isfinite(own) & (own > 0)) | zero_phase) & has
     for key in out:
         if key != "amplitude_voice":
             out[key] = np.where(has, out[key], np.nan)
-    return {"out": out, "no_peak": ~has, "skipped": np.zeros(x.shape, bool),
+    return {"out": out, "no_peak": ~has, "flag_only": flag_only,
+            "skipped": np.zeros(x.shape, bool),
             "n_scales": int(n_s)}
+
+
+def _zero_phase_to_nan(phase_difference, wavenumber):
+    """MATLAB's ``phasediff(phasediff == 0) = NaN``: a phase difference of exactly
+    0 and the wavenumber from it become NaN (new arrays)."""
+    zero = phase_difference == 0
+    return (np.where(zero, np.nan, phase_difference),
+            np.where(zero, np.nan, wavenumber))
 
 
 def _linked(n_l, which):
@@ -1258,6 +1291,8 @@ def _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out, segments
         attrs = {"long_name": long_name, "units": unit}
         if key.startswith("amplitude"):
             attrs.update(amplitude_attrs)
+            if key != "amplitude_voice":  # only the dominant voice is boosted
+                attrs["amplitude_kind"] = "voice"
         result[key] = (SWATH_DIMS, np.asarray(values, dtype=np.float32), attrs)
     for key in SWATH_PASS_THROUGH:  # the input's geolocation and coordinates
         if key in ds and set(ds[key].dims) <= set(SWATH_DIMS):

@@ -24,18 +24,21 @@
 %(angle of ST.C; 2D+1: Ph), all [XT x AT x level] as MATLAB; the 3-D route's scales
 %(gwanalyse does not return them for 2D+1).
 %
-%How to run (headless; takes a few minutes):
-%   env -u DISPLAY /usr/local/matlab/r2024b/bin/matlab -batch "run('<full path>/make_waves_airs_reference.m')"
-%MatlabFunctionsDir and OutFile may be set before (defaults below). It refuses to
-%overwrite an existing output file.
+%How to run (set the two variables first; takes a few minutes):
+%   MatlabFunctionsDir = '<path to a checkout of corwin365/MatlabFunctions>';
+%   OutDir             = '<folder for the output file (the reference folder)>';
+%   run('<full path>/make_waves_airs_reference.m')
+%It refuses to overwrite an existing output file.
 %
 %change log:
 %  2026/11/30 [Claude] created
 %
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-if ~exist('MatlabFunctionsDir','var'); MatlabFunctionsDir = '/u/f/cw785/Code/MatlabFunctions'; end
-if ~exist('OutFile','var'); OutFile = '/u/f/cw785/Data/corwin/tests/gwanalyse_airs_3d_reference.mat'; end
+if ~exist('MatlabFunctionsDir','var') || ~exist('OutDir','var')
+  error('Set MatlabFunctionsDir and OutDir before running (see header)');
+end
+OutFile = fullfile(OutDir,'gwanalyse_airs_3d_reference.mat');
 if exist(OutFile,'file'); error('%s already exists: delete it first if you mean to remake it',OutFile); end
 addpath(genpath(MatlabFunctionsDir))
 
