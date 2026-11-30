@@ -25,6 +25,11 @@ reference outputs.
   it worked), and `tropopause_kink_km` or `tropopause_kink_options` with
   `mask_tropopause_kink=False` is a ValueError (it was ignored);
   `mask_half_width_km` has no effect without the mask. [Claude]
+- New (preliminary): `analysis.analyse_waves(ds, "limb_1d" | "limb_pairs")`,
+  the Stockwell-transform wave measurement of detrended limb profiles
+  (adjacent-profile pairs on a `pair` dimension; values flagged, not set to
+  NaN), `options="matlab"` matching `gwanalyse_limb`. Adds `ndst` (from Git,
+  pinned) as a dependency. [Claude]
 - New: SABER line of sight, `load_limb_sounders(..., "SABER", saber_los=True)`
   (monthly or orbit files; not with `hindley_pws`): `line_of_sight_azimuth`
   (degrees clockwise from north of the direction from the tangent point

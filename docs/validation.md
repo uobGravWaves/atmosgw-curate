@@ -554,6 +554,55 @@ change (HIRDLS 1,367 values in 156 profiles on 18-60 km and 42,759 in
 data reaching below 15 km fires on the 5-60 km grids (HIRDLS from 5 km,
 SABER from 11 km) and not on the default grid.
 
+## `analysis.waves` (new and preliminary)
+
+`options="matlab"` against `gwanalyse_limb_reference.mat` (MATLAB R2024b
+Update 6, 2026-11-29; pinned by SHA-256 in `tests/test_waves_matlab.py`; the
+file does not record the MATLAB commit, so that the `gwanalyse_limb.m` used
+equals `MultiInstrumentFunctions` 52518fc is UNVERIFIED). The reference's own
+real inputs (HIRDLS 462 and SABER 357 profiles x 85 levels, 2007-01-01) go
+through `detrend` (`fill_nan="zero", fill_ends=True`, no tropopause kink mask)
+and `analyse_waves`, so the whole chain from raw profiles is compared; five
+cases (Analysis 1, Analysis 2 on HIRDLS and SABER, `NoDistDiscard`, and
+non-default `MinLz`, `MaxLz`, `STc`, `SGLength`, `SGOrder`, `MaxdX`,
+`MindPhi`). FailReason rebuilt from `wave_flag` matches at every point
+(0 differences in 39,270 (Analysis 1) and about 30,000 to 39,000 (pairs)
+points per case). Where MATLAB has a value (up to 39,270 points per case):
+amplitude within 1.2e-6 relative, `Lz` 5.4e-8, `Lh` 4.7e-6 (single-precision
+rounding; the largest are near `MindPhi`), pair midpoints 3e-14 degrees. The
+sign of the phase difference is not in the reference (MATLAB keeps `Lh`
+unsigned). Not covered: `NPeaks` above 1, `PadandTaper`, `FullST`,
+`Hindley23` and `PWgrid` filters (not in this module), or descending or
+irregular heights (refused here).
+
+Known answers (`tests/test_waves.py`): a plane wave on an exact scale gives
+that scale's wavenumber to float32 rounding and 99.4-100 % of its amplitude
+(boosted: up to 102 %); the phase of a positive-wavenumber wave increases
+with height; a Gaussian packet peaks within 1 km of its centre; a pair with
+a phase shift of +0.8 or -0.8 rad gives the horizontal wavenumber and its
+sign (within 3e-3 rad); noise gives 4.8 % of phase differences flagged too
+small (5 % expected for uniform phase); irregular and descending levels
+are refused; pairs beyond 300 km or 900 s, missing or filled input, and
+small phase differences are flagged and keep their values.
+
+Real data, 2007-01-01 (`load_limb_sounders` -> `detrend(fill_nan="zero",
+fill_ends=True)` -> `analyse_waves`; point counts are pair or profile x 85
+levels; run while the tropopause kink mask was on by default, so with it):
+
+| | HIRDLS (5,553 profiles) | SABER (1,429 profiles) |
+|---|---|---|
+| `limb_1d`, no flags | 99.7 % (0.29 % missing input) | 99.5 % (0.48 %) |
+| `limb_pairs`, no flags | 65.8 % (small phase 33.9 %) | 30.9 % (too far 57.9 %, too few levels 57.4 %, small phase 17.9 %) |
+| median pair separation | 101 km | 474 km |
+| median `Lz` (unflagged) | 8.9 km | 8.9 km |
+| median `Lh` (unflagged pairs) | 1,442 km | 2,158 km |
+| median amplitude (unflagged) 1-D, default / matlab | 1.37 / 1.82 K | 1.39 / 1.79 K |
+
+The clean defaults and the `matlab` set choose the same voice at every point
+on both days (wavenumber identical to 1e-6): they differ only in the boosted
+amplitude of `limb_1d`. Fraction of unflagged pairs with a positive
+`wavenumber_link`: 0.44 (HIRDLS), 0.49 (SABER).
+
 ## Changes since the MATLAB comparisons
 
 Every later change meant to leave values alone was checked old against new

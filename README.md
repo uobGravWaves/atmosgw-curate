@@ -53,6 +53,7 @@ ds.attrs["files_read"]                           # the record of the load
 | `obs.load_trajectories` | DWD high-resolution radiosondes (`DWDsondes`), IAGOS and FAAM aircraft | flights, (flight, sample) | new code |
 | `data.to_profiles` | swaths, time-height series and radiosonde ascents | profiles | new code |
 | `analysis.detrend` | any loader's output (radiosondes after `to_profiles`) | the input with `<var>_perturbation` and `<var>_background` added | port of MATLAB `func_filter_sgolay`, `func_filter_hindley23` and `prep_airs_3d`'s polynomial; `skip_nan`, chains, the tropopause kink mask and `fill_nan` are new code |
+| `analysis.analyse_waves` | detrended limb profiles | dominant wave per level: amplitude, vertical wavenumber; adjacent-profile pairs also horizontal wavenumber (new and preliminary) | port of MATLAB `gwanalyse_limb` (S-transform and Alexander et al. 2008 pairs), using the [`ndst`](https://github.com/uobGravWaves/ndst) package |
 | `data.to_netcdf`, `data.load_netcdf` | any of the formats | a checked netCDF file and back | new code |
 
 Each returns an `xarray.Dataset` in a format defined in
