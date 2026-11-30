@@ -11,6 +11,26 @@ reference outputs.
   2-D per level), segment by segment, optional height scaling, `options="matlab"`
   as `gwanalyse_airs_3d` (1 to 10 % of points differ: `ndst`'s corrected
   Hilbert mask); `tests/matlab/make_waves_airs_reference.m`. [Claude]
+- Changed: `analysis.detrend`'s tropopause kink mask is off by default
+  (`mask_tropopause_kink=None`; in 0.7.0 it was on). The rule that finds the
+  kinks also fires on gravity waves (about 1.5-3 K for vertical wavelengths
+  of 3-8 km where the background gradient is small) and so removed the
+  strongest of them: on the default 18-60 km limb grid, all the HIRDLS
+  kinks and about 3 in 4 of the SABER kinks found (2007) were away from the
+  tropopause. Default outputs now differ from 0.7.0 wherever a kink was found
+  (2007-01-01: 2.8 % of HIRDLS and 4.8 % of SABER profiles on the 18-60 km
+  grid, 86 % of HIRDLS profiles on a 5-60 km grid): those values are no
+  longer NaN (all others are unchanged), and
+  `tropopause_kink_altitude` and `tropopause_kink_strength` are not returned.
+  `mask_tropopause_kink=True` gives the 0.7.0 behaviour; with the default,
+  heights given as `tropopause_kink_km` are still masked. New: when the mask
+  is off by default and the data reach below 15 km, a
+  `TropopauseKinkWarning` says the tropopause region is not masked (the
+  filter's spike there is several K). `tropopause_kink_options` now needs
+  `mask_tropopause_kink=True` (with the default it is a ValueError; in 0.7.0
+  it worked), and `tropopause_kink_km` or `tropopause_kink_options` with
+  `mask_tropopause_kink=False` is a ValueError (it was ignored);
+  `mask_half_width_km` has no effect without the mask. [Claude]
 - New (preliminary): `analysis.analyse_waves(ds, "limb_1d" | "limb_pairs")`,
   the Stockwell-transform wave measurement of detrended limb profiles
   (adjacent-profile pairs on a `pair` dimension; values flagged, not set to
