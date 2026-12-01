@@ -9,6 +9,8 @@ reference outputs.
   name (Q22): the last event of 123 of 4,996 files (123 of 122,278 events) was
   24 h early; a load of the next day now finds it. All else unchanged;
   MATLAB `module_load_SOFIE.m` fixed alike. [Claude]
+- `ndst` dependency pinned to its release v1.0.0 (same code as the commit
+  pinned before). [Claude]
 - `.python-version` (3.12) so `uv sync` does not pick Python 3.14, for which
   `mat-io` has no ready-made builds; README note. [Claude]
 - New (preliminary): `analyse_waves(ds, "swath_3d" | "swath_2dp1" | "swath_2d")`
