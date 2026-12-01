@@ -42,6 +42,92 @@ Against MATLAB [`get_limbsounders`][get_limbsounders]:
 Each deliberate change from MATLAB (Q1-Q8) was measured before and after;
 the sizes are in [`quirks.md`](quirks.md).
 
+### MLS heights (`mls_height`, Q23), checked 2026-12-01
+
+Method: `docs/theory/relations.md` R4 and R5. Data: the 3,703 complete
+ML2GPH days then installed (2004 day 215 to 2014; v06-01 on 3,701 days, v06-02
+on 2), each with a temperature file of the same version.
+
+- **Pairing and thickness, every one of those days**: equal profile counts,
+  pressure levels and times; Status, Quality and Convergence equal on every
+  row whose GPH geolocation is not fill; no failure. The thickness above
+  100 hPa integrated from the temperatures agrees with the product's to at
+  most 3.75 m on every day (median of the daily maxima 3.56 m; levels at
+  0.002 hPa or more, points passing the screening; tolerance in the code
+  10 m). At 0.001 and 0.00046 hPa the product's layers are thicker by a median
+  14 and 51 m (2007-01-01; cause not identified), so those levels are not
+  used by the check. The product's `GPH` and `L2gpValue` fields (and their
+  precisions) are identical (3 days checked).
+- **All-fill GPH rows**: 35 days (2004-2014) have rows whose GPH is all fill
+  and whose geolocation is fill, 2,011 rows in all. On 27 days, 265 of those
+  rows (6-11 a day) have temperatures, so they get hydrostatic heights; on
+  the other 8 days (2013 day 346: 884 rows, 2014 day 121: 809, 2013 day 309:
+  17, and 2005 day 211, 2008 day 246, 2010 day 194, 2013 day 133, 2014 day
+  86: 2-10) the temperature file has none either (a gap in the data), and the
+  rows are not counted as fallbacks.
+- **"gph" altitude against the product converted independently**
+  (`tests/test_mls_height.py`, bisection on the forward formula): 1e-8 km or
+  better, 2007-01-01 and 2005-01-21, every point. The conversion agrees with
+  the series of its source (R4 eq. (4), geoid height zero) to under 0.01 m up
+  to 30 km (largest 0.006 m, latitudes -45 to 90); against the same series
+  taken beyond the heights it is meant for, 0.05 m at 100 km at the equator
+  and 0.3 m at 60 degrees.
+- **"hydrostatic" and "gph" against each other**, 9 days between 2004-08-04 and
+  2011-02-01 (30,019 profiles with both; screened points), "hydrostatic" minus
+  "gph" height, km (the difference is the same at all levels, since the
+  thickness agrees to metres):
+
+  | band | median | 5th-95th percentile | largest |
+  |---|---|---|---|
+  | all | 0.010 | -0.18 to +0.27 | 0.72 |
+  | tropics (|lat| < 20) | 0.006 | -0.06 to +0.06 | 0.19 |
+  | mid-latitudes (20-60) | -0.003 | -0.22 to +0.18 | 0.70 |
+  | polar (>= 60) | 0.052 | -0.17 to +0.36 | 0.72 |
+
+  The 100 hPa anchor table (from 2,390 days, 2004-2011, 8,091,262 profiles)
+  has an error of rms 138 m (5th-95th percentile -215 to +243 m), against
+  296 m (-520 to +568 m) for a table by latitude alone and 552 m (-538 to
+  +1193 m) for one constant; with the table made from the odd years only,
+  on the even years, 144 m (-210 to +276 m): chosen by month and latitude
+  for that reason. 1.2 % of profiles (Quality 0.2-0.9) have no hydrostatic
+  heights, as their 100 hPa temperature fails the screening.
+- **"gph" minus "pressure" height**, km, same days (median; 5th-95th
+  percentile; largest):
+
+  | level | all | tropics | polar |
+  |---|---|---|---|
+  | 100 hPa | 0.17; -1.35 to 0.49; 2.05 | 0.45; 0.38 to 0.50; 0.63 | -0.65; -1.68 to 0.26; 2.05 |
+  | 10 hPa | -0.05; -3.22 to 0.74; 4.42 | -0.01; -0.31 to 0.11; 0.40 | -0.94; -4.01 to 0.90; 4.42 |
+  | 1 hPa | -0.12; -5.18 to 1.75; 6.94 | -0.04; -0.62 to 0.28; 0.82 | -0.65; -6.07 to 1.98; 6.94 |
+  | 0.1 hPa | -0.55; -5.02 to 2.21; 6.91 | -0.49; -0.89 to -0.14; 1.60 | -1.01; -6.11 to 2.51; 6.91 |
+  | 0.01 hPa | -1.20; -3.81 to 0.54; 5.41 | -1.09; -1.60 to -0.47; 2.32 | -0.95; -4.33 to 0.90; 5.41 |
+  | 0.0022 hPa | -1.61; -3.17 to -0.62; 4.55 | -1.18; -2.02 to -0.35; 2.77 | -2.04; -3.64 to -0.88; 4.55 |
+
+- **Effect on the default 18-60 km grid**, the same 9 days: valid
+  temperatures 2,582,300 with "pressure", 2,582,294 with "gph" (6 fewer, at
+  18 km), 2,551,615 with "hydrostatic" (the 1.2 % above). Temperature(gph)
+  minus temperature(pressure) at fixed heights (median; 5th-95th percentile;
+  rms; largest, K): 20 km -0.26; -1.5 to 0.9; 1.2; 10.5. 30 km 0.05; -1.4 to
+  9.7; 3.7; 30. 40 km 0.03; -3.7 to 15.5; 6.3; 44. 50 km 0.14; -1.1 to 8.7;
+  3.9; 49. 60 km -0.43; -7.5 to 8.8; 5.2; 39.
+- **"pressure" against the earlier code**: Python, 9 days (2007-01-01 and 02,
+  2015-07-01, 2026-01-01, 2004-08-04, 2005-07-10, 2012-03-05, 2020-02-10,
+  2025-06-01), each interpolated, `original_z` and unscreened: 351 arrays
+  (values, flags, times, positions) bit-identical; only `multiple_matches`
+  differs, which no longer lists the ML2GPH file as a second match. MATLAB, 6
+  days, interpolated and `original_z`: 12 cases bit-identical, and the 37
+  cases of the main MATLAB reference unchanged (with `MLSHeight` 'pressure' for
+  the four MLS cases).
+- **Python against MATLAB** (`tests/test_limb_matlab.py::test_mls_height_against_matlab`,
+  own reference file `get_limbsounders_reference_mls_height.mat`, 7 cases:
+  2007-01-01 "gph" and "hydrostatic", interpolated and `original_z`; 2004-08-04
+  with 10 all-fill rows; 2009-06-15 and 16; 2007-01-03 with no ML2GPH file; MATLAB
+  R2024b Update 6, `instrument_qc` off in Python as MATLAB screens nothing):
+  heights from the product, positions, times, source indices and `AltSource`
+  bit-identical; hydrostatic heights agree to 1.7e-12 relative (8.5e-14 km: sums of logs; tolerance 1e-11), temperature on the height scale to 4.9e-16
+  relative (tolerance 1e-14), pressure interpolated in log(pressure) to
+  3.9e-15 (tolerance 1e-14, as the other cases).
+
 0.5.1 is the last release that reproduces `get_limbsounders`. Later changes
 made in Python only (Q9-Q11, ACE and GNSS; Q12, boxes; Q13 with
 `original_z`, file longitudes below -180 made NaN) are applied to the

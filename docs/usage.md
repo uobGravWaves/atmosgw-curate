@@ -105,6 +105,48 @@ Output dimensions are `profile` and `level` (and `mode` for
 was read or estimated from height. `additional_vars=["name", ...]` adds
 other file variables.
 
+**MLS heights** (`mls_height`, Q23). The file has no heights, so they are
+estimated:
+
+```python
+ds = load_limb_sounders("2007-01-01", "MLS")                       # "gph" (default)
+ds = load_limb_sounders("2007-01-01", "MLS", mls_height="hydrostatic")
+ds = load_limb_sounders("2007-01-01", "MLS", mls_height="pressure")  # as before 2026-12
+```
+
+- `"gph"`: the geopotential height of the same day's ML2GPH file, converted
+  to geometric height above the geoid (`docs/theory/relations.md` R4); each
+  profile has its own heights. A day with no ML2GPH file of the temperature
+  file's version, and a profile whose GPH is all fill, get `"hydrostatic"`
+  heights, with one warning and the record in `altitude_source` (1 the
+  product, 2 hydrostatic from temperature). The ML2GPH files go beside the
+  temperature files (`docs/data_supply.md`); the loader tells the products
+  apart by name.
+- `"hydrostatic"`: the thickness integrated from the temperature, from the
+  100 hPa level, which is given the product's mean height there for the month
+  and latitude (a table made from 2,390 days, 2004-2011). It has the right
+  vertical spacing but each profile's height is uncertain by about 0.2 km
+  (rms 138 m; 5th-95th percentile -0.21 to +0.24 km). A profile whose
+  100 hPa temperature fails the screening (Quality 0.2-0.9: 1.2 % of profiles)
+  has no hydrostatic heights.
+- `"pressure"`: the old heights, the standard atmosphere's for MLS's 55
+  pressure levels, the same for every profile.
+
+**The default changed:** MLS altitudes, and so MLS values at fixed heights,
+differ from before (Q23). Over 9 days (2004-2011) the "gph" height minus
+the "pressure" height has median -0.05 km at 10 hPa, -0.1 km at 1 hPa and
+-0.5 km at 0.1 hPa, with polar 5th-95th percentiles -4.0 to +0.9 km at
+10 hPa; on the default 18-60 km grid the temperature at a fixed height
+changes by an rms of 1.2 K at 20 km, 3.7 K at 30 km, 6.3 K at 40 km, 3.9 K
+at 50 km and 5.2 K at 60 km (`docs/validation.md`). Use
+`mls_height="pressure"` to reproduce earlier results. With
+`hindley_pws=True` the default is `"pressure"` (those files were made so) and
+"gph" or "hydrostatic" is an error. A temperature with no usable height is
+`instrument_flag` (`instrument_qc`), or NaN without it. The attributes
+`height_source`, `gph_files_read` and `gph_files_not_found` record the
+choice. MATLAB: `'MLSHeight'`, the same values; `AltSource` for
+`altitude_source`; no screening, as for temperature.
+
 **LIMS** is the one instrument that accepts dates before 1979 (from
 1978-10-25). A file holds complete orbits, so it runs into the next day
 (and two start before their own), and the neighbouring days' files are
@@ -747,7 +789,11 @@ with room, not to your home folder.
   the date of its first daily file), and that IASI's retrieval switches
   between day and night at the same 96 degree solar zenith angle as AIRS.
 - HIRDLS and MLS times are converted without leap seconds (a few seconds).
-- MLS heights come from a standard atmosphere on MLS's pressure levels.
+- MLS heights come from the ML2GPH product (`mls_height="gph"`, default), or
+  from the temperature (`"hydrostatic"`), or from a standard atmosphere on
+  MLS's pressure levels (`"pressure"`); the conversion from geopotential
+  height is used here to 100 km beyond the heights its source checks
+  (UNVERIFIED there; R4).
 - GNSS: the group's merged files hold the same occultation from several
   processing centres; one copy is returned (`keep_duplicate_occultations`
   for all). JPL profiles have no per-level positions (their profile

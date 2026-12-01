@@ -5,6 +5,28 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- Changed (behaviour change, Q23): MLS altitudes, and so MLS values on the
+  height grid, differ from before by default. New option `mls_height`
+  (MATLAB `MLSHeight`): `"gph"` (default) gives each profile the heights of
+  the day's ML2GPH geopotential-height file, converted to geometric height;
+  `"hydrostatic"` integrates the temperature from 100 hPa, anchored to a
+  table of the product's mean 100 hPa height; `"pressure"` is the old
+  heights (the standard atmosphere's, the same for every profile),
+  bit-identical to before. Days without an ML2GPH file of the temperature
+  file's version, and profiles with all-fill GPH, get hydrostatic heights
+  with one warning and the new variable `altitude_source`; new attributes
+  `height_source`, `gph_files_read`, `gph_files_not_found`. Measured on 9
+  days (2004-2011): on the default 18-60 km grid the temperature at a fixed
+  height changes by an rms of 1.2 K at 20 km, 3.7 K at 30 km, 6.3 K at 40 km,
+  3.9 K at 50 km and 5.2 K at 60 km (up to 49 K at one point); use
+  `mls_height="pressure"` for earlier results. With `hindley_pws=True` the
+  default is `"pressure"`. The MLS and ML2GPH files are now told apart by
+  product name in both languages, so ML2GPH files may sit in the MLS folders
+  (before, they were counted as extra matches for a day and listed in
+  `multiple_matches`). The ML2GPH files must be installed for `"gph"`
+  (`docs/data_supply.md`); the anchor table is made by
+  `tests/tools/make_mls_gph_anchor_table.py`. MATLAB `get_limbsounders` and
+  `module_load_MLS.m` changed alike (no screening there). [Claude]
 - Fixed: SOFIE times take the day from each event's file `Date`, not the file
   name (Q22): the last event of 123 of 4,996 files (123 of 122,278 events) was
   24 h early; a load of the next day now finds it. All else unchanged;

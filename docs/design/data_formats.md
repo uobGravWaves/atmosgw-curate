@@ -52,7 +52,9 @@ The specification lives in code in `atmosgw/curate/data/`: `formats.py`
   ignored (*agreed*: well below wave timescales).
 - Latitude: degrees north, [-90, 90]. Longitude: degrees east, [-180, 180].
 - Altitude: km (geometric, as given by each instrument's data; a variable
-  `comment` says if it is geopotential). Pressure: hPa. Temperature: K.
+  `comment` says if it is geopotential, and how heights that are not in the
+  files were found: MLS's come from the ML2GPH product or from temperature
+  by `mls_height`, or from pressure). Pressure: hPa. Temperature: K.
 - No value: NaN (NaT for times), always with a state saying why (§6). Bad
   points are NaN in every loader (*agreed*). The one exception is the nadir
   loader's along-track gap filling (`fill_gaps`; on by default for IASI
@@ -115,6 +117,7 @@ version:
 | `hlos_wind` | (profile, level) | m s-1 | "hlos_wind" product: horizontal line-of-sight wind; attribute `sign_convention` states the sign |
 | `hlos_wind_uncertainty` | (profile, level) | m s-1 | optional (§7); Aeolus: the L2B error estimate as distributed |
 | `line_of_sight_azimuth` | (profile, level) | degree | "hlos_wind" product: as in the files, direction towards the satellite. SABER with `saber_los=True` (optional, outside the validated spec): derived from the tangent-point track, one value per profile at 35 km repeated over the levels, same direction; attributes state method and accuracy |
+| `altitude_source` | (profile, level) | — | optional, MLS with `mls_height` "gph" or "hydrostatic": per profile repeated over levels (NaN where the point has no value; float): 1 the ML2GPH product's geopotential height converted to geometric height, 2 integrated from temperature (hydrostatic) |
 | `yaw_mode` | (profile, level) | — | optional, SABER with `saber_los=True`: int8, per profile repeated over levels; 1 north-viewing (looks left of the tangent track's direction of travel), -1 south-viewing (right), 0 undetermined; `flag_values`, `flag_meanings` |
 | `pressure` | (profile, level) | hPa | yes; `origin` attribute says whether measured or derived (§6.3) |
 | `temperature_residual`, `temperature_pw` | (profile, level[, mode]) | K | PW data |
