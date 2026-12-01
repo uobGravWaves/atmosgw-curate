@@ -39,7 +39,7 @@ dependencies = [
     "pandas>=3.0",
     # N-D Stockwell transform (analysis.waves), pinned to a commit of the group's
     # package; installed from Git until it is on PyPI
-    "ndst @ git+https://github.com/uobGravWaves/ndst@0abd4e34d91b47082c4f5b953624582592b7cbb3",
+    "ndst @ git+https://github.com/uobGravWaves/ndst@v1.0.0",
 ]
 
 [project.optional-dependencies]

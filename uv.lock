@@ -40,7 +40,7 @@ dev = [
 requires-dist = [
     { name = "h5py", specifier = ">=3.8" },
     { name = "mat-io", specifier = ">=1.0" },
-    { name = "ndst", git = "https://github.com/uobGravWaves/ndst?rev=0abd4e34d91b47082c4f5b953624582592b7cbb3" },
+    { name = "ndst", git = "https://github.com/uobGravWaves/ndst?rev=v1.0.0" },
     { name = "netcdf4", specifier = ">=1.6" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "pandas", specifier = ">=3.0" },
@@ -193,8 +193,8 @@ wheels = [
 
 [[package]]
 name = "ndst"
-version = "0.1.0"
-source = { git = "https://github.com/uobGravWaves/ndst?rev=0abd4e34d91b47082c4f5b953624582592b7cbb3#0abd4e34d91b47082c4f5b953624582592b7cbb3" }
+version = "1.0.0"
+source = { git = "https://github.com/uobGravWaves/ndst?rev=v1.0.0#8b6b5b57ca0b1cbceedf3eb9fa3847204fbc9622" }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
