@@ -1082,3 +1082,35 @@ def test_boost_factor_is_nan_and_flagged_where_the_voice_amplitude_is_zero(prese
     assert ((w["wave_flag"].values[:, :, 5] & 16) > 0).all()
     ok = w["amplitude_voice"].values > 0
     assert np.isfinite(w["boost_factor"].values[ok]).all()
+
+
+def _verbose_limb_1d():
+    return make(waves(np.linspace(0, 3, 12))), "limb_1d", {}
+
+
+def _verbose_limb_pairs():
+    return make(waves(np.linspace(0, 3, 12))), "limb_pairs", {}
+
+
+def _verbose_swath(preset):
+    rng = np.random.default_rng(6)
+    ds = make_swath(rng.normal(0, 1, (14, NC, NL)), segment=[1] * 7 + [2] * 7)
+    return ds, preset, {"n_scales": 40}
+
+
+@pytest.mark.parametrize("case", [
+    _verbose_limb_1d, _verbose_limb_pairs,
+    lambda: _verbose_swath("swath_3d"), lambda: _verbose_swath("swath_2dp1"),
+    lambda: _verbose_swath("swath_2d")])
+def test_verbose_prints_and_changes_nothing(case, capsys):
+    ds, preset, options = case()
+    quiet = analyse_waves(ds, preset, **options)
+    assert capsys.readouterr().out == ""  # (silent by default)
+    loud = analyse_waves(ds, preset, verbose=True, **options)
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) >= 3
+    assert lines[0].startswith(f"--> Analysing waves: {preset}")
+    assert lines[-1].startswith("--> Wave analysis done in ")
+    assert any(" of " in line for line in lines[1:-1])  # (loop progress)
+    xr.testing.assert_identical(loud, quiet)  # (values, flags and attributes)
+    assert "verbose" not in json.loads(loud.attrs["analysis"])["options"]

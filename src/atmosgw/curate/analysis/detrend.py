@@ -14,7 +14,7 @@ Inputs and outputs
 require_regular=True, mask_tropopause_kink=None, tropopause_kink_km=None,
 mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
 keep_steps=False, fill_nan=None, fill_dim=None, fill_max_points=None,
-fill_ends=False, **params)``
+fill_ends=False, verbose=False, **params)``
 -> a new ``xarray.Dataset`` (the input is not altered) with two added
 variables, ``<var>_perturbation`` and ``<var>_background``, each with a
 ``_flag`` variable.
@@ -211,6 +211,11 @@ otherwise that is an error.
 ``keep_steps`` (bool, False): also return ``<var>_perturbation_step<k>``,
 what was left after step k (1-based).
 
+``verbose`` (bool, False): print progress: what is done, each step of the
+chain, about every 10 % of a long loop (rows with gaps under ``skip_nan``,
+segments smoothed) with the elapsed seconds, and the total time. Not a method
+option and not recorded in the output.
+
 **Output variables** (float32; computed in float64), with the dimensions
 and units of ``var``:
 
@@ -335,10 +340,12 @@ Change log
 2026/11/28 [Claude] no filled on NaN outputs (inherited from the nadir gap fill)
 2026/11/28 [Claude] fill_ends: perturbation NaN beyond a row's first/last value set to 0
 2026/11/30 [Claude] kink mask off by default (it fires on waves); warns below 15 km
+2026/12/01 [Claude] verbose: progress lines
 
 """
 
 import json
+import time
 import warnings
 
 import numpy as np
@@ -378,6 +385,18 @@ _FILL_DEFAULT_DIM = {"profile": "level", "time_height": "level",
 _NO_VALUE_BITS = states.FLAG_DTYPE(sum(s.bit for s in states.STATES if s.no_value))
 
 
+def _noop(*args, **kwargs):
+    """Stands in for print when verbose is off."""
+
+
+def _progress(say, label, done, total, start):
+    """Print a progress line about every 10 % of total (each item if few)."""
+    step = max(1, total // 10)
+    if done == total or (done % step == 0 and total - done >= step):
+        say(f"------> {label} {done} of {total} "
+            f"({time.perf_counter() - start:.1f} s)", flush=True)
+
+
 class TropopauseKinkWarning(UserWarning):
     """Values near a tropopause kink (a sharp reversal of the temperature gradient, most
     likely the tropopause) were removed after a vertical filter."""
@@ -391,9 +410,11 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
             require_regular=True, mask_tropopause_kink=None, tropopause_kink_km=None,
             mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
             keep_steps=False, fill_nan=None, fill_dim=None, fill_max_points=None,
-            fill_ends=False, **params):
+            fill_ends=False, verbose=False, **params):
     """Add ``<var>_perturbation`` and ``<var>_background`` to a copy of ds.
     See the module docstring."""
+    say = print if verbose else _noop
+    start = time.perf_counter()
     kind = ds.attrs.get("format")
     if kind == "trajectory":
         raise ValueError(
@@ -467,9 +488,16 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
                              f"with dimensions {dims}; valid: "
                              f"{', '.join(repr(d) for d in valid)}.")
 
+    say(f"--> Detrending {base} ({kind}, "
+        + " x ".join(f"{n} {d}" for d, n in zip(dims, current.shape))
+        + "): " + ", ".join(
+            f"{name}(" + ", ".join(f"{k}={v}" for k, v in options.items()
+                                   if v is not None) + ")" for name, options in chain))
+
     # apply the chain
     record, kept, frames_km, filtered = [], [], [], None
-    for name, options in chain:
+    for k, (name, options) in enumerate(chain, start=1):
+        say(f"--> Step {k} of {len(chain)}: {name}")
         if name == "hindley23":
             info = pw_info
         elif name == "savgol":
@@ -477,17 +505,17 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
             if filtered is None:
                 filtered = current.copy()  # (what the vertical filter is given)
             removed, info = _savgol_step(_heights(ds, dims), current, dims,
-                                         options, skip_nan, require_regular)
+                                         options, skip_nan, require_regular, say)
             current, background = current - removed, background + removed
             frames_km.append(info["frame_km"])
         elif name == "polynomial":
             _need_dim(dims, options["dim"], name)
             removed, info = _polynomial_step(ds, current, dims, options, skip_nan,
-                                             require_regular)
+                                             require_regular, say)
             current, background = current - removed, background + removed
         else:  # smooth
             current, info = _smooth_step(ds, current, dims, options, skip_nan,
-                                         require_regular)
+                                         require_regular, say)
         record.append({"method": name, **_plain(options), **info})
         kept.append(current.copy())
 
@@ -495,6 +523,7 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
     extra = {}
     mask_note = None
     if frames_km and mask_tropopause_kink:
+        say("--> Masking tropopause kinks")
         current, background, extra, mask_note = _mask_tropopause_kink(
             ds, dims, current, background, filtered, attrs.get("units"),
             tropopause_kink_km, float(mask_half_width_km),
@@ -506,6 +535,7 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
     was_filled = {}
     fill_info = None
     if fill_nan is not None:
+        say(f"--> Filling NaN ({fill_nan}) along {fill_dim}")
         segment = (np.asarray(ds["segment"].values) if fill_dim == "along_track"
                    and "segment" in ds and ds["segment"].dims == ("along_track",)
                    else None)
@@ -608,6 +638,7 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
     counts = [part.strip() for part in str(out.attrs.get("state_counts", "")).split(";")
               if part.strip() and part.split(":")[0].strip() not in names]
     out.attrs["state_counts"] = "; ".join(counts + [states.counts_text(flags)])
+    say(f"--> Detrending done in {time.perf_counter() - start:.1f} s")
     return out
 
 
@@ -835,7 +866,8 @@ def _irregular_message(method, dim, source, spread):
 # supporting functions: Savitzky-Golay
 
 
-def _savgol_step(altitude, current, dims, options, skip_nan, require_regular=False):
+def _savgol_step(altitude, current, dims, options, skip_nan, require_regular=False,
+                 say=_noop):
     """The Savitzky-Golay background of current along level, and what was
     used. Frame lengths follow func_filter_sgolay.m. require_regular: a
     ValueError if the level spacing is not regular (spread known and
@@ -867,7 +899,7 @@ def _savgol_step(altitude, current, dims, options, skip_nan, require_regular=Fal
                 "than the order and no longer than the profile.")
         rows = np.flatnonzero(frames == frame)
         background[rows] = _savgol_rows(values[rows], order, frame, skip_nan,
-                                        options["min_points"])
+                                        options["min_points"], say)
     used = frames[np.isfinite(frames)]
     info = {"regular_grid": regular,
             "frame_levels": ([int(used.min()), int(used.max())] if used.size
@@ -887,7 +919,7 @@ def _frame_levels(length_km, spacing_km):
     return np.where(np.isfinite(frame), np.abs(frame), np.nan)
 
 
-def _savgol_rows(values, order, frame, skip_nan, min_points):
+def _savgol_rows(values, order, frame, skip_nan, min_points, say=_noop):
     """Savitzky-Golay smoothing of each row ([row x level]) with one frame.
 
     Interior points take the centre value of the least-squares polynomial
@@ -911,8 +943,11 @@ def _savgol_rows(values, order, frame, skip_nan, min_points):
     if skip_nan:
         needed = (frame + 1) // 2 if min_points is None else int(min_points)
         needed = max(needed, order + 1)
-        for row in np.flatnonzero(np.any(np.isnan(values), axis=1)):
+        gappy = np.flatnonzero(np.any(np.isnan(values), axis=1))
+        began = time.perf_counter()
+        for done, row in enumerate(gappy, start=1):
             out[row] = _savgol_gappy(values[row], out[row], order, frame, needed)
+            _progress(say, "profiles with gaps", done, gappy.size, began)
     return out
 
 
@@ -950,7 +985,8 @@ def _savgol_gappy(values, plain, order, frame, needed):
 # supporting functions: polynomial
 
 
-def _polynomial_step(ds, current, dims, options, skip_nan, require_regular=False):
+def _polynomial_step(ds, current, dims, options, skip_nan, require_regular=False,
+                     say=_noop):
     """The polynomial background along options['dim'] (airs_4dp_detrend).
     require_regular: with abscissa "index", a ValueError if the spacing
     along dim is known and not regular (_require_regular)."""
@@ -983,13 +1019,15 @@ def _polynomial_step(ds, current, dims, options, skip_nan, require_regular=False
     if skip_nan:
         needed = (max(order + 2, (n + 1) // 2) if options["min_points"] is None
                   else max(int(options["min_points"]), order + 1))
-        for row in np.flatnonzero(~complete):
+        gappy = np.flatnonzero(~complete)
+        start = time.perf_counter()
+        for done, row in enumerate(gappy, start=1):
             here = np.isfinite(rows[row])
-            if here.sum() < needed:
-                continue
-            coefficients = _least_squares(design[here], rows[row, here])
-            background[row, here] = design[here] @ coefficients
-            refitted += 1
+            if here.sum() >= needed:
+                coefficients = _least_squares(design[here], rows[row, here])
+                background[row, here] = design[here] @ coefficients
+                refitted += 1
+            _progress(say, "rows with gaps", done, gappy.size, start)
     info = {"points": int(n), "rows_with_gaps_fitted": int(refitted)}
     return np.moveaxis(background.reshape(moved.shape), -1, axis), info
 
@@ -1005,7 +1043,8 @@ def _least_squares(design, values):
 # supporting functions: smoothing
 
 
-def _smooth_step(ds, current, dims, options, skip_nan, require_regular=False):
+def _smooth_step(ds, current, dims, options, skip_nan, require_regular=False,
+                 say=_noop):
     """Smooth current (within each along-track segment of a swath).
     require_regular: a ValueError if the spacing along a dimension smoothed
     over (size > 1) is known and not regular (_require_regular)."""
@@ -1027,11 +1066,14 @@ def _smooth_step(ds, current, dims, options, skip_nan, require_regular=False):
         axis = dims.index("along_track")
         segment = np.asarray(ds["segment"].values)
         out = np.full(current.shape, np.nan)
-        for value in np.unique(segment):
+        values = np.unique(segment)
+        start = time.perf_counter()
+        for done, value in enumerate(values, start=1):
             index = [slice(None)] * current.ndim
             index[axis] = np.flatnonzero(segment == value)
             out[tuple(index)] = smooth_array(current[tuple(index)], size, kernel,
                                              sigma, skip_nan)
+            _progress(say, "segments", done, values.size, start)
     else:
         out = smooth_array(current, size, kernel, sigma, skip_nan)
     return out, {"size_by_dimension": dict(zip(dims, [int(s) for s in size]))}

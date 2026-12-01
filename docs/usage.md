@@ -685,6 +685,9 @@ json.loads(out.temperature_perturbation.attrs["detrending"])
 
 The output still passes `validate` in its format.
 
+`detrend(ds, verbose=True)` prints what it does, each step of the chain, the
+progress of long loops and the elapsed time; the output is the same.
+
 ## Waves in limb profiles (new and preliminary)
 
 `analyse_waves` S-transforms detrended limb profiles along height (with the
@@ -702,6 +705,9 @@ wp = analyse_waves(d, "limb_pairs")                  # (pair, level), adjacent p
 wm = analyse_waves(d, "limb_pairs", options="matlab")  # gwanalyse_limb's choices
 wp.wavenumber_link                                   # horizontal, along the pair
 ```
+
+`verbose=True` prints progress (profiles or pairs done, elapsed seconds) and
+leaves the output unchanged.
 
 - `limb_pairs` results live on a `pair` dimension (profile i with i + 1; one
   fewer than profiles) with midpoint `latitude`, `longitude`, `time`, the two
@@ -787,6 +793,8 @@ w2 = analyse_waves(d, "swath_2d")           # 2-D per level only
 wm = analyse_waves(d, "swath_3d", options="matlab")    # gwanalyse_airs_3d's choices
 ws = analyse_waves(d, "swath_2dp1", height_scaling=7.0)  # scale height in km
 ```
+
+`verbose=True` prints a line per segment with the elapsed seconds.
 
 - `swath_2dp1` gives `wavenumber_level` from the measured phase difference
   (`phase_difference`, upper level minus lower: PRELIMINARY sign) and the

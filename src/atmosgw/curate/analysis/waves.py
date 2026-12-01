@@ -17,8 +17,12 @@ momentum flux is the job of a later step.
 
 Inputs and outputs
 ------------------
-``analyse_waves(ds, preset, var=None, **options)`` -> a new ``xarray.Dataset``
-(the input is not altered).
+``analyse_waves(ds, preset, var=None, *, verbose=False, **options)`` -> a new
+``xarray.Dataset`` (the input is not altered).
+
+``verbose`` (bool, False): print progress: what is analysed, about every 10 %
+of the profiles, pairs or swath segments with the elapsed seconds, and the
+total time. Not an option of the sets below and not recorded in the output.
 
 Limb presets. ``ds``: a "profile" Dataset (dimensions ``profile``, ``level``) holding
 ``<var>_perturbation`` and its flag from ``detrend`` (``fill_nan="zero",
@@ -428,18 +432,25 @@ Change log
 2026/11/30 [Claude] initial version: limb_1d and limb_pairs
 2026/11/30 [Claude] swath_3d, swath_2dp1, swath_2d (nadir swaths)
 2026/12/01 [Claude] amplitude_voice always unboosted; new amplitude_boosted; boost on
+2026/12/01 [Claude] verbose: progress lines
 """
 
 import json
 import warnings
 from importlib.metadata import PackageNotFoundError, distribution, version
+from time import perf_counter
 
 import numpy as np
 import xarray as xr
 from ndst import guided_fourier_scales, ndst
 
 from atmosgw.curate import __version__
-from atmosgw.curate.analysis.detrend import REGULAR_GRID_TOLERANCE, _spacing_spread
+from atmosgw.curate.analysis.detrend import (
+    REGULAR_GRID_TOLERANCE,
+    _noop,
+    _progress,
+    _spacing_spread,
+)
 from atmosgw.curate.data import states
 from atmosgw.curate.geodesy import haversine
 
@@ -480,9 +491,11 @@ LINK_WEIGHT_MIN = 0.2
 FWHM_PER_SIGMA = 2.355
 
 
-def analyse_waves(ds, preset, var=None, **options):
+def analyse_waves(ds, preset, var=None, *, verbose=False, **options):
     """Waves in detrended limb profiles or nadir swaths (new and preliminary).
     See the module docstring."""
+    say = print if verbose else _noop
+    start = perf_counter()
     if preset not in PRESETS:
         raise ValueError(f"preset {preset!r} is not available; use one of "
                          f"{', '.join(PRESETS)}.")
@@ -492,7 +505,7 @@ def analyse_waves(ds, preset, var=None, **options):
     # MATLAB; otherwise from the unboosted one (the same voice either way)
     faithful = set_name == "matlab" and bool(opt["boost"])
     if preset in SWATH_PRESETS:
-        return _analyse_swath(ds, preset, var, set_name, opt, faithful)
+        return _analyse_swath(ds, preset, var, set_name, opt, faithful, say, start)
     var = var or "temperature"
     pairs = preset == "limb_pairs"
 
@@ -502,16 +515,20 @@ def analyse_waves(ds, preset, var=None, **options):
 
     # 2a choose voices: the same scales for every profile
     scales = _choose_voices(opt, n_lev)
+    say(f"--> Analysing waves: {preset} on {var}, {n_prof} profiles x {n_lev} "
+        f"levels, option set {set_name}, {scales.size} scales, boost {opt['boost']}")
 
     # 2b transform, 3 combine, 4 select, 5 measure
     if pairs:
-        out_vars = _pairs(data, scales, opt)
+        out_vars = _pairs(data, scales, opt, say)
         coords = ("pair", "level")
     else:
-        out_vars = _single(data, scales, opt, faithful)
+        out_vars = _single(data, scales, opt, faithful, say)
         coords = ("profile", "level")
 
-    return _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, coords)
+    result = _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, coords)
+    say(f"--> Wave analysis done in {perf_counter() - start:.1f} s")
+    return result
 
 
 # supporting functions: options and input
@@ -662,7 +679,7 @@ def _ratio(boosted, voice):
 # supporting functions: limb_1d
 
 
-def _single(data, scales, opt, faithful):
+def _single(data, scales, opt, faithful, say=_noop):
     """limb_1d: the dominant voice of each profile at each level, unboosted
     (amplitude_voice) and, with boost, boosted (amplitude_boosted). The voice is
     the same either way; wavenumber, phase and peaks are those of the boosted
@@ -675,10 +692,12 @@ def _single(data, scales, opt, faithful):
     phase = np.full((n_prof, n_lev), np.nan)
     flag = np.zeros((n_prof, n_lev), dtype=FLAG_DTYPE)
     flag[missing] |= _BIT["input_missing_or_filled"]
+    began = perf_counter()
     for i in range(n_prof):
         plain = _transform(tp[i], data["dz"][i], scales, opt, False)
         if plain is None:
             flag[i] |= _BIT["not_analysed"]
+            _progress(say, "profiles", i + 1, n_prof, began)
             continue
         boosted = _transform(tp[i], data["dz"][i], scales, opt, True) \
             if opt["boost"] else None
@@ -695,6 +714,7 @@ def _single(data, scales, opt, faithful):
             amp_boosted[i] = boosted["A"]
             bad |= ~_positive(boosted["A"])
         flag[i, bad] |= _BIT["no_peak"]
+        _progress(say, "profiles", i + 1, n_prof, began)
     out = {"amplitude_voice": amp}
     if opt["boost"]:
         out["amplitude_boosted"] = amp_boosted
@@ -709,7 +729,7 @@ def _single(data, scales, opt, faithful):
 # supporting functions: limb_pairs
 
 
-def _pairs(data, scales, opt):
+def _pairs(data, scales, opt, say=_noop):
     """limb_pairs: the cospectrum of adjacent profiles (a = i, b = i + 1)."""
     tp, missing = data["tp"], data["missing"]
     n_prof, n_lev = tp.shape
@@ -731,12 +751,14 @@ def _pairs(data, scales, opt):
         flag[missing[:-1] | missing[1:]] |= _BIT["input_missing_or_filled"]
 
     previous = _transform(tp[0], data["dz"][0], scales, opt, False) if n_prof else None
+    began = perf_counter()
     for p in range(n_pair):  # pair (p, p + 1)
         this = _transform(tp[p + 1], data["dz"][p + 1], scales, opt, False)
         spec_a, spec_b = previous, this
         previous = this
         if spec_a is None or spec_b is None:
             flag[p] |= _BIT["not_analysed"]
+            _progress(say, "pairs", p + 1, n_pair, began)
             continue
 
         # 3 combine: cospectrum S_a conj(S_b); 4 select: the largest peak
@@ -773,6 +795,7 @@ def _pairs(data, scales, opt):
             flag[p, bad] |= _BIT["link_too_far_or_late"]
             if np.count_nonzero(bad) / n_lev > 1 - opt["min_fraction"]:
                 flag[p] |= _BIT["too_few_linked_levels"]
+        _progress(say, "pairs", p + 1, n_pair, began)
 
     out.update(separation=separation, time_difference=time_difference,
                wave_flag=flag)
@@ -949,12 +972,15 @@ _P_AT_SEA_LEVEL = ((1013.25, 0), (226.3210, 11), (54.7489, 20), (8.6802, 32),
                    (1.1091, 47), (0.6694, 51), (0.0396, 71))  # hPa, km
 
 
-def _analyse_swath(ds, preset, var, set_name, opt, faithful):
+def _analyse_swath(ds, preset, var, set_name, opt, faithful, say=_noop, start=0.0):
     """The swath presets: each along-track segment is transformed on its own."""
     var = var or "temperature"
     data = _prepare_swath(ds, var, preset, opt)
     n_a, n_c, n_l = data["tp"].shape
     shape = (n_a, n_c, n_l)
+    say(f"--> Analysing waves: {preset} on {var}, {n_a} along x {n_c} cross x {n_l} "
+        f"levels in {len(data['runs'])} segments, option set {set_name}, "
+        f"boost {opt['boost']}")
     weights, scaling = _height_weights(data["altitude"], opt)
     names = list(_SWATH_OUTPUTS[preset])
     if opt["boost"]:
@@ -964,7 +990,8 @@ def _analyse_swath(ds, preset, var, set_name, opt, faithful):
     flag[data["missing"]] |= _BIT["input_missing_or_filled"]
     flag_only = np.zeros(shape, bool)  # no_peak flag without NaN (own amplitude 0/NaN)
     segments = []
-    for a0, a1 in data["runs"]:
+    began = perf_counter()
+    for done, (a0, a1) in enumerate(data["runs"], start=1):
         part = None
         if a1 - a0 >= opt["min_segment_rows"]:
             part = _swath_segment(preset, data["tp"][a0:a1], data, weights, opt,
@@ -972,6 +999,7 @@ def _analyse_swath(ds, preset, var, set_name, opt, faithful):
         if part is None:
             flag[a0:a1] |= _BIT["not_analysed"]
             segments.append({"rows": [a0 + 1, a1], "analysed": False})
+            _progress(say, "segments", done, len(data["runs"]), began)
             continue
         for key, values in part["out"].items():
             out[key][a0:a1] = values
@@ -980,6 +1008,7 @@ def _analyse_swath(ds, preset, var, set_name, opt, faithful):
         flag[a0:a1][part["skipped"]] |= _BIT["not_analysed"]
         segments.append({"rows": [a0 + 1, a1], "analysed": True,
                          "scales": part["n_scales"]})
+        _progress(say, "segments", done, len(data["runs"]), began)
     for key in out:  # NaN only where nothing could be computed
         if key not in ("amplitude_voice", "amplitude_boosted", "amplitude_voice_a",
                        "amplitude_voice_b", "amplitude_covarying"):
@@ -988,8 +1017,10 @@ def _analyse_swath(ds, preset, var, set_name, opt, faithful):
         out["boost_factor"] = _ratio(out["amplitude_boosted"], out["amplitude_voice"])
     flag[flag_only] |= _BIT["no_peak"]  # flagged after the NaNs: those values are kept
     out["wave_flag"] = flag
-    return _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out,
-                           segments)
+    result = _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out,
+                             segments)
+    say(f"--> Wave analysis done in {perf_counter() - start:.1f} s")
+    return result
 
 
 def _prepare_swath(ds, var, preset, opt):

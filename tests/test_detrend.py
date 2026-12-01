@@ -1830,3 +1830,47 @@ def test_fill_ends_false_as_before(method):
     xr.testing.assert_identical(out, before)  # (values, flags and attributes)
     assert "fill_ends" not in record(out)["fill_nan"]
     assert _ends_of(out["temperature_perturbation"].values).sum() == 41  # (left)
+
+
+# ------------------------------------------------------------- verbose
+
+
+def _verbose_profile():
+    t = wave_profiles(12)
+    t[3, 20:23] = np.nan  # (a profile with a gap: the skip_nan loop)
+    return example_profile(t, Z), {"skip_nan": True, "mask_tropopause_kink": False}
+
+
+def _verbose_swath():
+    rng = np.random.default_rng(5)
+    t = (250 + rng.normal(size=(12, 11, 4))).astype(np.float32)
+    t[2, 4, 1] = np.nan  # (a row with a gap: the skip_nan loop)
+    ds = example_3d_swath(t, segment=[1] * 6 + [2] * 6)
+    return ds, {"steps": [("smooth", {"size": {"cross_track": 3, "along_track": 3}}),
+                          "polynomial"], "skip_nan": True,
+                "fill_nan": "linear"}
+
+
+@pytest.mark.parametrize("case", [_verbose_profile, _verbose_swath])
+def test_verbose_prints_and_changes_nothing(case, capsys):
+    ds, options = case()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        quiet = detrend(ds, **options)
+        assert capsys.readouterr().out == ""  # (silent by default)
+        loud = detrend(ds, verbose=True, **options)
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) >= 3
+    assert lines[0].startswith("--> Detrending temperature")
+    assert lines[-1].startswith("--> Detrending done in ")
+    assert any("with gaps" in line for line in lines)
+    xr.testing.assert_identical(loud, quiet)  # (values, flags and attributes)
+    assert "verbose" not in record(loud)["steps"][0]
+
+
+def test_verbose_is_not_a_method_option(capsys):
+    ds = example_profile(wave_profiles(2), Z)
+    detrend(ds, mask_tropopause_kink=False, verbose=False, order=3)
+    with pytest.raises(TypeError, match="no option"):
+        detrend(ds, mask_tropopause_kink=False, verbos=True)
+    assert capsys.readouterr().out == ""
