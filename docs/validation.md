@@ -146,14 +146,29 @@ on 2), each with a temperature file of the same version.
   bit-identical, and the 37 cases of the main MATLAB reference unchanged (with
   `MLSHeight` 'pressure' for the four MLS cases).
 - **Python against MATLAB** (`tests/test_limb_matlab.py::test_mls_height_against_matlab`,
-  own reference file `get_limbsounders_reference_mls_height.mat`, 7 cases:
+  own reference file `get_limbsounders_reference_mls_height.mat`, 11 cases:
   2007-01-01 "gph" and "hydrostatic", interpolated and `original_z`; 2004-08-04
-  with 10 all-fill rows; 2009-06-15 and 16; 2007-01-03 with no ML2GPH file; MATLAB
+  with 10 all-fill rows; 2009-06-15 and 16; 2007-01-03 with no ML2GPH file; the
+  four `MLS_gap_*` cases (see below); MATLAB
   R2024b Update 6, `instrument_qc` off in Python as MATLAB screens nothing):
   heights from the product, positions, times, source indices and `AltSource`
   bit-identical; hydrostatic heights agree to 1.7e-12 relative (8.5e-14 km: sums of logs; tolerance 1e-11), temperature on the height scale to 4.9e-16
   relative (tolerance 1e-14), pressure interpolated in log(pressure) to
-  3.9e-15 (tolerance 1e-14, as the other cases).
+  3.9e-15 (tolerance 1e-14, as the other cases). The `MLS_gap_*` cases ("gph"
+  and "hydrostatic", interpolated and `original_z`) load copies of the
+  2007-01-03 files, made at run time, in which six profiles have a temperature
+  and/or a height set to the file's fill value inside the profile (real files
+  have no such points): a missing temperature, a temperature without a height,
+  both missing, several adjacent levels and both ends missing, and a profile
+  with a height at one level only. Python and MATLAB agree: identical NaN
+  patterns and `AltSource`, temperature and the product's heights
+  bit-identical, hydrostatic heights to 5e-13 relative, pressure to 4e-15
+  (largest seen 2026-12-01). In both, a missing temperature stays missing and is
+  not bridged over on the height grid, a level with neither temperature nor
+  height gets a placeholder height interpolated in ln(p) between the nearest
+  known heights of the profile (none beyond the first and last), and a present
+  temperature with no height becomes NaN (and, with the height missing at that
+  level only, is bridged over on the grid).
 
 0.5.1 is the last release that reproduces `get_limbsounders`. Later changes
 made in Python only (Q9-Q11, ACE and GNSS; Q12, boxes; Q13 with
