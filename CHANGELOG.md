@@ -5,6 +5,8 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- Added: `verbose=True` for `detrend` and `analyse_waves`: progress lines and the
+  elapsed time, as in the loaders. Output is unchanged.
 - Changed (behaviour change, preliminary): `analyse_waves` reports two amplitudes.
   `amplitude_voice` is now always the unboosted amplitude of the chosen voice, in
   every preset and option set; the boosted amplitude (ndst's Hilbert boosting) is
