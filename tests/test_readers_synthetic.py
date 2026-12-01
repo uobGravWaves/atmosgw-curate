@@ -382,7 +382,8 @@ def test_sofie_day_from_date_field_and_found_from_the_previous_file(tmp_path):
         f.createDimension("event", 2)
         f.createDimension("altitude", 3)
         for name in ("Temperature", "Pressure"):
-            f.createVariable(name, "f4", ("event", "altitude"))[:] = np.full((2, 3), 200.0)
+            var = f.createVariable(name, "f4", ("event", "altitude"))
+            var[:] = np.full((2, 3), 200.0)
         f.createVariable("Altitude", "f4", ("altitude",))[:] = [60.0, 50.0, 40.0]
         f.createVariable("Latitude_83km", "f4", ("event",))[:] = [70.0, -70.0]
         f.createVariable("Longitude_83km", "f4", ("event",))[:] = [10.0, 20.0]
