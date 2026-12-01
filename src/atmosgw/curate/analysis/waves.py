@@ -56,10 +56,10 @@ option                 clean | matlab         meaning
                                               default); or an array
 ``min_wavelength_km``  None | None            shortest / longest vertical
 ``max_wavelength_km``  None | None            wavelength kept (MinLz, MaxLz)
-``boost``              False | True           ``limb_1d`` only: the amplitude
-                                              of ndst's Hilbert boosting
-                                              (``ndst`` default, used by
-                                              MATLAB), else the plain voice
+``boost``              True | True            ``limb_1d``: also report the boosted
+                                              amplitude (``amplitude_boosted``, see
+                                              "Amplitudes" below); False omits it.
+                                              No effect on ``limb_pairs``
 ``drop_first_scale``   False | pairs: True    ``limb_pairs``: ignore the first
                                               (longest) scale, as MATLAB's
                                               "drop modal frequency"
@@ -90,12 +90,16 @@ uint16.
   halfway between; ``altitude`` the mean of the two). The midpoint longitude
   is returned in (-180, 180] whatever range the input uses (inputs 350 and 355
   give -7.5).
-- ``amplitude_voice`` (units of the input): ``abs(S)`` of the dominant voice.
-  Pairs: of the first profile of the pair; ``amplitude_voice_b``: of the second.
-  With ``boost`` (``limb_1d``) it is the boosted amplitude; the attribute
-  ``amplitude_kind`` says which.
+- ``amplitude_voice`` (units of the input): ``abs(S)`` of the dominant voice, never
+  boosted, in every preset and option set. Pairs: of the first profile of the pair;
+  ``amplitude_voice_b``: of the second.
+- ``amplitude_boosted`` (``limb_1d`` with ``boost``; not in ``limb_pairs``) and
+  ``boost_factor`` (``amplitude_boosted / amplitude_voice``; NaN where the voice
+  amplitude is 0 or NaN): the boosted amplitude of the same voice. See
+  "Amplitudes" below. Their attributes ``amplitude_kind`` ("voice", "boosted") and
+  ``comment`` say what each is.
 - ``amplitude_covarying`` (pairs): ``sqrt(abs(S_a conj(S_b)))``, the geometric
-  mean of the two voice amplitudes.
+  mean of the two voice amplitudes (never boosted).
 - ``wavenumber_level`` (km^-1): the voice's frequency, 1/(vertical
   wavelength). ndst keeps the positive half of the spectrum, so it is always
   positive: the vertical sign is not measured, and the horizontal sign below
@@ -132,6 +136,49 @@ Dataset attributes: ``format`` "wave_record" (PRELIMINARY name),
 set, every option value used, ``ndst`` version and commit, package version,
 the level spacing range, and the scales).
 
+Amplitudes: ``amplitude_voice`` and ``amplitude_boosted``
+---------------------------------------------------------
+The dominant voice is chosen first, with no boosting, and is the same whether
+``boost`` is on or off: wavenumbers and the chosen voice never depend on it. In the
+``matlab`` set the phase comes from the boosted call and differs from the unboosted
+one by float32 rounding (up to 5e-7 rad); a point is also flagged where the boosted
+amplitude is 0 or NaN, so flags can differ from a ``boost=False`` run in such
+degenerate cases (none on the real data checked). The amplitude is reported in two
+ways, neither of which replaces the other:
+
+- ``amplitude_voice``: ``abs`` of the voice. For a compact wave packet it is a
+  lower bound of the amplitude (a packet of 1.5 cycles reads 0.5 to 0.65 of the
+  true peak amplitude in the tests). Use it for anything that decides whether a
+  wave is present: boosting raises the amplitude of noise.
+- ``amplitude_boosted`` (ndst's Hilbert boosting, as MATLAB): two steps. (1) The
+  voice field is multiplied by one number so that its mean ``abs`` equals the mean
+  envelope of the input (the ``abs`` of its analytic signal). (2) At each point
+  ``abs`` of the scaled voice is replaced by ``sqrt(abs(scaled voice) x
+  envelope of the input there)``. It is closer to the amplitude of an isolated
+  compact wave, but it is partly the envelope of the whole input (noise and other
+  waves included), it depends on what else is in the array, and it is defined for
+  the one dominant wave only. Use it for the amplitude of an isolated wave.
+
+How each is obtained. ``limb_1d``, ``swath_3d``, ``swath_2d``: ndst is called twice
+(``noboost`` and boosted); the unboosted call gives ``amplitude_voice`` and, unless
+the ``matlab`` set is used, the wavenumbers and phase (so they are bit for bit
+those of a run without boosting). The ``matlab`` set takes wavenumbers, phase and
+peaks from the boosted call, as MATLAB (the same voice; the phase differs from the
+unboosted one by float32 rounding, up to 5e-7 rad). Dividing the boosted amplitude
+by ndst's ``BoostFactor`` agrees with the unboosted one to 6e-8 relative on real
+data but gives 0/0 where the voice is 0 and not the unboosted phase, so it is not
+used. ``swath_2dp1``: the level's own unboosted amplitude is the largest ``abs`` of
+the spectra it already holds (ndst's unboosted ``A`` exactly), the boosted one is
+ndst's ``A`` of the same call; the linked-level and covarying amplitudes come from
+the (unboosted) spectra. ``limb_pairs``: ``amplitude_voice``, ``amplitude_voice_b`` and
+``amplitude_covarying`` come from the unboosted spectra in both option sets and there
+is no boosted amplitude: boosting is defined for a profile's or field's own dominant
+voice only, and the voice the cospectrum chooses is often not that (and depends on the
+partner profile); ``boost`` has no effect. For a boosted amplitude of the same
+profiles use ``limb_1d``. An amplitude that
+is 0 or NaN is flagged ``no_peak`` (values kept). With a height scaling (swaths) both
+amplitudes are divided by the same weights.
+
 Differences from MATLAB (``options="matlab"`` removes those under "set")
 -------------------------------------------------------------------------
 - Values are kept and flagged where MATLAB sets NaN (FailReason 1, 2, 3, 4);
@@ -143,7 +190,9 @@ Differences from MATLAB (``options="matlab"`` removes those under "set")
   g, N or density (no ``MF``, ``Ep``, ``BG``).
 - MATLAB also skips a profile whose perturbations sum to exactly zero
   (``nansum(Tp) == 0``, FailReason 6); ``analyse_waves`` does not.
-- Set: ``scales``, ``boost``, ``drop_first_scale`` (table above).
+- MATLAB's boosted ``A`` of Analysis 1 is ``amplitude_boosted`` (``amplitude_voice``
+  is the same voice unboosted).
+- Set: ``scales``, ``drop_first_scale`` (table above).
 - Not reproduced: ``PadandTaper``, ``NPeaks`` above 1, ``FullST``, the height
   regularisation and the detrending (use ``detrend``).
 
@@ -206,9 +255,10 @@ option                   clean | matlab          meaning
                                                  the horizontal two, applied to
                                                  the scales of the 3-D Fourier
                                                  pairs; as MATLAB)
-``boost``                False | True            ndst's Hilbert amplitude boosting
-                                                 (``amplitude_voice``; the cospectra
-                                                 never use it); MATLAB's default
+``boost``                True | True             also report ndst's Hilbert-boosted
+                                                 amplitude (``amplitude_boosted``);
+                                                 False omits it. The cospectra never
+                                                 use it; MATLAB's default is on
 ``height_scaling``       None | "matlab" (3d)    off; "matlab": the scale height
                                                  of gwanalyse_airs_3d.m at
                                                  ``height_reference_km``; a scale
@@ -241,11 +291,12 @@ option                   clean | matlab          meaning
 Output variables, on (along_track, cross_track, level), float32 (computed in
 float64 and, as ndst, partly single precision), ``wave_flag`` uint16:
 
-- ``amplitude_voice`` (units of the input): ``abs(S)`` of the dominant voice
-  (``swath_2dp1``: of the level itself, the voice with the largest amplitude at
-  the 3-D scales, as MATLAB's A); attributes ``amplitude_kind`` and
-  ``amplitude_scaled_back`` ("yes" if ``height_scaling`` is on, with
-  ``height_scaling`` describing it). ``swath_2dp1`` also has
+- ``amplitude_voice`` (units of the input): ``abs(S)`` of the dominant voice, never
+  boosted (``swath_2dp1``: of the level itself, the voice with the largest amplitude
+  at the 3-D scales); ``amplitude_boosted`` and ``boost_factor`` as above (MATLAB's
+  A); attributes ``amplitude_kind``, ``comment`` and ``amplitude_scaled_back``
+  ("yes" if ``height_scaling`` is on, with ``height_scaling`` describing it; both
+  amplitudes are divided by the same weights). ``swath_2dp1`` also has
   ``amplitude_voice_a`` and ``amplitude_voice_b`` (the levels below and above
   at the peak's wavevector, each divided by its own level's weight),
   ``amplitude_covarying`` (``sqrt(abs(averaged cospectrum))`` at the peak,
@@ -267,7 +318,8 @@ float64 and, as ndst, partly single precision), ``wave_flag`` uint16:
   input is missing or ``filled`` (neighbours are not checked); 16 no peak (the
   amplitude is 0: nothing in the segment or level, or in ``swath_2dp1`` the
   averaged cospectrum is 0; wavenumbers and phases NaN there, ``amplitude_voice``
-  kept); also set where ``amplitude_voice`` itself is NaN or exactly 0 (and, with
+  kept); also set where ``amplitude_voice`` or ``amplitude_boosted`` itself is NaN or
+  exactly 0 (and, with
   ``zero_phase_nan``, where the phase difference is exactly 0), so every NaN
   amplitude is flagged; 32 not analysed (segment too short, no scale, or a level
   with none: all values NaN). Bits 1, 2 and 4 (links between profiles) are not used. A
@@ -296,7 +348,8 @@ Differences from MATLAB (``options="matlab"`` removes those under "set"):
   alone is the option ``zero_phase_nan``).
 - Wavenumbers are reported as wavenumbers, not through ``k``, ``l``, ``m`` with
   east/north rotation, and ``kh``; no wave mask (``bettermask``).
-- Set: ``boost``, ``vertical_sign``, ``copy_top_level``, ``zero_phase_nan``,
+- MATLAB's boosted ``A`` is ``amplitude_boosted``.
+- Set: ``vertical_sign``, ``copy_top_level``, ``zero_phase_nan``,
   ``height_scaling`` (table above); everything else is the same in both sets.
 - The scales come from ``guided_fourier_scales``: of each conjugate pair of the
   3-D FFT the one with the lower column-major index (positive vertical), ordered
@@ -374,6 +427,7 @@ Change log
 ----------
 2026/11/30 [Claude] initial version: limb_1d and limb_pairs
 2026/11/30 [Claude] swath_3d, swath_2dp1, swath_2d (nadir swaths)
+2026/12/01 [Claude] amplitude_voice always unboosted; new amplitude_boosted; boost on
 """
 
 import json
@@ -407,7 +461,7 @@ FLAG_DTYPE = np.uint16
 
 CLEAN = {
     "c": 1.0, "pad": 20, "scales": "all", "min_wavelength_km": None,
-    "max_wavelength_km": None, "boost": False, "drop_first_scale": False,
+    "max_wavelength_km": None, "boost": True, "drop_first_scale": False,
     "min_valid_levels": 5, "max_distance_km": 300.0, "max_time_s": 900.0,
     "min_fraction": 0.5, "min_phase_cycles": 0.025, "check_link": True,
 }
@@ -416,7 +470,7 @@ CLEAN = {
 # (along_track, cross_track, level) and a scalar applies to all three
 CLEAN_SWATH = {
     "c": 0.25, "n_scales": 1000, "min_wavelength_km": None,
-    "max_wavelength_km": None, "boost": False, "height_scaling": None,
+    "max_wavelength_km": None, "boost": True, "height_scaling": None,
     "height_reference_km": 42.0, "vertical_sign": "phase",
     "copy_top_level": False, "zero_phase_nan": False, "min_segment_rows": 4,
 }
@@ -434,8 +488,11 @@ def analyse_waves(ds, preset, var=None, **options):
                          f"{', '.join(PRESETS)}.")
     set_name = options.pop("options", None) or "default"
     opt = _resolve_options(preset, set_name, options)
+    # the matlab set takes wavenumbers, phases and peaks from the boosted voice, as
+    # MATLAB; otherwise from the unboosted one (the same voice either way)
+    faithful = set_name == "matlab" and bool(opt["boost"])
     if preset in SWATH_PRESETS:
-        return _analyse_swath(ds, preset, var, set_name, opt)
+        return _analyse_swath(ds, preset, var, set_name, opt, faithful)
     var = var or "temperature"
     pairs = preset == "limb_pairs"
 
@@ -451,7 +508,7 @@ def analyse_waves(ds, preset, var=None, **options):
         out_vars = _pairs(data, scales, opt)
         coords = ("pair", "level")
     else:
-        out_vars = _single(data, scales, opt)
+        out_vars = _single(data, scales, opt, faithful)
         coords = ("profile", "level")
 
     return _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, coords)
@@ -571,7 +628,7 @@ def _choose_voices(opt, n_lev):
 def _transform(tp, dz, scales, opt, boost):
     """ndst of one zero-padded profile (n_lev,), or None if it is not analysed.
     Returns a dict with ST [scale x level] (complex64), freqs [scale]
-    (km^-1) and, for boost, the dominant voice's C, A, F1 [level]."""
+    (km^-1) and the dominant voice's C, A, F1 [level] (boosted if boost)."""
     pad, n_lev = int(opt["pad"]), tp.size
     n_valid = np.count_nonzero(np.abs(tp) > 0)
     if not np.isfinite(dz) or n_valid < opt["min_valid_levels"]:
@@ -589,31 +646,60 @@ def _transform(tp, dz, scales, opt, boost):
             "C": st["C"][0, cut], "A": st["A"][0, cut], "F1": st["F1"][0, cut]}
 
 
+def _positive(a):
+    """True where an amplitude is finite and above 0 (a peak was found)."""
+    return np.isfinite(a) & (a > 0)
+
+
+def _ratio(boosted, voice):
+    """amplitude_boosted / amplitude_voice; NaN where the voice amplitude is 0 or NaN
+    (those points are flagged)."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(voice > 0, np.asarray(boosted, dtype=np.float64) / voice,
+                        np.nan)
+
+
 # supporting functions: limb_1d
 
 
-def _single(data, scales, opt):
-    """limb_1d: the dominant voice of each profile at each level."""
+def _single(data, scales, opt, faithful):
+    """limb_1d: the dominant voice of each profile at each level, unboosted
+    (amplitude_voice) and, with boost, boosted (amplitude_boosted). The voice is
+    the same either way; wavenumber, phase and peaks are those of the boosted
+    transform if faithful (the matlab set), else of the unboosted one."""
     tp, missing = data["tp"], data["missing"]
     n_prof, n_lev = tp.shape
     amp = np.full((n_prof, n_lev), np.nan)
+    amp_boosted = np.full((n_prof, n_lev), np.nan)
     wavenumber = np.full((n_prof, n_lev), np.nan)
     phase = np.full((n_prof, n_lev), np.nan)
     flag = np.zeros((n_prof, n_lev), dtype=FLAG_DTYPE)
     flag[missing] |= _BIT["input_missing_or_filled"]
     for i in range(n_prof):
-        res = _transform(tp[i], data["dz"][i], scales, opt, opt["boost"])
-        if res is None:
+        plain = _transform(tp[i], data["dz"][i], scales, opt, False)
+        if plain is None:
             flag[i] |= _BIT["not_analysed"]
             continue
-        a = res["A"].astype(np.float64)
-        peak = np.isfinite(a) & (a > 0)
+        boosted = _transform(tp[i], data["dz"][i], scales, opt, True) \
+            if opt["boost"] else None
+        voice = boosted if faithful else plain
+        a = plain["A"].astype(np.float64)
         amp[i] = a
-        wavenumber[i] = np.where(peak, res["F1"], np.nan)
-        phase[i] = np.where(peak, np.angle(res["C"]), np.nan)
+        peak = _positive(voice["A"])
+        wavenumber[i] = np.where(peak, voice["F1"], np.nan)
+        phase[i] = np.where(peak, np.angle(voice["C"]), np.nan)
         flag[i, ~peak] |= _BIT["no_peak"]
-    out = {"amplitude_voice": amp, "wavenumber_level": wavenumber,
-           "phase": phase, "wave_flag": flag}
+        # an amplitude that is 0 or NaN is always flagged, values kept
+        bad = ~_positive(a)
+        if boosted is not None:
+            amp_boosted[i] = boosted["A"]
+            bad |= ~_positive(boosted["A"])
+        flag[i, bad] |= _BIT["no_peak"]
+    out = {"amplitude_voice": amp}
+    if opt["boost"]:
+        out["amplitude_boosted"] = amp_boosted
+        out["boost_factor"] = _ratio(amp_boosted, amp)
+    out.update(wavenumber_level=wavenumber, phase=phase, wave_flag=flag)
     for n in ("latitude", "longitude", "time", "altitude"):  # the input's
         if n in data:
             out[n] = data[n]
@@ -710,6 +796,29 @@ def _midpoint(lat1, lon1, lat2, lon2):
 
 # supporting functions: output
 
+_VOICE_COMMENT = ("not boosted: abs of the voice chosen at this point; a lower bound "
+                  "for a compact wave packet; use it to decide whether a wave is "
+                  "present")
+_BOOSTED_COMMENT = ("Hilbert-boosted (ndst): the voice scaled by one number so that "
+                    "its mean equals the mean envelope of the input, then "
+                    "sqrt(abs(scaled voice) x envelope of the input at the point); "
+                    "partly the envelope of the whole input (noise and other waves "
+                    "included), so it depends on the rest of the array; for the "
+                    "amplitude of an isolated wave")
+_BOOST_COMMENT = ("boosted over unboosted amplitude; NaN where the unboosted one is "
+                  "0 or NaN")
+
+
+def _amplitude_attrs(key):
+    """amplitude_kind and comment of an amplitude variable."""
+    if key.startswith("amplitude_boosted"):
+        return {"amplitude_kind": "boosted", "comment": _BOOSTED_COMMENT}
+    if key == "amplitude_covarying":
+        return {"amplitude_kind": "voice", "comment": (
+            "geometric mean of the unboosted voice amplitudes of the two linked "
+            "profiles or levels at the cospectrum peak (never boosted)")}
+    return {"amplitude_kind": "voice", "comment": _VOICE_COMMENT}
+
 
 def _ndst_commit():
     """The commit ndst was installed from (None if not from Git)."""
@@ -726,9 +835,12 @@ def _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, dims):
     meaning = " ".join(n for n, _ in FLAG_BITS)
     masks = np.array([b for _, b in FLAG_BITS], dtype=FLAG_DTYPE)
     descriptions = {
-        "amplitude_voice": ("amplitude of the dominant voice", units),
-        "amplitude_voice_b": ("amplitude of the dominant voice, second profile",
+        "amplitude_voice": ("amplitude of the dominant voice, not boosted", units),
+        "amplitude_voice_b": ("amplitude of the dominant voice, second profile, "
+                              "not boosted", units),
+        "amplitude_boosted": ("amplitude of the dominant voice, Hilbert-boosted",
                               units),
+        "boost_factor": ("amplitude_boosted / amplitude_voice", "1"),
         "amplitude_covarying": ("sqrt(abs(S_a conj(S_b))) at the cospectrum peak",
                                 units),
         "wavenumber_level": ("vertical wavenumber of the dominant voice, "
@@ -759,9 +871,10 @@ def _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, dims):
         else:
             long_name, unit = descriptions[key]
             attrs = {"long_name": long_name, "units": unit}
-            if key == "amplitude_voice" and preset == "limb_1d":
-                attrs["amplitude_kind"] = ("boosted" if opt["boost"]
-                                           else "voice")
+            if key.startswith("amplitude"):
+                attrs.update(_amplitude_attrs(key))
+            elif key.startswith("boost_factor"):
+                attrs["comment"] = _BOOST_COMMENT
             dtype = np.float64 if key in ("latitude", "longitude", "altitude",
                                           "separation") else np.float32
             result[key] = (dims, np.asarray(values, dtype=dtype), attrs)
@@ -786,6 +899,7 @@ def _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, dims):
         "preset": preset, "option_set": set_name,
         "options": {k: (v.tolist() if isinstance(v, np.ndarray) else v)
                     for k, v in opt.items()},
+        "boost": bool(opt["boost"]),
         "variable": var, "scales_used": [float(scales[0]), float(scales[-1]),
                                          int(scales.size)],
         "level_spacing_km": [float(np.nanmin(data["dz"])),
@@ -835,14 +949,17 @@ _P_AT_SEA_LEVEL = ((1013.25, 0), (226.3210, 11), (54.7489, 20), (8.6802, 32),
                    (1.1091, 47), (0.6694, 51), (0.0396, 71))  # hPa, km
 
 
-def _analyse_swath(ds, preset, var, set_name, opt):
+def _analyse_swath(ds, preset, var, set_name, opt, faithful):
     """The swath presets: each along-track segment is transformed on its own."""
     var = var or "temperature"
     data = _prepare_swath(ds, var, preset, opt)
     n_a, n_c, n_l = data["tp"].shape
     shape = (n_a, n_c, n_l)
     weights, scaling = _height_weights(data["altitude"], opt)
-    out = {n: np.full(shape, np.nan) for n in _SWATH_OUTPUTS[preset]}
+    names = list(_SWATH_OUTPUTS[preset])
+    if opt["boost"]:
+        names.insert(1, "amplitude_boosted")
+    out = {n: np.full(shape, np.nan) for n in names}
     flag = np.zeros(shape, dtype=FLAG_DTYPE)
     flag[data["missing"]] |= _BIT["input_missing_or_filled"]
     flag_only = np.zeros(shape, bool)  # no_peak flag without NaN (own amplitude 0/NaN)
@@ -850,7 +967,8 @@ def _analyse_swath(ds, preset, var, set_name, opt):
     for a0, a1 in data["runs"]:
         part = None
         if a1 - a0 >= opt["min_segment_rows"]:
-            part = _swath_segment(preset, data["tp"][a0:a1], data, weights, opt)
+            part = _swath_segment(preset, data["tp"][a0:a1], data, weights, opt,
+                                  faithful)
         if part is None:
             flag[a0:a1] |= _BIT["not_analysed"]
             segments.append({"rows": [a0 + 1, a1], "analysed": False})
@@ -863,9 +981,11 @@ def _analyse_swath(ds, preset, var, set_name, opt):
         segments.append({"rows": [a0 + 1, a1], "analysed": True,
                          "scales": part["n_scales"]})
     for key in out:  # NaN only where nothing could be computed
-        if key not in ("amplitude_voice", "amplitude_voice_a", "amplitude_voice_b",
-                       "amplitude_covarying"):
+        if key not in ("amplitude_voice", "amplitude_boosted", "amplitude_voice_a",
+                       "amplitude_voice_b", "amplitude_covarying"):
             out[key][(flag & (_BIT["no_peak"] | _BIT["not_analysed"])) > 0] = np.nan
+    if opt["boost"]:
+        out["boost_factor"] = _ratio(out["amplitude_boosted"], out["amplitude_voice"])
     flag[flag_only] |= _BIT["no_peak"]  # flagged after the NaNs: those values are kept
     out["wave_flag"] = flag
     return _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out,
@@ -1010,7 +1130,7 @@ def _height_weights(altitude, opt):
                      else "given"}
 
 
-def _swath_segment(preset, tp, data, weights, opt):
+def _swath_segment(preset, tp, data, weights, opt, faithful):
     """One segment, tp [rows x cross x level] (Dataset order). None if nothing
     can be analysed; else a dict: out (Dataset-order arrays), no_peak and
     skipped (bool, same shape), n_scales."""
@@ -1026,11 +1146,11 @@ def _swath_segment(preset, tp, data, weights, opt):
     if not np.isfinite(spacing[:2 if preset == "swath_2d" else 3]).all():
         return None
     if preset == "swath_3d":
-        res = _swath_3d(x, spacing, c, lo, hi, weights, opt)
+        res = _swath_3d(x, spacing, c, lo, hi, weights, opt, faithful)
     elif preset == "swath_2dp1":
         res = _swath_2dp1(x, spacing, c, lo, hi, weights, opt)
     else:
-        res = _swath_2d(x, spacing, c, lo, hi, opt)
+        res = _swath_2d(x, spacing, c, lo, hi, weights, opt, faithful)
     if res is None:
         return None
     back = {k: np.transpose(v, DS_TO_M) for k, v in res["out"].items()}
@@ -1050,37 +1170,61 @@ def _guided(x, opt, spacing, lo, hi):
     return scales
 
 
-def _noboost(opt):
-    return [] if opt["boost"] else ["noboost"]
+def _transforms(args, opt, faithful):
+    """ndst of the same input without and, with boost, with the Hilbert boosting:
+    (the transform wavenumbers, phase and peaks come from, unboosted, boosted or
+    None). The voice is chosen before boosting, so it is the same in both; the
+    unboosted one is used unless faithful (the matlab set, as MATLAB)."""
+    plain = ndst(*args, "noboost")
+    boosted = ndst(*args) if opt["boost"] else None
+    return (boosted if faithful else plain), plain, boosted
 
 
-def _swath_3d(x, spacing, c, lo, hi, weights, opt):
+def _amplitudes(plain, boosted, weights, faithful):
+    """(unboosted, boosted or None, peak, other): float64 amplitudes scaled back
+    by the weights, the peak mask of the transform the voice comes from, and the
+    points where only the other amplitude is 0 or NaN (flagged, values kept)."""
+    amp = plain["A"].astype(np.float64)
+    amp_boosted = None if boosted is None else boosted["A"].astype(np.float64)
+    if weights.size:  # scaled back (A only, as MATLAB; phase is unchanged)
+        amp = amp / weights
+        amp_boosted = None if boosted is None else amp_boosted / weights
+    own = amp_boosted if faithful else amp
+    peak = _positive(own)
+    other = ~_positive(amp)
+    if amp_boosted is not None:
+        other = other | ~_positive(amp_boosted)
+    return amp, amp_boosted, peak, other & peak
+
+
+def _swath_3d(x, spacing, c, lo, hi, weights, opt, faithful):
     """swath_3d: the dominant voice of the 3-D transform at every point."""
     scales = _guided(x, opt, spacing, lo, hi)
     if scales.shape[1] == 0:
         return None
-    st = ndst(x, scales, spacing, c, *_noboost(opt))
-    amp = st["A"].astype(np.float64)
-    if weights.size:
-        amp = amp / weights  # scaled back (A only, as MATLAB; phase is unchanged)
-    peak = np.isfinite(amp) & (amp > 0)
-    out = {"amplitude_voice": amp, "phase": np.angle(st["C"]).astype(np.float64),
-           "wavenumber_cross_track": st["F1"].astype(np.float64),
-           "wavenumber_along_track": st["F2"].astype(np.float64),
-           "wavenumber_level": st["F3"].astype(np.float64)}
+    st, plain, boosted = _transforms((x, scales, spacing, c), opt, faithful)
+    amp, amp_boosted, peak, flag_only = _amplitudes(plain, boosted, weights, faithful)
+    out = {"amplitude_voice": amp}
+    if boosted is not None:
+        out["amplitude_boosted"] = amp_boosted
+    out.update(phase=np.angle(st["C"]).astype(np.float64),
+               wavenumber_cross_track=st["F1"].astype(np.float64),
+               wavenumber_along_track=st["F2"].astype(np.float64),
+               wavenumber_level=st["F3"].astype(np.float64))
     for key in out:
-        if key != "amplitude_voice":
+        if not key.startswith("amplitude"):
             out[key] = np.where(peak, out[key], np.nan)
-    return {"out": out, "no_peak": ~peak, "skipped": np.zeros(x.shape, bool),
-            "n_scales": int(scales.shape[1])}
+    return {"out": out, "no_peak": ~peak, "flag_only": flag_only,
+            "skipped": np.zeros(x.shape, bool), "n_scales": int(scales.shape[1])}
 
 
-def _swath_2d(x, spacing, c, lo, hi, opt):
+def _swath_2d(x, spacing, c, lo, hi, weights, opt, faithful):
     """swath_2d: the dominant voice of the 2-D transform of each level."""
     n_c, n_a, n_l = x.shape
-    keys = ("amplitude_voice", "phase", "wavenumber_cross_track",
-            "wavenumber_along_track")
+    keys = ["amplitude_voice"] + (["amplitude_boosted"] if opt["boost"] else []) + [
+        "phase", "wavenumber_cross_track", "wavenumber_along_track"]
     out = {k: np.full(x.shape, np.nan) for k in keys}
+    flag_only = np.zeros(x.shape, bool)
     no_peak = np.zeros(x.shape, bool)
     skipped = np.zeros(x.shape, bool)
     counts = []
@@ -1092,10 +1236,14 @@ def _swath_2d(x, spacing, c, lo, hi, opt):
             skipped[:, :, z] = True
             continue
         counts.append(int(scales.shape[1]))
-        st = ndst(x[:, :, z], scales, spacing[:2], c[:2], *_noboost(opt))
-        amp = st["A"].astype(np.float64)
-        peak = np.isfinite(amp) & (amp > 0)
+        st, plain, boosted = _transforms((x[:, :, z], scales, spacing[:2], c[:2]),
+                                         opt, faithful)
+        amp, amp_boosted, peak, other = _amplitudes(plain, boosted, np.ones(0),
+                                                    faithful)
         out["amplitude_voice"][:, :, z] = amp
+        if boosted is not None:
+            out["amplitude_boosted"][:, :, z] = amp_boosted
+        flag_only[:, :, z] = other
         for key, field in (("phase", None), ("wavenumber_cross_track", "F1"),
                            ("wavenumber_along_track", "F2")):
             values = (np.angle(st["C"]) if field is None else st[field])
@@ -1103,8 +1251,8 @@ def _swath_2d(x, spacing, c, lo, hi, opt):
         no_peak[:, :, z] = ~peak
     if not counts:
         return None
-    return {"out": out, "no_peak": no_peak, "skipped": skipped,
-            "n_scales": [min(counts), max(counts)]}
+    return {"out": out, "no_peak": no_peak, "flag_only": flag_only,
+            "skipped": skipped, "n_scales": [min(counts), max(counts)]}
 
 
 def _swath_2dp1(x, spacing, c, lo, hi, weights, opt):
@@ -1134,11 +1282,20 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt):
     n_s = scales.shape[1]
 
     # 2-D transforms of every level at those scales
+    # (the spectra are the unboosted voices whether or not boosting is on; the
+    # unboosted amplitude of the level is their largest abs, which is ndst's A
+    # without boosting bit for bit, so no second transform is needed)
     spectra, own = [], np.empty(x.shape)
+    own_boosted = np.empty(x.shape) if opt["boost"] else None
     for z in range(n_l):
-        st = ndst(x[:, :, z], scales[:2], spacing[:2], c[:2], "full", *_noboost(opt))
+        st = ndst(x[:, :, z], scales[:2], spacing[:2], c[:2], "full",
+                  *([] if opt["boost"] else ["noboost"]))
         spectra.append(st["ST"])  # complex64 [cross x along x scale]
-        own[:, :, z] = st["A"]
+        if opt["boost"]:
+            own[:, :, z] = np.abs(st["ST"]).max(axis=-1)
+            own_boosted[:, :, z] = st["A"]
+        else:
+            own[:, :, z] = st["A"]
 
     def partner(i):  # the levels (lower, upper) whose cospectrum belongs to i
         if i == 0:
@@ -1198,6 +1355,8 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt):
         out["wavenumber_along_track"][:, :, z] = k_along
     if weights.size:  # own amplitude scaled back by its own level's weight, before
         own = own / weights  # any copy: a copied value keeps its source's scaling
+        if opt["boost"]:
+            own_boosted = own_boosted / weights
     if opt["copy_top_level"]:  # MATLAB copies every field but Ph from the level below
         # (the linked levels of the top level are those of the level below, so
         # the scaling of a_, b_ and covarying below stays right after the copy)
@@ -1205,6 +1364,8 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt):
             if key != "phase_difference":
                 out[key][:, :, -1] = out[key][:, :, -2]
         own[:, :, -1] = own[:, :, -2]
+        if opt["boost"]:
+            own_boosted[:, :, -1] = own_boosted[:, :, -2]
         has[:, :, -1] = has[:, :, -2]
         zero_phase[:, :, -1] |= zero_phase[:, :, -2]
     if weights.size:  # a, b, covarying: each by the weights of its linked levels
@@ -1213,11 +1374,15 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt):
         out["amplitude_voice_b"] /= w_b
         out["amplitude_covarying"] /= np.sqrt(w_a * w_b)  # geometric mean of the two
     out["amplitude_voice"] = own
-    # also flagged 16, with no value changed: the level's own amplitude is NaN or 0,
-    # or the exact-zero phase difference of zero_phase_nan
-    flag_only = (~(np.isfinite(own) & (own > 0)) | zero_phase) & has
+    # also flagged 16, with no value changed: the level's own amplitude (either) is
+    # NaN or 0, or the exact-zero phase difference of zero_phase_nan
+    flag_only = ~_positive(own) | zero_phase
+    if opt["boost"]:
+        out["amplitude_boosted"] = own_boosted
+        flag_only = flag_only | ~_positive(own_boosted)
+    flag_only &= has
     for key in out:
-        if key != "amplitude_voice":
+        if not key.startswith("amplitude_boosted") and key != "amplitude_voice":
             out[key] = np.where(has, out[key], np.nan)
     return {"out": out, "no_peak": ~has, "flag_only": flag_only,
             "skipped": np.zeros(x.shape, bool),
@@ -1243,12 +1408,15 @@ def _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out, segments
     name = f"{var}_perturbation"
     units = ds[name].attrs.get("units", "")
     scaled = scaling["mode"] != "off"
-    amplitude_attrs = {"units": units, "amplitude_kind": "boosted" if opt["boost"]
-                       else "voice", "height_scaling": json.dumps(scaling),
+    amplitude_attrs = {"units": units, "height_scaling": json.dumps(scaling),
                        "amplitude_scaled_back": "yes" if scaled else "no"}
+    at_level = " at the level itself" if preset == "swath_2dp1" else ""
     descriptions = {
-        "amplitude_voice": ("amplitude of the dominant voice" + (
-            " at the level itself" if preset == "swath_2dp1" else ""), units),
+        "amplitude_voice": ("amplitude of the dominant voice" + at_level
+                            + ", not boosted", units),
+        "amplitude_boosted": ("amplitude of the dominant voice" + at_level
+                              + ", Hilbert-boosted", units),
+        "boost_factor": ("amplitude_boosted / amplitude_voice", "1"),
         "amplitude_voice_a": ("amplitude of the level below (a) at the "
                               "covarying wavevector", units),
         "amplitude_voice_b": ("amplitude of the level above (b) at the "
@@ -1291,8 +1459,9 @@ def _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out, segments
         attrs = {"long_name": long_name, "units": unit}
         if key.startswith("amplitude"):
             attrs.update(amplitude_attrs)
-            if key != "amplitude_voice":  # only the dominant voice is boosted
-                attrs["amplitude_kind"] = "voice"
+            attrs.update(_amplitude_attrs(key))
+        elif key == "boost_factor":
+            attrs["comment"] = _BOOST_COMMENT
         result[key] = (SWATH_DIMS, np.asarray(values, dtype=np.float32), attrs)
     for key in SWATH_PASS_THROUGH:  # the input's geolocation and coordinates
         if key in ds and set(ds[key].dims) <= set(SWATH_DIMS):
@@ -1310,6 +1479,7 @@ def _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out, segments
         "preset": preset, "option_set": set_name,
         "options": {k: (v.tolist() if isinstance(v, np.ndarray) else v)
                     for k, v in opt.items()},
+        "boost": bool(opt["boost"]),
         "variable": var, "waves_per_point": 1,
         "spacing_km": [None if not np.isfinite(s) else float(s) for s in spacing],
         "spacing_order": list(SWATH_DIMS), "height_scaling": scaling,

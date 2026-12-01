@@ -92,10 +92,16 @@ def test_plane_wave_exact_wavenumber_and_amplitude():
     assert RETAIN[0] < a.min() and a.max() < RETAIN[1]
     assert w["amplitude_voice"].attrs["amplitude_kind"] == "voice"
     assert w["wave_flag"].values.max() == 0
-    wm = analyse_waves(ds, "limb_1d", options="matlab")
-    a = wm["amplitude_voice"].values[0, MID] / 2.0
+    assert w["amplitude_boosted"].attrs["amplitude_kind"] == "boosted"  # boost is on
+    a = w["amplitude_boosted"].values[0, MID] / 2.0
     assert RETAIN_BOOSTED[0] < a.min() and a.max() < RETAIN_BOOSTED[1]
-    assert wm["amplitude_voice"].attrs["amplitude_kind"] == "boosted"
+    wm = analyse_waves(ds, "limb_1d", options="matlab")
+    a = wm["amplitude_voice"].values[0, MID] / 2.0  # unboosted in every set
+    assert RETAIN[0] < a.min() and a.max() < RETAIN[1]
+    a = wm["amplitude_boosted"].values[0, MID] / 2.0
+    assert RETAIN_BOOSTED[0] < a.min() and a.max() < RETAIN_BOOSTED[1]
+    assert wm["amplitude_voice"].attrs["amplitude_kind"] == "voice"
+    assert wm["amplitude_boosted"].attrs["amplitude_kind"] == "boosted"
     assert np.allclose(wm["wavenumber_level"].values[0, MID], K_EXACT,
                        rtol=RTOL_EXACT, atol=0)
 
@@ -235,7 +241,9 @@ def test_options_attributes_and_errors():
     assert info["waves_per_point"] == 1
     assert json.loads(w.attrs["detrending"]) == {"variable": "temperature"}
     clean = json.loads(analyse_waves(ds, "limb_pairs").attrs["analysis"])
-    assert clean["option_set"] == "default" and not clean["options"]["boost"]
+    assert clean["option_set"] == "default" and clean["options"]["boost"]
+    off = analyse_waves(ds, "limb_pairs", boost=False)
+    assert clean["boost"] and json.loads(off.attrs["analysis"])["boost"] is False
     assert w["wave_flag"].dtype == np.uint16
     assert list(w["wave_flag"].attrs["flag_masks"]) == [1, 2, 4, 8, 16, 32]
     with pytest.raises(ValueError, match="preset"):
@@ -268,8 +276,11 @@ def test_input_unchanged_and_one_profile():
 # - plane wave on exact scales, periodic over the box: wavenumbers to float32
 #   rounding (RTOL_EXACT) and amplitude to 1e-3 (observed 2.0000-2.0001 for 2):
 #   AMP_ATOL = 1e-3 of the amplitude.
-# - boosting a single 3-D plane wave is not stable (observed 0.65-1.72 times the
-#   amplitude, as MATLAB): only BOOSTED_3D bounds are tested.
+# - the boosted amplitude of a plane wave is 1 +- 2e-7 times the amplitude in the
+#   clean set; in the matlab set (height scaling on the 3-D route, which turns a
+#   constant wave into a decaying one) neither amplitude is exact: only bounds,
+#   VOICE_3D_SCALED (observed 0.86-1.56 over both tilts) and BOOSTED_3D (0.65-1.72,
+#   as MATLAB).
 # - 2D+1 phase difference of that wave: 2 pi kz 2 dz = 2.0944 rad to float32.
 # - localised packet: only bounds (peak within 2 points of the centre, below the
 #   full amplitude, wavenumber within two scales).
@@ -282,6 +293,7 @@ P2 = ("along_track", "cross_track")
 P3 = ("along_track", "cross_track", "level")
 AMP_ATOL = 1e-3
 BOOSTED_3D = (0.6, 1.8)
+VOICE_3D_SCALED = (0.8, 1.7)
 SWATH_PRESETS = ("swath_3d", "swath_2dp1", "swath_2d")
 INTERIOR = (slice(4, 20), slice(3, 17), slice(2, 10))
 
@@ -346,13 +358,16 @@ def test_swath_3d_plane_wave_signs_and_amplitude(tilt, options):
                        ("wavenumber_cross_track", tilt * KC),
                        ("wavenumber_level", KZ)):
         assert np.allclose(inside(w, name), want, rtol=RTOL_EXACT, atol=0), name
-    amp = inside(w, "amplitude_voice") / 2.0
+    amp = inside(w, "amplitude_voice") / 2.0  # unboosted in both sets
+    boosted = inside(w, "amplitude_boosted") / 2.0  # boosting is on in both
     if options == "default":
         assert np.allclose(amp, 1.0, atol=AMP_ATOL)
-        assert w["amplitude_voice"].attrs["amplitude_kind"] == "voice"
-    else:
-        assert BOOSTED_3D[0] < amp.min() and amp.max() < BOOSTED_3D[1]
-        assert w["amplitude_voice"].attrs["amplitude_kind"] == "boosted"
+        assert np.allclose(boosted, 1.0, atol=AMP_ATOL)  # (observed 1 +- 2e-7)
+    else:  # the height scaling of the matlab set makes the plane wave a decaying one
+        assert VOICE_3D_SCALED[0] < amp.min() and amp.max() < VOICE_3D_SCALED[1]
+        assert BOOSTED_3D[0] < boosted.min() and boosted.max() < BOOSTED_3D[1]
+    assert w["amplitude_voice"].attrs["amplitude_kind"] == "voice"
+    assert w["amplitude_boosted"].attrs["amplitude_kind"] == "boosted"
     assert w["wavenumber_level"].dims == P3 and w["phase"].dtype == np.float32
     assert np.isfinite(w["phase"].values).all()
 
@@ -680,7 +695,8 @@ def test_swath_options_attributes_and_errors():
     assert w.attrs["status"] == "new and preliminary"
     assert json.loads(w.attrs["detrending"]) == {"variable": "temperature"}
     clean = json.loads(analyse_waves(ds, "swath_2dp1", n_scales=30).attrs["analysis"])
-    assert clean["option_set"] == "default" and not clean["options"]["boost"]
+    assert clean["option_set"] == "default" and clean["options"]["boost"]
+    assert clean["boost"] and info["boost"]
     assert clean["options"]["vertical_sign"] == "phase"
     assert w["wave_flag"].attrs["flag_masks"].tolist() == [1, 2, 4, 8, 16, 32]
     with pytest.raises(ValueError, match="unknown option"):
@@ -759,13 +775,15 @@ def test_top_level_copy_with_height_scaling_keeps_the_scaling_of_its_source():
                        true, rtol=2e-3)
 
 
-def test_amplitude_kind_is_boosted_for_the_dominant_voice_only():
+def test_amplitude_kind_is_boosted_for_amplitude_boosted_only():
     ds = make_swath(plane(1))
-    for options, kind in (("default", "voice"), ("matlab", "boosted")):
+    for options in ("default", "matlab"):
         w = analyse_waves(ds, "swath_2dp1", options=options, n_scales=30)
-        assert w["amplitude_voice"].attrs["amplitude_kind"] == kind
-        for name in ("amplitude_voice_a", "amplitude_voice_b", "amplitude_covarying"):
+        assert w["amplitude_boosted"].attrs["amplitude_kind"] == "boosted"
+        for name in ("amplitude_voice", "amplitude_voice_a", "amplitude_voice_b",
+                     "amplitude_covarying"):
             assert w[name].attrs["amplitude_kind"] == "voice", (options, name)
+            assert w[name].attrs["comment"]
 
 
 @pytest.mark.parametrize("preset", SWATH_PRESETS)
@@ -779,8 +797,9 @@ def test_every_nan_amplitude_is_flagged_with_boosting_and_a_zero_level(preset):
     for name in names:
         nan = np.isnan(w[name].values)
         assert ((flag[nan] & (16 | 32)) > 0).all(), (preset, name)
-    if preset == "swath_2dp1":  # the zero level itself: NaN amplitude, flag 16
-        assert np.isnan(w["amplitude_voice"].values[:, :, 5]).any()
+    if preset == "swath_2dp1":  # the zero level itself: boosted amplitude NaN, flag 16
+        assert np.isnan(w["amplitude_boosted"].values[:, :, 5]).any()
+        assert (w["amplitude_voice"].values[:, :, 5] == 0).all()
         assert ((flag[:, :, 5] & 16) > 0).all()
 
 
@@ -818,3 +837,248 @@ def test_zero_phase_difference_becomes_nan_only_with_zero_phase_nan(monkeypatch)
                                             np.array([0.0, 2.0, 3.0]))
     assert np.isnan(ph[0]) and np.isnan(k[0])
     assert ph[1] == 1e-12 and k[1] == 2.0 and ph[2] == -0.5 and k[2] == 3.0
+
+
+# ------------------------------------------------- the two amplitudes
+#
+# amplitude_voice is always the unboosted amplitude of the chosen voice;
+# amplitude_boosted (with boost, on by default) is ndst's Hilbert-boosted amplitude
+# of the same voice. Measured 2026-12-01, then rounded:
+# - plane wave filling the domain (amplitude 2): limb voice 0.994-1.000, boosted
+#   0.994-1.021 of the true amplitude (limb_pairs has no boosted amplitude); swaths
+#   in the clean set voice 1.00005 (2D+1, 2-D; 1.0000004 in 3-D), boosted 1 +- 2e-7.
+# - compact packet (Gaussian envelope, FWHM 1.5 cycles): the voice reads 0.55
+#   (limb_1d), 0.53 (swath_3d), 0.66 (2D+1, 2-D) of the true peak amplitude, the
+#   boosted 0.72, 0.69, 0.78: PACKET_VOICE_MAX, PACKET_GAIN_MIN.
+# - noise: boosted / voice has median 1.4 (limb_1d), 2.4 (3-D), 1.5
+#   (2D+1, 2-D), above 1 at 86-98 % of the points (NOISE_*).
+# - the same wave with and without a second strong wave elsewhere in the array: the
+#   voice amplitude changes by at most 1.2e-3 (limb_1d) and 2.1e-3 (swath_3d), the
+#   boosted by up to 0.12 (limb_1d) and 0.045 (swath_3d, median): SURROUND_*. (swath_2d
+#   and swath_2dp1: the second wave changes the Fourier scales chosen, and with them
+#   the voice itself; not used.)
+# - boost off vs on: wavenumbers, flags and amplitude_voice bit for bit in the
+#   clean set; in the matlab set the phase is that of the boosted voice, within
+#   PHASE_BOOST_ATOL (observed 4.8e-7 rad, float32 rounding).
+
+PACKET_VOICE_MAX = 0.7
+PACKET_GAIN_MIN = 0.08
+NOISE_RATIO_MEDIAN = 1.2
+NOISE_ABOVE_ONE = 0.7
+SURROUND_VOICE_RTOL = 3e-3
+SURROUND_LIMB_BOOSTED = 0.05
+SURROUND_SWATH_BOOSTED = 0.03
+PHASE_BOOST_ATOL = 2e-6
+LIMB = ("limb_1d", "limb_pairs")
+ALL_PRESETS = LIMB + SWATH_PRESETS
+VARIABLES = {
+    "limb_1d": {"amplitude_voice", "wavenumber_level", "phase", "wave_flag"},
+    "limb_pairs": {"amplitude_voice", "amplitude_voice_b", "amplitude_covarying",
+                   "wavenumber_level", "phase_difference", "wavenumber_link"},
+    "swath_3d": {"amplitude_voice", "wavenumber_along_track",
+                 "wavenumber_cross_track", "wavenumber_level", "phase", "wave_flag"},
+    "swath_2dp1": {"amplitude_voice", "amplitude_voice_a", "amplitude_voice_b",
+                   "amplitude_covarying", "wavenumber_along_track",
+                   "wavenumber_cross_track", "wavenumber_level", "phase_difference",
+                   "wave_flag"},
+    "swath_2d": {"amplitude_voice", "wavenumber_along_track",
+                 "wavenumber_cross_track", "phase", "wave_flag"},
+}
+BOOST_PRESETS = ("limb_1d",) + SWATH_PRESETS  # limb_pairs has no boosted amplitude
+
+
+def run(preset, pert, **kwargs):
+    """analyse_waves on a synthetic limb array [profile x level] or swath array."""
+    if preset in SWATH_PRESETS:
+        kwargs.setdefault("n_scales", 100)
+        return analyse_waves(make_swath(pert), preset, **kwargs)
+    return analyse_waves(make(pert), preset, **kwargs)
+
+
+def test_plane_wave_both_amplitudes_in_every_preset():
+    """A plane wave filling the domain: both amplitudes close to the true one."""
+    w = analyse_waves(make(waves([0.3])), "limb_1d")
+    voice, boosted = (w[n].values[0, MID] / 2.0 for n in
+                      ("amplitude_voice", "amplitude_boosted"))
+    assert RETAIN[0] < voice.min() and voice.max() < RETAIN[1]
+    assert RETAIN_BOOSTED[0] < boosted.min() and boosted.max() < RETAIN_BOOSTED[1]
+    # the two are told apart: the voice never exceeds the true amplitude here, the
+    # boosted one does at most levels (observed medians 0.9997 and 1.0078); a swap fails
+    assert np.median(voice) < 1.0 < np.median(boosted)
+    w = analyse_waves(make(waves([0.3, 1.1, 1.9])), "limb_pairs")
+    for name in ("amplitude_voice", "amplitude_voice_b", "amplitude_covarying"):
+        a = w[name].values[:, MID] / 2.0
+        assert RETAIN[0] < a.min() and a.max() < RETAIN[1], name
+    for preset in SWATH_PRESETS:
+        w = analyse_waves(make_swath(plane(1)), preset, n_scales=50)
+        for name in ("amplitude_voice", "amplitude_boosted"):
+            assert np.allclose(inside(w, name), 2.0, atol=2 * AMP_ATOL), (preset, name)
+
+
+@pytest.mark.parametrize("preset", ["limb_1d", *SWATH_PRESETS])
+def test_compact_packet_unboosted_reads_low_boosted_closer(preset):
+    """A packet of about 1.5 cycles: the unboosted amplitude is clearly below the true
+    peak amplitude (2 K), the boosted one closer to it. This is why both are kept."""
+    if preset == "limb_1d":
+        envelope = np.exp(-0.5 * ((Z - 40) / 3.74) ** 2)  # FWHM 8.8 km = 1.5 Lz
+        w = run(preset, (2 * envelope * np.cos(2 * np.pi * Z / LZ))[None])
+        voice, boosted = (w[n].values.max() / 2.0 for n in
+                          ("amplitude_voice", "amplitude_boosted"))
+    else:
+        a, c, z = np.meshgrid(np.arange(NA), np.arange(NC), np.arange(NL),
+                              indexing="ij")
+        envelope = np.exp(-0.5 * (((a - 12) / 3) ** 2 + ((c - 10) / 3) ** 2
+                                  + ((z - 6) / 2) ** 2))
+        w = run(preset, plane(1) * envelope, n_scales=300)
+        voice, boosted = (w[n].values[12, 10, 6] / 2.0 for n in
+                          ("amplitude_voice", "amplitude_boosted"))
+    assert 0.3 < voice < PACKET_VOICE_MAX, voice  # (observed 0.53-0.66)
+    assert voice + PACKET_GAIN_MIN < boosted < 1.0, (voice, boosted)  # (0.69-0.78)
+
+
+@pytest.mark.parametrize("preset", BOOST_PRESETS)
+def test_noise_boosted_exceeds_unboosted(preset):
+    """Noise only (fixed seed): boosting raises the amplitude of nothing, so a
+    detection must use amplitude_voice."""
+    rng = np.random.default_rng(1)
+    pert = rng.normal(0, 1, (200, N_LEV) if preset in LIMB else (NA, NC, NL))
+    w = run(preset, pert)
+    voice, boosted = (w[n].values.astype(float) for n in
+                      ("amplitude_voice", "amplitude_boosted"))
+    ratio = boosted / voice
+    assert np.median(ratio) > NOISE_RATIO_MEDIAN, np.median(ratio)
+    assert (ratio > 1).mean() > NOISE_ABOVE_ONE
+    assert np.median(boosted) > np.median(voice)
+    assert np.allclose(w["boost_factor"].values, ratio, rtol=1e-6)
+
+
+def test_boosted_amplitude_depends_on_the_rest_of_the_array_the_voice_does_not():
+    """The same compact wave alone and with a second strong wave elsewhere in the
+    array: amplitude_voice at the wave is unchanged (SURROUND_VOICE_RTOL), the
+    boosted amplitude is not."""
+    wave = np.exp(-0.5 * ((Z - 45) / 3.74) ** 2) * 2 * np.cos(2 * np.pi * Z / LZ)
+    other = np.exp(-0.5 * ((Z - 20) / 1.5) ** 2) * 20 * np.cos(2 * np.pi * Z / LZ + 1)
+    near = (Z > 43) & (Z < 47)
+    quiet, loud = (analyse_waves(make(p[None]), "limb_1d")
+                   for p in (wave, wave + other))
+    assert np.array_equal(quiet["wavenumber_level"].values[0, near],
+                          loud["wavenumber_level"].values[0, near])  # the same voice
+    change = lambda n: np.abs(loud[n].values[0, near] / quiet[n].values[0, near] - 1)  # noqa: E731
+    assert change("amplitude_voice").max() < SURROUND_VOICE_RTOL  # (observed 1.2e-3)
+    assert change("amplitude_boosted").max() > SURROUND_LIMB_BOOSTED  # (0.12)
+
+    a, c, z = np.meshgrid(np.arange(NA), np.arange(NC), np.arange(NL), indexing="ij")
+
+    def blob(a0):
+        return np.exp(-0.5 * (((a - a0) / 3) ** 2 + ((c - 10) / 4) ** 2
+                              + ((z - 6) / 3) ** 2))
+
+    swath_quiet = plane(1) * blob(6)
+    swath_loud = swath_quiet + 3 * signed_plane(1, -1, 1, phase=1.0) * blob(18)
+    region = (slice(4, 9), slice(7, 14), slice(4, 8))
+    quiet, loud = (analyse_waves(make_swath(p), "swath_3d", n_scales=300)
+                   for p in (swath_quiet, swath_loud))
+    for name in ("wavenumber_along_track", "wavenumber_cross_track",
+                 "wavenumber_level"):
+        assert np.array_equal(quiet[name].values[region], loud[name].values[region])
+    change = lambda n: np.abs(loud[n].values[region].astype(float)  # noqa: E731
+                              / quiet[n].values[region] - 1)
+    assert change("amplitude_voice").max() < SURROUND_VOICE_RTOL  # (observed 2.1e-3)
+    assert np.median(change("amplitude_boosted")) > SURROUND_SWATH_BOOSTED  # (0.045)
+
+
+@pytest.mark.parametrize("options", ["default", "matlab"])
+@pytest.mark.parametrize("preset", BOOST_PRESETS)
+def test_boost_off_removes_boosted_amplitude_and_changes_nothing_else(preset, options):
+    """boost=False: no amplitude_boosted or boost_factor; the voice, its wavenumbers,
+    flags and amplitude_voice are those of the boosted run (amplitude_voice and the
+    wavenumbers bit for bit; the phase of the matlab set is the boosted voice's, so
+    within PHASE_BOOST_ATOL)."""
+    rng = np.random.default_rng(7)
+    shape = (4, N_LEV) if preset in LIMB else (NA, NC, NL)
+    pert = (plane(1) + rng.normal(0, 0.5, shape)) if preset in SWATH_PRESETS else \
+        (waves([0.3, 1.1, 1.9, 2.7]) + rng.normal(0, 0.5, shape))
+    if preset in LIMB:
+        pert[:, 5:7] = 0.0  # a gap, to exercise the flags
+    on = run(preset, pert, options=options, boost=True)
+    off = run(preset, pert, options=options, boost=False)
+    boosted_names = {"amplitude_boosted", "boost_factor"}
+    assert boosted_names <= set(on.data_vars)
+    assert not (boosted_names & set(off.data_vars))
+    assert VARIABLES[preset] <= set(on.data_vars) & set(off.data_vars)
+    assert on.attrs["analysis"] != off.attrs["analysis"]
+    assert json.loads(on.attrs["analysis"])["boost"] is True
+    assert json.loads(off.attrs["analysis"])["boost"] is False
+    for name in VARIABLES[preset]:
+        if name.startswith("phase") and options == "matlab":
+            assert np.allclose(on[name].values, off[name].values, rtol=0,
+                               atol=PHASE_BOOST_ATOL, equal_nan=True), name
+        else:
+            assert np.array_equal(on[name].values, off[name].values,
+                                  equal_nan=True), name
+    assert off["amplitude_voice"].attrs["amplitude_kind"] == "voice"
+
+
+@pytest.mark.parametrize("preset", BOOST_PRESETS)
+def test_every_preset_variables_dtypes_and_flags(preset):
+    """Variables present with their dtypes; the flag is uint16 and set where an
+    amplitude is NaN or 0."""
+    pert = (plane(1) if preset in SWATH_PRESETS else waves([0.3, 1.1, 1.9]))
+    pert = np.array(pert)
+    pert[..., 5:8] = 0.0  # levels without signal
+    w = run(preset, pert)
+    expected = VARIABLES[preset] | {"amplitude_boosted", "boost_factor"}
+    assert expected <= set(w.data_vars)
+    for name in expected:
+        want = np.uint16 if name == "wave_flag" else np.float32
+        assert w[name].dtype == want, name
+    assert w["boost_factor"].attrs["comment"]
+    for name in ("amplitude_voice", "amplitude_boosted"):
+        assert w[name].attrs["long_name"] and w[name].attrs["comment"]
+    flag = w["wave_flag"].values
+    for name in [n for n in w.data_vars if n.startswith("amplitude")]:
+        values = w[name].values
+        bad = np.isnan(values)
+        if name in ("amplitude_voice", "amplitude_boosted"):  # and 0, as before
+            bad |= values == 0
+        assert ((flag[bad] & (16 | 32)) > 0).all(), name
+
+
+def test_limb_pairs_has_no_boosted_amplitude_whatever_boost_is():
+    """Boosting is defined for a profile's own dominant voice only; the voice a
+    cospectrum chooses is often not that. limb_pairs returns the same variables, bit
+    for bit, with boost on, off, and in either option set; dtypes as before."""
+    rng = np.random.default_rng(7)
+    pert = waves([0.3, 1.1, 1.9, 2.7]) + rng.normal(0, 0.5, (4, N_LEV))
+    pert[:, 5:8] = 0.0
+    for options in ("default", "matlab"):
+        runs = [run("limb_pairs", pert, options=options, **kw)
+                for kw in ({}, {"boost": True}, {"boost": False})]
+        names = set(runs[0].data_vars)
+        assert not [n for n in names if "boost" in n]
+        assert VARIABLES["limb_pairs"] <= names
+        for other in runs[1:]:
+            assert set(other.data_vars) == names
+            for name in names:
+                assert np.array_equal(runs[0][name].values, other[name].values,
+                                      equal_nan=True), (options, name)
+        w = runs[0]
+        for name in VARIABLES["limb_pairs"]:
+            assert w[name].dtype == np.float32, name
+        assert w["wave_flag"].dtype == np.uint16
+        flag = w["wave_flag"].values
+        for name in ("amplitude_voice", "amplitude_voice_b", "amplitude_covarying"):
+            assert ((flag[np.isnan(w[name].values)] & (16 | 32)) > 0).all(), name
+
+
+@pytest.mark.parametrize("preset", ["swath_2dp1", "swath_2d"])
+def test_boost_factor_is_nan_and_flagged_where_the_voice_amplitude_is_zero(preset):
+    pert = plane(1)
+    pert[:, :, 5] = 0.0  # a level without signal: the voice amplitude is 0 there
+    w = run(preset, pert, n_scales=50)
+    voice = w["amplitude_voice"].values[:, :, 5]
+    assert (voice == 0).all()
+    assert np.isnan(w["boost_factor"].values[:, :, 5]).all()
+    assert ((w["wave_flag"].values[:, :, 5] & 16) > 0).all()
+    ok = w["amplitude_voice"].values > 0
+    assert np.isfinite(w["boost_factor"].values[ok]).all()

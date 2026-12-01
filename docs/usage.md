@@ -711,8 +711,12 @@ wp.wavenumber_link                                   # horizontal, along the pai
   the sign of `wavenumber_link` (positive when the phase increases from the
   first profile of the pair to the second, for a vertical wavenumber taken as
   positive) are preliminary.
-- Amplitudes: `amplitude_voice` (one voice), and for pairs
-  `amplitude_covarying`; there is no combined best estimate.
+- Amplitudes (two, always named): `amplitude_voice` is the amplitude of the
+  chosen voice, never boosted; `amplitude_boosted` (with `boost_factor`, their
+  ratio) is ndst's boosted amplitude of the same voice, present unless
+  `boost=False`. See "Which amplitude" below. Pairs have no boosted amplitude:
+  `amplitude_voice` is that of the first profile of the pair, `amplitude_voice_b`
+  of the second, and `amplitude_covarying` is the cospectrum's (all never boosted). There is no combined best estimate.
 - Nothing is set to NaN because a test failed: `wave_flag` is a bit mask
   (pair too far or late, too few linked levels, phase difference too small,
   input missing or filled, no peak, not analysed). To mask as MATLAB does:
@@ -726,8 +730,43 @@ amplitude = w.amplitude_covarying.where(good)
   nothing is regridded. Fill the perturbation first (`fill_nan`):
   `analyse_waves` treats `filled` values as missing input, flags them and does not fill.
 - The input's `detrending` attribute is passed through; `analysis` records
-  the preset, every option, the `ndst` version and commit and the package
-  version.
+  the preset, every option (`boost` too), the `ndst` version and commit and the
+  package version.
+
+### Which amplitude (limb and swath presets)
+
+The voice with the largest amplitude at a point is chosen first; its amplitude is
+then reported in two ways.
+
+- `amplitude_voice`: `abs` of the chosen voice, as the transform gives it. For a
+  compact wave packet it is a lower bound of the amplitude. On a synthetic packet
+  of 1.5 cycles it reads 0.53 to 0.66 of the true peak amplitude, the boosted one
+  0.69 to 0.78 (`docs/validation.md`).
+- `amplitude_boosted`: ndst's Hilbert boosting, in two steps. (1) The voice field
+  is multiplied by one number, so that its mean equals the mean envelope of the
+  input (the `abs` of its analytic signal). (2) At each point the amplitude is
+  the square root of the scaled voice amplitude times the envelope of the input
+  there. It is closer to the amplitude of an isolated compact wave, as the MATLAB
+  analyses report it, but it is partly the envelope of the whole input (noise and
+  other waves included), it depends on what else is in the array (a strong wave
+  elsewhere changes it), and it is defined for the single dominant wave only: not
+  for more than one wave per point.
+
+Use `amplitude_boosted` for the amplitude of an isolated wave. Use
+`amplitude_voice` for anything that decides whether a wave is present (a
+threshold, a detection, a mask): noise alone gives a boosted amplitude above the
+voice amplitude at most points (median 1.4 to 2.4 times in the tests).
+Wavenumbers and the chosen voice never depend on `boost`; in the `matlab` set the
+phase comes from the boosted call and differs from the unboosted one by float32
+rounding (up to 5e-7 rad); a point is also flagged where the boosted amplitude is 0
+or NaN, so flags can differ from a `boost=False` run in such degenerate cases (none
+on the real data checked). `boost=False` omits `amplitude_boosted` and
+`boost_factor`. The covarying and linked amplitudes (`limb_pairs`, `swath_2dp1`)
+are never boosted. `limb_pairs` has no boosted amplitude at all and `boost` has no
+effect there: boosting is defined for a profile's or field's own dominant voice
+only, and the voice the cospectrum chooses is often not the profile's dominant one;
+for a boosted amplitude of the same profiles use `limb_1d`. With `height_scaling`
+both amplitudes are divided by the same weights.
 
 ## Waves in nadir swaths (new and preliminary)
 
@@ -751,8 +790,9 @@ ws = analyse_waves(d, "swath_2dp1", height_scaling=7.0)  # scale height in km
 
 - `swath_2dp1` gives `wavenumber_level` from the measured phase difference
   (`phase_difference`, upper level minus lower: PRELIMINARY sign) and the
-  amplitudes `amplitude_voice` (the level's own), `amplitude_voice_a`/`_b` (the
-  linked levels) and `amplitude_covarying`. The default takes the sign of
+  amplitudes `amplitude_voice` and `amplitude_boosted` (the level's own, see
+  "Which amplitude"), `amplitude_voice_a`/`_b` (the linked levels) and
+  `amplitude_covarying` (both from the unboosted spectra). The default takes the sign of
   `wavenumber_level` from that phase difference and reports the horizontal
   wavevector with a positive along-track component, so the vertical sign is the
   tilt of the wave; `vertical_sign="fft"` (the `matlab` set) takes it from the
@@ -774,7 +814,11 @@ ws = analyse_waves(d, "swath_2dp1", height_scaling=7.0)  # scale height in km
   scales, boosting, height scaling on the 3-D route, the MATLAB vertical sign
   and top level), but not its numbers exactly: `ndst` corrects the Hilbert mask
   of `nph_ndst`, so 1 to 10 % of the points choose another voice (see
-  `docs/validation.md`).
+  `docs/validation.md`). MATLAB's boosted amplitude `A` is `amplitude_boosted`
+  (boosting is on by default here too); `amplitude_voice` is the same voice
+  unboosted. In the `matlab` set the phase (`swath_3d`, `swath_2d`, `limb_1d`) is
+  that of the boosted voice, as MATLAB's; it differs from the unboosted voice's
+  by float32 rounding (up to 5e-7 rad), the wavenumbers not at all.
 
 ## Saving
 

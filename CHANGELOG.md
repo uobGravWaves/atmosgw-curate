@@ -5,6 +5,21 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- Changed (behaviour change, preliminary): `analyse_waves` reports two amplitudes.
+  `amplitude_voice` is now always the unboosted amplitude of the chosen voice, in
+  every preset and option set; the boosted amplitude (ndst's Hilbert boosting) is
+  the new `amplitude_boosted`, with `boost_factor` (their ratio), and boosting is
+  on by default (`boost=False` omits both). In the `matlab` set the MATLAB
+  amplitude `A` is therefore in `amplitude_boosted` (it was `amplitude_voice`),
+  with the same numbers; in the clean set `amplitude_voice` is unchanged.
+  `limb_pairs` is unchanged: no boosted amplitude (boosting is defined for a
+  profile's own dominant voice only; use `limb_1d`), and `boost` has no effect
+  there. Wavenumbers and the chosen voice never depend on `boost`; in the `matlab`
+  set the phase comes from the boosted call (float32 rounding from the unboosted
+  one, up to 5e-7 rad), and a point is also flagged where an amplitude is 0 or
+  NaN (no flag changed on the real data checked). The `amplitude_kind`
+  attribute is now "voice" or "boosted" for every amplitude variable, with a
+  `comment`, and the `analysis` record has `boost`. See `docs/usage.md`.
 - Changed (behaviour change, Q23): MLS altitudes, and so MLS values on the
   height grid, differ from before by default. New option `mls_height`
   (MATLAB `MLSHeight`): `"gph"` (default) gives each profile the heights of
