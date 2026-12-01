@@ -681,7 +681,8 @@ non-default `MinLz`, `MaxLz`, `STc`, `SGLength`, `SGOrder`, `MaxdX`,
 `MindPhi`). FailReason rebuilt from `wave_flag` matches at every point
 (0 differences in 39,270 (Analysis 1) and about 30,000 to 39,000 (pairs)
 points per case). Where MATLAB has a value (up to 39,270 points per case):
-amplitude within 1.2e-6 relative, `Lz` 5.4e-8, `Lh` 4.7e-6 (single-precision
+amplitude (`amplitude_boosted` for Analysis 1, `amplitude_covarying` for the pairs)
+within 1.2e-6 relative, `Lz` 5.4e-8, `Lh` 4.7e-6 (single-precision
 rounding; the largest are near `MindPhi`), pair midpoints 3e-14 degrees. The
 sign of the phase difference is not in the reference (MATLAB keeps `Lh`
 unsigned). Not covered: `NPeaks` above 1, `PadandTaper`, `FullST`,
@@ -698,6 +699,25 @@ small (5 % expected for uniform phase); irregular and descending levels
 are refused; pairs beyond 300 km or 900 s, missing or filled input, and
 small phase differences are flagged and keep their values.
 
+Known answers for the two amplitudes (`tests/test_waves.py`, synthetic; the
+limits are stated beside each test). A plane wave filling the domain: the unboosted
+amplitude is 0.994-1.000 and the boosted 0.994-1.021 of the true one in `limb_1d`
+and in `limb_pairs` (both profiles; covarying 0.995-1.000); in the clean swath
+presets the unboosted one is 1.0000004 (3-D) or 1.00005 (2D+1, 2-D) and the boosted
+1 +- 2e-7. A compact packet (Gaussian envelope, FWHM 1.5 cycles): the unboosted
+amplitude reads 0.55 (`limb_1d`), 0.53 (`swath_3d`) and 0.66 (`swath_2dp1`,
+`swath_2d`) of the true peak amplitude, the boosted 0.72, 0.69 and 0.78, so neither
+reaches it and the unboosted one is the lower bound. Noise only (fixed seed): boosted
+over unboosted has median 1.4 (`limb_1d`), 1.6 (pairs), 2.4 (`swath_3d`), 1.5
+(`swath_2dp1`, `swath_2d`), and exceeds 1 at 86-98 % of the points, which is why a
+detection must use `amplitude_voice`. The same wave alone and with a second strong
+wave elsewhere in the array: in `limb_1d` the unboosted amplitude at the wave changes
+by at most 1.2e-3 (relative) and the boosted one by up to 0.12; in `swath_3d` (same
+horizontal wavenumbers) 2.1e-3 and, in the median, 0.045. (In `swath_2d` and
+`swath_2dp1` the second wave changes the Fourier scales chosen, so the voice itself
+changes; not tested.) `boost=False` leaves `amplitude_voice`, wavenumbers and flags
+bit for bit as with boosting (the `matlab` set's phase within 5e-7 rad).
+
 Real data, 2007-01-01 (`load_limb_sounders` -> `detrend(fill_nan="zero",
 fill_ends=True)` -> `analyse_waves`; point counts are pair or profile x 85
 levels; rerun 2026-12-01 with the current defaults, the tropopause kink mask
@@ -710,7 +730,12 @@ off):
 | median pair separation | 101 km | 474 km |
 | median `Lz` (unflagged) | 8.9 km | 8.9 km |
 | median `Lh` (unflagged pairs) | 1,444 km | 2,160 km |
-| median amplitude (unflagged) 1-D, default / matlab | 1.38 / 1.82 K | 1.40 / 1.79 K |
+| median `amplitude_voice` / `amplitude_boosted`, `limb_1d` (unflagged) | 1.38 / 1.82 K | 1.40 / 1.79 K |
+| boosted / voice, `limb_1d`: median (5-95 %) | 1.37 (0.77-1.94) | 1.31 (0.75-1.83) |
+| the same in the quietest / strongest tenth of the points (by voice amplitude), median | 1.45 / 1.35 | 1.35 / 1.29 |
+| median `amplitude_voice` / `amplitude_boosted`, `limb_pairs` first profile (unflagged) | 1.18 / 1.67 K | 1.26 / 1.73 K |
+| boosted / voice, `limb_pairs` first profile: median (5-95 %) | 1.45 (0.80-2.17) | 1.38 (0.78-2.03) |
+| the same in the quietest / strongest tenth, median | 1.66 / 1.36 | 1.57 / 1.30 |
 
 With the mask on (`mask_tropopause_kink=True`, the 0.7.0 default; reproduced
 in the same run) the `limb_1d` unflagged shares were 99.7 % (HIRDLS,
@@ -721,8 +746,38 @@ and 1.39 / 1.79 K; the other rows are unchanged.
 The clean defaults and the `matlab` set choose the same voice at 99.97 % or more of
 points on both days (wavenumber identical to 1e-6; rechecked 2026-12-01, where
 an earlier version of this note said every point): otherwise they differ only
-in the boosted amplitude of `limb_1d`. Fraction of unflagged pairs with a positive
+in the options of the `matlab` set, and in `limb_1d` by float32 rounding of the
+phase (below). Fraction of unflagged pairs with a positive
 `wavenumber_link`: 0.44 (HIRDLS), 0.49 (SABER).
+
+Two amplitudes (2026-12-01; `amplitude_voice` always unboosted, `amplitude_boosted`
+ndst's boosting of the same voice, on by default; old = the code before this
+change). Old against new on the real data above, both option sets, `limb_1d` and
+`limb_pairs`: every variable that existed before (wavenumbers, phases, phase
+differences, `wavenumber_link`, `amplitude_covarying`, `amplitude_voice_b` of the
+pairs, all flags, position and time) is bit-identical; the old `amplitude_voice` is
+the new `amplitude_voice` (clean set, and every pairs case) or the new
+`amplitude_boosted` (`limb_1d`, `matlab` set), bit for bit. Boost on against off, new
+code: every variable the same bit for bit in the clean set; in the `matlab` set the
+voice and flags are the same, and the `limb_1d` phase (taken from the boosted voice,
+as MATLAB) differs at 17 % of the points (both instruments) by up to 4.8e-7 rad
+(float32 rounding). The pair boosted amplitudes use the voice the cospectrum
+chooses and ndst's two boosting steps (checked against ndst on its own dominant
+voice in `tests/test_waves.py`); there is no MATLAB counterpart to compare with.
+
+How the unboosted amplitude is obtained with boosting on (measured on 300 HIRDLS
+profiles, AIRS granule 53 levels 20-60 km in 2-D and 3-D): dividing the boosted
+amplitude by ndst's `BoostFactor` agrees with ndst's unboosted amplitude to 6e-8
+relative (median 2e-8; float32 rounding), never exactly, with no zero or NaN in these
+data, but it gives 0/0 where the voice is 0 and not the unboosted phase (17 % of the
+phases differ by up to 4.8e-7 rad), so the clean set's phases would no longer be bit
+for bit those of a run without boosting. A second `noboost` call gives them exactly
+and costs one more transform: `limb_1d` 16 s -> 32 s (HIRDLS, 5,553 profiles), 3.8 s
+-> 8.0 s (SABER); `limb_pairs` 16 s -> 20 s, 4.3 s -> 5.1 s (HIRDLS, SABER); the
+boosting itself costs nothing measurable (3-D granule: 4.1 s without, 4.2 s with).
+The second call is used for `limb_1d`, `swath_3d` and `swath_2d`; `swath_2dp1` takes its
+unboosted own amplitude from the spectra it holds (the largest `abs`, bit for bit
+ndst's unboosted `A`, checked).
 
 ### Nadir swaths (`swath_3d`, `swath_2dp1`, `swath_2d`; new and preliminary)
 
@@ -764,7 +819,9 @@ passed, if it or the MATLAB reference is absent; the other swath tests use
 cospectra, the sign rule, the top-level copy, the height scaling and the option
 set reproduce the MATLAB code, and the rest is A1.
 
-Agreement of `analyse_waves(options="matlab")` with MATLAB (granule 53 | 3):
+Agreement of `analyse_waves(options="matlab")` with MATLAB (granule 53 | 3; MATLAB's
+`A` is compared with `amplitude_boosted`, the numbers and the bounds in the tests are
+those from before `amplitude_boosted` existed):
 
 | Case | Same horizontal wavevector | `abs(A - A_matlab)` / max(`A_matlab`): median, 99 %, max | Other |
 |---|---|---|---|
@@ -802,8 +859,9 @@ apart): a plane wave on exact scales gives all three wavenumbers to float32
 rounding (3-D: both tilts, `(+ka, +kc, +kz)` and `(-ka, -kc, +kz)`; 2D+1: the
 vertical sign flips with the tilt, `(ka, kc, -kz)`, and the phase difference is
 +-2.0944 rad; with `vertical_sign="fft"` it is `(-ka, -kc, +kz)`) and its
-amplitude to 1e-3 (the boosted 3-D amplitude of one plane wave is not stable:
-0.65 to 1.72 of the true one, as MATLAB); the phase advances by `2 pi k d`
+amplitude to 1e-3 (both amplitudes, clean set; with the height scaling of the `matlab`
+set neither is exact: unboosted 0.86 to 1.56, boosted 0.65 to 1.72 of the true one,
+as MATLAB); the phase advances by `2 pi k d`
 between neighbours; a Gaussian packet peaks within 2 points of its centre below
 its full amplitude and with its wavenumbers within two scales; two segments
 give exactly the results of each alone (every preset and both option sets);
@@ -823,21 +881,53 @@ the native pixels (Q14 of `docs/quirks.md`), and its spacing is the regular
 grid's (18.10 | 20.04 km), so the chain is not expected to equal the reference;
 the share of points with the same horizontal scale pair as MATLAB's own
 reference calls is 0.85 | 0.89 (`swath_3d`) and 0.92 | 0.93 (`swath_2dp1`).
-Medians for granule 53 (granule 3 similar): amplitude `swath_3d`
-1.09 K clean, 2.29 K with the `matlab` set (boosting and height scaling),
-`swath_2dp1` 1.50 K and 2.12 K, `swath_2d` 1.51 K and 2.13 K; horizontal
+Medians for granule 53 (granule 3 similar), `amplitude_voice` (unboosted) with
+`amplitude_boosted` in brackets, clean set | `matlab` set: `swath_3d` 1.09 (2.24) K |
+1.17 (2.29) K (height scaling in the `matlab` set), `swath_2dp1` 1.50 (2.13) K |
+1.49 (2.12) K, `swath_2d` 1.51 (2.13) K in both; horizontal
 wavelength about 46 km (5-95 %: 36-82 km); vertical wavelength 21.0 km (3-D clean),
 14.0 km (3-D `matlab`, height scaling changes the voice chosen) and 18.4 km (2D+1,
-both); the covarying amplitude is 0.76 (clean) and 0.54 (`matlab`) of the level's
-own. Clean and `matlab` set against each other: the same horizontal wavevector at
+both); the covarying amplitude is 0.76 of the level's own unboosted amplitude
+(clean set; 0.54 of the boosted one in the `matlab` set, the figure before this
+change). Clean and `matlab` set against each other: the same horizontal wavevector at
 5 to 7 % of the `swath_3d` points (the height scaling changes the 3-D Fourier
 scales and the voice; the boosting alone changes none: `swath_2d` 100 %); at
 41 to 56 % of the `swath_2dp1` points, 98 to 99 % up to the sign of the whole
 horizontal vector (the clean one has a positive along-track component, the `matlab`
 one the Fourier scale's); `wavenumber_level` is positive at 46 to 50 % of the clean
 `swath_2dp1` points (the tilt relative to the along-track direction; the `matlab`
-set: always). Run time per granule: `swath_3d` 4 s, `swath_2dp1` 10 s, `swath_2d` 4
-s.
+set: always). Run time per granule, with boosting (and the unboosted second call):
+`swath_3d` 7 s, `swath_2dp1` 12 s, `swath_2d` 7 s (before: 4, 12 and 4 s).
+
+Two amplitudes (2026-12-01; same granules and chain, old = the code before this
+change). Old against new, both option sets, three presets, both granules: every
+variable that existed before (all wavenumbers, phases, phase differences,
+`amplitude_covarying`, `amplitude_voice_a` and `_b`, flags, geolocation) is
+bit-identical, with no flag changed; the old `amplitude_voice` is the new
+`amplitude_voice` (clean set) or the new `amplitude_boosted` (`matlab` set) bit for
+bit. Boost on against off, new code: every variable bit for bit in the clean set; in
+the `matlab` set `swath_3d` and `swath_2d` differ only in the phase (taken from the
+boosted voice, as MATLAB), at 16 % of the points by up to 4.8e-7 rad (float32
+rounding), and `swath_2dp1` not at all (its phase difference comes from the
+unboosted spectra); the chosen voice is the same in every case. Boosted over
+unboosted amplitude (granule 53 | granule 3; median, with the 5-95 % range, then the
+median in the quietest and the strongest tenth of the points by unboosted
+amplitude):
+
+| Preset, set | boosted / voice | quietest tenth | strongest tenth |
+|---|---|---|---|
+| `swath_3d`, clean | 2.11 (1.10-3.04) \| 2.19 (1.15-3.14) | 2.10 \| 2.07 | 2.13 \| 2.21 |
+| `swath_3d`, `matlab` | 1.94 (1.00-2.81) \| 1.98 (1.00-2.90) | 1.94 \| 1.98 | 1.82 \| 1.78 |
+| `swath_2dp1`, clean | 1.46 (0.82-1.89) \| 1.50 (0.85-1.94) | 1.36 \| 1.39 | 1.51 \| 1.56 |
+| `swath_2d`, both sets | 1.46 (0.82-1.88) \| 1.49 (0.84-1.92) | 1.35 \| 1.38 | 1.50 \| 1.55 |
+
+(`swath_2dp1` in the `matlab` set: the same to the third figure.) These real swaths are
+mostly background and noise rather than compact packets (an interpretation), so the
+boosted amplitude is above
+the unboosted one at most points, including the quietest tenth (the ratio does not
+fall towards 1 where the voice is weakest): the boosted amplitude must not be used
+to decide whether a wave is present.
+
 Rerun 2026-12-01 with the current defaults (tropopause kink mask off): every
 number in this paragraph is unchanged. Swath `detrend` does not use the mask
 (the perturbation is bit-identical with `mask_tropopause_kink=True`, both

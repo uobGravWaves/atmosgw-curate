@@ -19,8 +19,9 @@ the comparison is made where MATLAB's FailReason is 0, the FailReason is
 rebuilt from the flag bits (precedence 4, 6, 2, 1, 3; the "input missing" test
 for pairs on the first profile only, as MATLAB), and must match exactly.
 
-Mapping: A -> amplitude_voice (Analysis 1, boosted) or amplitude_covarying
-(pairs); Lz = 1 / wavenumber_level; Lh = abs(1 / wavenumber_link); Lat, Lon
+Mapping: A -> amplitude_boosted (Analysis 1, boosted; amplitude_voice is the same
+voice unboosted and is not compared here) or amplitude_covarying (pairs);
+Lz = 1 / wavenumber_level; Lh = abs(1 / wavenumber_link); Lat, Lon
 -> latitude, longitude (pair midpoints). The last MATLAB row (no partner) is
 code 6. Time is not compared (MATLAB keeps the first profile's time; analyse_waves
 the midpoint).
@@ -178,7 +179,7 @@ def test_against_gwanalyse_limb(reference, case):
         assert np.array_equal(_fail_reason(flag, missing), fail)
         good = fail == 0
         assert good.sum() > 1000  # (not an empty comparison)
-        _close(got["amplitude_voice"], want["A"], good, RTOL_A, "A")
+        _close(got["amplitude_boosted"], want["A"], good, RTOL_A, "A")
         _close(1 / got["wavenumber_level"].values.astype(float), want["Lz"], good,
                RTOL_LZ, "Lz")
         return
@@ -293,7 +294,7 @@ def test_swath_against_gwanalyse_airs_3d(airs_reference, granule, case):
         warnings.simplefilter("ignore")
         got = analyse_waves(ds, preset, options="matlab", **options)
     assert got["wave_flag"].values.max() == 0
-    amp = got["amplitude_voice"].values.astype(float)
+    amp = got["amplitude_boosted"].values.astype(float)  # MATLAB boosts
     a_ref = _along_first(want["A"]).astype(float)
     assert amp.shape == a_ref.shape and amp.size > 100_000
     rel = np.abs(amp - a_ref) / a_ref.max()  # of the field maximum
@@ -337,8 +338,9 @@ def test_swath_2d_against_nph_ndst(airs_reference, granule):
                 [spacing[0], spacing[1], 3.0])
     for options, suffix in (({"options": "matlab"}, ""), ({}, "n")):
         got = analyse_waves(ds, "swath_2d", **options)
-        a, a_ref = (got["amplitude_voice"].values.astype(float),
-                    _along_first(two["A" + suffix]).astype(float))
+        # MATLAB's boosted A is amplitude_boosted, its 'noboost' A amplitude_voice
+        a = got["amplitude_voice" if suffix else "amplitude_boosted"].values
+        a, a_ref = a.astype(float), _along_first(two["A" + suffix]).astype(float)
         k1 = got["wavenumber_cross_track"].values.astype(float)
         k2 = got["wavenumber_along_track"].values.astype(float)
         r1 = _along_first(two["F1" + suffix]).astype(float)
@@ -470,7 +472,7 @@ def test_swath_tight_against_gwanalyse_airs_3d(airs_reference, port, monkeypatch
         got = analyse_waves(ds, preset, options="matlab", **options)
     f = lambda name: got[name].values.astype(float)  # noqa: E731
     w = lambda name: _along_first(want[name]).astype(float)  # noqa: E731
-    g = {"A": f("amplitude_voice"), "F1": f("wavenumber_cross_track"),
+    g = {"A": f("amplitude_boosted"), "F1": f("wavenumber_cross_track"),
          "F2": f("wavenumber_along_track"), "F3": f("wavenumber_level")}
     r = {"A": w("A"), "F1": w("F1"), "F2": w("F2"), "F3": w("F3")}
     if preset == "swath_3d":
@@ -493,7 +495,8 @@ def test_swath_2d_tight_against_nph_ndst(airs_reference, port, monkeypatch, gran
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             got = analyse_waves(ds, "swath_2d", **options)
-        g = {"A": got["amplitude_voice"].values.astype(float),
+        g = {"A": got["amplitude_voice" if suffix else "amplitude_boosted"]
+             .values.astype(float),
              "F1": got["wavenumber_cross_track"].values.astype(float),
              "F2": got["wavenumber_along_track"].values.astype(float),
              "phase": got["phase"].values.astype(float)}
