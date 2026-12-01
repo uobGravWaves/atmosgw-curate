@@ -794,7 +794,8 @@ wm = analyse_waves(d, "swath_3d", options="matlab")    # gwanalyse_airs_3d's cho
 ws = analyse_waves(d, "swath_2dp1", height_scaling=7.0)  # scale height in km
 ```
 
-`verbose=True` prints a line per segment with the elapsed seconds.
+`verbose=True` prints a line per segment with the elapsed seconds and, for
+`swath_2d` and `swath_2dp1` with five segments or fewer, the levels done.
 
 - `swath_2dp1` gives `wavenumber_level` from the measured phase difference
   (`phase_difference`, upper level minus lower: PRELIMINARY sign) and the

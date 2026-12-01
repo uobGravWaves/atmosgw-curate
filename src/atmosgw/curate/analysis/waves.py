@@ -22,7 +22,9 @@ Inputs and outputs
 
 ``verbose`` (bool, False): print progress: what is analysed, about every 10 %
 of the profiles, pairs or swath segments with the elapsed seconds, and the
-total time. Not an option of the sets below and not recorded in the output.
+total time; for ``swath_2d`` and ``swath_2dp1`` with five segments or fewer,
+also the levels within each segment. Not an option of the sets below and not
+recorded in the output.
 
 Limb presets. ``ds``: a "profile" Dataset (dimensions ``profile``, ``level``) holding
 ``<var>_perturbation`` and its flag from ``detrend`` (``fill_nan="zero",
@@ -489,6 +491,7 @@ CLEAN_SWATH = {
 # takes the FWHM as 2.355 standard deviations (nph_2dst_plus1.m lines 158, 258)
 LINK_WEIGHT_MIN = 0.2
 FWHM_PER_SIGMA = 2.355
+VERBOSE_LEVELS_MAX_SEGMENTS = 5  # verbose: progress over levels up to this many
 
 
 def analyse_waves(ds, preset, var=None, *, verbose=False, **options):
@@ -991,11 +994,13 @@ def _analyse_swath(ds, preset, var, set_name, opt, faithful, say=_noop, start=0.
     flag_only = np.zeros(shape, bool)  # no_peak flag without NaN (own amplitude 0/NaN)
     segments = []
     began = perf_counter()
+    # (progress over levels inside a segment only when there are few segments)
+    say_levels = say if len(data["runs"]) <= VERBOSE_LEVELS_MAX_SEGMENTS else _noop
     for done, (a0, a1) in enumerate(data["runs"], start=1):
         part = None
         if a1 - a0 >= opt["min_segment_rows"]:
             part = _swath_segment(preset, data["tp"][a0:a1], data, weights, opt,
-                                  faithful)
+                                  faithful, say_levels)
         if part is None:
             flag[a0:a1] |= _BIT["not_analysed"]
             segments.append({"rows": [a0 + 1, a1], "analysed": False})
@@ -1161,7 +1166,7 @@ def _height_weights(altitude, opt):
                      else "given"}
 
 
-def _swath_segment(preset, tp, data, weights, opt, faithful):
+def _swath_segment(preset, tp, data, weights, opt, faithful, say=_noop):
     """One segment, tp [rows x cross x level] (Dataset order). None if nothing
     can be analysed; else a dict: out (Dataset-order arrays), no_peak and
     skipped (bool, same shape), n_scales."""
@@ -1179,9 +1184,9 @@ def _swath_segment(preset, tp, data, weights, opt, faithful):
     if preset == "swath_3d":
         res = _swath_3d(x, spacing, c, lo, hi, weights, opt, faithful)
     elif preset == "swath_2dp1":
-        res = _swath_2dp1(x, spacing, c, lo, hi, weights, opt)
+        res = _swath_2dp1(x, spacing, c, lo, hi, weights, opt, say)
     else:
-        res = _swath_2d(x, spacing, c, lo, hi, weights, opt, faithful)
+        res = _swath_2d(x, spacing, c, lo, hi, weights, opt, faithful, say)
     if res is None:
         return None
     back = {k: np.transpose(v, DS_TO_M) for k, v in res["out"].items()}
@@ -1249,8 +1254,9 @@ def _swath_3d(x, spacing, c, lo, hi, weights, opt, faithful):
             "skipped": np.zeros(x.shape, bool), "n_scales": int(scales.shape[1])}
 
 
-def _swath_2d(x, spacing, c, lo, hi, weights, opt, faithful):
+def _swath_2d(x, spacing, c, lo, hi, weights, opt, faithful, say=_noop):
     """swath_2d: the dominant voice of the 2-D transform of each level."""
+    began = perf_counter()
     n_c, n_a, n_l = x.shape
     keys = ["amplitude_voice"] + (["amplitude_boosted"] if opt["boost"] else []) + [
         "phase", "wavenumber_cross_track", "wavenumber_along_track"]
@@ -1265,6 +1271,7 @@ def _swath_2d(x, spacing, c, lo, hi, weights, opt, faithful):
         scales = _guided(x[:, :, z], opt, spacing[:2], lo2, hi2)
         if scales.shape[1] == 0:
             skipped[:, :, z] = True
+            _progress(say, "levels", z + 1, n_l, began)
             continue
         counts.append(int(scales.shape[1]))
         st, plain, boosted = _transforms((x[:, :, z], scales, spacing[:2], c[:2]),
@@ -1280,13 +1287,14 @@ def _swath_2d(x, spacing, c, lo, hi, weights, opt, faithful):
             values = (np.angle(st["C"]) if field is None else st[field])
             out[key][:, :, z] = np.where(peak, values, np.nan)
         no_peak[:, :, z] = ~peak
+        _progress(say, "levels", z + 1, n_l, began)
     if not counts:
         return None
     return {"out": out, "no_peak": no_peak, "flag_only": flag_only,
             "skipped": skipped, "n_scales": [min(counts), max(counts)]}
 
 
-def _swath_2dp1(x, spacing, c, lo, hi, weights, opt):
+def _swath_2dp1(x, spacing, c, lo, hi, weights, opt, say=_noop):
     """swath_2dp1: nph_2dst_plus1.m. The horizontal wavevectors are the dominant
     3-D Fourier scales (one member of each conjugate pair, one per horizontal
     pair); every level is S-transformed in 2-D at them; the vertical wavenumber
@@ -1318,6 +1326,7 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt):
     # without boosting bit for bit, so no second transform is needed)
     spectra, own = [], np.empty(x.shape)
     own_boosted = np.empty(x.shape) if opt["boost"] else None
+    began = perf_counter()
     for z in range(n_l):
         st = ndst(x[:, :, z], scales[:2], spacing[:2], c[:2], "full",
                   *([] if opt["boost"] else ["noboost"]))
@@ -1327,6 +1336,7 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt):
             own_boosted[:, :, z] = st["A"]
         else:
             own[:, :, z] = st["A"]
+        _progress(say, "levels transformed", z + 1, n_l, began)
 
     def partner(i):  # the levels (lower, upper) whose cospectrum belongs to i
         if i == 0:
@@ -1344,6 +1354,7 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt):
     has = np.zeros(x.shape, bool)
     zero_phase = np.zeros(x.shape, bool)  # phase difference exactly 0 (zero_phase_nan)
     index = np.arange(n_l)
+    began = perf_counter()
     for z in range(n_l):
         w = np.exp(-(((index - z) * dz) / (np.sqrt(2) * zstd)) ** 2)
         used = np.flatnonzero(w > LINK_WEIGHT_MIN)
@@ -1384,6 +1395,7 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt):
             out["wavenumber_level"][:, :, z] = k_phase
         out["wavenumber_cross_track"][:, :, z] = k_cross
         out["wavenumber_along_track"][:, :, z] = k_along
+        _progress(say, "levels linked", z + 1, n_l, began)
     if weights.size:  # own amplitude scaled back by its own level's weight, before
         own = own / weights  # any copy: a copied value keeps its source's scaling
         if opt["boost"]:

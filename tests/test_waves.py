@@ -1112,5 +1112,9 @@ def test_verbose_prints_and_changes_nothing(case, capsys):
     assert lines[0].startswith(f"--> Analysing waves: {preset}")
     assert lines[-1].startswith("--> Wave analysis done in ")
     assert any(" of " in line for line in lines[1:-1])  # (loop progress)
+    if preset in ("swath_2d", "swath_2dp1"):  # (few segments: the levels too)
+        assert any("> levels" in line for line in lines)
+    else:
+        assert not any("> levels" in line for line in lines)
     xr.testing.assert_identical(loud, quiet)  # (values, flags and attributes)
     assert "verbose" not in json.loads(loud.attrs["analysis"])["options"]
