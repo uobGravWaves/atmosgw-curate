@@ -65,7 +65,8 @@ departs from it with latitude, season and weather.
 
 Origin
 ------
-Ports of ``h2p.m`` and ``p2h.m`` (corwin365/MatlabFunctions), rewritten
+Ports of ``h2p.m`` and ``p2h.m`` (uobGravWaves/MultiInstrumentFunctions,
+``GeophysicalAndTime/``; before 2026-12 in corwin365/MatlabFunctions), rewritten
 2026-11-25 in both languages to implement the standard; the group's own code.
 
 Validation
