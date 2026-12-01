@@ -743,7 +743,7 @@ def test_q8_mls_newest_version_used_and_recorded(tmp_path):
     _write_mls(tmp_path / "2026" / new, 230.0)
     with pytest.warns(UserWarning, match="more than one matching MLS file"):
         ds = load_limb_sounders("2026-01-01", "MLS", file_path=tmp_path,
-                                original_z=True)
+                                original_z=True, mls_height="pressure")
     assert np.all(ds.temperature.values == 230)  # exact: copied, not computed
     assert ds.attrs["files_read"] == new
     assert ds.attrs["multiple_matches"] == f"2026-01-01: {old}, {new} -> used {new}"

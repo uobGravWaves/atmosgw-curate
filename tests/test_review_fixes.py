@@ -201,7 +201,8 @@ def test_mls_missing_field_screens_the_rest_and_marks_incomplete(tmp_path):
     _mls(tmp_path, status=(1, 0, 0))
     _drop_field(tmp_path / "2026" / "MLS-Aura_L2GP-Temperature_v06-04-c01_2026d001.he5",
                 "Convergence")
-    ds = load_limb_sounders("2026-01-01", "MLS", file_path=tmp_path, original_z=True)
+    ds = load_limb_sounders("2026-01-01", "MLS", file_path=tmp_path, original_z=True,
+                            mls_height="pressure")
     flag = ds.temperature_flag.values
     assert states.has_state(flag[0], "instrument_flag").all()  # (Status odd)
     assert not states.has_state(flag[1, 2:6], "instrument_flag").any()
@@ -226,7 +227,8 @@ def test_mls_each_remaining_rule_applied(tmp_path, missing):
          convergence=(1.0, 1.0, 1.04), precision=precision)
     _drop_field(tmp_path / "2026" / "MLS-Aura_L2GP-Temperature_v06-04-c01_2026d001.he5",
                 missing)
-    ds = load_limb_sounders("2026-01-01", "MLS", file_path=tmp_path, original_z=True)
+    ds = load_limb_sounders("2026-01-01", "MLS", file_path=tmp_path, original_z=True,
+                            mls_height="pressure")
     bad = states.has_state(ds.temperature_flag.values, "instrument_flag")
     # (levels 2-5: 100, 82.5, 10, 0.001 hPa, inside the useful range)
     expected = {"Status": bad[0, 2:6].all(), "Quality": bad[1, 2],
@@ -248,7 +250,7 @@ def test_mls_incomplete_marked_only_for_the_incomplete_file(tmp_path):
         times[...] = times[()] + 86400
     _drop_field(two, "Quality")
     ds = load_limb_sounders(["2026-01-01", "2026-01-02T23:59"], "MLS",
-                            file_path=tmp_path, original_z=True)
+                            file_path=tmp_path, original_z=True, mls_height="pressure")
     incomplete = states.has_state(ds.temperature_flag.values, "qc_incomplete")
     kept = np.isfinite(ds.temperature.values)
     # (the day from level 2: 1000 hPa is outside the useful range, removed in

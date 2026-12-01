@@ -216,7 +216,7 @@ def _mls(folder, status=(0, 0, 0), quality=(1.5, 1.5, 1.5), convergence=(1.0, 1.
 
 def _mls_flags(folder, **options):
     ds = load_limb_sounders("2026-01-01", "MLS", file_path=folder, original_z=True,
-                            **options)
+                            mls_height="pressure", **options)
     return ds, states.has_state(ds.temperature_flag.values, "instrument_flag")
 
 
