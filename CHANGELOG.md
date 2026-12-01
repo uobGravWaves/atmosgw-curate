@@ -5,6 +5,8 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- `.python-version` (3.12) so `uv sync` does not pick Python 3.14, for which
+  `mat-io` has no ready-made builds; README note. [Claude]
 - New (preliminary): `analyse_waves(ds, "swath_3d" | "swath_2dp1" | "swath_2d")`
   for detrended nadir swaths (3-D S-transform; 2-D per level with the vertical
   wavenumber from the phase difference between levels, after `nph_2dst_plus1`;

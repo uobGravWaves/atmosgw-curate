@@ -605,9 +605,10 @@ in the same run) the `limb_1d` unflagged shares were 99.7 % (HIRDLS,
 30.9 %, median `Lh` 1,442 and 2,158 km, and `limb_1d` amplitudes 1.37 / 1.82
 and 1.39 / 1.79 K; the other rows are unchanged.
 
-The clean defaults and the `matlab` set choose the same voice at every point
-on both days (wavenumber identical to 1e-6): they differ only in the boosted
-amplitude of `limb_1d`. Fraction of unflagged pairs with a positive
+The clean defaults and the `matlab` set choose the same voice at 99.97 % or more of
+points on both days (wavenumber identical to 1e-6; rechecked 2026-12-01, where
+an earlier version of this note said every point): otherwise they differ only
+in the boosted amplitude of `limb_1d`. Fraction of unflagged pairs with a positive
 `wavenumber_link`: 0.44 (HIRDLS), 0.49 (SABER).
 
 ### Nadir swaths (`swath_3d`, `swath_2dp1`, `swath_2d`; new and preliminary)
