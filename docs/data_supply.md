@@ -147,7 +147,9 @@ netCDF file declares.
   (e.g. `SOFIE_Level2_2007152_01.3.nc`).
 - Variables: [events x altitudes] `Temperature` (K), `Pressure` (mbar);
   `Altitude` (km, one set); per event `Latitude_83km`, `Longitude_83km`,
-  `Time_UT` (hours of the day; the files say "msec"); `missing_value` -1e24.
+  `Time_UT` (hours of the day; the files say "msec") and `Date` (yyyyddd, the
+  event's own day, which is the next day's for the last event of some files:
+  Q22); `missing_value` -1e24.
 - Checked: Level 2 V1.3 (DP_Version 01.3).
 - Provenance: GATS Inc. for the SOFIE team (https://sofie.gats-inc.com).
 

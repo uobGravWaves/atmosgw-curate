@@ -825,6 +825,30 @@ def test_sofie_time_ut_is_hours():
     assert "hours" in ds.time.attrs["comment"]
 
 
+def test_q22_sofie_last_event_on_the_day_of_its_date_field():
+    # The file named for 2007-06-05 (2007156) ends with an event whose Date is
+    # 2007157 (the next day): its time is on 06-06, and a request for 06-06
+    # finds it in the file named for 06-05 (Q22).
+    _data_or_skip("SOFIE")
+    from atmosgw.curate.paths import dataset_dir
+    from atmosgw.curate.readers import find_files, read_netcdf
+
+    found = find_files(dataset_dir("SOFIE"), "Level2_2007156")
+    if not found:
+        pytest.skip("no SOFIE file for 2007-06-05")
+    file = read_netcdf(found[0], ["Date", "Time_UT"])
+    assert np.all(file["Date"][:-1] == 2007156) and file["Date"][-1] == 2007157
+    last = np.datetime64("2007-06-06") + np.timedelta64(
+        round(file["Time_UT"][-1] * 3600e3), "ms")
+    kwargs = {"original_z": True, "keep_outliers": True, "date_warning": False}
+    before = load_limb_sounders("2007-06-05", "SOFIE", **kwargs)
+    after = load_limb_sounders("2007-06-06", "SOFIE", **kwargs)
+    assert before.sizes["profile"] == file["Date"].size - 1  # (the last is not here)
+    assert before.time.values.max() < np.datetime64("2007-06-06")
+    near = np.abs(after.time.values[:, 0] - last) < np.timedelta64(1, "s")
+    assert near.sum() == 1  # (the file's last event, found for the day it is on)
+
+
 def test_hirdls_unknown_additional_var_is_refused():
     # was a misleading size error, or NaN passed through with ignore_non_modal
     _hirdls_or_skip()
