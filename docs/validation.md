@@ -702,13 +702,13 @@ small phase differences are flagged and keep their values.
 Known answers for the two amplitudes (`tests/test_waves.py`, synthetic; the
 limits are stated beside each test). A plane wave filling the domain: the unboosted
 amplitude is 0.994-1.000 and the boosted 0.994-1.021 of the true one in `limb_1d`
-and in `limb_pairs` (both profiles; covarying 0.995-1.000); in the clean swath
+(`limb_pairs`, unboosted only: 0.994-1.000 for both profiles, covarying 0.995-1.000); in the clean swath
 presets the unboosted one is 1.0000004 (3-D) or 1.00005 (2D+1, 2-D) and the boosted
 1 +- 2e-7. A compact packet (Gaussian envelope, FWHM 1.5 cycles): the unboosted
 amplitude reads 0.55 (`limb_1d`), 0.53 (`swath_3d`) and 0.66 (`swath_2dp1`,
 `swath_2d`) of the true peak amplitude, the boosted 0.72, 0.69 and 0.78, so neither
 reaches it and the unboosted one is the lower bound. Noise only (fixed seed): boosted
-over unboosted has median 1.4 (`limb_1d`), 1.6 (pairs), 2.4 (`swath_3d`), 1.5
+over unboosted has median 1.4 (`limb_1d`), 2.4 (`swath_3d`), 1.5
 (`swath_2dp1`, `swath_2d`), and exceeds 1 at 86-98 % of the points, which is why a
 detection must use `amplitude_voice`. The same wave alone and with a second strong
 wave elsewhere in the array: in `limb_1d` the unboosted amplitude at the wave changes
@@ -733,9 +733,7 @@ off):
 | median `amplitude_voice` / `amplitude_boosted`, `limb_1d` (unflagged) | 1.38 / 1.82 K | 1.40 / 1.79 K |
 | boosted / voice, `limb_1d`: median (5-95 %) | 1.37 (0.77-1.94) | 1.31 (0.75-1.83) |
 | the same in the quietest / strongest tenth of the points (by voice amplitude), median | 1.45 / 1.35 | 1.35 / 1.29 |
-| median `amplitude_voice` / `amplitude_boosted`, `limb_pairs` first profile (unflagged) | 1.18 / 1.67 K | 1.26 / 1.73 K |
-| boosted / voice, `limb_pairs` first profile: median (5-95 %) | 1.45 (0.80-2.17) | 1.38 (0.78-2.03) |
-| the same in the quietest / strongest tenth, median | 1.66 / 1.36 | 1.57 / 1.30 |
+| median `amplitude_voice` of `limb_pairs`, first profile (unflagged; there is no boosted pair amplitude) | 1.18 K | 1.26 K |
 
 With the mask on (`mask_tropopause_kink=True`, the 0.7.0 default; reproduced
 in the same run) the `limb_1d` unflagged shares were 99.7 % (HIRDLS,
@@ -761,9 +759,10 @@ the new `amplitude_voice` (clean set, and every pairs case) or the new
 code: every variable the same bit for bit in the clean set; in the `matlab` set the
 voice and flags are the same, and the `limb_1d` phase (taken from the boosted voice,
 as MATLAB) differs at 17 % of the points (both instruments) by up to 4.8e-7 rad
-(float32 rounding). The pair boosted amplitudes use the voice the cospectrum
-chooses and ndst's two boosting steps (checked against ndst on its own dominant
-voice in `tests/test_waves.py`); there is no MATLAB counterpart to compare with.
+(float32 rounding). `limb_pairs` returns exactly the variables and values it did
+before, whatever `boost` is: boosting is defined for a profile's own dominant voice
+only, and the voice the cospectrum chooses differs from it at a large share of the
+levels (a reviewer measured 38 %), so no boosted pair amplitude is reported.
 
 How the unboosted amplitude is obtained with boosting on (measured on 300 HIRDLS
 profiles, AIRS granule 53 levels 20-60 km in 2-D and 3-D): dividing the boosted
@@ -773,7 +772,7 @@ data, but it gives 0/0 where the voice is 0 and not the unboosted phase (17 % of
 phases differ by up to 4.8e-7 rad), so the clean set's phases would no longer be bit
 for bit those of a run without boosting. A second `noboost` call gives them exactly
 and costs one more transform: `limb_1d` 16 s -> 32 s (HIRDLS, 5,553 profiles), 3.8 s
--> 8.0 s (SABER); `limb_pairs` 16 s -> 20 s, 4.3 s -> 5.1 s (HIRDLS, SABER); the
+-> 8.0 s (SABER); `limb_pairs` is unchanged; the
 boosting itself costs nothing measurable (3-D granule: 4.1 s without, 4.2 s with).
 The second call is used for `limb_1d`, `swath_3d` and `swath_2d`; `swath_2dp1` takes its
 unboosted own amplitude from the spectra it holds (the largest `abs`, bit for bit

@@ -714,10 +714,9 @@ wp.wavenumber_link                                   # horizontal, along the pai
 - Amplitudes (two, always named): `amplitude_voice` is the amplitude of the
   chosen voice, never boosted; `amplitude_boosted` (with `boost_factor`, their
   ratio) is ndst's boosted amplitude of the same voice, present unless
-  `boost=False`. See "Which amplitude" below. Pairs also have
-  `amplitude_covarying` (never boosted); `amplitude_voice` and
-  `amplitude_boosted` are those of the first profile of the pair, the `_b`
-  variables those of the second. There is no combined best estimate.
+  `boost=False`. See "Which amplitude" below. Pairs have no boosted amplitude:
+  `amplitude_voice` is that of the first profile of the pair, `amplitude_voice_b`
+  of the second, and `amplitude_covarying` is the cospectrum's (all never boosted). There is no combined best estimate.
 - Nothing is set to NaN because a test failed: `wave_flag` is a bit mask
   (pair too far or late, too few linked levels, phase difference too small,
   input missing or filled, no peak, not analysed). To mask as MATLAB does:
@@ -756,14 +755,18 @@ then reported in two ways.
 Use `amplitude_boosted` for the amplitude of an isolated wave. Use
 `amplitude_voice` for anything that decides whether a wave is present (a
 threshold, a detection, a mask): noise alone gives a boosted amplitude above the
-voice amplitude at most points (median 1.4 to 2.4 times in the tests). Wavenumbers,
-phases, the chosen voice and flags do not depend on `boost`; `boost=False` omits
-`amplitude_boosted` and `boost_factor` and changes nothing else. The covarying and
-linked amplitudes (`limb_pairs`, `swath_2dp1`) are never boosted. In
-`limb_pairs`, `amplitude_boosted` and `amplitude_boosted_b` boost the voice that the
-cospectrum chooses in each profile, by ndst's two steps applied to that voice
-(PRELIMINARY: ndst boosts only its own dominant voice). With `height_scaling` both
-amplitudes are divided by the same weights.
+voice amplitude at most points (median 1.4 to 2.4 times in the tests).
+Wavenumbers and the chosen voice never depend on `boost`; in the `matlab` set the
+phase comes from the boosted call and differs from the unboosted one by float32
+rounding (up to 5e-7 rad); a point is also flagged where the boosted amplitude is 0
+or NaN, so flags can differ from a `boost=False` run in such degenerate cases (none
+on the real data checked). `boost=False` omits `amplitude_boosted` and
+`boost_factor`. The covarying and linked amplitudes (`limb_pairs`, `swath_2dp1`)
+are never boosted. `limb_pairs` has no boosted amplitude at all and `boost` has no
+effect there: boosting is defined for a profile's or field's own dominant voice
+only, and the voice the cospectrum chooses is often not the profile's dominant one;
+for a boosted amplitude of the same profiles use `limb_1d`. With `height_scaling`
+both amplitudes are divided by the same weights.
 
 ## Waves in nadir swaths (new and preliminary)
 

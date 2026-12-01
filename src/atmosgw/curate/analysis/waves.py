@@ -56,10 +56,10 @@ option                 clean | matlab         meaning
                                               default); or an array
 ``min_wavelength_km``  None | None            shortest / longest vertical
 ``max_wavelength_km``  None | None            wavelength kept (MinLz, MaxLz)
-``boost``              True | True            also report the boosted amplitude
-                                              (``amplitude_boosted``, see
+``boost``              True | True            ``limb_1d``: also report the boosted
+                                              amplitude (``amplitude_boosted``, see
                                               "Amplitudes" below); False omits it.
-                                              ``amplitude_voice`` never depends on it
+                                              No effect on ``limb_pairs``
 ``drop_first_scale``   False | pairs: True    ``limb_pairs``: ignore the first
                                               (longest) scale, as MATLAB's
                                               "drop modal frequency"
@@ -93,9 +93,9 @@ uint16.
 - ``amplitude_voice`` (units of the input): ``abs(S)`` of the dominant voice, never
   boosted, in every preset and option set. Pairs: of the first profile of the pair;
   ``amplitude_voice_b``: of the second.
-- ``amplitude_boosted`` (with ``boost``; pairs: ``amplitude_boosted_b`` for the second
-  profile) and ``boost_factor`` (``amplitude_boosted / amplitude_voice``; NaN where
-  the voice amplitude is 0 or NaN): the boosted amplitude of the same voice. See
+- ``amplitude_boosted`` (``limb_1d`` with ``boost``; not in ``limb_pairs``) and
+  ``boost_factor`` (``amplitude_boosted / amplitude_voice``; NaN where the voice
+  amplitude is 0 or NaN): the boosted amplitude of the same voice. See
   "Amplitudes" below. Their attributes ``amplitude_kind`` ("voice", "boosted") and
   ``comment`` say what each is.
 - ``amplitude_covarying`` (pairs): ``sqrt(abs(S_a conj(S_b)))``, the geometric
@@ -139,8 +139,12 @@ the level spacing range, and the scales).
 Amplitudes: ``amplitude_voice`` and ``amplitude_boosted``
 ---------------------------------------------------------
 The dominant voice is chosen first, with no boosting, and is the same whether
-``boost`` is on or off (wavenumbers, phases and flags do not depend on it). Its
-amplitude is reported in two ways, neither of which replaces the other:
+``boost`` is on or off: wavenumbers and the chosen voice never depend on it. In the
+``matlab`` set the phase comes from the boosted call and differs from the unboosted
+one by float32 rounding (up to 5e-7 rad); a point is also flagged where the boosted
+amplitude is 0 or NaN, so flags can differ from a ``boost=False`` run in such
+degenerate cases (none on the real data checked). The amplitude is reported in two
+ways, neither of which replaces the other:
 
 - ``amplitude_voice``: ``abs`` of the voice. For a compact wave packet it is a
   lower bound of the amplitude (a packet of 1.5 cycles reads 0.5 to 0.65 of the
@@ -167,10 +171,11 @@ used. ``swath_2dp1``: the level's own unboosted amplitude is the largest ``abs``
 the spectra it already holds (ndst's unboosted ``A`` exactly), the boosted one is
 ndst's ``A`` of the same call; the linked-level and covarying amplitudes come from
 the (unboosted) spectra. ``limb_pairs``: ``amplitude_voice``, ``amplitude_voice_b`` and
-``amplitude_covarying`` come from the unboosted spectra in both option sets, as
-before; ``amplitude_boosted`` and ``amplitude_boosted_b`` apply ndst's two steps to
-the voice of each profile at the cospectrum's peak (PRELIMINARY: ndst boosts only
-its own dominant voice), over the zero-padded levels as ndst does. An amplitude that
+``amplitude_covarying`` come from the unboosted spectra in both option sets and there
+is no boosted amplitude: boosting is defined for a profile's or field's own dominant
+voice only, and the voice the cospectrum chooses is often not that (and depends on the
+partner profile); ``boost`` has no effect. For a boosted amplitude of the same
+profiles use ``limb_1d``. An amplitude that
 is 0 or NaN is flagged ``no_peak`` (values kept). With a height scaling (swaths) both
 amplitudes are divided by the same weights.
 
@@ -430,9 +435,8 @@ import warnings
 from importlib.metadata import PackageNotFoundError, distribution, version
 
 import numpy as np
-import scipy.fft
 import xarray as xr
-from ndst import guided_fourier_scales, ndst, nph_hilbertmask
+from ndst import guided_fourier_scales, ndst
 
 from atmosgw.curate import __version__
 from atmosgw.curate.analysis.detrend import REGULAR_GRID_TOLERANCE, _spacing_spread
@@ -624,14 +628,12 @@ def _choose_voices(opt, n_lev):
 def _transform(tp, dz, scales, opt, boost):
     """ndst of one zero-padded profile (n_lev,), or None if it is not analysed.
     Returns a dict with ST [scale x level] (complex64), freqs [scale]
-    (km^-1), the dominant voice's C, A, F1 [level] (boosted if boost), and ST_pad
-    [scale x padded level] and x_pad (the padded input), for _boost_voice."""
+    (km^-1) and the dominant voice's C, A, F1 [level] (boosted if boost)."""
     pad, n_lev = int(opt["pad"]), tp.size
     n_valid = np.count_nonzero(np.abs(tp) > 0)
     if not np.isfinite(dz) or n_valid < opt["min_valid_levels"]:
         return None
-    x_pad = np.pad(tp, pad)
-    args = [x_pad, scales, [dz], [opt["c"]]]
+    args = [np.pad(tp, pad), scales, [dz], [opt["c"]]]
     if not boost:
         args.append("noboost")
     if opt["min_wavelength_km"] is not None:
@@ -641,8 +643,7 @@ def _transform(tp, dz, scales, opt, boost):
     st = ndst(*args)
     cut = slice(pad, pad + n_lev)  # remove the zero-padding
     return {"ST": st["ST"][:, cut], "freqs": np.asarray(st["freqs"])[0],
-            "C": st["C"][0, cut], "A": st["A"][0, cut], "F1": st["F1"][0, cut],
-            "ST_pad": st["ST"], "x_pad": x_pad}
+            "C": st["C"][0, cut], "A": st["A"][0, cut], "F1": st["F1"][0, cut]}
 
 
 def _positive(a):
@@ -656,27 +657,6 @@ def _ratio(boosted, voice):
     with np.errstate(divide="ignore", invalid="ignore"):
         return np.where(voice > 0, np.asarray(boosted, dtype=np.float64) / voice,
                         np.nan)
-
-
-def _boost_voice(voice, x):
-    """ndst's Hilbert boosting of a given 1-D voice field (for limb_pairs, where the
-    voice is chosen by the cospectrum, not by ndst). voice: complex64 (n,) over the
-    zero-padded profile; x: the padded input (n,). Two steps, as ndst: (1) voice is
-    multiplied by one number so that its mean abs equals the mean abs of the input's
-    analytic signal h (the means over all n points, padding included); (2) the
-    amplitude is sqrt(abs(voice scaled) * abs(h)). Returns float32 (n,). Same
-    arithmetic as ndst (checked against it on its own dominant voice in the tests)."""
-    data = (np.asarray(x, dtype=np.float64) - np.mean(x)).reshape(1, -1)
-    spec = scipy.fft.fftn(data, workers=-1)
-    spec = (spec + np.conj(np.roll(np.flip(spec), 1, axis=(0, 1)))) * 0.5
-    h = scipy.fft.ifftn(spec * nph_hilbertmask(spec.shape), workers=-1)[0]
-    h_mean = np.nanmean(np.abs(h))
-    voice_mean = np.nanmean(np.abs(voice).astype(np.float64)).astype(np.float32)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        scaled = voice * np.float32(np.float32(h_mean) / voice_mean)
-        covarying = np.sqrt(scaled * np.conj(h).astype(np.complex64))
-        scaled = scaled * (np.abs(covarying) / np.abs(scaled))
-    return np.abs(scaled)
 
 
 # supporting functions: limb_1d
@@ -734,12 +714,8 @@ def _pairs(data, scales, opt):
     tp, missing = data["tp"], data["missing"]
     n_prof, n_lev = tp.shape
     n_pair = max(n_prof - 1, 0)
-    names = ["amplitude_voice", "amplitude_voice_b"]
-    if opt["boost"]:
-        names += ["amplitude_boosted", "amplitude_boosted_b", "boost_factor",
-                  "boost_factor_b"]
-    names += ["amplitude_covarying", "wavenumber_level", "phase_difference",
-              "wavenumber_link"]
+    names = ("amplitude_voice", "amplitude_voice_b", "amplitude_covarying",
+             "wavenumber_level", "phase_difference", "wavenumber_link")
     out = {n: np.full((n_pair, n_lev), np.nan) for n in names}
     flag = np.zeros((n_pair, n_lev), dtype=FLAG_DTYPE)
 
@@ -778,11 +754,6 @@ def _pairs(data, scales, opt):
         out["amplitude_voice"][p] = np.abs(s_a)
         out["amplitude_voice_b"][p] = np.abs(s_b)
         out["amplitude_covarying"][p] = np.sqrt(np.abs(s_a * np.conj(s_b)))
-        if opt["boost"]:  # each profile's chosen voice, boosted (padded levels)
-            boosted = _boost_pair_voices(spec_a, spec_b, opt)
-            out["amplitude_boosted"][p], out["amplitude_boosted_b"][p] = boosted
-            out["boost_factor"][p] = _ratio(boosted[0], out["amplitude_voice"][p])
-            out["boost_factor_b"][p] = _ratio(boosted[1], out["amplitude_voice_b"][p])
         out["wavenumber_level"][p] = np.where(has_peak, spec_a["freqs"][peak], np.nan)
         # phase of b minus phase of a (the voices are not conjugated)
         dphi = np.angle(np.conj(s_a) * s_b).astype(np.float64)
@@ -810,22 +781,6 @@ def _pairs(data, scales, opt):
     out["time"] = time[:-1] + (time[1:] - time[:-1]) // 2
     out["altitude"] = 0.5 * (data["altitude"][:-1] + data["altitude"][1:])
     return out
-
-
-def _boost_pair_voices(spec_a, spec_b, opt):
-    """The boosted amplitudes (profile a, profile b; float32 [level]) of the voices the
-    cospectrum chooses. The choice is made on the zero-padded levels exactly as on the
-    levels kept (the argmax is per level), so the boosting sees the whole padded
-    voice field, as ndst's."""
-    n_pad = spec_a["ST_pad"].shape[1]
-    pad = int(opt["pad"])
-    cut = slice(pad, n_pad - pad)
-    size = np.abs(spec_a["ST_pad"] * np.conj(spec_b["ST_pad"])).astype(np.float64)
-    if opt["drop_first_scale"]:
-        size[0] = -1.0
-    peak, level = np.argmax(size, axis=0), np.arange(n_pad)
-    return tuple(_boost_voice(spec["ST_pad"][peak, level], spec["x_pad"])[cut]
-                 for spec in (spec_a, spec_b))
 
 
 def _midpoint(lat1, lon1, lat2, lon2):
@@ -885,10 +840,7 @@ def _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, dims):
                               "not boosted", units),
         "amplitude_boosted": ("amplitude of the dominant voice, Hilbert-boosted",
                               units),
-        "amplitude_boosted_b": ("amplitude of the dominant voice, second profile, "
-                                "Hilbert-boosted", units),
         "boost_factor": ("amplitude_boosted / amplitude_voice", "1"),
-        "boost_factor_b": ("amplitude_boosted_b / amplitude_voice_b", "1"),
         "amplitude_covarying": ("sqrt(abs(S_a conj(S_b))) at the cospectrum peak",
                                 units),
         "wavenumber_level": ("vertical wavenumber of the dominant voice, "

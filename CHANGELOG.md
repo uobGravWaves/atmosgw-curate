@@ -12,12 +12,12 @@ reference outputs.
   on by default (`boost=False` omits both). In the `matlab` set the MATLAB
   amplitude `A` is therefore in `amplitude_boosted` (it was `amplitude_voice`),
   with the same numbers; in the clean set `amplitude_voice` is unchanged.
-  `limb_pairs` gains `amplitude_boosted`, `amplitude_boosted_b`, `boost_factor`
-  and `boost_factor_b` (the voice chosen by the cospectrum, boosted by ndst's two
-  steps); its covarying and `amplitude_voice`/`_b` values are unchanged.
-  Wavenumbers, phases, the chosen voice and flags are unchanged on the real data
-  checked (a point where either amplitude is 0 or NaN is also flagged). The
-  `amplitude_kind`
+  `limb_pairs` is unchanged: no boosted amplitude (boosting is defined for a
+  profile's own dominant voice only; use `limb_1d`), and `boost` has no effect
+  there. Wavenumbers and the chosen voice never depend on `boost`; in the `matlab`
+  set the phase comes from the boosted call (float32 rounding from the unboosted
+  one, up to 5e-7 rad), and a point is also flagged where an amplitude is 0 or
+  NaN (no flag changed on the real data checked). The `amplitude_kind`
   attribute is now "voice" or "boosted" for every amplitude variable, with a
   `comment`, and the `analysis` record has `boost`. See `docs/usage.md`.
 - Changed (behaviour change, Q23): MLS altitudes, and so MLS values on the
