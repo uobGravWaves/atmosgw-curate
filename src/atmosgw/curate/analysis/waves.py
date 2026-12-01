@@ -1,11 +1,15 @@
 """
-Measure waves in detrended limb profiles with the Stockwell transform (preliminary).
+Measure waves in detrended limb profiles and nadir swaths with the Stockwell
+transform (preliminary).
 
 ``analyse_waves(ds, preset)`` takes the output of ``analysis.detrend`` and
 S-transforms each profile along ``level`` with the ``ndst`` package, then
 measures the dominant wave at every level: its amplitude and its vertical
 wavenumber and, for the adjacent-profile pairs of Alexander et al. (2008), the
-horizontal wavenumber along the line between the two profiles. It is signal
+horizontal wavenumber along the line between the two profiles. For nadir swaths
+(``swath_3d``, ``swath_2dp1``, ``swath_2d``, see "Nadir swaths" below) it
+transforms each along-track segment over (along_track, cross_track, level) or
+level by level and measures the dominant wave at every point. It is signal
 processing only: no gravity, buoyancy frequency, density, east/north rotation
 or upward-propagation sign flip. Wavenumbers are reported as measured, as
 1/wavelength in km^-1; turning them into wavelengths, directions, energy and
@@ -16,7 +20,7 @@ Inputs and outputs
 ``analyse_waves(ds, preset, var=None, **options)`` -> a new ``xarray.Dataset``
 (the input is not altered).
 
-``ds``: a "profile" Dataset (dimensions ``profile``, ``level``) holding
+Limb presets. ``ds``: a "profile" Dataset (dimensions ``profile``, ``level``) holding
 ``<var>_perturbation`` and its flag from ``detrend`` (``fill_nan="zero",
 fill_ends=True`` reproduces what MATLAB does before its transform), and
 ``altitude``. ``limb_pairs`` also needs ``latitude``, ``longitude``, ``time``.
@@ -143,6 +147,170 @@ Differences from MATLAB (``options="matlab"`` removes those under "set")
 - Not reproduced: ``PadandTaper``, ``NPeaks`` above 1, ``FullST``, the height
   regularisation and the detrending (use ``detrend``).
 
+Nadir swaths: ``swath_3d``, ``swath_2dp1``, ``swath_2d`` (PRELIMINARY)
+----------------------------------------------------------------------
+``ds``: a "swath" Dataset (dimensions ``along_track``, ``cross_track``,
+``level``) on its regular grid, with ``<var>_perturbation`` and its flag from
+``detrend`` (use ``fill_nan="zero", fill_ends=True``: the transform cannot take
+NaN), ``altitude`` (one height per level), ``distance_along``,
+``distance_cross`` (km) and ``segment``. Spacing is the mean step of those
+coordinates (along track within a segment, which restarts it). A ValueError is
+raised, as for limb, if the spacing along a dimension that is transformed or
+linked across (along and cross track always; ``level`` for ``swath_3d`` and
+``swath_2dp1``) varies by 1 % or more (the test of ``detrend``), if a
+coordinate is missing or descending, or if there are fewer than 2 cross-track
+points or 2 (``swath_2dp1``: 3) levels. Nothing is regridded or filled: NaN and
+``filled`` values are zero in the transform and flagged. Each segment (a run of
+equal ``segment``) is transformed on its own, with its own scales; one with
+fewer than ``min_segment_rows`` rows is not analysed (flag 32, NaN).
+
+- ``"swath_3d"``: the 3-D transform over (cross_track, along_track, level) at
+  the ``n_scales`` strongest 3-D Fourier components (ndst's guided mode, chosen
+  with ``ndst.guided_fourier_scales``); the voice with the largest amplitude at
+  each point is the wave: amplitude, three wavenumbers, phase.
+- ``"swath_2dp1"``: after nph_2dst_plus1.m. The horizontal wavevectors are the
+  3-D Fourier scales as above, one per horizontal pair (the strongest first;
+  horizontal wavelength limits applied after). Each level is S-transformed in
+  2-D at them (``ndst``, ``full``). The cospectrum of the level below and the
+  level above (``S_a conj(S_b)``; at the lowest and highest level the two
+  nearest) is averaged over levels with a Gaussian weight in height (FWHM
+  ``dz / c`` of the vertical, 2.355 standard deviations; weights of 0.2 or less
+  dropped; sum 1; single precision), and its largest peak chooses the horizontal
+  wavevector. The vertical wavenumber is the phase difference over ``2 dz``.
+- ``"swath_2d"``: each level on its own, 2-D, at its ``n_scales`` strongest 2-D
+  Fourier components: amplitude, the two horizontal wavenumbers, phase. No
+  vertical information; levels are not linked, so the level spacing is not
+  checked.
+
+Axis order: MATLAB's arrays are XT x AT x Z, (cross_track, along_track, level);
+the Dataset's are (along_track, cross_track, level). The transforms run on
+MATLAB's order, so ndst's F1 is the cross-track, F2 the along-track and F3 the
+vertical frequency, and its column-major tie rules (which member of a conjugate
+pair, which of two equal peaks) are MATLAB's. Per-dimension options and the
+spacing are given and recorded in the Dataset's order. Outputs are on the
+input's (along_track, cross_track, level) with its coordinates and
+``latitude``, ``longitude``, ``time``, ``altitude``, ``distance_along``,
+``distance_cross``, ``segment``, ``granule``, ``granule_day`` where it has them.
+
+Options (clean | matlab; a value per dimension is one number or three, in the
+order along_track, cross_track, level):
+
+=======================  ======================  =================================
+option                   clean | matlab          meaning
+=======================  ======================  =================================
+``c``                    0.25 | 0.25             Gaussian window parameter (STc)
+``n_scales``             1000 | 1000             number of Fourier components
+                                                 analysed (NScales)
+``min_wavelength_km``    None | None             shortest / longest wavelength
+``max_wavelength_km``    None | None             kept, per dimension (2D+1: only
+                                                 the horizontal two, applied to
+                                                 the scales of the 3-D Fourier
+                                                 pairs; as MATLAB)
+``boost``                False | True            ndst's Hilbert amplitude boosting
+                                                 (``amplitude_voice``; the cospectra
+                                                 never use it); MATLAB's default
+``height_scaling``       None | "matlab" (3d)    off; "matlab": the scale height
+                                                 of gwanalyse_airs_3d.m at
+                                                 ``height_reference_km``; a scale
+                                                 height in km; or an array of one
+                                                 weight per level. The input is
+                                                 multiplied by exp(-(z - z_ref) /
+                                                 (2 H)) (or the weights) and the
+                                                 amplitudes divided by them after.
+                                                 gwanalyse_airs_3d.m scales on its
+                                                 3-D route only: None | None for
+                                                 ``swath_2dp1``. Not for ``swath_2d``
+``height_reference_km``  42 | 42                 z_ref of the scaling
+``vertical_sign``        "phase" | "fft"         ``swath_2dp1``: the sign of
+                                                 ``wavenumber_level`` from the
+                                                 measured phase difference, or
+                                                 (MATLAB, lines 368-370) from the
+                                                 3-D Fourier scale (always +)
+``copy_top_level``       False | True            ``swath_2dp1``: the top level
+                                                 takes every value but
+                                                 ``phase_difference`` from the one
+                                                 below (MATLAB lines 431-434)
+``zero_phase_nan``       False | True            ``swath_2dp1``: a phase difference
+                                                 of exactly 0 becomes NaN, and so
+                                                 does ``wavenumber_level`` (MATLAB
+                                                 line 341); the point is flagged 16
+``min_segment_rows``     4 | 4                   segments shorter than this are
+                                                 not analysed (at least 2)
+=======================  ======================  =================================
+
+Output variables, on (along_track, cross_track, level), float32 (computed in
+float64 and, as ndst, partly single precision), ``wave_flag`` uint16:
+
+- ``amplitude_voice`` (units of the input): ``abs(S)`` of the dominant voice
+  (``swath_2dp1``: of the level itself, the voice with the largest amplitude at
+  the 3-D scales, as MATLAB's A); attributes ``amplitude_kind`` and
+  ``amplitude_scaled_back`` ("yes" if ``height_scaling`` is on, with
+  ``height_scaling`` describing it). ``swath_2dp1`` also has
+  ``amplitude_voice_a`` and ``amplitude_voice_b`` (the levels below and above
+  at the peak's wavevector, each divided by its own level's weight),
+  ``amplitude_covarying`` (``sqrt(abs(averaged cospectrum))`` at the peak,
+  divided by the geometric mean of the two weights: for a height scaling that is
+  an exponential this is exact for the level, otherwise approximate).
+- ``wavenumber_along_track``, ``wavenumber_cross_track`` (km^-1): 1/wavelength
+  along that dimension, signed as measured: positive where the phase increases
+  with the dimension's index (distance). ``wavenumber_level``: ``swath_3d``:
+  positive by construction (ndst keeps the Fourier component with a positive
+  vertical wavenumber; a wave tilting the other way comes out with both
+  horizontal signs reversed). ``swath_2dp1``: ``phase_difference / (2 pi 2 dz)``,
+  signed as measured (positive: phase increases with height).
+- ``phase`` (``swath_3d``, ``swath_2d``, rad): phase of the voice.
+- ``phase_difference`` (``swath_2dp1``, rad, [-pi, pi]): phase of the level above
+  (b) minus the level below (a) at the peak, ``angle(conj(S_a conj(S_b)))``: PRELIMINARY
+  sign, as stage 1's pairs (b above a). MATLAB's ``Ph`` is the opposite
+  (a minus b).
+- ``wave_flag``: the bits above, with these meanings here: 8 the point's own
+  input is missing or ``filled`` (neighbours are not checked); 16 no peak (the
+  amplitude is 0: nothing in the segment or level, or in ``swath_2dp1`` the
+  averaged cospectrum is 0; wavenumbers and phases NaN there, ``amplitude_voice``
+  kept); also set where ``amplitude_voice`` itself is NaN or exactly 0 (and, with
+  ``zero_phase_nan``, where the phase difference is exactly 0), so every NaN
+  amplitude is flagged; 32 not analysed (segment too short, no scale, or a level
+  with none: all values NaN). Bits 1, 2 and 4 (links between profiles) are not used. A
+  value is never removed because a test failed.
+- Attributes: ``format`` "wave_record_swath" (PRELIMINARY name), ``analysis``
+  (JSON: option set, every option, spacing, height scaling, per-segment rows and
+  numbers of scales, ndst and package versions).
+
+Sign convention (PRELIMINARY). 3-D and 2-D voices are built from the half of the
+spectrum with a positive last-axis wavenumber, so their phase advances along
+the positive frequencies of ``F``, and ``swath_3d`` and ``swath_2d`` report
+them as they are. A 2-D voice at a scale whose along-track component is
+negative, however, runs as the opposite wavevector. In ``swath_2dp1`` the
+horizontal scales come from the 3-D components and can be of either sign, so
+with ``vertical_sign="phase"`` the horizontal wavevector is reported with the
+sign of the member whose phase is measured (positive along track), and
+``wavenumber_level`` then carries the tilt of the wave: a plane wave
+cos(k.x + l.y - m z) is (k, l, -m), and cos(k.x + l.y + m z) is (k, l, +m),
+for l > 0. With ``"fft"`` (MATLAB) the horizontal wavevector is the scale's and
+the vertical one is +|m|: the same wave is then (-k, -l, +m).
+
+Differences from MATLAB (``options="matlab"`` removes those under "set"):
+- Where nothing could be selected MATLAB sets ``Ph`` NaN (where it is exactly
+  0) and gives ``F1``, ``F2`` the first scale; here every wavenumber and phase
+  is NaN and the flag says 16 (MATLAB's exact-zero rule for ``Ph`` and ``F3``
+  alone is the option ``zero_phase_nan``).
+- Wavenumbers are reported as wavenumbers, not through ``k``, ``l``, ``m`` with
+  east/north rotation, and ``kh``; no wave mask (``bettermask``).
+- Set: ``boost``, ``vertical_sign``, ``copy_top_level``, ``zero_phase_nan``,
+  ``height_scaling`` (table above); everything else is the same in both sets.
+- The scales come from ``guided_fourier_scales``: of each conjugate pair of the
+  3-D FFT the one with the lower column-major index (positive vertical), ordered
+  by amplitude, ties in index order, as ndst's corrected mask (change A1 of
+  ndst's docs/validation.md), where nph_ndst.m found the pairs by sorting
+  |imag F|. This changes which voice is the largest at near-ties (see
+  docs/validation.md, "Nadir swaths").
+- MATLAB spacing: ``gwanalyse_airs_3d`` takes the along-track spacing from the
+  first cross-track column of the geolocation; here it is the grid's
+  ``distance_along`` (the loader's), so wavenumbers differ by that ratio for the
+  same scale.
+- ``ZRange``: choose the levels before the call (``isel``); MATLAB's extra
+  levels are not used by the transforms.
+
 Science
 -------
 - Stockwell transform with the Gaussian window of ``c`` and its voices: see
@@ -158,49 +326,72 @@ Science
   wave's horizontal direction only in projection; the result is a projection.
 - The voice amplitude of a plane wave is not exactly its amplitude (the window
   retains part of it); the tests state the retention found.
+- Swaths: the 3-D and 2-D voices, their windows and the amplitude boosting are
+  ndst's (above). The 2D+1 vertical wavenumber is the phase of the cospectrum
+  of the two linked levels over twice the level spacing, ``k = dphi / (2 pi 2
+  dz)``, so it is unambiguous only below ``1 / (4 dz)`` (a wavelength above
+  ``4 dz``); aliased phase differences are not detected. The Gaussian weights
+  (FWHM = ``dz / c`` of the vertical, 2.355 standard deviations, cut at 0.2) and
+  the single-precision accumulation are nph_2dst_plus1.m's, kept for the match.
+  The height scaling ``exp(-(z - z_ref) / (2 H))`` removes the growth of a wave
+  amplitude as the square root of the inverse density (scale height H); the
+  default scale height of the ``matlab`` set is gwanalyse_airs_3d.m's piecewise
+  H from pressure levels (UNVERIFIED against the US Standard Atmosphere), 7.29
+  km at 42 km. The 2D+1 method itself is UNVERIFIED against any publication
+  (none read for this module): verified against the MATLAB code only.
 
 Origin
 ------
 The group's own MATLAB (port freely): ``gwanalyse_limb.m`` (corwin365/
-MatlabFunctions, the S-transform call, Analysis 1 and 2). The selection,
-flags and output layout are new code.
+MatlabFunctions, the S-transform call, Analysis 1 and 2); swaths:
+``gwanalyse_airs_3d.m`` (3-D route, height scaling) and ``nph_2dst_plus1.m``
+(2D+1), with ``nph_finddomfreqs`` (inside it) replaced by ndst's
+``guided_fourier_scales``. The selection, flags, segments and output layout are
+new code.
 
 Validation
 ----------
 ``tests/test_waves.py`` (known answers); ``tests/test_waves_matlab.py``
-(``options="matlab"`` against ``gwanalyse_limb_reference.mat``); see
-``docs/validation.md``.
+(``options="matlab"`` against ``gwanalyse_limb_reference.mat`` and, for swaths,
+``gwanalyse_airs_3d_reference.mat``, made by ``tests/matlab/
+make_waves_airs_reference.m``); see ``docs/validation.md``.
 
 Status
 ------
-New and preliminary: the pair layout, the flag bits, the output names and the
-horizontal-wavenumber sign are proposals. AI-written (Claude); not yet reviewed
-line by line.
+New and preliminary: the pair layout, the flag bits, the output names, the
+swath layout and the horizontal-wavenumber, vertical-sign and phase-difference
+signs are proposals. AI-written (Claude); not yet reviewed line by line.
 
 Usage
 -----
 >>> from atmosgw.curate.analysis import detrend, analyse_waves  # doctest: +SKIP
 >>> d = detrend(ds, fill_nan="zero", fill_ends=True)  # doctest: +SKIP
 >>> w = analyse_waves(d, "limb_pairs", options="matlab")  # doctest: +SKIP
+>>> w3 = analyse_waves(swath_d, "swath_3d", options="matlab")  # doctest: +SKIP
+>>> wp = analyse_waves(swath_d, "swath_2dp1", height_scaling=7.0)  # doctest: +SKIP
 
 Change log
 ----------
 2026/11/30 [Claude] initial version: limb_1d and limb_pairs
+2026/11/30 [Claude] swath_3d, swath_2dp1, swath_2d (nadir swaths)
 """
 
 import json
+import warnings
 from importlib.metadata import PackageNotFoundError, distribution, version
 
 import numpy as np
 import xarray as xr
-from ndst import ndst
+from ndst import guided_fourier_scales, ndst
 
 from atmosgw.curate import __version__
 from atmosgw.curate.analysis.detrend import REGULAR_GRID_TOLERANCE, _spacing_spread
 from atmosgw.curate.data import states
 from atmosgw.curate.geodesy import haversine
 
-PRESETS = ("limb_1d", "limb_pairs")
+LIMB_PRESETS = ("limb_1d", "limb_pairs")
+SWATH_PRESETS = ("swath_3d", "swath_2dp1", "swath_2d")
+PRESETS = LIMB_PRESETS + SWATH_PRESETS
 
 # wave_flag bits (the MATLAB FailReason code in brackets); append only
 FLAG_BITS = (
@@ -221,15 +412,30 @@ CLEAN = {
     "min_fraction": 0.5, "min_phase_cycles": 0.025, "check_link": True,
 }
 
+# swath presets (clean set); per-dimension values are in the Dataset's order
+# (along_track, cross_track, level) and a scalar applies to all three
+CLEAN_SWATH = {
+    "c": 0.25, "n_scales": 1000, "min_wavelength_km": None,
+    "max_wavelength_km": None, "boost": False, "height_scaling": None,
+    "height_reference_km": 42.0, "vertical_sign": "phase",
+    "copy_top_level": False, "zero_phase_nan": False, "min_segment_rows": 4,
+}
+# the 2D+1 vertical average keeps levels whose Gaussian weight exceeds this, and
+# takes the FWHM as 2.355 standard deviations (nph_2dst_plus1.m lines 158, 258)
+LINK_WEIGHT_MIN = 0.2
+FWHM_PER_SIGMA = 2.355
+
 
 def analyse_waves(ds, preset, var=None, **options):
-    """Waves in detrended limb profiles (new and preliminary). See the module
-    docstring."""
+    """Waves in detrended limb profiles or nadir swaths (new and preliminary).
+    See the module docstring."""
     if preset not in PRESETS:
         raise ValueError(f"preset {preset!r} is not available; use one of "
                          f"{', '.join(PRESETS)}.")
     set_name = options.pop("options", None) or "default"
     opt = _resolve_options(preset, set_name, options)
+    if preset in SWATH_PRESETS:
+        return _analyse_swath(ds, preset, var, set_name, opt)
     var = var or "temperature"
     pairs = preset == "limb_pairs"
 
@@ -259,6 +465,27 @@ def _resolve_options(preset, set_name, given):
     if set_name not in ("default", "matlab"):
         raise ValueError(f"options is {set_name!r}; it must be 'default' or "
                          "'matlab'.")
+    if preset in SWATH_PRESETS:
+        opt = dict(CLEAN_SWATH)
+        if set_name == "matlab":  # gwanalyse_airs_3d.m: scaling on the 3-D route only
+            opt.update(boost=True, vertical_sign="fft", copy_top_level=True,
+                       zero_phase_nan=True,
+                       height_scaling="matlab" if preset == "swath_3d" else None)
+        unknown = sorted(set(given) - set(CLEAN_SWATH))
+        if unknown:
+            raise ValueError(f"unknown option(s) {', '.join(unknown)}; known: "
+                             f"{', '.join(CLEAN_SWATH)}.")
+        opt.update(given)
+        if int(opt["min_segment_rows"]) < 2:
+            raise ValueError("min_segment_rows must be at least 2.")
+        if opt["vertical_sign"] not in ("phase", "fft"):
+            raise ValueError(f"vertical_sign is {opt['vertical_sign']!r}; use "
+                             "'phase' or 'fft'.")
+        if preset == "swath_2d" and opt["height_scaling"] not in (None, False):
+            raise ValueError("height_scaling is for swath_3d and swath_2dp1: "
+                             "the 2-D transform of a level does not depend on "
+                             "the other levels.")
+        return opt
     opt = dict(CLEAN)
     if set_name == "matlab":
         opt.update(scales="matlab", boost=True,
@@ -573,6 +800,531 @@ def _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, dims):
     result.attrs.update({
         "format": "wave_record", "format_version": 1, "preset": preset,
         "status": "new and preliminary",
+        "detrending": ds[name].attrs.get("detrending", ds.attrs.get("detrending", "")),
+        "analysis": json.dumps(record),
+    })
+    return result
+
+
+# swath presets: input, transforms, output
+#
+# Axis order. MATLAB's AIRS arrays are XT x AT x Z = (cross_track, along_track,
+# level); the Dataset's are (along_track, cross_track, level). The transforms
+# below run on arrays in MATLAB's order, so that ndst's first axis is the
+# cross-track one: F1 is the cross-track, F2 the along-track and F3 the vertical
+# frequency, and the column-major tie rules of ndst (which member of a conjugate
+# pair is kept, which of two equal peaks comes first) are those of MATLAB.
+# Per-dimension options and results are converted at the edges: DS_TO_M turns a
+# Dataset-order triple into MATLAB's order, and back (it is its own inverse).
+
+DS_TO_M = (1, 0, 2)
+SWATH_DIMS = ("along_track", "cross_track", "level")
+SWATH_PASS_THROUGH = ("latitude", "longitude", "time", "altitude", "distance_along",
+                      "distance_cross", "segment", "granule", "granule_day")
+_SWATH_OUTPUTS = {
+    "swath_3d": ("amplitude_voice", "wavenumber_along_track",
+                 "wavenumber_cross_track", "wavenumber_level", "phase"),
+    "swath_2dp1": ("amplitude_voice", "amplitude_voice_a", "amplitude_voice_b",
+                   "amplitude_covarying", "wavenumber_along_track",
+                   "wavenumber_cross_track", "wavenumber_level",
+                   "phase_difference"),
+    "swath_2d": ("amplitude_voice", "wavenumber_along_track",
+                 "wavenumber_cross_track", "phase"),
+}
+_P_AT_SEA_LEVEL = ((1013.25, 0), (226.3210, 11), (54.7489, 20), (8.6802, 32),
+                   (1.1091, 47), (0.6694, 51), (0.0396, 71))  # hPa, km
+
+
+def _analyse_swath(ds, preset, var, set_name, opt):
+    """The swath presets: each along-track segment is transformed on its own."""
+    var = var or "temperature"
+    data = _prepare_swath(ds, var, preset, opt)
+    n_a, n_c, n_l = data["tp"].shape
+    shape = (n_a, n_c, n_l)
+    weights, scaling = _height_weights(data["altitude"], opt)
+    out = {n: np.full(shape, np.nan) for n in _SWATH_OUTPUTS[preset]}
+    flag = np.zeros(shape, dtype=FLAG_DTYPE)
+    flag[data["missing"]] |= _BIT["input_missing_or_filled"]
+    flag_only = np.zeros(shape, bool)  # no_peak flag without NaN (own amplitude 0/NaN)
+    segments = []
+    for a0, a1 in data["runs"]:
+        part = None
+        if a1 - a0 >= opt["min_segment_rows"]:
+            part = _swath_segment(preset, data["tp"][a0:a1], data, weights, opt)
+        if part is None:
+            flag[a0:a1] |= _BIT["not_analysed"]
+            segments.append({"rows": [a0 + 1, a1], "analysed": False})
+            continue
+        for key, values in part["out"].items():
+            out[key][a0:a1] = values
+        flag[a0:a1][part["no_peak"]] |= _BIT["no_peak"]
+        flag_only[a0:a1] |= part["flag_only"]
+        flag[a0:a1][part["skipped"]] |= _BIT["not_analysed"]
+        segments.append({"rows": [a0 + 1, a1], "analysed": True,
+                         "scales": part["n_scales"]})
+    for key in out:  # NaN only where nothing could be computed
+        if key not in ("amplitude_voice", "amplitude_voice_a", "amplitude_voice_b",
+                       "amplitude_covarying"):
+            out[key][(flag & (_BIT["no_peak"] | _BIT["not_analysed"])) > 0] = np.nan
+    flag[flag_only] |= _BIT["no_peak"]  # flagged after the NaNs: those values are kept
+    out["wave_flag"] = flag
+    return _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out,
+                           segments)
+
+
+def _prepare_swath(ds, var, preset, opt):
+    """Check the Dataset and return: tp [along x cross x level] (perturbation, 0
+    where missing or filled; float64), missing (bool), spacing [along, cross,
+    level] (km, the level one NaN for swath_2d), altitude (level), runs (the
+    along_track slices of the segments)."""
+    if ds.attrs.get("format") != "swath":
+        raise ValueError("analyse_waves needs a nadir 'swath' Dataset from "
+                         "load_nadir_sounders and detrend.")
+    name = f"{var}_perturbation"
+    if name not in ds:
+        raise ValueError(f"missing {name}: run analysis.detrend first.")
+    if set(ds[name].dims) != set(SWATH_DIMS):
+        raise ValueError(f"{name} has dimensions {ds[name].dims}; a 3-D swath "
+                         f"{SWATH_DIMS} is needed.")
+    pert = np.asarray(ds[name].transpose(*SWATH_DIMS).values, dtype=np.float64)
+    n_a, n_c, n_l = pert.shape
+    n_l_min = {"swath_3d": 2, "swath_2dp1": 3, "swath_2d": 1}[preset]
+    if n_c < 2 or n_l < n_l_min:
+        raise ValueError(f"{preset} needs at least 2 cross-track points and "
+                         f"{n_l_min} levels; this has {n_c} and {n_l}.")
+    dims = SWATH_DIMS
+    check = ("along_track", "cross_track") + (
+        () if preset == "swath_2d" else ("level",))
+    for dim in check:  # regular spacing along every dimension used
+        spread, source = _spacing_spread(ds, dims, dim)
+        if spread is None:
+            need = {"along_track": "distance_along", "cross_track": "distance_cross",
+                    "level": "altitude"}[dim]
+            raise ValueError(f"analyse_waves needs the spacing along {dim!r} "
+                             f"({need} on a regular grid) and cannot find it: "
+                             "load the swath on its regular grid (the default).")
+        if np.isfinite(spread) and not abs(spread) < REGULAR_GRID_TOLERANCE:
+            raise ValueError(
+                f"analyse_waves needs evenly spaced data, but the spacing of "
+                f"{source} (along {dim}) varies by {100 * abs(spread):.2g} % "
+                f"(std / mean of the steps; regular: below "
+                f"{100 * REGULAR_GRID_TOLERANCE:g} %). Nothing is regridded or "
+                "filled here.")
+
+    # segments: runs of equal values of `segment` (one run if there is none)
+    if "segment" in ds and ds["segment"].dims == ("along_track",):
+        seg = np.asarray(ds["segment"].values)
+        edges = np.flatnonzero(seg[1:] != seg[:-1]) + 1
+    else:
+        seg, edges = None, np.array([], dtype=int)
+    runs = list(zip([0, *edges.tolist()], [*edges.tolist(), n_a])) if n_a else []
+
+    # spacing: mean step (within a segment along track), as MATLAB's mean
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # (mean of no steps)
+        along = np.diff(np.asarray(ds["distance_along"].values, dtype=np.float64))
+        if seg is not None:
+            along = along[seg[1:] == seg[:-1]]
+        dx_along = np.mean(along) if along.size else np.nan
+        dx_cross = np.mean(np.diff(np.asarray(ds["distance_cross"].values,
+                                              dtype=np.float64)))
+        altitude = None
+        dz = np.nan
+        if "level" in check:
+            if "altitude" not in ds or ds["altitude"].dims != ("level",):
+                raise ValueError("altitude must be one height per level "
+                                 "(dimension 'level') in a regular swath.")
+            altitude = np.asarray(ds["altitude"].values, dtype=np.float64)
+            dz = np.mean(np.diff(altitude))
+    for label, value in (("along-track", dx_along), ("cross-track", dx_cross),
+                         ("level", dz)):
+        if np.isfinite(value) and value <= 0:
+            raise ValueError(f"the {label} spacing is not positive: the "
+                             f"{label} coordinate is in descending order; "
+                             "reverse that dimension first.")
+
+    missing = ~np.isfinite(pert)
+    flag_name = f"{name}_flag"
+    if flag_name in ds:
+        flag = np.asarray(ds[flag_name].transpose(*SWATH_DIMS).values)
+        missing |= states.has_state(flag, "filled")
+    return {"tp": np.where(missing, 0.0, pert), "missing": missing,
+            "spacing": np.array([dx_along, dx_cross, dz]), "altitude": altitude,
+            "runs": runs}
+
+
+def _per_dimension(value, name):
+    """An option given once or per dimension, as a Dataset-order array of 3
+    (None stays None)."""
+    if value is None:
+        return None
+    arr = np.asarray(value, dtype=np.float64).ravel()
+    if arr.size == 1:
+        arr = np.repeat(arr, 3)
+    if arr.size != 3:
+        raise ValueError(f"{name} must be one number or three (along_track, "
+                         "cross_track, level).")
+    return arr
+
+
+def _matlab_scale_height(altitude):
+    """H (km) at altitude (km): scale_height in gwanalyse_airs_3d.m (piecewise
+    from pressure levels of a standard atmosphere, constant above 71 km)."""
+    p, z = zip(*_P_AT_SEA_LEVEL)
+    heights = [-(z[i + 1] - z[i]) / np.log(p[i + 1] / p[i]) for i in range(6)]
+    heights.append(heights[5])
+    return heights[sum(altitude > zi for zi in z[1:])]
+
+
+def _height_weights(altitude, opt):
+    """(weights per level, description). The input is multiplied by the weights
+    and the amplitudes divided by them afterwards."""
+    scaling = opt["height_scaling"]
+    if scaling is None or scaling is False or altitude is None:
+        return np.ones(0), {"mode": "off"}  # (no weights: the input is untouched)
+    if scaling is True:
+        raise ValueError("height_scaling is None, 'matlab', a scale height in "
+                         "km or an array of weights per level.")
+    if isinstance(scaling, str):
+        if scaling != "matlab":
+            raise ValueError(f"height_scaling {scaling!r}: use 'matlab', a "
+                             "scale height in km or an array.")
+        reference = float(opt["height_reference_km"])
+        scale_height = _matlab_scale_height(reference)
+    elif np.ndim(scaling) == 0:
+        reference = float(opt["height_reference_km"])
+        scale_height = float(scaling)
+        if not scale_height > 0:
+            raise ValueError("height_scaling: the scale height must be positive.")
+    else:
+        weights = np.asarray(scaling, dtype=np.float64).ravel()
+        if weights.size != altitude.size or not (np.isfinite(weights).all()
+                                                 and (weights > 0).all()):
+            raise ValueError(f"height_scaling: {altitude.size} positive weights "
+                             "are needed, one per level.")
+        return weights, {"mode": "weights", "weights": weights.tolist()}
+    weights = np.exp(-(altitude - reference) / (2 * scale_height))
+    return weights, {"mode": "scale_height", "scale_height_km": scale_height,
+                     "reference_km": reference,
+                     "scale_height_from": "matlab" if isinstance(scaling, str)
+                     else "given"}
+
+
+def _swath_segment(preset, tp, data, weights, opt):
+    """One segment, tp [rows x cross x level] (Dataset order). None if nothing
+    can be analysed; else a dict: out (Dataset-order arrays), no_peak and
+    skipped (bool, same shape), n_scales."""
+    spacing = data["spacing"][list(DS_TO_M)]  # [cross, along, level]
+    c = _per_dimension(opt["c"], "c")[list(DS_TO_M)]
+    lo = _per_dimension(opt["min_wavelength_km"], "min_wavelength_km")
+    hi = _per_dimension(opt["max_wavelength_km"], "max_wavelength_km")
+    lo = None if lo is None else lo[list(DS_TO_M)]
+    hi = None if hi is None else hi[list(DS_TO_M)]
+    x = np.ascontiguousarray(np.transpose(tp, DS_TO_M))  # [cross x along x level]
+    if weights.size:
+        x = x * weights
+    if not np.isfinite(spacing[:2 if preset == "swath_2d" else 3]).all():
+        return None
+    if preset == "swath_3d":
+        res = _swath_3d(x, spacing, c, lo, hi, weights, opt)
+    elif preset == "swath_2dp1":
+        res = _swath_2dp1(x, spacing, c, lo, hi, weights, opt)
+    else:
+        res = _swath_2d(x, spacing, c, lo, hi, opt)
+    if res is None:
+        return None
+    back = {k: np.transpose(v, DS_TO_M) for k, v in res["out"].items()}
+    return {"out": back, "no_peak": np.transpose(res["no_peak"], DS_TO_M),
+            "flag_only": np.transpose(
+                res.get("flag_only", np.zeros_like(res["no_peak"])), DS_TO_M),
+            "skipped": np.transpose(res["skipped"], DS_TO_M),
+            "n_scales": res["n_scales"]}
+
+
+def _guided(x, opt, spacing, lo, hi):
+    """The scales of ndst's guided mode for x (axes in MATLAB order), strongest
+    first, N x M."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)  # (fewer scales than asked)
+        scales, _ = guided_fourier_scales(x, opt["n_scales"], spacing, lo, hi)
+    return scales
+
+
+def _noboost(opt):
+    return [] if opt["boost"] else ["noboost"]
+
+
+def _swath_3d(x, spacing, c, lo, hi, weights, opt):
+    """swath_3d: the dominant voice of the 3-D transform at every point."""
+    scales = _guided(x, opt, spacing, lo, hi)
+    if scales.shape[1] == 0:
+        return None
+    st = ndst(x, scales, spacing, c, *_noboost(opt))
+    amp = st["A"].astype(np.float64)
+    if weights.size:
+        amp = amp / weights  # scaled back (A only, as MATLAB; phase is unchanged)
+    peak = np.isfinite(amp) & (amp > 0)
+    out = {"amplitude_voice": amp, "phase": np.angle(st["C"]).astype(np.float64),
+           "wavenumber_cross_track": st["F1"].astype(np.float64),
+           "wavenumber_along_track": st["F2"].astype(np.float64),
+           "wavenumber_level": st["F3"].astype(np.float64)}
+    for key in out:
+        if key != "amplitude_voice":
+            out[key] = np.where(peak, out[key], np.nan)
+    return {"out": out, "no_peak": ~peak, "skipped": np.zeros(x.shape, bool),
+            "n_scales": int(scales.shape[1])}
+
+
+def _swath_2d(x, spacing, c, lo, hi, opt):
+    """swath_2d: the dominant voice of the 2-D transform of each level."""
+    n_c, n_a, n_l = x.shape
+    keys = ("amplitude_voice", "phase", "wavenumber_cross_track",
+            "wavenumber_along_track")
+    out = {k: np.full(x.shape, np.nan) for k in keys}
+    no_peak = np.zeros(x.shape, bool)
+    skipped = np.zeros(x.shape, bool)
+    counts = []
+    for z in range(n_l):
+        lo2 = None if lo is None else lo[:2]
+        hi2 = None if hi is None else hi[:2]
+        scales = _guided(x[:, :, z], opt, spacing[:2], lo2, hi2)
+        if scales.shape[1] == 0:
+            skipped[:, :, z] = True
+            continue
+        counts.append(int(scales.shape[1]))
+        st = ndst(x[:, :, z], scales, spacing[:2], c[:2], *_noboost(opt))
+        amp = st["A"].astype(np.float64)
+        peak = np.isfinite(amp) & (amp > 0)
+        out["amplitude_voice"][:, :, z] = amp
+        for key, field in (("phase", None), ("wavenumber_cross_track", "F1"),
+                           ("wavenumber_along_track", "F2")):
+            values = (np.angle(st["C"]) if field is None else st[field])
+            out[key][:, :, z] = np.where(peak, values, np.nan)
+        no_peak[:, :, z] = ~peak
+    if not counts:
+        return None
+    return {"out": out, "no_peak": no_peak, "skipped": skipped,
+            "n_scales": [min(counts), max(counts)]}
+
+
+def _swath_2dp1(x, spacing, c, lo, hi, weights, opt):
+    """swath_2dp1: nph_2dst_plus1.m. The horizontal wavevectors are the dominant
+    3-D Fourier scales (one member of each conjugate pair, one per horizontal
+    pair); every level is S-transformed in 2-D at them; the vertical wavenumber
+    comes from the phase of the cospectrum of the levels above and below,
+    averaged over levels with a Gaussian weight."""
+    n_c, n_a, n_l = x.shape
+    dz = spacing[2]
+    scales = _guided(x, opt, spacing, None, None)  # no limits: as MATLAB
+    # one scale per horizontal pair (the strongest first), in order of strength
+    _, first = np.unique(scales[:2].T, axis=0, return_index=True)
+    scales = scales[:, np.sort(first)]
+    if lo is not None or hi is not None:  # horizontal wavelength limits only
+        with np.errstate(divide="ignore"):
+            wavelength = np.abs((spacing[:2] * np.array([n_c, n_a]))[:, None]
+                                / scales[:2])
+        good = np.ones(scales.shape[1], bool)
+        if lo is not None:
+            good &= (wavelength >= lo[:2, None]).all(axis=0)
+        if hi is not None:
+            good &= (wavelength <= hi[:2, None]).all(axis=0)
+        scales = scales[:, good]
+    if scales.shape[1] == 0:
+        return None
+    n_s = scales.shape[1]
+
+    # 2-D transforms of every level at those scales
+    spectra, own = [], np.empty(x.shape)
+    for z in range(n_l):
+        st = ndst(x[:, :, z], scales[:2], spacing[:2], c[:2], "full", *_noboost(opt))
+        spectra.append(st["ST"])  # complex64 [cross x along x scale]
+        own[:, :, z] = st["A"]
+
+    def partner(i):  # the levels (lower, upper) whose cospectrum belongs to i
+        if i == 0:
+            return 0, 2
+        if i == n_l - 1:
+            return n_l - 3, n_l - 1
+        return i - 1, i + 1
+
+    # vertical average of the cospectra: Gaussian in height, FWHM dz / c_level
+    zstd = dz / c[2] / FWHM_PER_SIGMA
+    names = ("amplitude_voice_a", "amplitude_voice_b", "amplitude_covarying",
+             "wavenumber_cross_track", "wavenumber_along_track",
+             "wavenumber_level", "phase_difference")
+    out = {k: np.empty(x.shape) for k in names}
+    has = np.zeros(x.shape, bool)
+    zero_phase = np.zeros(x.shape, bool)  # phase difference exactly 0 (zero_phase_nan)
+    index = np.arange(n_l)
+    for z in range(n_l):
+        w = np.exp(-(((index - z) * dz) / (np.sqrt(2) * zstd)) ** 2)
+        used = np.flatnonzero(w > LINK_WEIGHT_MIN)
+        w = w[used] / np.sum(w[used])
+        average = np.zeros((n_c, n_a, n_s), dtype=np.complex64)  # (single, as MATLAB)
+        for j, wj in zip(used, w):
+            a, b = partner(int(j))
+            average += float(wj) * (spectra[a] * np.conj(spectra[b]))
+        peak = np.argmax(np.abs(average), axis=-1)
+        at_peak = np.take_along_axis(average, peak[..., None], -1)[..., 0]
+        has[:, :, z] = np.abs(at_peak) > 0
+        a, b = partner(z)  # the linked levels
+        out["amplitude_voice_a"][:, :, z] = np.abs(
+            np.take_along_axis(spectra[a], peak[..., None], -1)[..., 0])
+        out["amplitude_voice_b"][:, :, z] = np.abs(
+            np.take_along_axis(spectra[b], peak[..., None], -1)[..., 0])
+        out["amplitude_covarying"][:, :, z] = np.sqrt(np.abs(at_peak))
+        k_cross = scales[0][peak] / (n_c * spacing[0])
+        k_along = scales[1][peak] / (n_a * spacing[1])
+        # phase of the upper level minus the lower (the cospectrum is
+        # lower x conj(upper)); over 2 dz, both for the ends and the middle
+        dphi = np.angle(np.conj(at_peak)).astype(np.float64)
+        k_phase = dphi / (2 * np.pi * 2 * dz)
+        if opt["zero_phase_nan"]:  # nph_2dst_plus1.m line 341
+            zero_phase[:, :, z] = has[:, :, z] & (dphi == 0)
+            dphi, k_phase = _zero_phase_to_nan(dphi, k_phase)
+        out["phase_difference"][:, :, z] = dphi
+        if opt["vertical_sign"] == "fft":  # nph_2dst_plus1.m lines 368-370
+            out["wavenumber_level"][:, :, z] = np.sign(scales[2][peak]) * np.abs(
+                k_phase)
+        else:
+            # a 2-D voice keeps the half of the spectrum with a positive
+            # along-track component, so for a scale with a negative one its
+            # phase runs as the opposite horizontal wavevector: report that
+            # one, so that the three signs are those of one plane wave
+            turned = np.where(k_along < 0, -1.0, 1.0)
+            k_cross, k_along = turned * k_cross, turned * k_along
+            out["wavenumber_level"][:, :, z] = k_phase
+        out["wavenumber_cross_track"][:, :, z] = k_cross
+        out["wavenumber_along_track"][:, :, z] = k_along
+    if weights.size:  # own amplitude scaled back by its own level's weight, before
+        own = own / weights  # any copy: a copied value keeps its source's scaling
+    if opt["copy_top_level"]:  # MATLAB copies every field but Ph from the level below
+        # (the linked levels of the top level are those of the level below, so
+        # the scaling of a_, b_ and covarying below stays right after the copy)
+        for key in out:
+            if key != "phase_difference":
+                out[key][:, :, -1] = out[key][:, :, -2]
+        own[:, :, -1] = own[:, :, -2]
+        has[:, :, -1] = has[:, :, -2]
+        zero_phase[:, :, -1] |= zero_phase[:, :, -2]
+    if weights.size:  # a, b, covarying: each by the weights of its linked levels
+        w_a, w_b = weights[_linked(n_l, 0)], weights[_linked(n_l, 1)]
+        out["amplitude_voice_a"] /= w_a
+        out["amplitude_voice_b"] /= w_b
+        out["amplitude_covarying"] /= np.sqrt(w_a * w_b)  # geometric mean of the two
+    out["amplitude_voice"] = own
+    # also flagged 16, with no value changed: the level's own amplitude is NaN or 0,
+    # or the exact-zero phase difference of zero_phase_nan
+    flag_only = (~(np.isfinite(own) & (own > 0)) | zero_phase) & has
+    for key in out:
+        if key != "amplitude_voice":
+            out[key] = np.where(has, out[key], np.nan)
+    return {"out": out, "no_peak": ~has, "flag_only": flag_only,
+            "skipped": np.zeros(x.shape, bool),
+            "n_scales": int(n_s)}
+
+
+def _zero_phase_to_nan(phase_difference, wavenumber):
+    """MATLAB's ``phasediff(phasediff == 0) = NaN``: a phase difference of exactly
+    0 and the wavenumber from it become NaN (new arrays)."""
+    zero = phase_difference == 0
+    return (np.where(zero, np.nan, phase_difference),
+            np.where(zero, np.nan, wavenumber))
+
+
+def _linked(n_l, which):
+    """For each level, the index of its lower (0) or upper (1) linked level."""
+    pairs = [(0, 2)] + [(i - 1, i + 1) for i in range(1, n_l - 1)] + [
+        (n_l - 3, n_l - 1)]
+    return np.array([p[which] for p in pairs])
+
+
+def _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out, segments):
+    name = f"{var}_perturbation"
+    units = ds[name].attrs.get("units", "")
+    scaled = scaling["mode"] != "off"
+    amplitude_attrs = {"units": units, "amplitude_kind": "boosted" if opt["boost"]
+                       else "voice", "height_scaling": json.dumps(scaling),
+                       "amplitude_scaled_back": "yes" if scaled else "no"}
+    descriptions = {
+        "amplitude_voice": ("amplitude of the dominant voice" + (
+            " at the level itself" if preset == "swath_2dp1" else ""), units),
+        "amplitude_voice_a": ("amplitude of the level below (a) at the "
+                              "covarying wavevector", units),
+        "amplitude_voice_b": ("amplitude of the level above (b) at the "
+                              "covarying wavevector", units),
+        "amplitude_covarying": ("sqrt(abs(averaged cospectrum)) at its peak",
+                                units),
+        "wavenumber_along_track": ("wavenumber along track, 1/wavelength, "
+                                   "signed as measured (positive: phase "
+                                   "increases along increasing along_track)",
+                                   "km-1"),
+        "wavenumber_cross_track": ("wavenumber across track, 1/wavelength, "
+                                   "signed as measured (positive: phase "
+                                   "increases along increasing cross_track)",
+                                   "km-1"),
+        "wavenumber_level": (
+            "vertical wavenumber, 1/wavelength; swath_3d: positive by "
+            "construction; swath_2dp1: phase_difference / (2 pi 2 dz), signed as "
+            "measured (positive: phase increases with height)" +
+            ("; sign from the 3-D Fourier scale (vertical_sign='fft')"
+             if opt["vertical_sign"] == "fft" else ""), "km-1"),
+        "phase": ("phase of the dominant voice", "rad"),
+        "phase_difference": ("phase of the level above (b) minus the level below "
+                             "(a) at the cospectrum peak, over 2 dz; PRELIMINARY "
+                             "sign", "rad"),
+    }
+    meaning = " ".join(n for n, _ in FLAG_BITS)
+    masks = np.array([b for _, b in FLAG_BITS], dtype=FLAG_DTYPE)
+    result = xr.Dataset()
+    for key, values in out.items():
+        if key == "wave_flag":
+            result[key] = (SWATH_DIMS, values, {
+                "long_name": "wave flags (bit mask)", "flag_masks": masks,
+                "flag_meanings": meaning,
+                "comment": "bits as for the limb presets (input_missing_or_filled: "
+                           "this point's own input; not_analysed: segment too "
+                           "short or no usable scales); values are kept, not "
+                           "set to NaN, where a test fails"})
+            continue
+        long_name, unit = descriptions[key]
+        attrs = {"long_name": long_name, "units": unit}
+        if key.startswith("amplitude"):
+            attrs.update(amplitude_attrs)
+            if key != "amplitude_voice":  # only the dominant voice is boosted
+                attrs["amplitude_kind"] = "voice"
+        result[key] = (SWATH_DIMS, np.asarray(values, dtype=np.float32), attrs)
+    for key in SWATH_PASS_THROUGH:  # the input's geolocation and coordinates
+        if key in ds and set(ds[key].dims) <= set(SWATH_DIMS):
+            result[key] = (ds[key].dims, ds[key].values, dict(ds[key].attrs))
+    for dim in SWATH_DIMS:
+        if dim in ds.coords:
+            result = result.assign_coords({dim: ds[dim]})
+
+    try:
+        ndst_version = version("ndst")
+    except PackageNotFoundError:
+        ndst_version = None
+    spacing = data["spacing"]
+    record = {
+        "preset": preset, "option_set": set_name,
+        "options": {k: (v.tolist() if isinstance(v, np.ndarray) else v)
+                    for k, v in opt.items()},
+        "variable": var, "waves_per_point": 1,
+        "spacing_km": [None if not np.isfinite(s) else float(s) for s in spacing],
+        "spacing_order": list(SWATH_DIMS), "height_scaling": scaling,
+        "amplitude_scaled_back": scaled, "segments": segments,
+        "ndst_version": ndst_version, "ndst_commit": _ndst_commit(),
+        "atmosgw_curate_version": __version__,
+    }
+    for key in ("instrument", "product", "characterisation", "data", "time_range",
+                "source", "grid", "spatial_dims"):
+        if key in ds.attrs:
+            result.attrs[key] = ds.attrs[key]
+    result.attrs.update({
+        "format": "wave_record_swath", "format_version": 1, "preset": preset,
+        "status": "new and preliminary",
+        "amplitude_scaled_back": "yes" if scaled else "no",
         "detrending": ds[name].attrs.get("detrending", ds.attrs.get("detrending", "")),
         "analysis": json.dumps(record),
     })
