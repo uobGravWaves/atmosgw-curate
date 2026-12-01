@@ -483,8 +483,8 @@ installed):
 
 - **References:** `detrend_sgolay_ref.mat`, made by
   `tests/matlab/make_detrend_reference.m` from
-  uobGravWaves/MultiInstrumentFunctions@52518fc and
-  corwin365/MatlabFunctions@5112703: `func_filter_sgolay` on HIRDLS and
+  uobGravWaves/MultiInstrumentFunctions@e613ffe and
+  corwin365/MatlabFunctions@670f33c (remade 2026-12-01): `func_filter_sgolay` on HIRDLS and
   SABER 2007-01-01 (five length and order cases, SABER also on its own
   descending, irregular heights), `func_filter_hindley23` (with and without
   `H23_OutRem`) and `smoothn` (box and Gaussian, with and without a NaN).
@@ -959,6 +959,6 @@ Data states and the other metadata have no MATLAB counterpart.
 
 [get_limbsounders]: https://github.com/uobGravWaves/MultiInstrumentFunctions/blob/main/MultiInstrumentLoaders/get_limbsounders.m
 [prep_airs_3d]: https://github.com/corwin365/MatlabFunctions/blob/master/DatasetSpecific/AIRS/prep_airs_3d.m
-[h2p]: https://github.com/corwin365/MatlabFunctions/blob/master/GeophysicalAndTime/h2p.m
-[p2h]: https://github.com/corwin365/MatlabFunctions/blob/master/GeophysicalAndTime/p2h.m
+[h2p]: https://github.com/uobGravWaves/MultiInstrumentFunctions/blob/main/GeophysicalAndTime/h2p.m
+[p2h]: https://github.com/uobGravWaves/MultiInstrumentFunctions/blob/main/GeophysicalAndTime/p2h.m
 [which_airs_retrieval]: https://github.com/corwin365/MatlabFunctions/blob/master/DatasetSpecific/AIRS/which_airs_retrieval.m

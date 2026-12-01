@@ -3,7 +3,7 @@
 Reference: ``gwanalyse_limb_reference.mat`` in reference_dir (SHA-256 pinned
 below), made by MatlabFunctions-Tests/test_gwanalyse_limb.m with MATLAB
 R2024b Update 6 on 2026-11-29. gwanalyse_limb is from
-uobGravWaves/MultiInstrumentFunctions 52518fc, as in test_detrend_matlab.py
+uobGravWaves/MultiInstrumentFunctions 52518fc
 (the reference file does not record the commit: UNVERIFIED that the copy of
 gwanalyse_limb.m in use equals it). It holds the real inputs (HIRDLS and
 SABER 2007-01-01, [profile x level], the first 2 h and 6 h) and the outputs

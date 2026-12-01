@@ -28,6 +28,7 @@
 %
 %change log:
 %  2026/11/28 [Claude] created
+%  2026/12/01 [Claude] filters called from temporary copies (they moved to GWAnalysis/private)
 %
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -37,8 +38,14 @@ for iN=1:1:numel(Needed)
 end
 if exist(OutFile,'file'); error('%s already exists: delete it first if you mean to remake it',OutFile); end
 addpath(genpath(MatlabFunctionsDir))
-%the filters are private functions of gwanalyse_limb: put their folder on the path
-addpath(fullfile(fileparts(which('gwanalyse_limb')),'gwanalyse_limb'))
+%the filters are private functions of gwanalyse_limb, so cannot be called from here:
+%use copies in a temporary folder (before 2026-12 they were in the folder gwanalyse_limb)
+FilterDir = fullfile(fileparts(which('gwanalyse_limb')),'private');
+if ~exist(FilterDir,'dir'); FilterDir = fullfile(fileparts(which('gwanalyse_limb')),'gwanalyse_limb'); end
+CopyDir = tempname; mkdir(CopyDir);
+copyfile(fullfile(FilterDir,'func_filter_sgolay.m'),CopyDir);
+copyfile(fullfile(FilterDir,'func_filter_hindley23.m'),CopyDir);
+addpath(CopyDir)
 
 Limb = load(LimbReference,'In');
 Ref  = struct();
@@ -86,3 +93,4 @@ Ref.Meta.LimbReference  = LimbReference;
 
 save(OutFile,'Ref','-v7');
 fprintf('Wrote %s\n',OutFile);
+rmpath(CopyDir); rmdir(CopyDir,'s');

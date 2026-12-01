@@ -2,8 +2,8 @@
 
 References (in reference_dir; SHA-256 pinned below, a different file fails):
 - detrend_sgolay_ref.mat, made by tests/matlab/make_detrend_reference.m with
-  MATLAB R2024b Update 6, uobGravWaves/MultiInstrumentFunctions 52518fc and
-  corwin365/MatlabFunctions 5112703: func_filter_sgolay (HIRDLS
+  MATLAB R2024b Update 6, uobGravWaves/MultiInstrumentFunctions e613ffe and
+  corwin365/MatlabFunctions 670f33c (remade 2026-12-01): func_filter_sgolay (HIRDLS
   and SABER 2007-01-01, five length/order cases, SABER also on its
   original descending, irregular heights, compared with
   require_regular=False), func_filter_hindley23 (with and without
@@ -46,7 +46,7 @@ from atmosgw.curate.paths import DataDirNotSetError, reference_dir
 from atmosgw.curate.readers import read_mat
 
 DT = importlib.import_module("atmosgw.curate.analysis.detrend")
-SGOLAY_SHA256 = "03d0e9b639ad946a8606d06ed7023055e0453deda6618e9a8c4069b1d21c03ac"
+SGOLAY_SHA256 = "ffd463cb1d160c8309e76b54eee0e4e01ac0a4739366f94d518f339e80e89958"
 AIRS_SHA256 = "a56e4f892f0791c47b789a1fdc4ccf5287401396505d1b772f83b94a4001725a"
 KELVIN = 1e-10  # K, array level (see the module docstring)
 PROFILE_F32 = 3.1e-5  # K, profile Datasets (float32 outputs)

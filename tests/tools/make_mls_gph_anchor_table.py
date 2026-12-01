@@ -192,5 +192,5 @@ if __name__ == "__main__":
     print()
     print("# Python (obs/_limb_mls_height.py), the table by month:")
     print(python_literal(tables[True]))
-    print("% MATLAB (module_load_MLS.m), the table by month:")
+    print("% MATLAB (private/mls_heights.m), the table by month:")
     print(matlab_literal(tables[True]))
