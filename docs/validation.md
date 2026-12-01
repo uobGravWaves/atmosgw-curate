@@ -483,8 +483,8 @@ installed):
 
 - **References:** `detrend_sgolay_ref.mat`, made by
   `tests/matlab/make_detrend_reference.m` from
-  uobGravWaves/MultiInstrumentFunctions@52518fc and
-  corwin365/MatlabFunctions@5112703: `func_filter_sgolay` on HIRDLS and
+  uobGravWaves/MultiInstrumentFunctions@e613ffe and
+  corwin365/MatlabFunctions@670f33c (remade 2026-12-01): `func_filter_sgolay` on HIRDLS and
   SABER 2007-01-01 (five length and order cases, SABER also on its own
   descending, irregular heights), `func_filter_hindley23` (with and without
   `H23_OutRem`) and `smoothn` (box and Gaussian, with and without a NaN).
