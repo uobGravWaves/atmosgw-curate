@@ -111,7 +111,8 @@ netCDF file declares.
   (geopotential height, m, fill -1e15, zero at the EGM96 geoid, scaled by
   g0), `L2gpPrecision`, `Quality`, `Status`, `Convergence`, and the
   geolocation fields as the temperature file's, which it must match row for
-  row (equal profile counts, levels and times, and equal Status, Quality and
+  row (equal profile counts and levels, and, on rows whose GPH geolocation is
+  not fill, equal times, latitudes, longitudes, Status, Quality and
   Convergence: a mismatch is an error naming the day). Checked: v06-01 and
   v06-02 (2004 day 215 to 2011 day 74, 2,390 days); rows with fill geolocation
   and all-fill GPH occur on 6 days of 2004-2005 (6-11 rows).

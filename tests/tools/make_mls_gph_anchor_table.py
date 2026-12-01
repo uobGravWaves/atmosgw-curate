@@ -21,8 +21,10 @@ script prints, for both tables, the error (table minus the product's
 geopotential height at 100 hPa: rms and the 5th-95th percentile, m) on all
 profiles, and on the profiles of even years when the table is made from the
 odd years (a check that the table is not tuned to the profiles it is tested
-on); then the table by month (the one in use), as Python and MATLAB
-literals, and the files and dates used. Paste the literals into
+on), also with the table used as the loader does (linear in time between the
+mid-months, at the middle of each profile's day); then the table by month
+(the one in use), as Python and MATLAB literals, and the files and dates
+used. Paste the literals into
 ``obs/_limb_mls_height.py`` and ``module_load_MLS.m`` (and the provenance
 comment above them) when the archive has changed.
 """
@@ -35,6 +37,7 @@ import time
 import numpy as np
 
 from atmosgw.curate.obs._limb_mls import _get_mls, pge_version, screen
+from atmosgw.curate.obs._limb_mls_height import anchor_gph
 from atmosgw.curate.paths import dataset_dir
 
 CENTRES = np.arange(-85.0, 86.0, 10.0)
@@ -100,6 +103,22 @@ def evaluate(table, lat, month, value):
     return estimate - value
 
 
+def evaluate_in_time(table, lat, doy, leap, value):
+    """Error (table minus product) of the table as the loader uses it:
+    linear in latitude, and linear in time between the mid-months, at the middle
+    of each profile's day (day of year doy, 1-based; leap: bool per profile)."""
+    estimate = np.empty_like(value)
+    key = doy + 1000 * leap.astype(int)
+    order = np.argsort(key, kind="stable")
+    sorted_key = key[order]
+    edges = np.flatnonzero(np.diff(sorted_key)) + 1
+    for group in np.split(order, edges):
+        d = int(doy[group[0]])
+        n_days = 366 if leap[group[0]] else 365
+        estimate[group] = anchor_gph(lat[group], d - 0.5, n_days, table)
+    return estimate - value
+
+
 def summary(error):
     p5, p95 = np.percentile(error, [5, 95])
     rms = np.sqrt(np.mean(error ** 2))
@@ -129,7 +148,7 @@ if __name__ == "__main__":
         last_year, last_doy = (int(x) for x in sys.argv[2].split("d"))
         files = {k: v for k, v in files.items() if k <= (last_year, last_doy)}
     print(f"{len(files)} complete ML2GPH days below {root}")
-    lats, months, years, values = [], [], [], []
+    lats, months, years, values, doys = [], [], [], [], []
     for (year, doy), path in files.items():
         lat, value = profiles_at_100hpa(path)
         month = (np.datetime64(f"{year}-01-01") + np.timedelta64(doy - 1, "D")
@@ -138,8 +157,11 @@ if __name__ == "__main__":
         values.append(value)
         months.append(np.full(lat.size, month))
         years.append(np.full(lat.size, year))
+        doys.append(np.full(lat.size, doy))
     lat, value = np.concatenate(lats), np.concatenate(values)
     month, year = np.concatenate(months), np.concatenate(years)
+    doy = np.concatenate(doys)
+    leap = (year % 4 == 0) & ((year % 100 != 0) | (year % 400 == 0))
     first, last = min(files), max(files)
     print(f"{lat.size} screened profiles, {first[0]} d{first[1]:03d} to "
           f"{last[0]} d{last[1]:03d}; years {sorted(set(year.tolist()))}")
@@ -158,6 +180,13 @@ if __name__ == "__main__":
         print(f"{label:17s} all profiles    : {summary(error)}")
         print(f"{label:17s} even years, odd-year table: "
               f"{summary(evaluate(t_odd, lat[~odd], month[~odd], value[~odd]))}")
+        if by_month:  # (as the loader uses it: linear in time between mid-months)
+            print(f"{label:17s} in time, all profiles: "
+                  f"{summary(evaluate_in_time(table, lat, doy, leap, value))}")
+            error = evaluate_in_time(t_odd, lat[~odd], doy[~odd], leap[~odd],
+                                     value[~odd])
+            print(f"{label:17s} in time, even years, odd-year table: "
+                  f"{summary(error)}")
     print(f"{'(constant mean)':17s} all profiles    : "
           f"{summary(np.mean(value) - value)}")
     print()

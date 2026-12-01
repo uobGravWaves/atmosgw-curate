@@ -273,7 +273,7 @@ def test_real_data_against_matlab(reference, case):
 # cases; skipped if the file is not in the reference folder.
 HEIGHT_REFERENCE = "get_limbsounders_reference_mls_height.mat"
 HEIGHT_REFERENCE_SHA256 = (
-    "cbfec7845b2db9f9ddbff7f3144a5fbf3b73dc1fd3ab8b8253e1913fc8aa58fe")
+    "80228f4f5e51f2f7bf18691505f12cdc57d5c2035e43d0d2ef0adb019728467a")
 # Tolerances (largest seen 2026-12-01 in parentheses): heights from the
 # product are bit-identical (the conversion is a few operations in the same
 # order in both languages); hydrostatic heights (and the product's fallback

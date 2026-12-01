@@ -26,7 +26,26 @@ reference outputs.
   `multiple_matches`). The ML2GPH files must be installed for `"gph"`
   (`docs/data_supply.md`); the anchor table is made by
   `tests/tools/make_mls_gph_anchor_table.py`. MATLAB `get_limbsounders` and
-  `module_load_MLS.m` changed alike (no screening there). [Claude]
+  `module_load_MLS.m` changed alike (no screening there). The 100 hPa anchor
+  of the hydrostatic heights is linear in time between the months' values
+  (placed at mid-month, cyclic over the year, at the middle of the request
+  day), so it does not jump at a month boundary. The two files must have equal
+  latitudes and longitudes on the rows with a GPH geolocation, as well as
+  times. Heights now exist at every level where the product (or, for
+  "hydrostatic", the temperature) has a value, also where the MLS screening
+  rules mark the point, so `original_z=True` returns all 55 levels in all
+  three modes; `altitude_source` is per point: 1 the product, 2 hydrostatic,
+  3 the product at a point failing the rules (precision <= 0, outside
+  261-0.00046 hPa, a failing profile), 4 hydrostatic through a temperature
+  failing them; the integration goes through such levels and through a
+  failing 100 hPa temperature (1.2-1.7 % of profiles had no hydrostatic
+  heights before). The heights do not change which temperatures are kept.
+  Behaviour change (Q15): an MLS temperature whose `L2gpPrecision` is <= 0 and
+  that passes the other rules is kept and marked `a_priori_dominated`, as for
+  HIRDLS, instead of being removed as `instrument_flag` (where another rule
+  fails too, that rule wins and it is removed); 713 of 60.9 million points on
+  322 days, none on the default 18-60 km grid of 5 days checked. MATLAB,
+  which applies no MLS screening, is unchanged. [Claude]
 - Fixed: SOFIE times take the day from each event's file `Date`, not the file
   name (Q22): the last event of 123 of 4,996 files (123 of 122,278 events) was
   24 h early; a load of the next day now finds it. All else unchanged;

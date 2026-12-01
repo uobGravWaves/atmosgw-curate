@@ -25,26 +25,32 @@ The fields ``get_MLS`` reads are available: data fields
 Each field keeps its stored number type (as ``get_MLS``), except that a field
 containing its ``_FillValue`` is converted to float64 with those values NaN.
 Negative ``L2gpPrecision`` values are meaningful (a priori influence) and are
-kept. Heights: with ``mls_height="pressure"`` they are estimated from the
+kept in the fields. With ``instrument_qc`` the screening of the MLS data
+quality documents removes failing points (``instrument_flag``), except that a
+precision <= 0 alone (no other rule fails) is kept and marked
+``a_priori_dominated``, as for HIRDLS (Q15, Q17; since 2026-12-01). Heights:
+with ``mls_height="pressure"`` they are estimated from the
 pressure levels with ``atmosphere.pressure_to_height`` (U.S. Standard
 Atmosphere 1976), in double precision (MLS pressures are float32; until
 2026-11-25 the heights were computed in single precision, as the old MATLAB
 ``p2h`` did); with "gph" (default) or "hydrostatic" each profile has its own
-(``_limb_mls_height``; file values promoted to float64 there). A temperature
-with no usable height is ``instrument_flag`` with ``instrument_qc`` (its
-height is NaN), else NaN.
+(``_limb_mls_height``; file values promoted to float64 there), at every level
+that has a product or temperature value, also where the screening marks the
+point (the heights do not change which temperatures are kept). A temperature
+with no height at all is ``instrument_flag`` with ``instrument_qc``, else NaN.
 
 Change log:
 2026/12/01 [Claude] files chosen by product name; mls_height "gph", "hydrostatic" (Q23)
 """
 
+import calendar
 import os
 
 import h5py
 import numpy as np
 
 from atmosgw.curate.atmosphere import pressure_to_height
-from atmosgw.curate.matlab_time import datenum, datenum_to_datetime
+from atmosgw.curate.matlab_time import datenum
 from atmosgw.curate.obs._common import (
     _append_note,
     choose_file,
@@ -101,12 +107,12 @@ def load(settings, inst_info, var_names):
         store = {}
         screened = None
         if qc and (mode != "pressure" or "InstrumentBad" in var_names):
-            screened = screen(working, pge_version(path), inst_info)
+            screened = screen(working, pge_version(path), inst_info, a_priori=True)
         alt = source = None
         if mode != "pressure" and "Alt" in var_names:
             alt, source, bad_height = _heights(mode, working, path, day, inst_info,
-                                               screened, qc)
-            if qc:  # (a temperature with no usable height is instrument_flag)
+                                               qc)
+            if qc:  # (a temperature with no height at all is instrument_flag)
                 screened = (np.maximum(screened[0], bad_height), screened[1])
             elif bad_height.any():  # (only fill values removed: no height, no value)
                 working["L2gpValue"] = np.where(bad_height > 0.5, np.nan,
@@ -114,8 +120,21 @@ def load(settings, inst_info, var_names):
         for name in var_names:
             if name in ("InstrumentBad", "QcIncomplete"):  # (data states: screen())
                 if screened is None:
-                    screened = screen(working, pge_version(path), inst_info)
+                    screened = screen(working, pge_version(path), inst_info,
+                                      a_priori=True)
                 store[name] = screened[0 if name == "InstrumentBad" else 1]
+            elif name == "APrioriDominated":
+                # (kept, marked, as for HIRDLS; where a point fails another rule
+                # too it is bad: screen() without the precision rule)
+                if screened is None:
+                    screened = screen(working, pge_version(path), inst_info,
+                                      a_priori=True)
+                store[name] = a_priori_mask(working, pge_version(path), screened[0])
+                text = ("values with L2gpPrecision <= 0 (mostly a priori) that pass "
+                        "the other rules are kept, as a_priori_dominated")
+                notes = record(inst_info)["notes"]
+                if text not in notes.get("Temp", ""):
+                    _append_note(notes, "Temp", text)
             elif name == "Temp":
                 store["Temp"] = working["L2gpValue"]
             elif name == "Lat":
@@ -126,7 +145,7 @@ def load(settings, inst_info, var_names):
                 store["Alt"] = (alt if alt is not None
                                 else pressure_to_height(working["Pressure"]))
             elif name == "AltSource":
-                store["AltSource"] = source[:, None]
+                store["AltSource"] = source
             elif name == "Pres":
                 store["Pres"] = working["Pressure"]
             elif name == "Time":
@@ -150,8 +169,6 @@ def load(settings, inst_info, var_names):
         store["Pres"] = np.tile(store["Pres"].T, (n_prof, 1))
         if alt is None:  # (the same heights for every profile)
             store["Alt"] = np.tile(store["Alt"].T, (n_prof, 1))
-        if "AltSource" in store:
-            store["AltSource"] = np.tile(store["AltSource"], (1, n_lev))
         for name in settings["additional_vars"]:
             field = store[name]
             if field.size == n_lev:
@@ -160,16 +177,18 @@ def load(settings, inst_info, var_names):
                 store[name] = np.tile(field.reshape(-1, 1, order="F"), (1, n_lev))
         return conform_vars(store, settings)
 
-    def _heights(mode, working, path, day, inst_info, screened, qc):
-        """(alt [profile x level] km, source [profile], bad [profile x level]
-        float 1.0 where there is no usable height) of one day: see
-        _limb_mls_height."""
+    def _heights(mode, working, path, day, inst_info, qc):
+        """(alt [profile x level] km, source [profile x level], bad [profile x
+        level] float 1.0 where there is no height at all) of one day: see
+        _limb_mls_height. The source codes use the full rule of the data quality
+        document (precision <= 0 included), whatever instrument_qc."""
         label = day_label(day)
         year, doy = year_and_day(day)
         token = f"_{year:04d}d{doy:03d}"
-        month = int(str(datenum_to_datetime(day))[5:7])
-        bad_temp = (screened[0] if screened is not None
-                    else screen(working, pge_version(path), {})[0]) > 0.5
+        # (time of the 100 hPa anchor table: the middle of the request day)
+        anchor_t = doy - 0.5
+        n_days = 366 if calendar.isleap(year) else 365
+        bad_temp = screen(working, pge_version(path), {})[0] > 0.5
         gph_path = gph_working = bad_gph = None
         h = height_record(inst_info, mode)
         # (profiles with a temperature: rows with none, e.g. a gap in the data of
@@ -189,8 +208,8 @@ def load(settings, inst_info, var_names):
                 h["gph_files"].append(os.path.basename(gph_path))
                 h["gph_versions"].append(pge_version(gph_path))
         alt, source, n_fill, worst = day_heights(
-            mode, label, working, path, gph_working, gph_path, bad_temp, bad_gph, qc,
-            month)
+            mode, label, working, path, gph_working, gph_path, bad_temp, bad_gph,
+            anchor_t, n_days)
         h["fallback_rows"] += n_fill
         if np.isfinite(worst):
             h["worst_thickness_m"] = max(h["worst_thickness_m"], worst)
@@ -251,7 +270,7 @@ CONVERGENCE_MAX = 1.03  # Convergence must be below
 SCREENED_VERSIONS = ("v5.", "v6.")
 
 
-def screen(working, version_text, inst_info):
+def screen(working, version_text, inst_info, a_priori=False):
     """
     ([profiles x levels] bad, [profiles x levels] incomplete), as floats 1.0
     or 0.0. bad: where the MLS data quality document says not to use a
@@ -261,6 +280,11 @@ def screen(working, version_text, inst_info):
     pressure outside 261-0.00046 hPa) mark points. A rule whose field is
     missing from the file is not applied, the others are, and every value of
     the file is incomplete (``qc_incomplete``).
+    a_priori: if True the precision rule marks only a precision that is not a
+    number (a point with precision <= 0 is not bad: it is a priori dominated,
+    see ``a_priori_mask``, and kept, as for HIRDLS); the default (False) is
+    the full rule of the document, used for the usability of a height or of
+    the thickness check.
     Versions the documents do not cover are not screened (noted).
     """
     temp = np.asarray(working["L2gpValue"])
@@ -278,7 +302,9 @@ def screen(working, version_text, inst_info):
                             "Status even, Convergence < 1.03, Quality > 0.2 at "
                             "83 hPa and above / > 0.9 at 100 hPa and below, "
                             "precision > 0, 261-0.00046 hPa; failures are "
-                            "instrument_flag (no cloud screening)")
+                            "instrument_flag, except a precision <= 0 alone "
+                            "(most of the information from the a priori): kept, "
+                            "a_priori_dominated (no cloud screening)")
     if missing:  # (appended: the screening note above holds the Temp key)
         text = (f"MLS quality fields missing from a file ({', '.join(missing)}): "
                 "their rules not applied there, its values qc_incomplete")
@@ -303,9 +329,27 @@ def screen(working, version_text, inst_info):
                                  QUALITY_HIGH_P)
             bad = bad | ~(quality > threshold)
         if "L2gpPrecision" not in missing:
-            bad = bad | ~(np.asarray(working["L2gpPrecision"], dtype=float) > 0)
+            precision = np.asarray(working["L2gpPrecision"], dtype=float)
+            bad = bad | (~np.isfinite(precision) if a_priori else ~(precision > 0))
     incomplete = np.ones(shape) if missing else none
     return np.broadcast_to(bad, shape).astype(float), incomplete
+
+
+def a_priori_mask(working, version_text, bad):
+    """[profiles x levels] float 1.0 where the temperature is dominated by the
+    a priori and kept: ``L2gpPrecision`` <= 0 (negative: "most of the
+    information comes from the a priori"; zero is not a retrieval either) at a
+    point that passes every other rule (bad: ``screen(..., a_priori=True)[0]``;
+    where a point fails another rule too, that rule wins and it is removed).
+    Nothing for versions that are not screened or files without precision."""
+    shape = np.shape(working["L2gpValue"])
+    version = version_text.split()[1] if version_text else ""
+    if (not version.lower().startswith(SCREENED_VERSIONS)
+            or np.size(working["L2gpPrecision"]) == 0):
+        return np.zeros(shape)
+    with np.errstate(invalid="ignore"):
+        low = np.asarray(working["L2gpPrecision"], dtype=float) <= 0
+    return (low & ~(np.asarray(bad) > 0.5)).astype(float)
 
 
 def pge_version(path):

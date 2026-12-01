@@ -9,8 +9,12 @@ level] point, chosen by ``mls_height``:
   the temperature file), converted to geometric height above the geoid
   (``geopotential_to_geometric``). A day with no ML2GPH file of the
   temperature file's version, and profiles whose GPH is all fill, get
-  ``"hydrostatic"`` heights instead, with a warning and the per-profile record
-  ``altitude_source``.
+  ``"hydrostatic"`` heights instead, with a warning. The product's value is
+  used at every level where it is not fill, also where the MLS screening
+  rules (``_limb_mls.screen``: precision <= 0, outside 261-0.00046 hPa, a
+  failing profile) mark the point: ``altitude_source`` (per point) says 1 the
+  product at a point passing them, 3 failing them, 2 and 4 the hydrostatic
+  heights (4: through a temperature failing them).
 - ``"hydrostatic"``: heights integrated from the temperature profile
   (``hydrostatic_thickness``), anchored at 100 hPa to a table of the
   product's mean 100 hPa geopotential height (``anchor_gph``), then converted
@@ -44,10 +48,14 @@ documents, which give no conversion.
 Hydrostatic thickness (``hydrostatic_thickness``): the hypsometric relation
 dH = (R / g0) T d ln p [R5], with geopotential height H in geopotential
 metres and R / g0 = R* / (M0 g0) from ``atmosphere`` (R* = 8.31432e3, M0 =
-28.9644, g0 = 9.80665: 29.2706 m K-1), the integral by the trapezoid rule in
-ln p between the 55 levels (temperature linear in ln p). Integrated away from
-100 hPa only across levels whose temperature is usable (finite; with
-``instrument_qc`` also passing the screening of ``_limb_mls.screen``).
+28.9644, g0 = 9.80665: 29.2713 m K-1), the integral by the trapezoid rule in
+ln p between the 55 levels (temperature linear in ln p). ``hydrostatic_heights``
+integrates away from 100 hPa across every level whose temperature is present
+(finite), also levels that fail the screening of ``_limb_mls.screen`` (a priori
+dominated) and a failing 100 hPa level, and stops at a missing temperature; the
+heights use the full thickness, the source code 4 marks where it passed through
+a failing temperature. ``hydrostatic_thickness`` itself stops at levels not
+``usable``, as the thickness check needs (points usable in both files).
 
 [R4] A. Cooper, Recommendation re a geopotential-height variable, NCAR/EOL
 Research Aviation Facility Algorithm Memorandum, 7 December 2017
@@ -56,12 +64,16 @@ formulas read from the document text; the inversion is new.
 [R5] hypsometric relation as used in the footnote of [R4] (dH = -(Rd/g0) Tv
 d ln p).
 
-Anchor table (``ANCHOR_GPH_*``): made by ``tests/tools/make_mls_gph_anchor_table.py``
-(see its docstring; the provenance is in the comment above the table).
+Anchor table (``ANCHOR_GPH``): made by ``tests/tools/make_mls_gph_anchor_table.py``
+(see its docstring; the provenance is in the comment above the table). It is
+used at the middle of the request day (day of year minus 0.5, in days since
+1 January 00:00), not the profile's own time: linear in time between the
+months' values at mid-month, cyclic over the year.
 
 Checks of the pairing of a day's temperature and GPH files, which raise
 ``ValueError`` naming the day: equal profile counts, equal pressure levels,
-equal ``Time`` on every row whose GPH geolocation is not fill, equal Status,
+equal ``Time``, ``Latitude`` and ``Longitude`` on every row whose GPH
+geolocation is not fill, equal Status,
 Quality and Convergence on those rows, and the temperature-integrated
 thickness from 100 hPa agreeing with the product's within
 ``THICKNESS_TOLERANCE_M`` on points passing the screening, at pressures of
@@ -70,7 +82,7 @@ thickness from 100 hPa agreeing with the product's within
 Origin: new code. Status: AI-written (Claude), not reviewed line by line.
 
 Change log:
-2026/12/01 [Claude] new: mls_height "gph", "hydrostatic", "pressure"
+2026/12/01 [Claude] new: mls_height "gph", "hydrostatic", "pressure" (anchor in time)
 """
 
 import os
@@ -84,8 +96,12 @@ from atmosgw.curate.obs._common import choose_file, find_in, record
 from atmosgw.curate.obs._limb_tools import newest_mls_version
 
 HEIGHT_MODES = ("gph", "hydrostatic", "pressure")
-ALT_SOURCE = {"gph": 1, "hydrostatic": 2}  # codes of altitude_source
-ALT_SOURCE_TEXT = "1 ML2GPH product, 2 hydrostatic from temperature"
+# codes of altitude_source (per point)
+ALT_SOURCE = {"gph": 1, "hydrostatic": 2, "gph_apriori": 3, "hydrostatic_apriori": 4}
+ALT_SOURCE_TEXT = ("1 ML2GPH product, 2 hydrostatic from temperature, 3 ML2GPH "
+                   "product at a point failing the screening (a priori dominated "
+                   "or outside 261-0.00046 hPa), 4 hydrostatic through a "
+                   "temperature failing the screening")
 
 # [R4] eq. (2) and the text below it
 _GE = 9.780327  # m s-2
@@ -107,15 +123,18 @@ _VERSION = re.compile(r"_v(\d+)-(\d+)-c(\d+)_", re.IGNORECASE)
 # 100 hPa geopotential height (m) of the ML2GPH product: mean of the screened
 # profiles by calendar month (rows) and 10-degree latitude band (columns,
 # centres -85 ... 85), linear in latitude between centres, constant beyond the
-# end centres. Made by tests/tools/make_mls_gph_anchor_table.py from 2,390 days
-# of ML2GPH v06-01 and v06-02 files, 2004 day 215 to 2011 day 74 (8,091,262
-# screened profiles; the archive then ended there). Against the product's own
-# 100 hPa value on those profiles: rms 138 m, 5th-95th percentile -215 to +243
-# m (a table by latitude only: rms 296 m, -520 to +568 m); on the even years
-# with a table from the odd years: rms 144 m, -210 to +276 m. A table by month
-# was chosen because it more than halves the error. Regenerate when the
-# archive is complete.
-ANCHOR_BY_MONTH = True
+# end centres, and linear in time between the months' values placed at the
+# middle of each month, cyclic over the year (anchor_gph). Made by
+# tests/tools/make_mls_gph_anchor_table.py from 2,390 days of ML2GPH v06-01 and
+# v06-02 files, 2004 day 215 to 2011 day 74 (8,091,262 screened profiles; the
+# archive then ended there). Against the product's own 100 hPa value on those
+# profiles, with the interpolation in time at the middle of each profile's day:
+# rms 133 m, 5th-95th percentile -203 to +234 m (with the month's value as a
+# step: rms 138 m, -215 to +243 m; a table by latitude only: rms 296 m, -520 to
+# +568 m); on the even years with a table from the odd years: rms 139 m, -198
+# to +271 m. A table by month was chosen because it more than halves the
+# error. Regenerate when the archive is complete.
+_MONTH_DAYS = np.array([31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], dtype=float)
 ANCHOR_SOURCE = "table by month and latitude from 2,390 ML2GPH days, 2004d215-2011d074"
 ANCHOR_CENTRES = np.arange(-85.0, 86.0, 10.0)
 ANCHOR_GPH = np.array([
@@ -173,16 +192,34 @@ def geopotential_to_geometric(gph, lat):
     return z * 1e-3
 
 
-def anchor_gph(lat, month=None):
+def anchor_rows(t, n_days):
+    """Rows (0-based) of the anchor table and weight for time t, in days since
+    1 January 00:00 of a year of n_days days (365 or 366): linear in time
+    between the months' values placed at the middle of each month, cyclic over
+    the year (December to January). Returns (low row, high row, weight of the
+    high row)."""
+    length = _MONTH_DAYS.copy()
+    length[1] += n_days == 366
+    middle = np.cumsum(length) - length / 2
+    knots = np.concatenate(([middle[-1] - n_days], middle, [middle[0] + n_days]))
+    position = float(np.interp(t, knots, np.arange(-1.0, 13.0)))
+    row = int(np.floor(position))
+    return row % 12, (row + 1) % 12, position - row
+
+
+def anchor_gph(lat, t, n_days, table=None):
     """The 100 hPa geopotential height (m) of the anchor table at latitude lat
-    (degrees); month (1-12) is used only by a table by month."""
+    (degrees, linear between band centres) and time t (days since 1 January
+    00:00, a scalar; the loader uses the middle of the request day, day of
+    year minus 0.5), in a year of n_days days: see ``anchor_rows``. table: the
+    [12 x 18] table (default ANCHOR_GPH)."""
+    table = ANCHOR_GPH if table is None else np.asarray(table)
     lat = np.asarray(lat, dtype=np.float64)
     x = np.clip(lat, ANCHOR_CENTRES[0], ANCHOR_CENTRES[-1])
-    if ANCHOR_BY_MONTH:
-        table = np.asarray(ANCHOR_GPH)[month - 1]
-    else:
-        table = np.asarray(ANCHOR_GPH)
-    return np.where(np.isfinite(lat), np.interp(x, ANCHOR_CENTRES, table), np.nan)
+    low, high, weight = anchor_rows(t, n_days)
+    value = ((1 - weight) * np.interp(x, ANCHOR_CENTRES, table[low])
+             + weight * np.interp(x, ANCHOR_CENTRES, table[high]))
+    return np.where(np.isfinite(lat), value, np.nan)
 
 
 def hydrostatic_thickness(temp, pres, usable):
@@ -221,13 +258,31 @@ def hydrostatic_thickness(temp, pres, usable):
     return out, k0
 
 
-def hydrostatic_heights(temp, pres, usable, lat, month):
-    """Geometric heights (km) of the levels from hydrostatic_thickness plus
-    the anchor table at the profile's latitude; [profile x level]."""
-    thickness, k0 = hydrostatic_thickness(temp, pres, usable)
-    anchor = anchor_gph(np.asarray(lat, dtype=np.float64).reshape(-1), month)
-    return geopotential_to_geometric(thickness + anchor[:, None],
-                                     np.asarray(lat, dtype=np.float64).reshape(-1, 1))
+def hydrostatic_heights(temp, pres, usable, lat, t, n_days):
+    """
+    Geometric heights (km) of the levels from the thickness integrated from the
+    temperature plus the anchor table at the profile's latitude and the time t
+    (see ``anchor_gph``). The integration goes through every level whose
+    temperature is present (finite), also where it is not usable (usable
+    [profile x level] bool: failing the screening, e.g. dominated by the a
+    priori), and from a 100 hPa level whose temperature is present but not
+    usable; it stops at a missing temperature. Returns (alt [profile x level],
+    source [profile x level]): source is ALT_SOURCE["hydrostatic"] where the
+    integration from 100 hPa to the level, with both ends, uses only usable
+    temperatures, and ALT_SOURCE["hydrostatic_apriori"] where it passes
+    through one that is not (including a profile whose 100 hPa temperature is
+    not usable: every level); NaN source where there is no height.
+    """
+    t_all = np.asarray(temp, dtype=np.float64)
+    lat = np.asarray(lat, dtype=np.float64).reshape(-1, 1)
+    through, _ = hydrostatic_thickness(t_all, pres, np.ones(t_all.shape, dtype=bool))
+    clean, _ = hydrostatic_thickness(t_all, pres, usable)
+    anchor = anchor_gph(lat.reshape(-1), t, n_days)
+    alt = geopotential_to_geometric(through + anchor[:, None], lat)
+    source = np.where(np.isfinite(clean), ALT_SOURCE["hydrostatic"],
+                      ALT_SOURCE["hydrostatic_apriori"]).astype(float)
+    source[~np.isfinite(alt)] = np.nan
+    return alt, source
 
 
 # files
@@ -286,6 +341,11 @@ def pair_check(day, temp_working, gph_working, temp_path, gph_path):
     if not np.array_equal(t_time[valid], g_time[valid]):
         raise ValueError(f"{where} have different profile times: cannot pair "
                          "them row for row.")
+    for name in ("Latitude", "Longitude"):
+        if not _same(np.asarray(temp_working[name], dtype=float).ravel()[valid],
+                     np.asarray(gph_working[name], dtype=float).ravel()[valid]):
+            raise ValueError(f"{where} have different profile {name.lower()}s: "
+                             "cannot pair them row for row.")
     for name in ("Status", "Quality", "Convergence"):
         if np.size(temp_working[name]) and np.size(gph_working[name]) and not _same(
                 np.asarray(temp_working[name])[valid],
@@ -320,37 +380,42 @@ def check_thickness(day, gph_value, temp, pres, usable, rows, temp_path):
 
 
 def day_heights(mode, day, temp_working, temp_path, gph_working, gph_path,
-                bad_temp, bad_gph, qc, month):
+                bad_temp, bad_gph, t, n_days):
     """
-    Heights of one day.
+    Heights of one day, at every level where one can be had (whatever
+    ``instrument_qc``: the screening decides only the source code, and the
+    temperatures' own screening is not changed by the heights).
 
     mode "gph" or "hydrostatic"; gph_working, gph_path: the GPH file's fields
     (None: none usable, "gph" then uses "hydrostatic" for the whole day);
     bad_temp, bad_gph: [profile x level] screening masks (bool; bad_gph None
-    without a GPH file); qc: whether screening applies (instrument_qc).
-    Returns (alt [profile x level] km with NaN where there is no usable
-    height, source [profile] code, n_fill_rows (profiles with a temperature
-    but no GPH), worst thickness difference).
+    without a GPH file); t, n_days: the time of the anchor table
+    (``anchor_gph``).
+    Returns (alt [profile x level] km, NaN where there is no height at all;
+    source [profile x level] code, NaN where there is no height: 1 the
+    product's value at a point passing the screening, 3 the product's value at
+    a point failing it, 2 and 4 hydrostatic (``hydrostatic_heights``);
+    n_fill_rows (profiles with a temperature but no GPH); worst thickness
+    difference).
     """
     temp = np.asarray(temp_working["L2gpValue"], dtype=np.float64)
     pres = np.asarray(temp_working["Pressure"], dtype=np.float64).ravel()
     lat = np.asarray(temp_working["Latitude"], dtype=np.float64).reshape(-1, 1)
-    usable = ~bad_temp if qc else np.ones(temp.shape, dtype=bool)
-    n = temp.shape[0]
-    alt_h = hydrostatic_heights(temp, pres, usable, lat, month)
+    alt_h, source_h = hydrostatic_heights(temp, pres, ~bad_temp, lat, t, n_days)
     if mode == "hydrostatic" or gph_working is None:
-        return alt_h, np.full(n, ALT_SOURCE["hydrostatic"], dtype=float), 0, np.nan
+        return alt_h, source_h, 0, np.nan
     value = np.asarray(gph_working["L2gpValue"], dtype=np.float64)
     valid = pair_check(day, temp_working, gph_working, temp_path, gph_path)
-    has = valid & np.isfinite(value).any(axis=1)
+    has = valid & np.isfinite(value).any(axis=1)  # (valid: GPH geolocation not fill)
     alt_g = geopotential_to_geometric(value, lat)
-    if qc:
-        alt_g[bad_gph] = np.nan
-    both = ~bad_temp & ~bad_gph  # (the check always uses screened points)
+    source_g = np.where(bad_gph, ALT_SOURCE["gph_apriori"],
+                        ALT_SOURCE["gph"]).astype(float)
+    source_g[~np.isfinite(alt_g)] = np.nan
+    both = ~bad_temp & ~bad_gph  # (the check uses only points usable in both)
     worst = check_thickness(day, value, temp, pres, both, has[:, None] & both,
                             temp_path)
     alt = np.where(has[:, None], alt_g, alt_h)
-    source = np.where(has, ALT_SOURCE["gph"], ALT_SOURCE["hydrostatic"]).astype(float)
+    source = np.where(has[:, None], source_g, source_h)
     n_fill = int((~has & np.isfinite(temp).any(axis=1)).sum())
     return alt, source, n_fill, worst
 
@@ -376,15 +441,15 @@ def finish_note(inst_info, mode):
     convert = ("converted to geometric height above the geoid with a "
                "latitude-dependent gravity and radius (Mahoney's method as in "
                "Cooper 2017, NCAR/EOL; docs/theory/relations.md R4)")
-    anchor = ("100 hPa anchor: mean ML2GPH geopotential height by latitude"
-              + (" and month" if ANCHOR_BY_MONTH else "") + f" ({ANCHOR_SOURCE})")
+    anchor = ("100 hPa anchor: mean ML2GPH geopotential height by latitude and "
+              f"month, linear in time between mid-months ({ANCHOR_SOURCE})")
     if mode == "gph":
         text = (f"geometric height from the ML2GPH geopotential height (GPH "
                 f"swath, {versions}), {convert}; "
                 f"{h['fallback_rows']} of {h['rows']} profiles (incl. "
                 f"{len(h['fallback_days'])} whole days without a usable GPH "
                 "file) have hydrostatic heights instead: integrated from the "
-                f"temperature, {anchor}; per profile in altitude_source "
+                f"temperature, {anchor}; per point in altitude_source "
                 f"({ALT_SOURCE_TEXT})")
         rec["source_variables"]["Alt"] = "GPH swath L2gpValue (ML2GPH file)"
     else:

@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 
 from atmosgw.curate.atmosphere import G0, GAS_CONSTANT, MOLECULAR_WEIGHT
+from atmosgw.curate.data import states
 from atmosgw.curate.obs import _limb_mls_height as hgt
 from atmosgw.curate.obs import load_limb_sounders
 from atmosgw.curate.obs.limb import _prepare
@@ -184,15 +185,63 @@ def test_hydrostatic_chain_stops_at_an_unusable_level():
     assert np.all(np.isnan(thickness[0, :2])) and np.all(np.isfinite(thickness[0, 2:]))
 
 
+MONTH_DAYS = np.array([31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], float)
+
+
+def mid_months(n_days):
+    """Days since 1 January 00:00 of the middle of each month."""
+    length = MONTH_DAYS.copy()
+    length[1] += n_days == 366
+    return np.cumsum(length) - length / 2
+
+
 def test_anchor_table_lookup():
     centres = hgt.ANCHOR_CENTRES
-    np.testing.assert_array_equal(hgt.anchor_gph(centres, 3), hgt.ANCHOR_GPH[2])
-    assert hgt.anchor_gph(-90.0, 1) == hgt.ANCHOR_GPH[0, 0]  # constant beyond the ends
-    mid = hgt.anchor_gph(0.0, 7)
+    for n_days in (365, 366):  # the table's value at the middle of each month
+        for m, t in enumerate(mid_months(n_days)):
+            # (tolerance 1e-9 m: the weight is exactly 0 at a node)
+            np.testing.assert_allclose(hgt.anchor_gph(centres, t, n_days),
+                                       hgt.ANCHOR_GPH[m], rtol=0, atol=1e-9)
+    t = mid_months(365)
+    # constant beyond the ends
+    assert hgt.anchor_gph(-90.0, t[0], 365) == hgt.ANCHOR_GPH[0, 0]
+    mid = hgt.anchor_gph(0.0, t[6], 365)
     low, high = sorted(hgt.ANCHOR_GPH[6, 8:10])  # (0 degrees: between -5 and 5)
     assert mid == pytest.approx((low + high) / 2, abs=1e-9)
-    assert np.isnan(hgt.anchor_gph(np.nan, 1))
+    # half way between two mid-months: the mean of the two months' values
+    half = hgt.anchor_gph(centres, (t[2] + t[3]) / 2, 365)
+    np.testing.assert_allclose(half, (hgt.ANCHOR_GPH[2] + hgt.ANCHOR_GPH[3]) / 2,
+                               rtol=0, atol=1e-9)
+    # cyclic: 1 January 00:00 lies between the middle of the previous December
+    # and of January
+    low_w = hgt.anchor_gph(centres, 0.0, 365)
+    weight = (0.0 - (t[11] - 365)) / (t[0] - (t[11] - 365))
+    np.testing.assert_allclose(low_w, (1 - weight) * hgt.ANCHOR_GPH[11]
+                               + weight * hgt.ANCHOR_GPH[0], rtol=0, atol=1e-9)
+    assert np.isnan(hgt.anchor_gph(np.nan, 0.5, 365))
     assert 14000 < hgt.ANCHOR_GPH.min() and hgt.ANCHOR_GPH.max() < 17000
+
+
+def test_anchor_is_continuous_in_time():
+    # no jump at a month boundary, 31 Dec to 1 Jan, or across 29 February
+    lat = np.arange(-90.0, 90.1, 2.5)
+    hour = 1 / 24
+    for n_days in (365, 366):
+        edges = np.cumsum(MONTH_DAYS + (np.arange(12) == 1) * (n_days == 366))[:-1]
+        for edge in edges:  # one hour either side of the boundary
+            step = np.abs(hgt.anchor_gph(lat, edge + hour / 2, n_days)
+                          - hgt.anchor_gph(lat, edge - hour / 2, n_days))
+            assert step.max() < 1.0, (n_days, edge, step.max())  # (largest seen: 0.7 m)
+    for n_this, n_next in ((365, 365), (365, 366), (366, 365)):  # the year end
+        step = np.abs(hgt.anchor_gph(lat, n_this - hour / 2, n_this)
+                      - hgt.anchor_gph(lat, hour / 2, n_next))
+        assert step.max() < 1.0
+    # day to day, every day of both kinds of year (the leap day among them):
+    # the largest change between months in the table is 501 m, over about 30 days
+    for n_days in (365, 366):
+        days = np.arange(n_days) + 0.5
+        values = np.array([hgt.anchor_gph(lat, t, n_days) for t in days])
+        assert np.abs(np.diff(values, axis=0)).max() < 25.0  # (largest seen: 16.4 m)
 
 
 # the loader on synthetic days
@@ -230,7 +279,7 @@ def test_hydrostatic_heights_use_the_anchor(day):
     ds = load(day, mls_height="hydrostatic")
     thickness, _ = hgt.hydrostatic_thickness(temperature_field(), LEVELS,
                                            np.ones((4, 12), bool))
-    anchor = hgt.anchor_gph(LAT.astype(float), 1)
+    anchor = hgt.anchor_gph(LAT.astype(float), 0.5, 365)  # (1 January, midday)
     want = hgt.geopotential_to_geometric(thickness + anchor[:, None], LAT[:, None])
     np.testing.assert_array_equal(ds.altitude.values, want)
     assert np.all(ds.altitude_source.values == 2)
@@ -267,6 +316,16 @@ def test_pairing_errors_name_the_day(day, tmp_path):
     write_file(folder / gname(), "GPH", gph_field(), status=[0, 0, 2, 0])
     with pytest.raises(ValueError, match=r"2007-01-01.*differ in Status"):
         load(folder)
+    for name, lat_shift in (("latitudes", 0.5), ("longitudes", 0.0)):
+        folder = tmp_path / f"bad_{name}"
+        write_file(folder / tname(), "Temperature", temperature_field())
+        write_file(folder / gname(), "GPH", gph_field(), lat=LAT + lat_shift)
+        if name == "longitudes":
+            with h5py.File(folder / gname(), "r+") as f:
+                f["HDFEOS/SWATHS/GPH/Geolocation Fields/Longitude"][2] = 50.0
+        with pytest.raises(ValueError, match=rf"2007-01-01.*different profile {name}"):
+            load(folder)
+    # (a fill row is excluded from the comparison: see the fill-row test)
     # the thickness check: a GPH file from another atmosphere (+30 m per level)
     folder = tmp_path / "bad_thickness"
     write_file(folder / tname(), "Temperature", temperature_field())
@@ -329,13 +388,73 @@ def test_screening_on_and_off(tmp_path):
     write_file(tmp_path / gname(), "GPH", gph_field(), status=[0, 1, 0, 0])
     on = load(tmp_path, instrument_qc=True, keep_outliers=True)
     off = load(tmp_path, instrument_qc=False)
-    # profile 1 (Status odd): flagged, and its heights have no usable value
+    # profile 1 (Status odd): flagged, but it has heights, from the product
+    # at points that fail the screening (code 3)
     flag = on.temperature_flag.values[1]
-    assert np.all(flag != 0) and np.isnan(on.altitude.values[1]).all()
+    assert np.all(flag != 0) and np.isfinite(on.altitude.values[1]).all()
+    np.testing.assert_array_equal(on.altitude_source.values[1], np.full(12, 3.0))
+    np.testing.assert_array_equal(on.altitude_source.values[0], np.ones(12))
     assert "instrument_flag" in on.attrs["state_counts"]
     # without the screening, every point with a height is kept
     assert np.isfinite(off.altitude.values).all()
     assert np.isfinite(off.temperature.values).all()
+
+
+def _set_precision(path, swath, points, value):
+    with h5py.File(path, "r+") as f:
+        data = f[f"HDFEOS/SWATHS/{swath}/Data Fields/L2gpPrecision"]
+        for point in points:
+            data[point] = value
+
+
+def test_a_priori_point_is_kept_with_a_height_of_its_own_code(tmp_path):
+    # precision -1 at profile 2, level 5 (nothing else fails there): the value
+    # is kept, a_priori_dominated, with the product's height, code 3; at
+    # profile 1 (Status odd) level 5 the other rule wins: removed, instrument_flag
+    write_file(tmp_path / tname(), "Temperature", temperature_field(),
+               status=[0, 1, 0, 0])
+    write_file(tmp_path / gname(), "GPH", gph_field(), status=[0, 1, 0, 0])
+    for name, swath in ((tname(), "Temperature"), (gname(), "GPH")):
+        _set_precision(tmp_path / name, swath, [(2, 5), (1, 5)], -1.0)
+    ds = load(tmp_path)  # (original_z, instrument_qc on, outliers removed)
+    flag = ds.temperature_flag.values
+    assert np.isfinite(ds.temperature.values[2, 5])
+    assert states.has_state(flag, "a_priori_dominated")[2, 5]
+    assert not states.has_state(flag, "instrument_flag")[2, 5]
+    assert ds.altitude_source.values[2, 5] == 3
+    assert np.isfinite(ds.altitude.values[2, 5])
+    assert ds.altitude_source.values[2, 4] == 1  # (its neighbours: usable)
+    assert np.isnan(ds.temperature.values[1, 5])  # the other rule wins: removed
+    assert states.has_state(flag, "instrument_flag")[1, 5]
+    assert not states.has_state(flag, "a_priori_dominated")[1, 5]
+    assert int(states.has_state(flag, "a_priori_dominated").sum()) == 1
+    # the state is carried onto the height grid, as for HIRDLS
+    grid = load(tmp_path, original_z=False, height_scale=np.arange(12, 30, 1.0))
+    assert states.has_state(grid.temperature_flag.values, "a_priori_dominated").any()
+    # without the screening nothing is marked and the value is the same
+    off = load(tmp_path, instrument_qc=False)
+    assert off.temperature.values[2, 5] == ds.temperature.values[2, 5]
+    assert not states.has_state(off.temperature_flag.values, "a_priori_dominated").any()
+
+
+def test_hydrostatic_integration_goes_through_unusable_temperatures():
+    temp = np.tile(np.linspace(260, 190, 12), (3, 1))
+    usable = np.ones((3, 12), bool)
+    usable[0, 5] = False  # profile 0: an unusable level above 100 hPa (level 2)
+    usable[1, 2] = False  # profile 1: the 100 hPa temperature itself
+    temp[2, 8] = np.nan  # profile 2: a missing temperature stops the chain
+    lat = np.full(3, 30.0)
+    alt, source = hgt.hydrostatic_heights(temp, LEVELS, usable, lat, 0.5, 365)
+    # the heights are those of the integration through every present temperature
+    thickness, _ = hgt.hydrostatic_thickness(temp, LEVELS, np.ones((3, 12), bool))
+    want = hgt.geopotential_to_geometric(
+        thickness + hgt.anchor_gph(lat, 0.5, 365)[:, None], lat[:, None])
+    np.testing.assert_array_equal(alt, want)
+    assert np.isfinite(alt[:2]).all()
+    np.testing.assert_array_equal(source[0], [2] * 5 + [4] * 7)
+    np.testing.assert_array_equal(source[1], np.full(12, 4))  # every level of it
+    assert np.isnan(alt[2, 8:]).all() and np.isnan(source[2, 8:]).all()
+    assert np.all(source[2, :8] == 2)
 
 
 def test_fill_levels_without_screening_leave_no_temperature(tmp_path):
@@ -443,3 +562,42 @@ def test_real_gph_altitude_is_the_product_converted_independently(date):
     keep = np.isfinite(got) & np.isfinite(value) & (value > 0)
     assert keep.sum() > 10000
     np.testing.assert_allclose(got[keep], (low * 1e-3)[keep], rtol=0, atol=1e-8)
+    # with the default screening, original_z keeps all 55 levels in every mode,
+    # on the same pressure axis: a height exists at every level where the
+    # product or the temperature has a value, the source code says what kind
+    pressure = load_limb_sounders(date, "MLS", original_z=True,
+                                  mls_height="pressure")
+    assert pressure.temperature.shape[1] == 55
+    for mode in ("gph", "hydrostatic"):
+        ds = load_limb_sounders(date, "MLS", original_z=True, mls_height=mode)
+        assert ds.temperature.shape == pressure.temperature.shape
+        np.testing.assert_array_equal(ds.pressure.values, pressure.pressure.values)
+        # (the removed points have no values in any field: look with keep_outliers)
+        ds = load_limb_sounders(date, "MLS", original_z=True, mls_height=mode,
+                                keep_outliers=True)
+        source = ds.altitude_source.values
+        assert (np.isfinite(ds.altitude.values).sum()
+                > 0.97 * np.isfinite(pressure.altitude.values).sum())
+        assert np.isfinite(source[np.isfinite(ds.altitude.values)]).all()
+        assert set(np.unique(source[np.isfinite(source)])) <= {1, 2, 3, 4}
+        flag = ds.temperature_flag.values
+        marked = (states.has_state(flag, "instrument_flag")
+                  | states.has_state(flag, "a_priori_dominated"))
+        with np.errstate(invalid="ignore"):
+            if mode == "hydrostatic":
+                # 2: the whole chain from 100 hPa has usable temperatures, so
+                # no state; 4: at the unusable levels and those above them
+                assert not marked[source == 2].any()
+                assert marked[source == 4].mean() > 0.2
+                assert (source == 4).any()
+            else:
+                # 3: the product's value at a point failing its screening: the
+                # temperature there has a state too (the two files' precisions
+                # differ at a few points)
+                assert (source == 3).any() and marked[source == 3].mean() > 0.99
+                assert marked[source == 1].mean() < 0.001
+                # (the product's levels outside 261-0.00046 hPa)
+                outside = (ds.pressure.values > 261.1) | (ds.pressure.values < 4.6e-4)
+                # (rows with all-fill GPH have hydrostatic codes instead)
+                from_product = source[outside & np.isin(source, (1, 3))]
+                assert from_product.size and (from_product == 3).all()

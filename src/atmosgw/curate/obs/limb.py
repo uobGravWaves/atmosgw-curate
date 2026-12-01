@@ -130,7 +130,9 @@ Options (type, default):
   provider either). HIRDLS: values with
   negative precision, "most of the information comes from the a priori"
   (V7 data quality document, section I.2), are kept and marked
-  ``a_priori_dominated`` (Q17). MLS: where a quality field is missing from
+  ``a_priori_dominated`` (Q17); the same for MLS values with precision <= 0
+  that pass the other MLS rules (where another rule fails too, that rule
+  wins: removed; Q15). MLS: where a quality field is missing from
   a file, the other rules are applied and every value of that file is
   marked ``qc_incomplete`` (kept).
 - ``mls_height`` (str, None): MLS only (None is "gph", or "pressure" with
@@ -144,19 +146,24 @@ Options (type, default):
   ``altitude_source``. "hydrostatic": the thickness integrated from the
   temperature profile from 100 hPa, anchored there to the mean 100 hPa height
   of the ML2GPH product by month and latitude (a table in
-  ``obs/_limb_mls_height.py``), converted the same way; right vertical
-  spacing, absolute heights uncertain by about 0.2 km (rms 138 m). "pressure":
+  ``obs/_limb_mls_height.py``, linear in time between mid-months), converted
+  the same way, through levels whose temperature fails the screening too;
+  right vertical spacing, absolute heights uncertain by about 0.2 km (rms
+  133 m). Every level with a product or temperature value has a height, so
+  ``original_z`` keeps all 55 levels. "pressure":
   the heights of the standard-atmosphere pressure levels, the same for every
   profile (the only choice before this option). The default changes MLS
   heights by up to several km, and so MLS values on the height scale
   (docs/quirks.md Q23). With ``hindley_pws=True`` only "pressure" is possible
   (the planetary-wave files were made with it): the default becomes
   "pressure", and "gph" or "hydrostatic" is an error. With "gph" or
-  "hydrostatic", a temperature with no usable height is ``instrument_flag``
+  "hydrostatic", a temperature with no height at all is ``instrument_flag``
   (``instrument_qc``), or NaN (the point has no height, not a measured
-  value) without it; ``altitude_source`` (1 ML2GPH product, 2 hydrostatic) is
-  added, per point like the other variables (NaN where the point has no
-  value), and the attributes ``height_source``, ``gph_files_read`` and
+  value) without it; the heights do not change which temperatures are kept.
+  ``altitude_source`` (1 ML2GPH product, 2 hydrostatic, 3 product at a point
+  failing the MLS screening rules, 4 hydrostatic through a temperature failing
+  them) is added, per point like the other variables (NaN where the point has
+  no value), and the attributes ``height_source``, ``gph_files_read`` and
   ``gph_files_not_found`` (days that fell back) record the choice.
 - ``keep_duplicate_occultations`` (bool, False): GNSS: return every copy of
   an occultation present more than once in the files (from several
@@ -195,7 +202,9 @@ Profiles are selected by their mean time, so profiles are never split.
 - ``dx``: km from the previous profile at the same level (``dx``);
 - ``altitude_source`` (MLS with ``mls_height`` "gph" or "hydrostatic"): 1 where
   the point's height is the ML2GPH product's, 2 where integrated from
-  temperature; NaN where the point has no value.
+  temperature, 3 the product's at a point failing the MLS screening rules
+  (a priori dominated, or outside 261-0.00046 hPa), 4 integrated through a
+  temperature failing them; NaN where the point has no value.
 
 All but ``original_files`` have dimensions (profile, level).
 
@@ -219,7 +228,8 @@ scale), ``instrument_flag`` (with ``instrument_qc``: MLS values failing its
 data quality documents' rules, SOFIE heights outside 15-88 km, ROMEX ``is_bad``
 profiles, Aeolus ``valid`` 0; Q15, Q17) and, kept with their values,
 ``a_priori_dominated`` (with ``instrument_qc``: HIRDLS values with negative
-precision; Q17) and ``qc_incomplete`` (MLS files missing a quality field).
+precision, MLS values with precision <= 0 that pass its other rules; Q15, Q17)
+and ``qc_incomplete`` (MLS files missing a quality field).
 File longitudes outside -180 to 360 are ``bad_geolocation`` before they are
 wrapped, with ``original_z`` too (Q13). When interpolating, a height that
 uses a file point with one of these states gets the state too (Q13). As in
@@ -557,7 +567,9 @@ _ATTRS = {
     "altitude": COORD_ATTRS["altitude"],
     "altitude_source": {
         "long_name": "where the point's height comes from (MLS mls_height): "
-                     "1 ML2GPH product, 2 hydrostatic from temperature"},
+                     "1 ML2GPH product, 2 hydrostatic from temperature, 3 ML2GPH "
+                     "product at a point failing the screening rules, 4 hydrostatic "
+                     "through a temperature failing them"},
     "source_profile": {"long_name": "profile number in the source file (1-based)"},
     "source_file": {"long_name": "index into original_files (1-based)"},
     "dx": {"units": "km",
@@ -653,7 +665,7 @@ def _load_limb_arrays(time_range, instrument, **options):
     if settings["instrument_qc"] and reader in (_limb_mls, _limb_sofie, _limb_aeolus,
                                                  _limb_romex):
         var_names = var_names + ["InstrumentBad"]
-    if settings["instrument_qc"] and reader is _limb_hirdls:
+    if settings["instrument_qc"] and reader in (_limb_hirdls, _limb_mls):
         var_names = var_names + ["APrioriDominated"]
     if settings["instrument_qc"] and reader is _limb_mls:
         var_names = var_names + ["QcIncomplete"]

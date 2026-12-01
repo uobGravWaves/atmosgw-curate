@@ -75,7 +75,8 @@ on 2), each with a temperature file of the same version.
 - **"hydrostatic" and "gph" against each other**, 9 days between 2004-08-04 and
   2011-02-01 (30,019 profiles with both; screened points), "hydrostatic" minus
   "gph" height, km (the difference is the same at all levels, since the
-  thickness agrees to metres):
+  thickness agrees to metres; measured with the month's anchor as a step,
+  before the interpolation in time, which lowers the anchor error by 4 %):
 
   | band | median | 5th-95th percentile | largest |
   |---|---|---|---|
@@ -85,12 +86,20 @@ on 2), each with a temperature file of the same version.
   | polar (>= 60) | 0.052 | -0.17 to +0.36 | 0.72 |
 
   The 100 hPa anchor table (from 2,390 days, 2004-2011, 8,091,262 profiles)
-  has an error of rms 138 m (5th-95th percentile -215 to +243 m), against
-  296 m (-520 to +568 m) for a table by latitude alone and 552 m (-538 to
-  +1193 m) for one constant; with the table made from the odd years only,
-  on the even years, 144 m (-210 to +276 m): chosen by month and latitude
-  for that reason. 1.2 % of profiles (Quality 0.2-0.9) have no hydrostatic
-  heights, as their 100 hPa temperature fails the screening.
+  has an error of rms 133 m (5th-95th percentile -203 to +234 m) as the
+  loader uses it (linear in latitude, and in time between the mid-months, at
+  the middle of the request day; with the month's value as a step: 138 m,
+  -215 to +243 m), against 296 m (-520 to +568 m) for a table by latitude
+  alone and 552 m (-538 to +1193 m) for one constant; with the table made
+  from the odd years only, on the even years, 139 m (-198 to +271 m; as a
+  step 144 m, -210 to +276 m): chosen by month and latitude for that reason.
+  The interpolation in time removes the jump of up to about 500 m at a month
+  boundary near the poles (501 m at most between two months' values; the
+  largest remaining step is 0.7 m an hour, 16 m a day:
+  `test_anchor_is_continuous_in_time`). Profiles whose 100 hPa
+  temperature fails the screening (Quality 0.2-0.9: 1.2-1.7 % of a day's
+  profiles; 35 to 59 of 2,431-3,495 on 5 days) are integrated anyway from
+  2026-12-01, every level code 4 (before, they had no hydrostatic heights).
 - **"gph" minus "pressure" height**, km, same days (median; 5th-95th
   percentile; largest):
 
@@ -105,7 +114,10 @@ on 2), each with a temperature file of the same version.
 
 - **Effect on the default 18-60 km grid**, the same 9 days: valid
   temperatures 2,582,300 with "pressure", 2,582,294 with "gph" (6 fewer, at
-  18 km), 2,551,615 with "hydrostatic" (the 1.2 % above). Temperature(gph)
+  18 km), 2,551,615 with "hydrostatic" (the 1.2 % above; measured before the
+  integration went through such profiles: on 5 days, 2,890 to 5,015 values
+  of the default grid per day go from no value to kept with it, and none
+  changes; "gph": none changes, and the a priori rule below adds none). Temperature(gph)
   minus temperature(pressure) at fixed heights (median; 5th-95th percentile;
   rms; largest, K): 20 km -0.26; -1.5 to 0.9; 1.2; 10.5. 30 km 0.05; -1.4 to
   9.7; 3.7; 30. 40 km 0.03; -3.7 to 15.5; 6.3; 44. 50 km 0.14; -1.1 to 8.7;
