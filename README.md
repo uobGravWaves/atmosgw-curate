@@ -14,7 +14,10 @@ Status: pre-alpha (0.x). The data formats are proposals: profile version
 
 ## Quick start
 
-Requires Python 3.11 or later.
+Requires Python 3.11 or later; use 3.11 to 3.13 for now. The `mat-io`
+dependency has no ready-made builds for 3.14 yet, so there it has to be
+compiled, which fails on Windows without a C compiler. With `uv`, the
+repository's `.python-version` file selects 3.12.
 
 ```bash
 git clone https://github.com/uobGravWaves/atmosgw-curate.git

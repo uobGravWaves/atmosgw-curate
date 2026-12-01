@@ -587,26 +587,34 @@ small phase differences are flagged and keep their values.
 
 Real data, 2007-01-01 (`load_limb_sounders` -> `detrend(fill_nan="zero",
 fill_ends=True)` -> `analyse_waves`; point counts are pair or profile x 85
-levels; run while the tropopause kink mask was on by default, so with it):
+levels; rerun 2026-12-01 with the current defaults, the tropopause kink mask
+off):
 
 | | HIRDLS (5,553 profiles) | SABER (1,429 profiles) |
 |---|---|---|
-| `limb_1d`, no flags | 99.7 % (0.29 % missing input) | 99.5 % (0.48 %) |
-| `limb_pairs`, no flags | 65.8 % (small phase 33.9 %) | 30.9 % (too far 57.9 %, too few levels 57.4 %, small phase 17.9 %) |
+| `limb_1d`, no flags | 100.0 % (no missing input) | 100.0 % (none) |
+| `limb_pairs`, no flags | 65.7 % (small phase 34.3 %) | 31.1 % (too far 57.9 %, too few levels 57.4 %, small phase 18.0 %) |
 | median pair separation | 101 km | 474 km |
 | median `Lz` (unflagged) | 8.9 km | 8.9 km |
-| median `Lh` (unflagged pairs) | 1,442 km | 2,158 km |
-| median amplitude (unflagged) 1-D, default / matlab | 1.37 / 1.82 K | 1.39 / 1.79 K |
+| median `Lh` (unflagged pairs) | 1,444 km | 2,160 km |
+| median amplitude (unflagged) 1-D, default / matlab | 1.38 / 1.82 K | 1.40 / 1.79 K |
 
-The clean defaults and the `matlab` set choose the same voice at every point
-on both days (wavenumber identical to 1e-6): they differ only in the boosted
-amplitude of `limb_1d`. Fraction of unflagged pairs with a positive
+With the mask on (`mask_tropopause_kink=True`, the 0.7.0 default; reproduced
+in the same run) the `limb_1d` unflagged shares were 99.7 % (HIRDLS,
+0.29 % missing input) and 99.5 % (SABER, 0.48 %), `limb_pairs` 65.8 % and
+30.9 %, median `Lh` 1,442 and 2,158 km, and `limb_1d` amplitudes 1.37 / 1.82
+and 1.39 / 1.79 K; the other rows are unchanged.
+
+The clean defaults and the `matlab` set choose the same voice at 99.97 % or more of
+points on both days (wavenumber identical to 1e-6; rechecked 2026-12-01, where
+an earlier version of this note said every point): otherwise they differ only
+in the boosted amplitude of `limb_1d`. Fraction of unflagged pairs with a positive
 `wavenumber_link`: 0.44 (HIRDLS), 0.49 (SABER).
 
 ### Nadir swaths (`swath_3d`, `swath_2dp1`, `swath_2d`; new and preliminary)
 
 `options="matlab"` against `gwanalyse_airs_3d_reference.mat` (20.7 MB; MATLAB
-R2024b Update 6 on eepc-0184, 2026-11-30; `gwanalyse_airs_3d`, `nph_2dst_plus1`
+R2024b Update 6, 2026-11-30; `gwanalyse_airs_3d`, `nph_2dst_plus1`
 and `nph_ndst` from `corwin365/MatlabFunctions` 5112703; made by
 `tests/matlab/make_waves_airs_reference.m` in one MATLAB run; pinned by SHA-256
 in `tests/test_waves_matlab.py`). AIRS granules 53 and 3 of 2007-01-01 (the
@@ -717,6 +725,10 @@ one the Fourier scale's); `wavenumber_level` is positive at 46 to 50 % of the cl
 `swath_2dp1` points (the tilt relative to the along-track direction; the `matlab`
 set: always). Run time per granule: `swath_3d` 4 s, `swath_2dp1` 10 s, `swath_2d` 4
 s.
+Rerun 2026-12-01 with the current defaults (tropopause kink mask off): every
+number in this paragraph is unchanged. Swath `detrend` does not use the mask
+(the perturbation is bit-identical with `mask_tropopause_kink=True`, both
+granules).
 
 ## Changes since the MATLAB comparisons
 

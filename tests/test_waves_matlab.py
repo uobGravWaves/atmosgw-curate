@@ -41,7 +41,7 @@ Skipped (not passed) if reference_dir is not set or the file is absent.
 Swaths (swath_3d, swath_2dp1, swath_2d with options="matlab"):
 ``gwanalyse_airs_3d_reference.mat`` (SHA-256 below), made by
 tests/matlab/make_waves_airs_reference.m with MATLAB R2024b Update 6 on
-2026-11-30 on eepc-0184, from the AIRS granules 53 and 3 of 2007-01-01 as prepared
+2026-11-30, from the AIRS granules 53 and 3 of 2007-01-01 as prepared
 by prep_airs_3d (Tp, [cross x along x level]). For each: gwanalyse_airs_3d on the
 3-D route and the 2D+1 route, with default options and with non-default ones
 (NScales 300, c, ZRange, wavelength limits, HeightScaling off), and nph_ndst on
