@@ -269,11 +269,13 @@ def test_real_data_against_matlab(reference, case):
 
 # MLS heights from the ML2GPH product and from the temperature (Q23): their own
 # MATLAB reference, made 2026-12-01 by the MLSHeight cases of
-# MatlabFunctions-Tests test_get_limbsounders.m (MATLAB R2024b Update 6), 7
-# cases; skipped if the file is not in the reference folder.
+# MatlabFunctions-Tests test_get_limbsounders.m (MATLAB R2024b Update 6), 11
+# cases (the 7 first made earlier that day are bit-identical in it; the 4
+# MLS_gap_* cases, on doctored copies of the 2007-01-03 files, were added);
+# skipped if the file is not in the reference folder.
 HEIGHT_REFERENCE = "get_limbsounders_reference_mls_height.mat"
 HEIGHT_REFERENCE_SHA256 = (
-    "36e8f0a2e3bcfe94010de6fdef99facc0d4f980ab999d9d0684849c067fcb994")
+    "c859deb24b24b0ce7aaf0b94e0c66869aa9ab50939bfdbbe410fd194bc9718e4")
 # Tolerances (largest seen 2026-12-01 in parentheses): heights from the
 # product are bit-identical (the conversion is a few operations in the same
 # order in both languages); hydrostatic heights (and the product's fallback
@@ -302,7 +304,54 @@ HEIGHT_CASES = {  # name: (arguments, options, a file copy needed)
     # a day with no ML2GPH file: its temperature file alone in a folder
     "MLS_gph_nofile": (["2007-01-03", "MLS"], {"original_z": True,
                                                "lat_range": (-20, 20)}),
+    # 2007-01-03 files copied with values blanked inside six profiles (GAP_*)
+    "MLS_gap_gph_origz": (["2007-01-03", "MLS"], {"mls_height": "gph",
+                                                  "original_z": True,
+                                                  "file_source": True,
+                                                  "lat_range": (-20, 20)}),
+    "MLS_gap_gph": (["2007-01-03", "MLS"], {"mls_height": "gph", "file_source": True,
+                                            "lat_range": (-20, 20)}),
+    "MLS_gap_hydro_origz": (["2007-01-03", "MLS"], {"mls_height": "hydrostatic",
+                                                    "original_z": True,
+                                                    "lat_range": (-20, 20)}),
+    "MLS_gap_hydro": (["2007-01-03", "MLS"], {"mls_height": "hydrostatic",
+                                              "lat_range": (-20, 20)}),
 }
+
+# The blanked values of the MLS_gap_* cases, as in the MATLAB test
+# (GapProf, GapTemp, GapGPH: there 1-based file rows and levels, here 0-based).
+# Level 12 (13 in MATLAB) is 100 hPa; higher levels are above it.
+#   row 1790: temperature at 29;  1791: GPH at 24;  1792: both at 34;
+#   1793: both at 27-30, 0 and 54;  1795: temperature at 7, GPH at 4;
+#   1796: GPH at all levels but 19, temperature at 14 and 44
+GAP_ROWS = [1790, 1791, 1792, 1793, 1795, 1796]
+GAP_TEMP = [[29], [], [34], [27, 28, 29, 30, 0, 54], [7], [14, 44]]
+GAP_GPH = [[], [24], [34], [27, 28, 29, 30, 0, 54], [4],
+           [level for level in range(55) if level != 19]]
+
+
+def _make_gap_files(folder, target):
+    """Copy the 2007-01-03 temperature and ML2GPH files from the MLS folder
+    into target, with the GAP_* values set to the datasets' own fill value.
+    Returns False if a file is missing."""
+    import shutil
+
+    import h5py
+
+    for token, swath, levels in (("Temperature", "Temperature", GAP_TEMP),
+                                 ("GPH", "GPH", GAP_GPH)):
+        found = sorted(folder.rglob(f"*L2GP-{token}*_2007d003.he5"))
+        if not found:
+            return False
+        copy = Path(shutil.copy(found[0], target / found[0].name))
+        copy.chmod(0o644)
+        with h5py.File(copy, "r+") as f:
+            data = f[f"/HDFEOS/SWATHS/{swath}/Data Fields/L2gpValue"]
+            fill = data.attrs["_FillValue"][0]
+            for row, level in zip(GAP_ROWS, levels):
+                for one in level:
+                    data[row, one] = fill
+    return True
 
 
 @pytest.fixture(scope="module")
@@ -336,6 +385,10 @@ def test_mls_height_against_matlab(height_reference, case, tmp_path):
         if not found or not sorted(folder.rglob("*L2GP-GPH*_2007d003.he5")):
             pytest.skip("no MLS files for 2007-01-03")
         shutil.copy(found[0], tmp_path / found[0].name)
+        options["file_path"] = tmp_path
+    elif case.startswith("MLS_gap_"):
+        if not _make_gap_files(folder, tmp_path):
+            pytest.skip("no MLS files for 2007-01-03")
         options["file_path"] = tmp_path
     elif not sorted(folder.rglob("*L2GP-GPH*")):
         pytest.skip("no ML2GPH files")

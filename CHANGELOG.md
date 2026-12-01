@@ -132,6 +132,9 @@ reference outputs.
   by that, not by `date` (Q21), also when the profile is in the previous
   month's monthly file (an orbit starting on a month's last day). The MATLAB
   loader has the same fix. [Claude]
+- Tests: four MLS height cases (`MLS_gap_*`) compare Python with MATLAB on
+  copies of the 2007-01-03 files with temperatures and heights set to fill
+  inside six profiles; the MATLAB height reference now has 11 cases. [Claude]
 
 ## [0.7.0] - 2026-11-28
 - New: detrending (`analysis.detrend`: Savitzky-Golay, polynomial,
