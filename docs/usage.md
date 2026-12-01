@@ -137,8 +137,8 @@ ds = load_limb_sounders("2007-01-01", "MLS", mls_height="pressure")  # as before
   integration goes through levels whose temperature is present but fails the
   screening (code 4 from there upwards), and a profile whose 100 hPa
   temperature fails it (Quality 0.2-0.9: about 1.2-1.7 % of profiles) is
-  integrated anyway, with code 4 at every level (before 2026-12-01 these had
-  no hydrostatic heights); it stops only at a missing temperature.
+  integrated anyway, with code 4 at every level; it stops only at a missing
+  temperature.
 - `"pressure"`: the old heights, the standard atmosphere's for MLS's 55
   pressure levels, the same for every profile.
 
@@ -156,9 +156,18 @@ temperatures are kept: with `instrument_qc` the temperature screening is as
 with "pressure" heights (values outside the rules are `instrument_flag` and
 removed, or kept with `keep_outliers`; a priori values kept and marked, see
 "Data states"), and a point only reaches the height grid if its temperature
-is usable. A temperature with no height at all (a missing GPH value, a
-missing temperature in the integration, or no latitude) is `instrument_flag`
-(`instrument_qc`), or NaN without it. The attributes
+passes the screening (or is a priori dominated, marked). A temperature that is
+present but has no height at all (a missing GPH value, a missing temperature
+lower in the hydrostatic integration, or no latitude) is `instrument_flag`
+(`instrument_qc`), or NaN without it. A missing temperature stays `missing`
+(a gap, not bridged over on the height grid: it gets a placeholder height
+between its neighbours', with no `altitude_source`). Keeping a priori
+dominated temperatures applies in every mode, "pressure" included. With
+`original_z=True` the 1000 hPa level's product height is below zero for 14 to
+25 % of profiles (4 days; lowest -0.4 to -1.2 km), which the default
+`height_range` (0, inf) marks `outside_requested_range`; those points fail
+the useful-range rule (261-0.00046 hPa) anyway.
+The attributes
 `height_source`, `gph_files_read` and `gph_files_not_found` record the
 choice. MATLAB: `'MLSHeight'`, the same values; `AltSource` for
 `altitude_source`; no screening, as for temperature.

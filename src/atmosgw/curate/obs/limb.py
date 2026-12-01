@@ -157,14 +157,16 @@ Options (type, default):
   (docs/quirks.md Q23). With ``hindley_pws=True`` only "pressure" is possible
   (the planetary-wave files were made with it): the default becomes
   "pressure", and "gph" or "hydrostatic" is an error. With "gph" or
-  "hydrostatic", a temperature with no height at all is ``instrument_flag``
-  (``instrument_qc``), or NaN (the point has no height, not a measured
-  value) without it; the heights do not change which temperatures are kept.
-  ``altitude_source`` (1 ML2GPH product, 2 hydrostatic, 3 product at a point
-  failing the MLS screening rules, 4 hydrostatic through a temperature failing
-  them) is added, per point like the other variables (NaN where the point has
-  no value), and the attributes ``height_source``, ``gph_files_read`` and
-  ``gph_files_not_found`` (days that fell back) record the choice.
+  "hydrostatic", a temperature that is present but has no height at all is
+  ``instrument_flag`` (``instrument_qc``), or NaN (the point has no height,
+  not a measured value) without it; a missing temperature stays ``missing``
+  and is not bridged over on the height grid; the heights do not change which
+  temperatures are kept. ``altitude_source`` (1 ML2GPH product, 2
+  hydrostatic, 3 product at a point failing the MLS screening rules, 4
+  hydrostatic through a temperature failing them) is added, per point like
+  the other variables (NaN where the point has no value), and the attributes
+  ``height_source``, ``gph_files_read`` and ``gph_files_not_found`` (days that
+  fell back) record the choice.
 - ``keep_duplicate_occultations`` (bool, False): GNSS: return every copy of
   an occultation present more than once in the files (from several
   processing centres) instead of one (see ``obs._limb_ace_gnss``).

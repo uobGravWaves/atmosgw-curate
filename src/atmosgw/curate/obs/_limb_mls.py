@@ -37,7 +37,10 @@ Atmosphere 1976), in double precision (MLS pressures are float32; until
 (``_limb_mls_height``; file values promoted to float64 there), at every level
 that has a product or temperature value, also where the screening marks the
 point (the heights do not change which temperatures are kept). A temperature
-with no height at all is ``instrument_flag`` with ``instrument_qc``, else NaN.
+that is present but has no height at all is ``instrument_flag`` with
+``instrument_qc``, else NaN; a missing one stays ``missing`` (it gets a
+placeholder height, ``_limb_mls_height.fill_gap_heights``, so the height grid
+does not bridge the gap).
 
 Change log:
 2026/12/01 [Claude] files chosen by product name; mls_height "gph", "hydrostatic" (Q23)
@@ -63,6 +66,7 @@ from atmosgw.curate.obs._common import (
 )
 from atmosgw.curate.obs._limb_mls_height import (
     day_heights,
+    fill_gap_heights,
     find_gph,
     find_product,
     finish_note,
@@ -213,7 +217,12 @@ def load(settings, inst_info, var_names):
         h["fallback_rows"] += n_fill
         if np.isfinite(worst):
             h["worst_thickness_m"] = max(h["worst_thickness_m"], worst)
-        return alt, source, (~np.isfinite(alt)).astype(float)
+        # (only a present temperature with no height is bad: a missing one stays
+        # missing, as with "pressure" heights, and gets a placeholder height so
+        # that the interpolation to the height grid does not bridge the gap)
+        temp = np.asarray(working["L2gpValue"], dtype=float)
+        alt = fill_gap_heights(alt, working["Pressure"], temp)
+        return alt, source, (~np.isfinite(alt) & np.isfinite(temp)).astype(float)
 
     data, files = loop_days(settings, var_names, find_file, read_file, "MLS", inst_info)
     if mode != "pressure":
@@ -262,6 +271,14 @@ def _get_mls(path, swath=_SWATH):
 # against both documents on 2026-11-26. Not applied: cloud screening with
 # the ice water content product (a separate swath), and the optional
 # precision tests for 261-178 hPa.
+# Precision: section 3.23.6 (v6.x) says to use only values whose estimated
+# precision is a positive number; the v6 document's descriptions of the
+# L2GP precision field (section 3.2.3) and of the screening of the GPH product
+# (section 3.8.7) say values under strong a priori influence "are flagged with
+# negative or zero precision" (worse than 50 % of the a priori precision), so
+# a precision of exactly zero is treated like a negative one here (HIRDLS: only
+# < 0, its V7 document says negative). UNVERIFIED against the pages of the
+# document: read from text extracted from the PDF.
 USEFUL_RANGE_HPA = (0.00046, 261.0)  # "not recommended" outside
 QUALITY_LOW_P = 0.2  # at 83 hPa and smaller pressures: Quality must exceed
 QUALITY_HIGH_P = 0.9  # at 100 hPa and larger pressures

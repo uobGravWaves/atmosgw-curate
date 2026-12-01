@@ -75,15 +75,18 @@ on 2), each with a temperature file of the same version.
 - **"hydrostatic" and "gph" against each other**, 9 days between 2004-08-04 and
   2011-02-01 (30,019 profiles with both; screened points), "hydrostatic" minus
   "gph" height, km (the difference is the same at all levels, since the
-  thickness agrees to metres; measured with the month's anchor as a step,
-  before the interpolation in time, which lowers the anchor error by 4 %):
+  thickness agrees to metres; the values are those at 100 hPa; at the upper
+  levels 30,380 profiles have both, the 361 more being those whose 100 hPa
+  temperature fails the screening, with the same percentiles to 0.002 km;
+  re-measured with the anchor linear in time and the integration through such
+  profiles):
 
   | band | median | 5th-95th percentile | largest |
   |---|---|---|---|
-  | all | 0.010 | -0.18 to +0.27 | 0.72 |
-  | tropics (|lat| < 20) | 0.006 | -0.06 to +0.06 | 0.19 |
-  | mid-latitudes (20-60) | -0.003 | -0.22 to +0.18 | 0.70 |
-  | polar (>= 60) | 0.052 | -0.17 to +0.36 | 0.72 |
+  | all | 0.010 | -0.17 to +0.26 | 0.67 |
+  | tropics (|lat| < 20) | 0.007 | -0.06 to +0.06 | 0.18 |
+  | mid-latitudes (20-60) | -0.005 | -0.21 to +0.18 | 0.67 |
+  | polar (>= 60) | 0.047 | -0.16 to +0.34 | 0.67 |
 
   The 100 hPa anchor table (from 2,390 days, 2004-2011, 8,091,262 profiles)
   has an error of rms 133 m (5th-95th percentile -203 to +234 m) as the
@@ -98,8 +101,8 @@ on 2), each with a temperature file of the same version.
   largest remaining step is 0.7 m an hour, 16 m a day:
   `test_anchor_is_continuous_in_time`). Profiles whose 100 hPa
   temperature fails the screening (Quality 0.2-0.9: 1.2-1.7 % of a day's
-  profiles; 35 to 59 of 2,431-3,495 on 5 days) are integrated anyway from
-  2026-12-01, every level code 4 (before, they had no hydrostatic heights).
+  profiles; 35 to 59 of 2,431-3,495 on 5 days) are integrated anyway, every
+  level code 4.
 - **"gph" minus "pressure" height**, km, same days (median; 5th-95th
   percentile; largest):
 
@@ -114,22 +117,34 @@ on 2), each with a temperature file of the same version.
 
 - **Effect on the default 18-60 km grid**, the same 9 days: valid
   temperatures 2,582,300 with "pressure", 2,582,294 with "gph" (6 fewer, at
-  18 km), 2,551,615 with "hydrostatic" (the 1.2 % above; measured before the
-  integration went through such profiles: on 5 days, 2,890 to 5,015 values
-  of the default grid per day go from no value to kept with it, and none
-  changes; "gph": none changes, and the a priori rule below adds none). Temperature(gph)
-  minus temperature(pressure) at fixed heights (median; 5th-95th percentile;
-  rms; largest, K): 20 km -0.26; -1.5 to 0.9; 1.2; 10.5. 30 km 0.05; -1.4 to
-  9.7; 3.7; 30. 40 km 0.03; -3.7 to 15.5; 6.3; 44. 50 km 0.14; -1.1 to 8.7;
-  3.9; 49. 60 km -0.43; -7.5 to 8.8; 5.2; 39.
-- **"pressure" against the earlier code**: Python, 9 days (2007-01-01 and 02,
-  2015-07-01, 2026-01-01, 2004-08-04, 2005-07-10, 2012-03-05, 2020-02-10,
-  2025-06-01), each interpolated, `original_z` and unscreened: 351 arrays
-  (values, flags, times, positions) bit-identical; only `multiple_matches`
-  differs, which no longer lists the ML2GPH file as a second match. MATLAB, 6
-  days, interpolated and `original_z`: 12 cases bit-identical, and the 37
-  cases of the main MATLAB reference unchanged (with `MLSHeight` 'pressure' for
-  the four MLS cases).
+  18 km) and 2,582,300 with "hydrostatic" (the integration goes through
+  failing temperatures and failing 100 hPa profiles). Temperature(gph) minus
+  temperature(pressure) at fixed heights, from a sample of 34 days between
+  2004-08-04 and 2019-06-02 (about two a year, all seasons, 10,002,609 values
+  on the grid; one run): median, 5th-95th percentile, rms and largest, K:
+  20 km -0.18; -1.2 to 1.1; 1.3; 14.9. 30 km 0.09; -1.1 to 8.1; 3.4; 32.7.
+  40 km 0.04; -3.1 to 12.9; 5.4; 46.2. 50 km 0.10; -0.9 to 8.8; 3.9; 48.6.
+  60 km -0.42; -7.2 to 8.3; 4.9; 43.2. Over all 85 grid heights the rms is
+  4.3 K and the largest 68.5 K (2007-06-21, 44.5 km, 55 degrees S); the
+  largest cases of the sample are 55-68 K at 43-54 km at 54-68 degrees S in
+  southern winter (June-August: 2007-06-21, 2004-08-04, 2005-07-10,
+  2008-07-10), where the product's heights differ from the
+  standard-atmosphere ones by up to 6 km (polar rows of the table above), so
+  a steep temperature gradient near the stratopause is moved. A sample, not
+  the whole archive: other days may differ more.
+- **"pressure" against the earlier code**: Python, 4 days (2007-01-01,
+  2026-01-01, 2004-08-04, 2012-03-05), interpolated, `original_z`, and
+  `original_z` with `instrument_qc=False` and `keep_outliers`: 156 arrays
+  (values, flags, times, positions) bit-identical, so with
+  `instrument_qc=False` "pressure" gives the same output as before in every
+  case; only `multiple_matches` differs, which no longer lists the ML2GPH file
+  as a second match. With `instrument_qc` on, "pressure" differs from the
+  earlier code only at points whose `L2gpPrecision` is <= 0 and that pass
+  every other rule, which are now kept as `a_priori_dominated` (713 of 60.9
+  million points on 322 sampled days, every 25th between 2004 and 2019; none on
+  these 4 days). MATLAB, 6 days, interpolated and `original_z`: 12 cases
+  bit-identical, and the 37 cases of the main MATLAB reference unchanged (with
+  `MLSHeight` 'pressure' for the four MLS cases).
 - **Python against MATLAB** (`tests/test_limb_matlab.py::test_mls_height_against_matlab`,
   own reference file `get_limbsounders_reference_mls_height.mat`, 7 cases:
   2007-01-01 "gph" and "hydrostatic", interpolated and `original_z`; 2004-08-04

@@ -105,12 +105,15 @@ def test_geopotential_to_geometric_limits():
     h = np.array([5000.0, 20000.0, 60000.0, 100000.0])
     equator = hgt.geopotential_to_geometric(h, 0.0)
     pole = hgt.geopotential_to_geometric(h, 90.0)
-    assert np.all(equator > h * 1e-3 - 1e-9) or True
+    # gravity at the equator is below g0 (so the geometric height is above the
+    # geopotential height), at the pole above it (below 5 km: higher up the
+    # decrease of gravity with height outweighs it)
+    assert np.all(equator > h * 1e-3) and pole[0] < h[0] * 1e-3
     # gravity is larger at the pole, so a given geopotential height is a smaller
     # geometric height there: by the ratio of surface gravities (0.53 %)
     assert np.all(pole < equator)
     ratio = (1 + hgt._G1) / np.sqrt(1 - hgt._G2)  # g(pole)/g(equator)
-    np.testing.assert_allclose((equator - h * 1e-3 * 0)[0] / pole[0],
+    np.testing.assert_allclose(equator[0] / pole[0],
                                ratio, rtol=2e-4)  # (5 km: the r terms differ by 1e-3)
 
 
@@ -435,6 +438,39 @@ def test_a_priori_point_is_kept_with_a_height_of_its_own_code(tmp_path):
     off = load(tmp_path, instrument_qc=False)
     assert off.temperature.values[2, 5] == ds.temperature.values[2, 5]
     assert not states.has_state(off.temperature_flag.values, "a_priori_dominated").any()
+
+
+@pytest.mark.parametrize("mode", ["pressure", "gph", "hydrostatic"])
+def test_missing_temperature_stays_missing_and_is_not_bridged(tmp_path, mode):
+    # profile 1, level 5: the temperature and the product's height are both
+    # fill. The point is `missing` (not instrument_flag: it has no value, not a
+    # bad one), also on the height grid, where the gap is not bridged over
+    write_file(tmp_path / tname(), "Temperature", temperature_field())
+    write_file(tmp_path / gname(), "GPH", gph_field())
+    for name, swath, fill in ((tname(), "Temperature", -999.99),
+                              (gname(), "GPH", -1e15)):
+        with h5py.File(tmp_path / name, "r+") as f:
+            f[f"HDFEOS/SWATHS/{swath}/Data Fields/L2gpValue"][1, 5] = np.float32(fill)
+    ds = load(tmp_path, mls_height=mode)
+    flag = ds.temperature_flag.values
+    assert np.isnan(ds.temperature.values[1, 5])
+    assert states.has_state(flag, "missing")[1, 5]
+    assert not states.has_state(flag, "instrument_flag")[1, 5]
+    assert not states.has_state(flag, "instrument_flag")[0].any()
+    alt = ds.altitude.values[1]
+    grid = load(tmp_path, mls_height=mode, original_z=False,
+                height_scale=np.arange(10, 40, 0.25))
+    height = grid.altitude.values[1]
+    value = grid.temperature.values[1]
+    # heights between the levels either side of the gap (above level 4 when the
+    # integration has no heights beyond the gap): no value
+    top = alt[6] if np.isfinite(alt[6]) else np.inf
+    inside = (height > alt[4]) & (height < top)
+    assert inside.any() and np.isnan(value[inside]).all()
+    below = (height >= alt[0]) & (height < alt[4])
+    assert below.any() and np.isfinite(value[below]).all()
+    assert states.has_state(grid.temperature_flag.values[1], "missing").any() or (
+        mode == "hydrostatic")
 
 
 def test_hydrostatic_integration_goes_through_unusable_temperatures():

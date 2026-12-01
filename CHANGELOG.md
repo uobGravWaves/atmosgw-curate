@@ -10,42 +10,47 @@ reference outputs.
   (MATLAB `MLSHeight`): `"gph"` (default) gives each profile the heights of
   the day's ML2GPH geopotential-height file, converted to geometric height;
   `"hydrostatic"` integrates the temperature from 100 hPa, anchored to a
-  table of the product's mean 100 hPa height; `"pressure"` is the old
-  heights (the standard atmosphere's, the same for every profile),
-  bit-identical to before. Days without an ML2GPH file of the temperature
-  file's version, and profiles with all-fill GPH, get hydrostatic heights
-  with one warning and the new variable `altitude_source`; new attributes
-  `height_source`, `gph_files_read`, `gph_files_not_found`. Measured on 9
-  days (2004-2011): on the default 18-60 km grid the temperature at a fixed
-  height changes by an rms of 1.2 K at 20 km, 3.7 K at 30 km, 6.3 K at 40 km,
-  3.9 K at 50 km and 5.2 K at 60 km (up to 49 K at one point); use
-  `mls_height="pressure"` for earlier results. With `hindley_pws=True` the
-  default is `"pressure"`. The MLS and ML2GPH files are now told apart by
-  product name in both languages, so ML2GPH files may sit in the MLS folders
-  (before, they were counted as extra matches for a day and listed in
-  `multiple_matches`). The ML2GPH files must be installed for `"gph"`
-  (`docs/data_supply.md`); the anchor table is made by
+  table of the product's mean 100 hPa height (by month and latitude, linear
+  in time between mid-months); `"pressure"` is the old heights (the standard
+  atmosphere's, the same for every profile). Days without an ML2GPH file of
+  the temperature file's version, and profiles with all-fill GPH, get
+  hydrostatic heights with one warning. New variable `altitude_source`, per
+  point: 1 the product, 2 hydrostatic, 3 the product at a point failing the
+  MLS screening rules (precision <= 0, outside 261-0.00046 hPa, a failing
+  profile), 4 hydrostatic through a temperature failing them (the integration
+  goes through such levels, and through a failing 100 hPa temperature, and
+  stops at a missing temperature); new attributes `height_source`,
+  `gph_files_read`, `gph_files_not_found`. Every level where the product (or,
+  for "hydrostatic", the temperature) has a value has a height, so
+  `original_z=True` returns all 55 levels in all three modes, and the heights
+  do not change which temperatures are kept. A missing temperature stays
+  `missing` and is not bridged over on the height grid. On the default 18-60
+  km grid the temperature at a fixed height changes by an rms of 1.3 K at
+  20 km, 3.4 K at 30 km, 5.4 K at 40 km, 3.9 K at 50 km and 4.9 K at 60 km,
+  4.3 K over all heights (a sample of 34 days from 2004 to 2019; the
+  largest, 55-68 K, are at 43-54 km at 54-68 degrees S in southern winter,
+  where the product's heights differ most from the standard atmosphere's).
+  `mls_height="pressure"` reproduces earlier results, bit for bit with
+  `instrument_qc=False`; with `instrument_qc` on see the next entry. With
+  `hindley_pws=True` the default is `"pressure"`. The MLS and ML2GPH files
+  are now told apart by product name in both languages, so ML2GPH files may
+  sit in the MLS folders (before, they were counted as extra matches for a
+  day and listed in `multiple_matches`). The ML2GPH files must be installed
+  for `"gph"` (`docs/data_supply.md`); they must have equal times, latitudes
+  and longitudes as the temperature files on the rows with a GPH
+  geolocation. The anchor table is made by
   `tests/tools/make_mls_gph_anchor_table.py`. MATLAB `get_limbsounders` and
-  `module_load_MLS.m` changed alike (no screening there). The 100 hPa anchor
-  of the hydrostatic heights is linear in time between the months' values
-  (placed at mid-month, cyclic over the year, at the middle of the request
-  day), so it does not jump at a month boundary. The two files must have equal
-  latitudes and longitudes on the rows with a GPH geolocation, as well as
-  times. Heights now exist at every level where the product (or, for
-  "hydrostatic", the temperature) has a value, also where the MLS screening
-  rules mark the point, so `original_z=True` returns all 55 levels in all
-  three modes; `altitude_source` is per point: 1 the product, 2 hydrostatic,
-  3 the product at a point failing the rules (precision <= 0, outside
-  261-0.00046 hPa, a failing profile), 4 hydrostatic through a temperature
-  failing them; the integration goes through such levels and through a
-  failing 100 hPa temperature (1.2-1.7 % of profiles had no hydrostatic
-  heights before). The heights do not change which temperatures are kept.
-  Behaviour change (Q15): an MLS temperature whose `L2gpPrecision` is <= 0 and
-  that passes the other rules is kept and marked `a_priori_dominated`, as for
-  HIRDLS, instead of being removed as `instrument_flag` (where another rule
-  fails too, that rule wins and it is removed); 713 of 60.9 million points on
-  322 days, none on the default 18-60 km grid of 5 days checked. MATLAB,
-  which applies no MLS screening, is unchanged. [Claude]
+  `module_load_MLS.m` changed alike (no screening there). [Claude]
+- Changed (behaviour change, Q15): an MLS temperature whose `L2gpPrecision`
+  is <= 0 and that passes the other MLS rules is kept and marked
+  `a_priori_dominated`, as for HIRDLS, instead of being removed as
+  `instrument_flag`; where another rule fails too, that rule wins and the
+  value is removed. This applies in every height mode, `"pressure"`
+  included, so `"pressure"` reproduces the previous output except for those
+  points (713 of 60.9 million points on 322 sampled days between 2004 and
+  2019; none on the default 18-60 km grid or in the original-level output of
+  the 5 days checked). MATLAB, which applies no MLS screening, is unchanged.
+  [Claude]
 - Fixed: SOFIE times take the day from each event's file `Date`, not the file
   name (Q22): the last event of 123 of 4,996 files (123 of 122,278 events) was
   24 h early; a load of the next day now finds it. All else unchanged;

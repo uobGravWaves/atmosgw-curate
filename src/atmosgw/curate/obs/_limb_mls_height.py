@@ -285,6 +285,32 @@ def hydrostatic_heights(temp, pres, usable, lat, t, n_days):
     return alt, source
 
 
+def fill_gap_heights(alt, pres, temp):
+    """
+    Heights for levels with neither a temperature nor a height (a missing
+    temperature where the product, or the integration, has no value either),
+    interpolated linearly in ln p between the nearest levels of the profile
+    that have a height (NaN beyond the first and last of them). Without a
+    height such a level would be dropped by the interpolation to the height
+    grid and the gap bridged over; with one it stays a gap, as with
+    "pressure" heights. The heights are placeholders for that purpose: the
+    point has no value and no ``altitude_source``. alt, temp [profile x
+    level], pres [level] decreasing.
+    """
+    alt = np.array(alt, dtype=np.float64)
+    gap = ~np.isfinite(alt) & ~np.isfinite(np.asarray(temp, dtype=np.float64))
+    ln_p = np.log(np.asarray(pres, dtype=np.float64).ravel())
+    for row in np.flatnonzero(gap.any(axis=1)):
+        known = np.isfinite(alt[row])
+        if known.sum() < 2:
+            continue
+        # (ln p decreases with level, the height increases: reverse for interp)
+        found = np.interp(ln_p[gap[row]], ln_p[known][::-1], alt[row, known][::-1],
+                          left=np.nan, right=np.nan)
+        alt[row, gap[row]] = found
+    return alt
+
+
 # files
 
 
