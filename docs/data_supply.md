@@ -98,6 +98,24 @@ netCDF file declares.
   (`_limb_mls.screen`).
 - Provenance: NASA GES DISC; v6 DOI 10.5067/AURA/MLS/DATA2620 (stated in the
   files; v5 files state their own).
+- The temperature file is chosen by its product name (`L2GP-Temperature`),
+  so other MLS products may share the folder.
+- ML2GPH files (`mls_height="gph"`, the default; Q23): one per day, HDF-EOS5
+  Level 2 GP geopotential height, product name `L2GP-GPH` (e.g.
+  `MLS-Aura_L2GP-GPH_v06-01-c01_2007d001.he5`; ML2GPH v006 from GES DISC).
+  They go anywhere below the MLS raw folder, best beside the temperature
+  files (`MLS/raw/yyyy/`). A day's GPH file must have the same version
+  (major and minor, e.g. v06-01) as the temperature file used, else it is
+  not used (the day gets hydrostatic heights, with a warning); of several
+  cycles the newest (c02 over c01). Variables: swath `GPH`, `L2gpValue`
+  (geopotential height, m, fill -1e15, zero at the EGM96 geoid, scaled by
+  g0), `L2gpPrecision`, `Quality`, `Status`, `Convergence`, and the
+  geolocation fields as the temperature file's, which it must match row for
+  row (equal profile counts and levels, and, on rows whose GPH geolocation is
+  not fill, equal times, latitudes, longitudes, Status, Quality and
+  Convergence: a mismatch is an error naming the day). Checked: v06-01 and
+  v06-02 (2004 day 215 to 2011 day 74, 2,390 days); rows with fill geolocation
+  and all-fill GPH occur on 6 days of 2004-2005 (6-11 rows).
 
 **SABER** (TIMED)
 
@@ -147,7 +165,9 @@ netCDF file declares.
   (e.g. `SOFIE_Level2_2007152_01.3.nc`).
 - Variables: [events x altitudes] `Temperature` (K), `Pressure` (mbar);
   `Altitude` (km, one set); per event `Latitude_83km`, `Longitude_83km`,
-  `Time_UT` (hours of the day; the files say "msec"); `missing_value` -1e24.
+  `Time_UT` (hours of the day; the files say "msec") and `Date` (yyyyddd, the
+  event's own day, which is the next day's for the last event of some files:
+  Q22); `missing_value` -1e24.
 - Checked: Level 2 V1.3 (DP_Version 01.3).
 - Provenance: GATS Inc. for the SOFIE team (https://sofie.gats-inc.com).
 

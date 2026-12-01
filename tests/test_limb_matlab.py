@@ -67,6 +67,11 @@ added after the sweep of tests/matlab/sweep (2026-11-25), 2005-01-15 for
 ALOMAR with heights to 120 km and 2026-01-01 for MLS (v05-04 and v06-04 files
 on the same day).
 
+MLS cases of the reference above were made with heights from pressure (the
+only choice then): they are loaded with mls_height="pressure" here (Q23). The
+"gph" and "hydrostatic" heights have their own reference file, see
+HEIGHT_REFERENCE below.
+
 Skipped (not passed) if reference_dir is not set or the files are absent.
 """
 
@@ -253,9 +258,91 @@ def test_real_data_against_matlab(reference, case):
     else:
         if dataset in ("MLS", "SOFIE"):  # (Q15, Q17: MATLAB applies no screening)
             options = {**options, "instrument_qc": False}
+        if dataset == "MLS":
+            # (the reference was made with heights from pressure, the only
+            # choice then; the default is "gph" since Q23)
+            options = {**options, "mls_height": "pressure"}
         got, _ = _load_limb_arrays(*args, **_defaults(options))
         want = _q12_rows(want, options)
     assert_same_as_matlab(got, want, tol)
+
+
+# MLS heights from the ML2GPH product and from the temperature (Q23): their own
+# MATLAB reference, made 2026-12-01 by the MLSHeight cases of
+# MatlabFunctions-Tests test_get_limbsounders.m (MATLAB R2024b Update 6), 7
+# cases; skipped if the file is not in the reference folder.
+HEIGHT_REFERENCE = "get_limbsounders_reference_mls_height.mat"
+HEIGHT_REFERENCE_SHA256 = (
+    "36e8f0a2e3bcfe94010de6fdef99facc0d4f980ab999d9d0684849c067fcb994")
+# Tolerances (largest seen 2026-12-01 in parentheses): heights from the
+# product are bit-identical (the conversion is a few operations in the same
+# order in both languages); hydrostatic heights (and the product's fallback
+# rows) sum 54 logarithm terms, and sin, sqrt, log round differently in the
+# last bits: Alt rtol 1e-11 (1.7e-12, relative to heights near 0.1 km);
+# temperature interpolated to heights that differ by those bits: 1e-14
+# (4.9e-16); pressure interpolated in log(pressure), 1e-14 (3.9e-15).
+HEIGHT_ALT_RTOL = 1e-11
+HEIGHT_TEMP_RTOL = 1e-14
+HEIGHT_CASES = {  # name: (arguments, options, a file copy needed)
+    "MLS_gph": (["2007-01-01", "MLS"], {"mls_height": "gph", "file_source": True,
+                                        "lat_range": (-20, 20)}),
+    "MLS_gph_origz": (["2007-01-01", "MLS"], {"mls_height": "gph", "original_z": True,
+                                              "file_source": True,
+                                              "lat_range": (-20, 20)}),
+    "MLS_hydro": (["2007-01-01", "MLS"], {"mls_height": "hydrostatic",
+                                          "lat_range": (-20, 20)}),
+    "MLS_hydro_origz": (["2007-01-01", "MLS"], {"mls_height": "hydrostatic",
+                                                "original_z": True,
+                                                "lat_range": (-20, 20)}),
+    # 2004 day 217: ten rows of the ML2GPH file are all fill (hydrostatic heights)
+    "MLS_gph_fillrows": (["2004-08-04", "MLS"], {"original_z": True,
+                                                 "height_range": (10, 80),
+                                                 "date_warning": False}),
+    "MLS_gph_2009": ([["2009-06-15", "2009-06-16"], "MLS"], {"lat_range": (-20, 20)}),
+    # a day with no ML2GPH file: its temperature file alone in a folder
+    "MLS_gph_nofile": (["2007-01-03", "MLS"], {"original_z": True,
+                                               "lat_range": (-20, 20)}),
+}
+
+
+@pytest.fixture(scope="module")
+def height_reference():
+    file = _folder() / HEIGHT_REFERENCE
+    if not file.is_file():
+        pytest.skip(f"{file} not found")
+    digest = hashlib.sha256(file.read_bytes()).hexdigest()
+    assert digest == HEIGHT_REFERENCE_SHA256, f"{file} is not the pinned reference"
+    return read_mat(file)["Out"]
+
+
+def test_every_height_reference_case_is_tested(height_reference):
+    assert sorted(height_reference) == sorted(HEIGHT_CASES)
+
+
+@pytest.mark.parametrize("case", list(HEIGHT_CASES))
+@pytest.mark.filterwarnings("ignore:.*mls_height")
+@pytest.mark.filterwarnings("ignore:.*profiles have heights")
+def test_mls_height_against_matlab(height_reference, case, tmp_path):
+    import shutil
+
+    folder = dataset_dir("MLS", "raw", must_exist=False)
+    if not folder.is_dir():
+        pytest.skip("no MLS raw data")
+    args, options = HEIGHT_CASES[case]
+    # (MATLAB applies no MLS screening: instrument_qc False)
+    options = {**options, "instrument_qc": False}
+    if case == "MLS_gph_nofile":
+        found = sorted(folder.rglob("*L2GP-Temperature*_2007d003.he5"))
+        if not found or not sorted(folder.rglob("*L2GP-GPH*_2007d003.he5")):
+            pytest.skip("no MLS files for 2007-01-03")
+        shutil.copy(found[0], tmp_path / found[0].name)
+        options["file_path"] = tmp_path
+    elif not sorted(folder.rglob("*L2GP-GPH*")):
+        pytest.skip("no ML2GPH files")
+    got, _ = _load_limb_arrays(*args, **_defaults(options))
+    want = _q12_rows(height_reference[case], options)
+    tol = {"Alt": ("rtol", HEIGHT_ALT_RTOL), "Temp": ("rtol", HEIGHT_TEMP_RTOL)}
+    assert_same_as_matlab(got, want, _interp_pressure_tol(tol, options))
 
 
 def _q12_rows(want, options):

@@ -216,20 +216,27 @@ def _mls(folder, status=(0, 0, 0), quality=(1.5, 1.5, 1.5), convergence=(1.0, 1.
 
 def _mls_flags(folder, **options):
     ds = load_limb_sounders("2026-01-01", "MLS", file_path=folder, original_z=True,
-                            **options)
+                            mls_height="pressure", **options)
     return ds, states.has_state(ds.temperature_flag.values, "instrument_flag")
 
 
 def test_q15_mls_screening_rules(tmp_path):
     # profile 0 good; profile 1 odd Status; profile 2 Quality 0.5 (good at
-    # 83 hPa and above, bad at 100 hPa and below); precision <= 0 at one point
+    # 83 hPa and above, bad at 100 hPa and below); precision <= 0 at profile 0,
+    # 10 hPa (no other rule fails: kept, a_priori_dominated, since 2026-12-01;
+    # before it was instrument_flag and removed), and at profile 1, 100 hPa
+    # (Status odd too: the other rule wins, removed, not a_priori_dominated)
     precision = np.ones((3, 7), np.float32)
     precision[0, 4] = -1.0
+    precision[1, 2] = 0.0
     _mls(tmp_path, status=(0, 1, 0), quality=(1.5, 1.5, 0.5), precision=precision)
     ds, bad = _mls_flags(tmp_path)
     # pressure range: 1000, 316 and 0.0001 hPa are outside 261-0.00046 hPa
-    np.testing.assert_array_equal(bad[0], [1, 1, 0, 0, 1, 0, 1])
-    assert bad[1].all()
+    np.testing.assert_array_equal(bad[0], [1, 1, 0, 0, 0, 0, 1])
+    apriori = states.has_state(ds.temperature_flag.values, "a_priori_dominated")
+    assert apriori[0, 4] and apriori.sum() == 1
+    assert np.isfinite(ds.temperature.values[0, 4])
+    assert bad[1].all() and not apriori[1].any()
     np.testing.assert_array_equal(bad[2], [1, 1, 1, 0, 0, 0, 1])
     assert np.array_equal(np.isnan(ds.temperature.values), bad)
     assert "data quality document" in ds.temperature.attrs["comment"]

@@ -105,6 +105,73 @@ Output dimensions are `profile` and `level` (and `mode` for
 was read or estimated from height. `additional_vars=["name", ...]` adds
 other file variables.
 
+**MLS heights** (`mls_height`, Q23). The file has no heights, so they are
+estimated:
+
+```python
+ds = load_limb_sounders("2007-01-01", "MLS")                       # "gph" (default)
+ds = load_limb_sounders("2007-01-01", "MLS", mls_height="hydrostatic")
+ds = load_limb_sounders("2007-01-01", "MLS", mls_height="pressure")  # as before 2026-12
+```
+
+- `"gph"`: the geopotential height of the same day's ML2GPH file, converted
+  to geometric height above the geoid (`docs/theory/relations.md` R4); each
+  profile has its own heights. A day with no ML2GPH file of the temperature
+  file's version, and a profile whose GPH is all fill, get `"hydrostatic"`
+  heights, with one warning. `altitude_source` records, per point, what the
+  height is: 1 the product, 2 hydrostatic from temperature, 3 the product at
+  a point that fails the MLS screening rules (precision <= 0, i.e. a priori
+  dominated, or outside 261-0.00046 hPa, or a failing profile), 4 hydrostatic
+  through a temperature that fails them. Every level where the product (or
+  the temperature) has a value has a height: `original_z=True` returns all
+  55 levels, on the same pressure axis, in all three modes. The ML2GPH files go beside the
+  temperature files (`docs/data_supply.md`); the loader tells the products
+  apart by name.
+- `"hydrostatic"`: the thickness integrated from the temperature, from the
+  100 hPa level, which is given the product's mean height there for the month
+  and latitude (a table made from 2,390 days, 2004-2011; linear in time
+  between the middle of one month and the next, at the middle of the request
+  day, cyclic over the year, so the heights do not jump at a month boundary).
+  It has the right vertical spacing but each profile's height is uncertain by
+  about 0.2 km (rms 133 m; 5th-95th percentile -0.20 to +0.23 km). The
+  integration goes through levels whose temperature is present but fails the
+  screening (code 4 from there upwards), and a profile whose 100 hPa
+  temperature fails it (Quality 0.2-0.9: about 1.2-1.7 % of profiles) is
+  integrated anyway, with code 4 at every level; it stops only at a missing
+  temperature.
+- `"pressure"`: the old heights, the standard atmosphere's for MLS's 55
+  pressure levels, the same for every profile.
+
+**The default changed:** MLS altitudes, and so MLS values at fixed heights,
+differ from before (Q23). Over 9 days (2004-2011) the "gph" height minus
+the "pressure" height has median -0.05 km at 10 hPa, -0.1 km at 1 hPa and
+-0.5 km at 0.1 hPa, with polar 5th-95th percentiles -4.0 to +0.9 km at
+10 hPa; on the default 18-60 km grid the temperature at a fixed height
+changes by an rms of 1.2 K at 20 km, 3.7 K at 30 km, 6.3 K at 40 km, 3.9 K
+at 50 km and 5.2 K at 60 km (`docs/validation.md`). Use
+`mls_height="pressure"` to reproduce earlier results. With
+`hindley_pws=True` the default is `"pressure"` (those files were made so) and
+"gph" or "hydrostatic" is an error. The heights do not change which
+temperatures are kept: with `instrument_qc` the temperature screening is as
+with "pressure" heights (values outside the rules are `instrument_flag` and
+removed, or kept with `keep_outliers`; a priori values kept and marked, see
+"Data states"), and a point only reaches the height grid if its temperature
+passes the screening (or is a priori dominated, marked). A temperature that is
+present but has no height at all (a missing GPH value, a missing temperature
+lower in the hydrostatic integration, or no latitude) is `instrument_flag`
+(`instrument_qc`), or NaN without it. A missing temperature stays `missing`
+(a gap, not bridged over on the height grid: it gets a placeholder height
+between its neighbours', with no `altitude_source`). Keeping a priori
+dominated temperatures applies in every mode, "pressure" included. With
+`original_z=True` the 1000 hPa level's product height is below zero for 14 to
+25 % of profiles (4 days; lowest -0.4 to -1.2 km), which the default
+`height_range` (0, inf) marks `outside_requested_range`; those points fail
+the useful-range rule (261-0.00046 hPa) anyway.
+The attributes
+`height_source`, `gph_files_read` and `gph_files_not_found` record the
+choice. MATLAB: `'MLSHeight'`, the same values; `AltSource` for
+`altitude_source`; no screening, as for temperature.
+
 **LIMS** is the one instrument that accepts dates before 1979 (from
 1978-10-25). A file holds complete orbits, so it runs into the next day
 (and two start before their own), and the neighbouring days' files are
@@ -364,7 +431,7 @@ ds.attrs["state_counts"]                           # e.g. "temperature: no_obser
 | `filled` | value | filled along track from neighbouring along-track rows (nadir `fill_gaps`; IASI by default) |
 | `extrapolated` | value | outside the data's own coverage, with `extrapolate=True` (nadir: also edge columns given a segment's edge value, Q14) |
 | `instrument_flag` | NaN | failed the provider's own screening (below) |
-| `a_priori_dominated` | value | mostly a priori, as the provider marks it (HIRDLS negative precision) |
+| `a_priori_dominated` | value | mostly a priori, as the provider marks it (HIRDLS negative precision; MLS precision <= 0 where no other rule fails) |
 | `qc_incomplete` | value | the provider's screening could not be completed (an MLS file missing a quality field) |
 | `not_computed` | NaN | the input has a value, but an analysis step could not compute one (e.g. a gap in the filter's frame, or the tropopause kink mask; `analysis.detrend`) |
 
@@ -375,8 +442,14 @@ Some of the providers' own quality screening is applied, as
 `instrument_flag`: MLS's temperature rules (from its data quality
 documents), SOFIE's endorsed heights (15-88 km), ROMEX's `is_bad`, Aeolus's
 `valid` flag, IAGOS's validity flags 3 and 7, and FAAM's flags. HIRDLS
-values dominated by the a priori are marked `a_priori_dominated` but kept.
-An MLS file missing a quality field gets the other rules, and its values
+values dominated by the a priori (negative precision) are marked
+`a_priori_dominated` but kept; so are MLS values with `L2gpPrecision` <= 0
+(since 2026-12-01; before, `instrument_flag` and removed), where no other MLS
+rule (Status, Convergence, Quality, the 261-0.00046 hPa range) fails: where
+one does, that rule wins and the value is removed. (MLS keeps 713 of 61
+million points on 322 sampled days: the precision is <= 0 at 20 % of points,
+nearly all outside the useful range.) MATLAB `get_limbsounders` applies no
+MLS screening, so it is unchanged. An MLS file missing a quality field gets the other rules, and its values
 are marked `qc_incomplete`.
 In `load_limb_sounders`, `instrument_qc=False` switches all of this off;
 `load_trajectories` has no such switch, so IAGOS and FAAM flags are always
@@ -747,7 +820,11 @@ with room, not to your home folder.
   the date of its first daily file), and that IASI's retrieval switches
   between day and night at the same 96 degree solar zenith angle as AIRS.
 - HIRDLS and MLS times are converted without leap seconds (a few seconds).
-- MLS heights come from a standard atmosphere on MLS's pressure levels.
+- MLS heights come from the ML2GPH product (`mls_height="gph"`, default), or
+  from the temperature (`"hydrostatic"`), or from a standard atmosphere on
+  MLS's pressure levels (`"pressure"`); the conversion from geopotential
+  height is used here to 100 km beyond the heights its source checks
+  (UNVERIFIED there; R4).
 - GNSS: the group's merged files hold the same occultation from several
   processing centres; one copy is returned (`keep_duplicate_occultations`
   for all). JPL profiles have no per-level positions (their profile

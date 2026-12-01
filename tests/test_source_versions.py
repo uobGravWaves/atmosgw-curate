@@ -52,7 +52,8 @@ def mls(tmp_path):
 def test_one_version(mls):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        ds = load_limb_sounders("2026-01-01", "MLS", file_path=mls, file_source=True)
+        ds = load_limb_sounders("2026-01-01", "MLS", file_path=mls, file_source=True,
+                                mls_height="pressure")
     assert ds.attrs["source_versions"] == (
         "PGEVersion v5.04 (DOI 10.5067/AURA/MLS/DATA2520) (1 file)")
     assert ds.original_file_version.values.tolist() == [
@@ -63,7 +64,7 @@ def test_one_version(mls):
 def test_mixed_versions_warned_and_counted(mls):
     with pytest.warns(UserWarning, match="2 different data versions"):
         ds = load_limb_sounders(["2026-01-01", "2026-01-02"], "MLS", file_path=mls,
-                                file_source=True)
+                                file_source=True, mls_height="pressure")
     assert ds.attrs["source_versions"] == (
         "PGEVersion v5.04 (DOI 10.5067/AURA/MLS/DATA2520) (1 file); "
         "PGEVersion v6.04 (DOI 10.5067/AURA/MLS/DATA2620) (1 file)")

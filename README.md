@@ -150,7 +150,7 @@ read (with units and fill values) and where the files come from.
 | ACE-FTS | v5.2 daily MAT-files | `yyyy/ace_v52_yyyydddd.mat` |
 | GNSS RO | merged daily MAT-files (several centres; JPL, UCAR, ROM SAF) | `yyyy/merged_ro_yyyy_ddd.mat` |
 | HIRDLS | NASA L2 v7 (HDF-EOS5) | any path containing `_yyyydddd` |
-| MLS | NASA L2GP Temperature v5/v6 (HDF-EOS5) | any path containing `_yyyydddd` |
+| MLS | NASA L2GP Temperature v5/v6 (HDF-EOS5), and L2GP-GPH (ML2GPH) for the heights | any path containing `_yyyydddd`, product `L2GP-Temperature` or `L2GP-GPH` in the name |
 | MIPAS | Oxford retrieval v1.40 (netCDF, CEDA) | any path containing `_yyyymmdd_nom` |
 | SABER | GATS custom Level 2A monthly Temp_O3_H2O files (v2.07, v2.08) | any path containing `<Month><yyyy>` |
 | SOFIE | GATS Level 2 v1.3 (netCDF) | any path containing `Level2_yyyyddd` |

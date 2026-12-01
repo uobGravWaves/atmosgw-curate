@@ -52,7 +52,9 @@ The specification lives in code in `atmosgw/curate/data/`: `formats.py`
   ignored (*agreed*: well below wave timescales).
 - Latitude: degrees north, [-90, 90]. Longitude: degrees east, [-180, 180].
 - Altitude: km (geometric, as given by each instrument's data; a variable
-  `comment` says if it is geopotential). Pressure: hPa. Temperature: K.
+  `comment` says if it is geopotential, and how heights that are not in the
+  files were found: MLS's come from the ML2GPH product or from temperature
+  by `mls_height`, or from pressure). Pressure: hPa. Temperature: K.
 - No value: NaN (NaT for times), always with a state saying why (§6). Bad
   points are NaN in every loader (*agreed*). The one exception is the nadir
   loader's along-track gap filling (`fill_gaps`; on by default for IASI
@@ -115,6 +117,7 @@ version:
 | `hlos_wind` | (profile, level) | m s-1 | "hlos_wind" product: horizontal line-of-sight wind; attribute `sign_convention` states the sign |
 | `hlos_wind_uncertainty` | (profile, level) | m s-1 | optional (§7); Aeolus: the L2B error estimate as distributed |
 | `line_of_sight_azimuth` | (profile, level) | degree | "hlos_wind" product: as in the files, direction towards the satellite. SABER with `saber_los=True` (optional, outside the validated spec): derived from the tangent-point track, one value per profile at 35 km repeated over the levels, same direction; attributes state method and accuracy |
+| `altitude_source` | (profile, level) | — | optional, MLS with `mls_height` "gph" or "hydrostatic": per point (NaN where the point has no value; float): 1 the ML2GPH product's geopotential height converted to geometric height, 2 integrated from temperature (hydrostatic), 3 the product's value at a point failing the MLS screening rules (precision <= 0, outside 261-0.00046 hPa, a failing profile), 4 hydrostatic through a temperature failing them |
 | `yaw_mode` | (profile, level) | — | optional, SABER with `saber_los=True`: int8, per profile repeated over levels; 1 north-viewing (looks left of the tangent track's direction of travel), -1 south-viewing (right), 0 undetermined; `flag_values`, `flag_meanings` |
 | `pressure` | (profile, level) | hPa | yes; `origin` attribute says whether measured or derived (§6.3) |
 | `temperature_residual`, `temperature_pw` | (profile, level[, mode]) | K | PW data |
@@ -127,7 +130,7 @@ This is the `load_limb_sounders` output since 2026-11-25 (values unchanged by
 the format; data variables may be float32 or float64). States it sets:
 `bad_geolocation`, `outside_physical_range`, `outside_requested_range` (with
 `original_z`), `instrument_flag` (MLS, SOFIE, ROMEX, Aeolus, with
-`instrument_qc`), `a_priori_dominated` (HIRDLS), `qc_incomplete` (MLS, with
+`instrument_qc`), `a_priori_dominated` (HIRDLS, MLS), `qc_incomplete` (MLS, with
 `instrument_qc`), `missing` (a NaN between a
 profile's first and last value), `no_observation` (every other NaN),
 `extrapolated` (with `extrapolate`), `derived` (estimated pressure, point by
@@ -373,7 +376,7 @@ The registry (`data/states.py`), in four groups:
 | 128 | `derived` | value | computed, not measured or retrieved (e.g. pressure from height) |
 | 256 | `filled` | value | filled from neighbours after loading (nadir `fill_gaps`: along track, before regridding; IASI by default), or by `analysis.detrend(fill_nan=...)` in its outputs (linear between two values, or 0 in the perturbation; with `fill_ends`, also 0 in the perturbation beyond a row's first or last value). Carries no "no value" state, so `states.no_value_mask` keeps it; for the nadir loader's `fill_gaps`, how many filled values had been removed as bad and how many were missing is in the variable's `comment`; for `detrend`, the `comment` gives the totals filled and left. A NaN `detrend` output never has it |
 | 512 | `extrapolated` | value | outside the source data's coverage (with `extrapolate`; nadir: also cross-track edge columns taking a segment's edge value) |
-| 1024 | `a_priori_dominated` | value | the retrieval has little information here, as the provider marks it (with `instrument_qc`: HIRDLS negative precision); later perhaps also from the CPs' averaging kernels |
+| 1024 | `a_priori_dominated` | value | the retrieval has little information here, as the provider marks it (with `instrument_qc`: HIRDLS negative precision, MLS precision <= 0 where no other rule fails); later perhaps also from the CPs' averaging kernels |
 | 2048 | `qc_incomplete` | value | the provider's quality control could not be completed: a quality field it needs is missing from the file (with `instrument_qc`: MLS); the other rules were applied (added 2026-11-28) |
 | | **No value: not computed** | | |
 | 4096 | `not_computed` | NaN | the input has a value here, but an analysis step could not compute one: e.g. a missing value within the filter's frame or the fitted row, or the tropopause kink mask (values within 2 km, by default, of a sharp reversal of the temperature gradient; `analysis.detrend`; added 2026-11-28) |

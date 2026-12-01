@@ -130,9 +130,43 @@ Options (type, default):
   provider either). HIRDLS: values with
   negative precision, "most of the information comes from the a priori"
   (V7 data quality document, section I.2), are kept and marked
-  ``a_priori_dominated`` (Q17). MLS: where a quality field is missing from
+  ``a_priori_dominated`` (Q17); the same for MLS values with precision <= 0
+  that pass the other MLS rules (where another rule fails too, that rule
+  wins: removed; Q15). MLS: where a quality field is missing from
   a file, the other rules are applied and every value of that file is
   marked ``qc_incomplete`` (kept).
+- ``mls_height`` (str, None): MLS only (None is "gph", or "pressure" with
+  ``hindley_pws``): where the altitudes of the 55 levels come from. "gph": the
+  geopotential height of the same day's ML2GPH file (product ``L2GP-GPH``,
+  swath ``GPH``, the same version as the temperature file, the newest cycle),
+  converted to geometric height above the geoid with a latitude-dependent
+  gravity and radius (docs/theory/relations.md R4), so each profile has its
+  own heights; a day with no usable ML2GPH file, and profiles whose GPH is
+  all fill, get "hydrostatic" heights, with one warning and the record in
+  ``altitude_source``. "hydrostatic": the thickness integrated from the
+  temperature profile from 100 hPa, anchored there to the mean 100 hPa height
+  of the ML2GPH product by month and latitude (a table in
+  ``obs/_limb_mls_height.py``, linear in time between mid-months), converted
+  the same way, through levels whose temperature fails the screening too;
+  right vertical spacing, absolute heights uncertain by about 0.2 km (rms
+  133 m). Every level with a product or temperature value has a height, so
+  ``original_z`` keeps all 55 levels. "pressure":
+  the heights of the standard-atmosphere pressure levels, the same for every
+  profile (the only choice before this option). The default changes MLS
+  heights by up to several km, and so MLS values on the height scale
+  (docs/quirks.md Q23). With ``hindley_pws=True`` only "pressure" is possible
+  (the planetary-wave files were made with it): the default becomes
+  "pressure", and "gph" or "hydrostatic" is an error. With "gph" or
+  "hydrostatic", a temperature that is present but has no height at all is
+  ``instrument_flag`` (``instrument_qc``), or NaN (the point has no height,
+  not a measured value) without it; a missing temperature stays ``missing``
+  and is not bridged over on the height grid; the heights do not change which
+  temperatures are kept. ``altitude_source`` (1 ML2GPH product, 2
+  hydrostatic, 3 product at a point failing the MLS screening rules, 4
+  hydrostatic through a temperature failing them) is added, per point like
+  the other variables (NaN where the point has no value), and the attributes
+  ``height_source``, ``gph_files_read`` and ``gph_files_not_found`` (days that
+  fell back) record the choice.
 - ``keep_duplicate_occultations`` (bool, False): GNSS: return every copy of
   an occultation present more than once in the files (from several
   processing centres) instead of one (see ``obs._limb_ace_gnss``).
@@ -167,7 +201,12 @@ Profiles are selected by their mean time, so profiles are never split.
 - ``source_file``: 1-based index into ``original_files`` (``file_source``);
 - ``original_files`` (dimension ``file``): file names (``file_source``),
   with ``original_file_version``, the version each states;
-- ``dx``: km from the previous profile at the same level (``dx``).
+- ``dx``: km from the previous profile at the same level (``dx``);
+- ``altitude_source`` (MLS with ``mls_height`` "gph" or "hydrostatic"): 1 where
+  the point's height is the ML2GPH product's, 2 where integrated from
+  temperature, 3 the product's at a point failing the MLS screening rules
+  (a priori dominated, or outside 261-0.00046 hPa), 4 integrated through a
+  temperature failing them; NaN where the point has no value.
 
 All but ``original_files`` have dimensions (profile, level).
 
@@ -191,7 +230,8 @@ scale), ``instrument_flag`` (with ``instrument_qc``: MLS values failing its
 data quality documents' rules, SOFIE heights outside 15-88 km, ROMEX ``is_bad``
 profiles, Aeolus ``valid`` 0; Q15, Q17) and, kept with their values,
 ``a_priori_dominated`` (with ``instrument_qc``: HIRDLS values with negative
-precision; Q17) and ``qc_incomplete`` (MLS files missing a quality field).
+precision, MLS values with precision <= 0 that pass its other rules; Q15, Q17)
+and ``qc_incomplete`` (MLS files missing a quality field).
 File longitudes outside -180 to 360 are ``bad_geolocation`` before they are
 wrapped, with ``original_z`` too (Q13). When interpolating, a height that
 uses a file point with one of these states gets the state too (Q13). As in
@@ -269,7 +309,8 @@ lat_range, ``LonRange`` lon_range, ``TimeHandling`` 1/2/3 time_handling
 ``GetHindleyPWs`` hindley_pws, ``IgnoreNonModal`` ignore_non_modal,
 ``FileSource`` file_source, ``dx`` dx, ``MiscInfo{1}``/``{2}`` misc_path/
 misc_identifier, ``FilePath`` file_path, ``InterpType`` interp_type,
-``ExtrapData`` extrapolate, ``SamplePath`` sample_path.
+``ExtrapData`` extrapolate, ``SamplePath`` sample_path, ``MLSHeight``
+mls_height ("gph", "hydrostatic" or "pressure"; ``AltSource`` altitude_source).
 
 Data folders come from ``atmosgw.curate.paths.dataset_dir`` (see
 ``datasets.toml``).
@@ -379,6 +420,7 @@ Change log
   original_z marks raw longitudes outside -180..360 bad (Q13)
 2026/11/29 [Claude] SABER: saber_files="orbit" (per-orbit Level 2A files)
 2026/11/29 [Claude] SABER: saber_los=True (line_of_sight_azimuth from the tangent track)
+2026/12/01 [Claude] MLS: mls_height "gph" (default), "hydrostatic", "pressure" (Q23)
 
 """
 
@@ -403,6 +445,7 @@ from atmosgw.curate.obs import (
     _limb_lims,
     _limb_mipas,
     _limb_mls,
+    _limb_mls_height,
     _limb_pwdata,
     _limb_romex,
     _limb_saber,
@@ -497,6 +540,7 @@ OUTPUT_NAMES = {
     "SourceFile": "source_file", "OriginalFiles": "original_files", "dx": "dx",
     "HLOS": "hlos_wind", "HLOSErr": "hlos_wind_uncertainty",
     "LOSAz": "line_of_sight_azimuth", "YawMode": "yaw_mode",
+    "AltSource": "altitude_source",
 }
 
 # the data variables of the profile format (each gets a state flag)
@@ -523,6 +567,11 @@ _ATTRS = {
                                            "the files"},
     "pressure": {"units": "hPa", "standard_name": "air_pressure"},
     "altitude": COORD_ATTRS["altitude"],
+    "altitude_source": {
+        "long_name": "where the point's height comes from (MLS mls_height): "
+                     "1 ML2GPH product, 2 hydrostatic from temperature, 3 ML2GPH "
+                     "product at a point failing the screening rules, 4 hydrostatic "
+                     "through a temperature failing them"},
     "source_profile": {"long_name": "profile number in the source file (1-based)"},
     "source_file": {"long_name": "index into original_files (1-based)"},
     "dx": {"units": "km",
@@ -560,6 +609,7 @@ def load_limb_sounders(
     saber_files="monthly",
     saber_los=False,
     sampled_from=None,
+    mls_height=None,
 ):
     # (the module docstring, so that help(load_limb_sounders) shows it all)
     options = {k: v for k, v in locals().items() if k not in ("time_range",
@@ -617,10 +667,13 @@ def _load_limb_arrays(time_range, instrument, **options):
     if settings["instrument_qc"] and reader in (_limb_mls, _limb_sofie, _limb_aeolus,
                                                  _limb_romex):
         var_names = var_names + ["InstrumentBad"]
-    if settings["instrument_qc"] and reader is _limb_hirdls:
+    if settings["instrument_qc"] and reader in (_limb_hirdls, _limb_mls):
         var_names = var_names + ["APrioriDominated"]
     if settings["instrument_qc"] and reader is _limb_mls:
         var_names = var_names + ["QcIncomplete"]
+    # MLS heights from the GPH product or the temperature: where each came from
+    if reader is _limb_mls and settings["mls_height"] != "pressure":
+        var_names = var_names + ["AltSource"]
     # saber_los: the azimuth needs each profile's neighbours along the track, so
     # profiles up to PAD_DAYS beyond the requested times are read, and the
     # azimuth is found on all of them before any selection (the selections below
@@ -639,6 +692,7 @@ def _load_limb_arrays(time_range, instrument, **options):
     settings["record"] = record(inst_info)
     settings["files_read"] = list(file_list)
     warn_multiple_matches(settings, stacklevel=3)
+    _limb_mls_height.warn_fallback(settings, stacklevel=3)
     # (GNSS files always hold several centres' versions; Misc and Sampler none)
     warn_mixed_versions(settings, stacklevel=3, exempt=("GNSS", "Misc", "Sampler"))
     warn_missing_files(settings, stacklevel=3)
@@ -768,7 +822,8 @@ def _load_limb_arrays(time_range, instrument, **options):
                 if verbose and name != "PresEstimated":
                     print(f"------> {name} ({done} of {n_interp})", flush=True)
                 method = settings["interp_type"]
-                if name in settings["additional_vars"] and _is_whole_numbers(value):
+                if ((name in settings["additional_vars"] or name == "AltSource")
+                        and _is_whole_numbers(value)):
                     method = "nearest"  # flags and counts keep valid values
                 # pressure in log(pressure) [R3], except for methods that only
                 # pick existing values; pressures <= 0 have no log: NaN
@@ -931,6 +986,24 @@ def _prepare(time_range, instrument, options):
     sampled_from = options.get("sampled_from")
     if sampled_from is not None and not isinstance(sampled_from, str):
         raise TypeError("sampled_from must be text naming the model, or None.")
+    mls_height = options.get("mls_height")
+    if mls_height is not None:
+        if (not isinstance(mls_height, str)
+                or mls_height.lower() not in _limb_mls_height.HEIGHT_MODES):
+            raise ValueError(f"mls_height must be one of "
+                             f"{', '.join(_limb_mls_height.HEIGHT_MODES)} (or None), "
+                             f"not {mls_height!r}.")
+        mls_height = mls_height.lower()
+        if name != "MLS":
+            raise ValueError(f"mls_height is for MLS only, not {name}.")
+    if options["hindley_pws"]:
+        if mls_height in ("gph", "hydrostatic"):
+            raise ValueError(f"mls_height={mls_height!r} cannot be combined with "
+                             "hindley_pws=True (the planetary-wave files were made "
+                             "with heights from pressure: use 'pressure').")
+        mls_height = "pressure"
+    elif mls_height is None:
+        mls_height = "gph"
 
     # heights
     if options["height_scale"] is None:
@@ -974,7 +1047,7 @@ def _prepare(time_range, instrument, options):
 
     settings = dict(options, instrument=name, instrument_name=name,
                     aeolus_channel=channel, saber_files=files_kind,
-                    sampled_from=sampled_from,
+                    sampled_from=sampled_from, mls_height=mls_height,
                     time_range=expanded, scalar_time=scalar,
                     height_scale=height_scale, height_range=height_range,
                     lat_range=lat_range, lon_range=lon_range,
@@ -1296,6 +1369,9 @@ def _to_dataset(data, settings, call=None):
         attrs["aeolus_channel"] = settings["aeolus_channel"]
     if instrument == "SABER":
         attrs["saber_files"] = settings["saber_files"]
+    if instrument == "MLS" and not settings["hindley_pws"]:
+        attrs.update(_limb_mls_height.height_attrs(settings["record"],
+                                                    settings["mls_height"]))
     return xr.Dataset(variables, coords=coords, attrs=attrs)
 
 

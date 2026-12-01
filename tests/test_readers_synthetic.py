@@ -359,6 +359,7 @@ def test_sofie_time_from_hours_and_endorsed_heights(tmp_path):
         v = f.createVariable("Time_UT", "f4", ("event",))  # hours, though "msec"
         v.units = "msec"
         v[:] = [6.5, 18.0]
+        f.createVariable("Date", "f8", ("event",))[:] = [2007152, 2007152]  # yyyyddd
     ds = load_limb_sounders("2007-06-01", "SOFIE", file_path=tmp_path,
                             original_z=True, keep_outliers=True)
     np.testing.assert_array_equal(
@@ -369,6 +370,32 @@ def test_sofie_time_from_hours_and_endorsed_heights(tmp_path):
     # outside the endorsed 15-88 km: instrument_flag (Q17)
     bad = states.has_state(ds.temperature_flag.values[0], "instrument_flag")
     np.testing.assert_array_equal(bad, [True, False, False, True])
+
+
+def test_sofie_day_from_date_field_and_found_from_the_previous_file(tmp_path):
+    # Q22: the last event of the file named for 2007-06-01 (2007152) is dated
+    # 2007153, so is on 06-02 (00:15); a request for 06-02 finds it there,
+    # and a request for 06-01 does not return it
+    folder = tmp_path / "2007"
+    folder.mkdir()
+    with netCDF4.Dataset(folder / "SOFIE_Level2_2007152_01.3.nc", "w") as f:
+        f.createDimension("event", 2)
+        f.createDimension("altitude", 3)
+        for name in ("Temperature", "Pressure"):
+            var = f.createVariable(name, "f4", ("event", "altitude"))
+            var[:] = np.full((2, 3), 200.0)
+        f.createVariable("Altitude", "f4", ("altitude",))[:] = [60.0, 50.0, 40.0]
+        f.createVariable("Latitude_83km", "f4", ("event",))[:] = [70.0, -70.0]
+        f.createVariable("Longitude_83km", "f4", ("event",))[:] = [10.0, 20.0]
+        f.createVariable("Time_UT", "f4", ("event",))[:] = [6.5, 0.25]
+        f.createVariable("Date", "f8", ("event",))[:] = [2007152, 2007153]
+    kwargs = {"file_path": tmp_path, "original_z": True, "keep_outliers": True}
+    first = load_limb_sounders("2007-06-01", "SOFIE", **kwargs)
+    second = load_limb_sounders("2007-06-02", "SOFIE", **kwargs)
+    np.testing.assert_array_equal(
+        _times(first), np.array(["2007-06-01T06:30"], dtype="datetime64[us]"))
+    np.testing.assert_array_equal(
+        _times(second), np.array(["2007-06-02T00:15"], dtype="datetime64[us]"))
 
 
 # -------------------------------------------------------- AIRS daily files

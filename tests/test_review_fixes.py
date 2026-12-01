@@ -201,7 +201,8 @@ def test_mls_missing_field_screens_the_rest_and_marks_incomplete(tmp_path):
     _mls(tmp_path, status=(1, 0, 0))
     _drop_field(tmp_path / "2026" / "MLS-Aura_L2GP-Temperature_v06-04-c01_2026d001.he5",
                 "Convergence")
-    ds = load_limb_sounders("2026-01-01", "MLS", file_path=tmp_path, original_z=True)
+    ds = load_limb_sounders("2026-01-01", "MLS", file_path=tmp_path, original_z=True,
+                            mls_height="pressure")
     flag = ds.temperature_flag.values
     assert states.has_state(flag[0], "instrument_flag").all()  # (Status odd)
     assert not states.has_state(flag[1, 2:6], "instrument_flag").any()
@@ -218,22 +219,32 @@ def test_mls_each_remaining_rule_applied(tmp_path, missing):
     # one field missing; each of the other profile or level rules still marks
     # its failure: profile 0 odd Status, 1 Quality 0.5 (bad at 100 hPa and
     # below), 2 Convergence 1.04; precision -1 at profile 1, 10 hPa (where
-    # nothing else fails)
+    # nothing else fails: kept, a_priori_dominated, as for HIRDLS) and at
+    # profile 0, 82.5 hPa (where the odd Status also fails: removed,
+    # instrument_flag, the other rule wins)
     from test_limb_selection import _mls
     precision = np.ones((3, 7), np.float32)
     precision[1, 4] = -1.0
+    precision[0, 3] = -1.0
     _mls(tmp_path, status=(1, 0, 0), quality=(1.5, 0.5, 1.5),
          convergence=(1.0, 1.0, 1.04), precision=precision)
     _drop_field(tmp_path / "2026" / "MLS-Aura_L2GP-Temperature_v06-04-c01_2026d001.he5",
                 missing)
-    ds = load_limb_sounders("2026-01-01", "MLS", file_path=tmp_path, original_z=True)
+    ds = load_limb_sounders("2026-01-01", "MLS", file_path=tmp_path, original_z=True,
+                            mls_height="pressure")
     bad = states.has_state(ds.temperature_flag.values, "instrument_flag")
+    apriori = states.has_state(ds.temperature_flag.values, "a_priori_dominated")
     # (levels 2-5: 100, 82.5, 10, 0.001 hPa, inside the useful range)
     expected = {"Status": bad[0, 2:6].all(), "Quality": bad[1, 2],
-                "Convergence": bad[2, 2:6].all(), "L2gpPrecision": bad[1, 4]}
+                "Convergence": bad[2, 2:6].all(), "L2gpPrecision": apriori[1, 4]}
     for rule, applied in expected.items():
         assert applied == (rule != missing), rule
-    assert not bad[1, [3, 5]].any()  # (Quality 0.5 is good above 83 hPa)
+    assert not bad[1, [3, 4, 5]].any()  # (Quality 0.5 is good above 83 hPa; the
+    # precision rule alone does not remove: the value is kept)
+    assert np.isfinite(ds.temperature.values[1, 4])
+    # (Status odd and precision -1: instrument_flag wins; with no Status field
+    # that rule is not applied and the precision rule marks it)
+    assert apriori[0, 3] == (missing == "Status")
 
 
 def test_mls_incomplete_marked_only_for_the_incomplete_file(tmp_path):
@@ -248,7 +259,7 @@ def test_mls_incomplete_marked_only_for_the_incomplete_file(tmp_path):
         times[...] = times[()] + 86400
     _drop_field(two, "Quality")
     ds = load_limb_sounders(["2026-01-01", "2026-01-02T23:59"], "MLS",
-                            file_path=tmp_path, original_z=True)
+                            file_path=tmp_path, original_z=True, mls_height="pressure")
     incomplete = states.has_state(ds.temperature_flag.values, "qc_incomplete")
     kept = np.isfinite(ds.temperature.values)
     # (the day from level 2: 1000 hPa is outside the useful range, removed in
