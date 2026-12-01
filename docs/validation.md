@@ -627,17 +627,19 @@ of the field maximum and, at near-ties, which voice is the largest.
 and has the same fragility. Evidence that this is all of it: with `ndst`'s
 faithful port of `nph_ndst.m` (`tests/nph_ndst.py` of the `ndst` repository) and a
 Python version of `nph_finddomfreqs` (MATLAB's sort and pairing) put through the
-same `analyse_waves` code (scratch script, not kept), every case agrees with the
+same `analyse_waves` code (`test_swath_tight_against_gwanalyse_airs_3d` and
+`test_swath_2d_tight_against_nph_ndst` in `tests/test_waves_matlab.py`), every case agrees with the
 reference to single-precision rounding: amplitude within 4e-7 of the field
 maximum (every case); horizontal wavenumbers identical except at 1 point of
 170,100 (one `swath_3d` case) and 2 (one `swath_2dp1` case): near-ties, where
 `F3` and `Ph` differ by up to 9e-4 km^-1 and 0.03 rad; `F3` within 1e-4 relative
 at all but at most 78 points per case (0.05 %; absolute differences below 6e-8
 km^-1, rounding of single-precision phases) and `Ph` within 2.4e-6 rad at all
-others. That tight check is not part of the test suite (the scratch script is
-not kept), so the suite's comparison with MATLAB bounds the agreement only as
-loosely as its stated tolerances (`BOUNDS` in `tests/test_waves_matlab.py`). So
-the weights, the
+others. These tight tests load the port from a sibling checkout
+(`../ndst/tests/nph_ndst.py` next to this repository) and are skipped, not
+passed, if it or the MATLAB reference is absent; the other swath tests use
+`ndst` itself and the looser `BOUNDS`. The tolerances are stated at `TIGHT` in
+`tests/test_waves_matlab.py`. So the weights, the
 cospectra, the sign rule, the top-level copy, the height scaling and the option
 set reproduce the MATLAB code, and the rest is A1.
 

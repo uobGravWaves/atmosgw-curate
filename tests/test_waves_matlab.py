@@ -66,10 +66,21 @@ tests therefore measure agreement and bound it, with these measures:
   -phase_difference): difference modulo 2 pi at same-vector points.
 The bounds are the worst of the 2 granules x 2 cases per route (measured
 2026-11-30, noted beside each) with a margin of 1.5 to 2.
+
+Tight check: ``test_swath_tight_against_gwanalyse_airs_3d`` and
+``test_swath_2d_tight_against_nph_ndst`` replace ``ndst`` inside waves.py by the
+faithful (uncorrected) port of nph_ndst.m, ``tests/nph_ndst.py`` of the ``ndst``
+repository, and ``guided_fourier_scales`` by MATLAB's scale choice, then compare
+with the reference at single-precision tolerances (stated at ``TIGHT``). The port
+is read from a sibling checkout, ``<repository>/../ndst/tests/nph_ndst.py``; these
+tests are skipped (not passed) if that file or the reference is absent.
 """
 
 import hashlib
+import importlib
+import importlib.util
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -340,6 +351,157 @@ def test_swath_2d_against_nph_ndst(airs_reference, granule):
         d = _mod_2pi(got["phase"].values.astype(float)
                      - _along_first(two["Phase" + suffix]))
         assert np.quantile(d[same], 0.99) < 0.04, suffix
+
+
+# ------------------------------------------------- tight check (faithful port)
+
+PORT_FILE = Path(__file__).resolve().parents[2] / "ndst" / "tests" / "nph_ndst.py"
+# Tolerances, from the largest differences measured 2026-12-01 (both granules, all
+# cases; the transform is single precision in both, so these are float32 rounding):
+# - A: relative to the field maximum, 1e-6 [3.6e-7].
+# - F1, F2 (horizontal wavenumbers): identical but at near-tie points, where
+#   another voice wins (argmax tie in float32); "same" means within 1e-6 relative
+#   [0 at all other points]. The number of such points is bounded per case in
+#   TIE_POINTS (measured: 1 point of 170 100 in swath_3d G3 default; 2 in
+#   swath_2dp1 G3 default; none in the other cases).
+# - F3 at same-vector points: swath_3d identical; swath_2dp1 within 1e-7 km^-1
+#   absolute [6e-8: float32 rounding of the phase of near-zero wavenumbers] or
+#   1e-6 relative.
+# - phase (phase difference, 2D+1) modulo 2 pi at same-vector points: 5e-6 rad
+#   [2.4e-6].
+TIGHT = {"A": 1e-6, "rtol_k": 1e-6, "f3_atol": 1e-7, "f3_rtol": 1e-6, "phase": 5e-6}
+TIE_POINTS = {("G3", "D3_default"): 1, ("G3", "P1_default"): 2}
+
+
+@pytest.fixture(scope="module")
+def port():
+    if not PORT_FILE.is_file():
+        pytest.skip(f"faithful port of nph_ndst.m not found: {PORT_FILE} "
+                    "(needs a sibling checkout of ndst)")
+    spec = importlib.util.spec_from_file_location("nph_ndst_port", PORT_FILE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class _Guided:
+    """Stand-in for the scale array of ndst's guided mode: the port is called
+    with MATLAB's scalar (guided) form and the limits, as MATLAB does."""
+
+    def __init__(self, n_dims, n_scales, lo, hi):
+        self.shape = (n_dims, n_scales)
+        self.n_scales, self.lo, self.hi = n_scales, lo, hi
+
+
+def _install_port(monkeypatch, port):
+    """Run waves.py's ndst calls and scale choice through the faithful port."""
+    waves = importlib.import_module("atmosgw.curate.analysis.waves")
+
+    def finddomfreqs(x, nfreqs):
+        """nph_finddomfreqs of nph_2dst_plus1.m: MATLAB's sort and pairing."""
+        f = port.hermitian_fftn(np.asarray(x, float))
+        ab = np.abs(f).ravel(order="F")
+        im = f.imag.ravel(order="F")
+        order = np.argsort(-ab, kind="stable")
+        first = order[im[order] != 0][0::2]
+        index = np.unravel_index(first, f.shape, order="F")
+        scales, good = [], np.ones(first.size, bool)
+        for n in range(f.ndim):
+            s = port.fft_scale_vector(f.shape[n])[index[n]].astype(float)
+            scales.append(s)
+            good &= s != 0
+        return np.vstack([s[good] for s in scales])[:, :nfreqs]
+
+    def guided(x, n_scales, spacing, lo, hi):
+        if x.ndim == 3 and lo is None and hi is None:  # 2D+1: nph_finddomfreqs
+            return finddomfreqs(x, n_scales), None
+        return _Guided(x.ndim, n_scales, lo, hi), None
+
+    def ndst(x, scales, spacing, c, *options):
+        if isinstance(scales, _Guided):
+            limits = []
+            if scales.hi is not None:
+                limits += ["maxwavelengths", np.asarray(scales.hi, float)]
+            if scales.lo is not None:
+                limits += ["minwavelengths", np.asarray(scales.lo, float)]
+            scales = scales.n_scales
+            options = (*options, *limits)
+        return port.nph_ndst(x, scales, spacing, c, *options)
+
+    monkeypatch.setattr(waves, "ndst", ndst)
+    monkeypatch.setattr(waves, "guided_fourier_scales", guided)
+
+
+def _tight_compare(got, want, granule, case):
+    """got, want: dicts of A, F1, F2, phase and (if present) F3, each [along x
+    cross x level]. A, F1, F2 where finite in both; F3 and phase where, in
+    addition, the horizontal wavevector is the same."""
+    both = np.isfinite(got["A"]) & np.isfinite(want["A"])
+    assert both.mean() > 0.9
+    d_a = np.abs(got["A"] - want["A"])[both] / np.abs(want["A"][both]).max()
+    assert d_a.max() <= TIGHT["A"], d_a.max()
+    same = np.ones(both.shape, bool)
+    for k in ("F1", "F2"):
+        ok = np.isfinite(got[k]) & np.isfinite(want[k])
+        same &= ok & (np.abs(got[k] - want[k]) <= TIGHT["rtol_k"] * np.abs(want[k]))
+    ties = int((~same).sum())
+    assert ties <= TIE_POINTS.get((granule, case), 0), ties
+    if "F3" in got:
+        ok = same & np.isfinite(got["F3"]) & np.isfinite(want["F3"])
+        d3 = np.abs(got["F3"] - want["F3"])[ok]
+        bound = TIGHT["f3_atol"] + TIGHT["f3_rtol"] * np.abs(want["F3"][ok])
+        assert (d3 <= bound).all(), d3[d3 > bound].max()
+    ok = same & np.isfinite(got["phase"]) & np.isfinite(want["phase"])
+    d_p = _mod_2pi(got["phase"] - want["phase"])[ok]
+    assert d_p.max() <= TIGHT["phase"], d_p.max()
+
+
+@pytest.mark.parametrize("granule", ["G53", "G3"])
+@pytest.mark.parametrize("case", list(SWATH_CASES))
+def test_swath_tight_against_gwanalyse_airs_3d(airs_reference, port, monkeypatch,
+                                               granule, case):
+    """analyse_waves(options="matlab") with ndst replaced by the faithful port of
+    nph_ndst.m (and nph_finddomfreqs for 2D+1) against MATLAB, tightly."""
+    preset, options = SWATH_CASES[case]
+    ds, want = _case(airs_reference, granule, case)
+    _install_port(monkeypatch, port)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        got = analyse_waves(ds, preset, options="matlab", **options)
+    f = lambda name: got[name].values.astype(float)  # noqa: E731
+    w = lambda name: _along_first(want[name]).astype(float)  # noqa: E731
+    g = {"A": f("amplitude_voice"), "F1": f("wavenumber_cross_track"),
+         "F2": f("wavenumber_along_track"), "F3": f("wavenumber_level")}
+    r = {"A": w("A"), "F1": w("F1"), "F2": w("F2"), "F3": w("F3")}
+    if preset == "swath_3d":
+        g["phase"], r["phase"] = f("phase"), w("Phase")
+    else:
+        g["phase"], r["phase"] = -f("phase_difference"), w("Ph")
+    _tight_compare(g, r, granule, case)
+
+
+@pytest.mark.parametrize("granule", ["G53", "G3"])
+def test_swath_2d_tight_against_nph_ndst(airs_reference, port, monkeypatch, granule):
+    two = airs_reference["Out"][granule]["TwoD"]
+    z = np.ravel(airs_reference["In"][granule]["ret_z"])
+    cut = np.isin(z, np.ravel(two["Level"]))
+    spacing = np.ravel(two["Spacing"])
+    ds = _swath(np.asarray(airs_reference["In"][granule]["Tp"])[:, :, cut], z[cut],
+                [spacing[0], spacing[1], 3.0])
+    _install_port(monkeypatch, port)
+    for options, suffix in (({"options": "matlab"}, ""), ({}, "n")):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            got = analyse_waves(ds, "swath_2d", **options)
+        g = {"A": got["amplitude_voice"].values.astype(float),
+             "F1": got["wavenumber_cross_track"].values.astype(float),
+             "F2": got["wavenumber_along_track"].values.astype(float),
+             "phase": got["phase"].values.astype(float)}
+        r = {"A": _along_first(two["A" + suffix]).astype(float),
+             "F1": _along_first(two["F1" + suffix]).astype(float),
+             "F2": _along_first(two["F2" + suffix]).astype(float),
+             "phase": _along_first(two["Phase" + suffix]).astype(float)}
+        _tight_compare(g, r, granule, "TwoD" + suffix)
 
 
 def test_swath_reference_covers_the_documented_cases(airs_reference):
