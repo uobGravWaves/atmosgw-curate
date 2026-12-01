@@ -762,7 +762,7 @@ as MATLAB) differs at 17 % of the points (both instruments) by up to 4.8e-7 rad
 (float32 rounding). `limb_pairs` returns exactly the variables and values it did
 before, whatever `boost` is: boosting is defined for a profile's own dominant voice
 only, and the voice the cospectrum chooses differs from it at a large share of the
-levels (a reviewer measured 38 %), so no boosted pair amplitude is reported.
+levels (38 % of levels on 100 HIRDLS profiles of 2007-01-01), so no boosted pair amplitude is reported.
 
 How the unboosted amplitude is obtained with boosting on (measured on 300 HIRDLS
 profiles, AIRS granule 53 levels 20-60 km in 2-D and 3-D): dividing the boosted
