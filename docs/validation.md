@@ -870,6 +870,6 @@ Data states and the other metadata have no MATLAB counterpart.
 
 [get_limbsounders]: https://github.com/uobGravWaves/MultiInstrumentFunctions/blob/main/MultiInstrumentLoaders/get_limbsounders.m
 [prep_airs_3d]: https://github.com/corwin365/MatlabFunctions/blob/master/DatasetSpecific/AIRS/prep_airs_3d.m
-[h2p]: https://github.com/corwin365/MatlabFunctions/blob/master/GeophysicalAndTime/h2p.m
-[p2h]: https://github.com/corwin365/MatlabFunctions/blob/master/GeophysicalAndTime/p2h.m
+[h2p]: https://github.com/uobGravWaves/MultiInstrumentFunctions/blob/main/GeophysicalAndTime/h2p.m
+[p2h]: https://github.com/uobGravWaves/MultiInstrumentFunctions/blob/main/GeophysicalAndTime/p2h.m
 [which_airs_retrieval]: https://github.com/corwin365/MatlabFunctions/blob/master/DatasetSpecific/AIRS/which_airs_retrieval.m
