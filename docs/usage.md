@@ -100,12 +100,12 @@ print(float(np.nanmax(np.abs(again["temperature"] - sampled["temperature"].value
 Printed output:
 
 ```
-amplitude kept by the 1 km blob: 0.958 (Gaussian prediction 0.965)
-{'not sampled': 0, 'separable': 425, 'exception': 0, 'unsupported': 0} 0.2 MB
-7.545210536363811e-06
+amplitude kept by the 1 km blob: 0.957 (Gaussian prediction 0.965)
+{'not sampled': 0, 'separable': 425, 'exception': 0, 'unsupported': 0} 0.1 MB
+7.609213696468942e-06
 ```
 
-The 0.958 is below the Gaussian prediction because the model's 1 km levels are interpolated linearly in log pressure, which slightly damps a 10 km wave (the point value and the blob value both include this); the last number is the float32 rounding of the stored temperature.
+The 0.957 is below the Gaussian prediction because the model's 1 km levels are interpolated linearly in log pressure, which slightly damps a 10 km wave (the point value and the blob value both include this); the last number is the float32 rounding of the stored temperature.
 
 ## MATLAB-matching mode
 
@@ -206,4 +206,4 @@ field = GriddedField(lon, lat, None, temperature, times,
 - A `GriddedField` has regular longitude and latitude axes and fixed pressure levels (any order) or hybrid or stored-pressure levels (above); a global grid wraps in longitude, a regional one does not.
 - A table is tied to one grid (axes, vertical coefficients and time steps, checked by SHA-256) and one plan (a deep copy is stored and checked against its recorded hash; pass `plan=` to `apply_weights` to check that you are applying it to the plan you think). `apply_weights` takes a `GriddedField` only: a bare array is refused because its layout cannot be checked.
 - A `fixed_mask` is stored in the table and wins over the field: a cell it marks invalid is missing everywhere (stored rows, the direct-route fallback, `temperature_point`) even if the field is finite there, so a measurement gives the same answer whether or not another NaN sent it to the fallback.
-- Node counts (`nodes`, default (33, 9, 61)) are provisional; `nodes_required(sigma, k_max, eps)` gives the smallest odd count for a wave of wavenumber `k_max`.
+- Node counts and extent (`nodes`, `extent_sigma`) default to the instrument's own values, from the `[sampling]` table of its characterisation file: HIRDLS (49, 7, 31), SABER (49, 9, 31), MLS (49, 5, 121), all at 4 sigma (stage 4 study, `docs/validation.md`; a file without the table gets (33, 9, 61)). Pass `nodes=` to override; `nodes_required(sigma, k_max, eps)` gives the smallest odd count for a smooth wave of wavenumber `k_max` (a gridded model needs more, because of its interpolation).

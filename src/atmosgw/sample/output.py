@@ -4,7 +4,7 @@ Sample a model as an instrument would observe it, and return a profile Dataset.
 Inputs and outputs
 ------------------
 ``sample_model(obs, model, characterisation, *, route="direct",
-nodes=DEFAULT_NODES, extent_sigma=4.0, time="nearest", instrument=None,
+nodes=None, extent_sigma=None, time="nearest", instrument=None,
 mode="default", fine_grid=None, blob_scale=3.0, min_signal=0.97)`` -> a
 "profile" ``xarray.Dataset`` that passes ``atmosgw.curate.data.validate`` and
 goes into ``detrend`` and ``analyse_waves`` unchanged.
@@ -19,8 +19,10 @@ goes into ``detrend`` and ``analyse_waves`` unchanged.
 - ``route``: "direct", "factored" (gridded model, limb geometry), "table"
   (builds a weight table and applies it once) or "auto" (factored where it
   is valid, else direct). The result is the same to rounding; ``options``
-  records ``route`` (asked for) and ``route_used``. ``nodes``,
-  ``extent_sigma``, ``time`` ("nearest", or "linear" in time), ``memory_budget``
+  records ``route`` (asked for) and ``route_used``. ``nodes`` and
+  ``extent_sigma`` (None: the characterisation's ``[sampling]`` values, else
+  the package defaults; ``options`` records those used), ``time`` ("nearest",
+  or "linear" in time), ``memory_budget``
   (bytes, default 1 GiB) and ``batch_points``: see ``engine`` and ``budget``.
   With ``time="linear"`` the output also has ``model_time_before``,
   ``model_time_after`` and ``model_time_fraction``, and ``model_time`` and
@@ -102,6 +104,7 @@ Change log
 ----------
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] mode="matlab" (MATLAB-matching mode)
+2026/12/02 [Claude] nodes and extent_sigma default to the instrument's [sampling]
 """
 
 import json
@@ -119,8 +122,7 @@ from atmosgw.sample.characterisation import read_characterisation
 from atmosgw.sample.engine import sample_direct, sample_factored
 from atmosgw.sample.fields.base import Field
 from atmosgw.sample.fields.gridded import GriddedField
-from atmosgw.sample.plan import PLAN_DIMS, check_plan, make_plan
-from atmosgw.sample.quadrature import DEFAULT_NODES
+from atmosgw.sample.plan import PLAN_DIMS, check_plan, make_plan, sampling_settings
 from atmosgw.sample.weights import apply_weights, build_weights
 
 # attributes of the observations' loading, which do not describe the sampled data
@@ -141,7 +143,7 @@ except PackageNotFoundError:
 
 
 def sample_model(obs, model, characterisation, *, route="direct",
-                 nodes=DEFAULT_NODES, extent_sigma=4.0, time="nearest",
+                 nodes=None, extent_sigma=None, time="nearest",
                  instrument=None, mode="default", fine_grid=None, blob_scale=3.0,
                  min_signal=0.97, memory_budget=DEFAULT_MEMORY_BUDGET,
                  batch_points=None):
@@ -179,6 +181,7 @@ def sample_model(obs, model, characterisation, *, route="direct",
                           "blob_scale": float(blob_scale),
                           "min_signal": float(min_signal)}
     else:
+        nodes, extent_sigma = sampling_settings(plan, nodes, extent_sigma)
         if route == "auto":
             route_used = "factored" if _factored_possible(plan, field) else "direct"
         kwargs = {"nodes": nodes, "extent_sigma": extent_sigma, "time": time,

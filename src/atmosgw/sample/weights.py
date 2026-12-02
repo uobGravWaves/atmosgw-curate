@@ -3,7 +3,7 @@ The weight table: the factored weights of a plan on a grid, stored and reused.
 
 Inputs and outputs
 ------------------
-``build_weights(plan, field, *, nodes=DEFAULT_NODES, extent_sigma=4.0,
+``build_weights(plan, field, *, nodes=None, extent_sigma=None,
 time="nearest", fixed_mask=None, memory_budget=DEFAULT_MEMORY_BUDGET,
 batch_points=None)`` -> ``WeightTable``. ``field``: a ``GriddedField`` (only its
 grid, times, vertical coordinate and, for ``fixed_mask``, nothing else is read:
@@ -149,7 +149,7 @@ from atmosgw.sample.engine import (
 )
 from atmosgw.sample.fields.blocks import BlockCache
 from atmosgw.sample.fields.gridded import GriddedField
-from atmosgw.sample.quadrature import DEFAULT_NODES
+from atmosgw.sample.plan import sampling_settings
 from atmosgw.sample.templates import group_by_template, make_template
 
 NOT_SAMPLED, SEPARABLE, EXCEPTION, UNSUPPORTED = 0, 1, 2, 3
@@ -238,13 +238,13 @@ def grid_hash(field):
     return h.hexdigest()
 
 
-def build_weights(plan, field, *, nodes=DEFAULT_NODES, extent_sigma=4.0,
+def build_weights(plan, field, *, nodes=None, extent_sigma=None,
                   time="nearest", fixed_mask=None,
                   memory_budget=DEFAULT_MEMORY_BUDGET, batch_points=None):
     """Build the weight table of a plan on a grid (see the module docstring)."""
     check_time(time)
     require_gridded(field, "the weight table")
-    nodes = tuple(int(n) for n in nodes)
+    nodes, extent_sigma = sampling_settings(plan, nodes, extent_sigma)
     flat, shape = prepare_plan(plan)
     index = np.flatnonzero(flat["valid"])
     require_vertical_view(flat, index)

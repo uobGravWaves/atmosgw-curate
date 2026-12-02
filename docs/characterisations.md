@@ -27,11 +27,16 @@ along = "..."
 across = "..."
 vertical = "..."
 line_of_sight = "..."
+
+[sampling]          # optional
+nodes = [49, 7, 31]
+extent_sigma = 4.0
+source = "..."
 ```
 
 | Key | Meaning |
 |---|---|
-| `id` | `NAME/integer`. The integer is bumped whenever any value in the file changes, so outputs can be traced to the exact values used. |
+| `id` | `NAME/integer`. The integer is bumped whenever an instrument value (widths, line of sight) changes, so outputs can be traced to the exact values used. The `[sampling]` table is not an instrument value and does not bump it (its values are recorded in each output's `options`; the file's SHA-256 changes in any case). |
 | `instrument`, `product`, `kernel` | Labels. `kernel` is the weighting shape (`gaussian`). |
 | `widths_fwhm_km.along` | Full width at half maximum (km) along the horizontal line of sight (the long axis). |
 | `widths_fwhm_km.across` | FWHM (km) across the line of sight at the tangent point. |
@@ -40,6 +45,7 @@ line_of_sight = "..."
 | `line_of_sight.rule` | `file_variable` (read the direction from the loader variable named in `variable`), `saber_los` (the pipeline computes the direction; no `variable`), or `track_offset` (bearing of the ground track minus `offset_degrees`, wrapped to [-180, 180]). |
 | `line_of_sight.offset_degrees` | Used only by `track_offset`; kept so the earlier rule can be selected. |
 | `sources` | One line per value: where it came from, and whether it was checked against a document or is UNVERIFIED. |
+| `sampling` (optional) | The sampler's default integration for this instrument: `nodes` (three odd counts: along, across, vertical), `extent_sigma` (the blob is cut at this many sigma) and `source`. Used when `nodes` / `extent_sigma` are not given; without the table the package defaults apply. The values in the files come from the stage 4 study (`docs/validation.md`). |
 
 To edit a value: change it, update the matching `sources` entry (say what was checked and where), and bump the integer in `id`. Quotes below are copied from the documents named; where a quote was returned by a web-fetch summary rather than read directly from the PDF it is marked (T) and should be re-checked against the paper.
 

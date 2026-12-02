@@ -142,6 +142,28 @@ Run on 2026-12-02 (same environment; netCDF4 1.7.5). Real files read read-only f
 
 What is still unchecked: other days and other years of every model (only 2007-01-01 for the four old-format models, 2020-01-20 for the new ERA5 format), the day boundaries of the real files (the synthetic files test them; the real day used has both neighbours), MERRA-2 and JRA-3Q against any reference, the JAWARA and JRA-3Q level drops against MATLAB output, ERA5 files without `lnsp` (an error is raised; none is in the archive), the reading of netCDF files over a network file system, and `open_model` with folders set through `atmosgw-curate`'s dataset settings (tested through `path=` only).
 
+## Stage 4: sensitivity study and default integration
+
+Targets (agreed 2026-12-02): on analytic waves, 0.1 % of the wave amplitude; on ERA5, 0.01 K rms and 0.1 K largest difference per instrument against a refined calculation. Scripts: `benchmarks/sensitivity_analytic.py`, `benchmarks/sensitivity_era5.py` (with `sensitivity_era5_analyse.py`). All runs on eepc-0184, ~/.venvs/atmosgw-curate Python, each process capped (address space and threads).
+
+**Exact waves** (no grid; the per-axis discrete response of `gaussian_axis` against exp(-(k sigma)^2/2), every width in the instrument files, wavelengths from 100 km horizontally and 2 km vertically upwards, each axis allowed a third of the target): the smallest counts are HIRDLS (13, 7, 9), SABER (17, 9, 11), MLS (13, 7, 29); `sample_direct` with them on exact oblique waves is within 6e-5 of the amplitude. The truncation at the extent changes the response by at most 4.4e-3 (3 sigma), 7.9e-4 (3.5), 1.1e-4 (4), 1.2e-5 (4.5) of the amplitude. Smooth waves therefore need few nodes; what sets the counts is the model's interpolation.
+
+**Gridded waves** (the same waves interpolated from 1.5, 0.5 and 0.1 degree grids with levels every 0.5 km; the bilinear and linear-in-log-pressure interpolation puts kinks in the integrand at the grid lines; error against (129, 33, 321) on the same grid): convergence is irregular (the node spacing beats against the grid spacing) and slowest on the coarsest grid, where along-track errors are largest (HIRDLS 33 along: 2.8e-4 at 1.5 degree, 2.1e-5 at 0.1 degree). The per-axis errors do not simply add: the combinations (33, 7, 31) for HIRDLS and (33, 9, 31) for SABER, each axis within a third of the target, reach 1.15e-3 and 1.12e-3 at 1.5 degree. Candidates (worst over waves, measurements and grids): HIRDLS (41, 7, 31) 7.6e-4, (49, 7, 31) 5.8e-4; SABER (41, 9, 31) 9.4e-4, (49, 9, 31) 4.0e-4; MLS (49, 5, 121) 3.7e-4.
+
+**ERA5** (HIRDLS, SABER and MLS geometry on 2007-01-01, 04-01, 07-01 and 10-01, every n-th profile, about 10,000 measurements per instrument and day, factored route, real surface pressure; reference (65, 17, 241), extent 4; one axis varied at a time with the others at the reference). The reference against doubled counts (129, 33, 481), 2007-01-01: rms 2.1e-5 K (HIRDLS), 6.7e-5 K (SABER), 9.3e-5 K (MLS), largest 2.7e-4, 1.1e-3, 9.1e-4 K. No blob of these measurements (85 levels, 18 to 60 km) was partly off the model. Against the vertical count, the rms falls as n^-2.1 for all three instruments (31 to 121 nodes), as for a piecewise-linear integrand (kinks at the model levels); MLS is about ten times slower in absolute terms because its blobs are 4 to 13 km deep: at 61 vertical nodes 1.3e-3 K rms, 0.015 K largest (HIRDLS 1.2e-4 K, SABER 3.1e-4 K). The earlier finding that MLS is not converged at 61 nodes (0.026 K rms against 121, stage 2) was made with all levels of the MATLAB reference, up to about 90 km, where blobs reach past the model top: that is the likely cause (a blob cut by the model edge converges only as n^-1); UNVERIFIED, since no partly-cut blob was in this sample. Per-axis counts within a third of the ERA5 target: HIRDLS (13, 5, 21), SABER (21, 7, 31), MLS (13, 3, 41). Extent: 4 sigma is within 2.9e-4 K of 6 sigma for every instrument; 3.5 sigma is 0.016 K off for MLS.
+
+**Defaults chosen** (the larger count of the two studies on each axis, then along-track raised to 49 for the analytic combinations): HIRDLS (49, 7, 31), SABER (49, 9, 31), MLS (49, 5, 121), extent 4 sigma, in the `[sampling]` table of each instrument file. As combinations on all four ERA5 days: see the table below. `DEFAULT_NODES` (33, 9, 61) remains the fallback for characterisations without a `[sampling]` table. Cost relative to the previous default (33, 9, 61), estimated from the budget constants (`budget.py`): factored route on fixed levels, which adds the horizontal and vertical costs, 1.0 (HIRDLS), 1.3 (SABER), 1.1 (MLS) times; direct route, which multiplies them, 0.6, 0.75 and 1.6 times.
+
+| instrument | nodes | ERA5 rms (K) | ERA5 largest (K) | analytic worst / amplitude (1.5, 0.5, 0.1 degree) |
+|---|---|---|---|---|
+| HIRDLS | (49, 7, 31) | 4.9e-4 | 1.6e-2 | 5.8e-4, 3.8e-4, 1.9e-4 |
+| SABER | (49, 9, 31) | 1.2e-3 | 1.4e-2 | 4.0e-4, 1.7e-4, 1.0e-4 |
+| MLS | (49, 5, 121) | 3.3e-4 | 3.6e-3 | 3.5e-4, 3.7e-4, 3.7e-4 |
+
+**End to end**: `limb_pairs` on a sampled oblique wave (`tests/test_output.py`): each pair's covarying amplitude is sqrt(R_a R_b) times the point-value control's to 2e-7, and `wavenumber_link` is unchanged (the S-transform's own phase estimate varies by up to 4 % with altitude, equally for the control). MLS on the five real models (`tests/test_real_models.py`, 2007-01-01): every measurement 18-60 km has a value, blob minus point 1.43-1.65 K rms (largest 9.2-11.1 K, smooth in height, lag-1 correlation 0.95-0.97), the five models alike.
+
+GEOS_SECTION
+
 ## Not yet checked
 
 - Real model files other than those above (see the previous section).
@@ -161,7 +183,7 @@ What is still unchecked: other days and other years of every model (only 2007-01
 - The plan, the weight table and its per-measurement arrays, a `fixed_mask` and the results are outside `memory_budget` (a table of 472,005 measurements was 207 MB in stage 1; the centre values now add a sparse row per measurement of about 8 entries).
 - `time="linear"` samples both model steps fully, so it costs twice as much as nearest.
 - The weight table is applied whole: a changed surface pressure invalidates all the rows that depend on it.
-- The default node counts are provisional (stage 4, sensitivity study).
+- The default node counts come from the stage 4 study: ERA5 (0.25 degree) on four days of 2007 and analytic waves on 1.5 to 0.1 degree grids. Blobs cut by the model top or the surface converge more slowly (likely n^-1) and were not in the sample; a model much finer than these grids has not been checked as a whole (see the GEOS paragraph).
 - `mask_from_field` and `GriddedField.values` read a whole time step.
 - Non-Gaussian kernels and non-zero view zenith angles are not implemented.
 - Vertical distances are standard-atmosphere kilometres (as MATLAB's `p2h`), true kilometres only where the model's scale height matches (`docs/quirks.md`, K5).

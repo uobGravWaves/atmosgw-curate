@@ -13,10 +13,11 @@ probability density at the offsets, normalised to sum to 1. ``n`` must be odd
 for which the discretisation error of the response to a wave of wavenumber
 up to ``k_max`` is about ``eps`` (relative to the amplitude; at least 3).
 
-``DEFAULT_NODES = (33, 9, 61)``: nodes along, across and vertical.
-PROVISIONAL: to be replaced after a sensitivity study. The vertical count was
-raised from 13 to 61 after a comparison on ERA5 (``docs/validation.md``): 13
-nodes are too few for blobs several kilometres deep (MLS).
+``DEFAULT_NODES = (33, 9, 61)`` (nodes along, across and vertical) and
+``DEFAULT_EXTENT_SIGMA = 4.0``: the fallback for a characterisation without a
+``[sampling]`` table. The instrument files carry their own defaults, chosen by
+the stage 4 sensitivity study (``docs/validation.md``): HIRDLS (49, 7, 31),
+SABER (49, 9, 31), MLS (49, 5, 121), all at 4 sigma.
 
 Science
 -------
@@ -57,11 +58,13 @@ Usage
 Change log
 ----------
 2026/12/02 [Claude] first version
+2026/12/02 [Claude] DEFAULT_EXTENT_SIGMA; per-instrument defaults live in the files
 """
 
 import numpy as np
 
-DEFAULT_NODES = (33, 9, 61)  # (along, across, vertical); provisional
+DEFAULT_NODES = (33, 9, 61)  # (along, across, vertical); fallback only
+DEFAULT_EXTENT_SIGMA = 4.0
 
 
 def gaussian_axis(sigma, n, extent_sigma=4.0):

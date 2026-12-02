@@ -17,6 +17,11 @@ rule = "file_variable"
 variable = "LineOfSightAngle"
 offset_degrees = 0.0  # not used by the MATLAB code for MLS; placeholder for the "track_offset" rule
 
+[sampling]  # default integration (not an instrument value: the id is not bumped for it)
+nodes = [49, 5, 121]  # along, across, vertical
+extent_sigma = 4.0
+source = "Stage 4 sensitivity study (docs/validation.md): ERA5 on 4 days of 2007 against a refined reference, and gridded analytic waves (0.1 % of the amplitude, grids 1.5 to 0.1 degree)"
+
 [sources]
 along = "From Params.MLS.WeightDetails.X = [0,165] in CreateTracks/oif_mergedlimb.m, github.com/corwin365/Model-Sampling commit 9e2c32b; checked against the Aura MLS Version 5 NRT User Guide (JPL D-48439), Sect. 3.1: partly agrees, horizontal resolution 165 km degrading to 195 km at the highest and lowest recommended levels; the v5 standard-product table (Sect. 3.22) NOT OBTAINED"
 across = "From Params.MLS.WeightDetails.Y = [0,6;55,6;65,12;9e99,12] in CreateTracks/oif_mergedlimb.m, commit 9e2c32b of github.com/corwin365/Model-Sampling, converted to the altitude_km/fwhm_km form by dropping the 9e99 sentinel row (the last value, 12 km, is held above 65 km); UNVERIFIED: the MLS data quality document table (v5 Sect. 3.22) could not be obtained and no source consulted states a cross-track width"

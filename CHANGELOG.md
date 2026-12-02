@@ -78,6 +78,18 @@ the package stays at 0.x until the first stage is complete and checked.
   Model blocks are always copies; `clear_cache()` after changing a backing array
   in place. Weights are tested with `!= 0` rather than `> 0`. The readers check
   the units of the pressure variables.
+- [Claude] Stage 4: sensitivity study (`benchmarks/sensitivity_analytic.py`,
+  `sensitivity_era5.py`, `sensitivity_era5_analyse.py`; results in
+  `docs/validation.md`). Changed (behaviour change): node counts and extent now
+  default to the instrument's own values, from a new optional `[sampling]` table
+  in the characterisation files (carried by the plan; `plan.sampling_settings`):
+  HIRDLS (49, 7, 31), SABER (49, 9, 31), MLS (49, 5, 121), all at 4 sigma, were
+  (33, 9, 61). They meet 0.1 % of the amplitude on analytic waves down to a
+  1.5 degree grid and 0.01 K rms / 0.1 K largest on ERA5. `nodes` and
+  `extent_sigma` now default to None in `sample_direct`, `sample_factored`,
+  `build_weights` and `sample_model`; an explicit value still wins;
+  `DEFAULT_NODES` is the fallback for files without the table. MLS added to the
+  real-data tests; a `limb_pairs` test on sampled waves.
 - [Claude] Changed (behaviour change): the provisional default vertical node
   count is 61, was 13. With 13 nodes the default route differed from a converged
   calculation by 0.19 K rms (up to 3.2 K) for MLS on ERA5; 0.007 K rms for HIRDLS

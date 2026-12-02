@@ -4,8 +4,9 @@ Skipped (a skip is not a pass) if the data folder is not configured or the
 files are absent. Each test caps its address space at 8 GiB while it runs
 (``matlab_compare.limit_memory``, put back afterwards), opens the files lazily
 and uses every 20th profile of 2007-01-01 (every 40th for MERRA-2, whose 0.5
-degree grid is the slowest) of HIRDLS and SABER (``load_limb_sounders``; HIRDLS
-with ``ViewDirectionAtNominalAltitude``, SABER with ``saber_los=True``).
+degree grid is the slowest) of HIRDLS, SABER and MLS (``load_limb_sounders``;
+HIRDLS with ``ViewDirectionAtNominalAltitude``, SABER with ``saber_los=True``,
+MLS with ``LineOfSightAngle``).
 
 What is asserted, and why the bounds are what they are (the numbers observed on
 2026-12-02 are printed with ``-s`` and in ``docs/validation.md``):
@@ -15,7 +16,9 @@ What is asserted, and why the bounds are what they are (the numbers observed on
   are at 0.01 hPa and their bottoms below 10 km);
 - sampled minus point value (the blob's effect): rms below 1 K and largest
   value below 8 K (observed 0.12-0.17 K rms for HIRDLS and 0.32-0.42 K for
-  SABER, whose blob is much deeper; up to 4.2 K at the steepest gradients),
+  SABER, whose blob is much deeper; up to 4.2 K at the steepest gradients);
+  for MLS, whose blob is 4 to 13 km deep, rms below 2.5 K and largest below
+  16 K (observed 1.43-1.65 K rms, largest 9.2-11.1 K, the five models alike),
   and smooth in height (lag-1 correlation of the difference along the profile
   above 0.3; observed 0.49 to 0.8: levels are 0.5 km apart and the blob's
   vertical width 1 to 4 km);
@@ -42,10 +45,12 @@ from atmosgw.sample.fields import readers
 
 DAY = "2007-01-01"
 CHAR = {"HIRDLS": "HIRDLS-TEMPERATURE-gaussian/1",
-        "SABER": "SABER-TEMPERATURE-gaussian/1"}
+        "SABER": "SABER-TEMPERATURE-gaussian/1",
+        "MLS": "MLS-TEMPERATURE-gaussian/1"}
 MODELS = {"era5": {}, "era5 matlab": {"surface_pressure": "matlab"}, "jawara": {},
           "jra3q": {}, "merra2": {}}
 STRIDE = {"merra2": 40}
+BOUNDS = {"MLS": (2.5, 16.0)}  # blob minus point (rms, largest), K; see the docstring
 
 
 def _need(**files):
@@ -82,7 +87,9 @@ def observations(capped):
             return {
                 "HIRDLS": load_limb_sounders(
                     DAY, "HIRDLS", additional_vars=["ViewDirectionAtNominalAltitude"]),
-                "SABER": load_limb_sounders(DAY, "SABER", saber_los=True)}
+                "SABER": load_limb_sounders(DAY, "SABER", saber_los=True),
+                "MLS": load_limb_sounders(
+                    DAY, "MLS", additional_vars=["LineOfSightAngle"])}
         except Exception as error:  # observation data absent
             pytest.skip(f"observations not available: {type(error).__name__}: "
                         f"{str(error)[:100]}")
@@ -96,7 +103,7 @@ def _span(obs):
     return obs["time"].values.min(), obs["time"].values.max()
 
 
-@pytest.mark.parametrize("instrument", ["HIRDLS", "SABER"])
+@pytest.mark.parametrize("instrument", ["HIRDLS", "SABER", "MLS"])
 @pytest.mark.parametrize("model", list(MODELS))
 def test_sampling_real_models(observations, model, instrument, record_property):
     stride = STRIDE.get(model, 20)
@@ -125,7 +132,8 @@ def test_sampling_real_models(observations, model, instrument, record_property):
           f"{largest:.2f} K, lag-1 correlation {corr:.3f}")
     for key, value in (("rms", rms), ("max", largest), ("lag1", corr), ("s", seconds)):
         record_property(f"{model}_{instrument}_{key}", value)
-    assert rms < 1.0 and largest < 8.0 and corr > 0.3
+    rms_bound, max_bound = BOUNDS.get(instrument, (1.0, 8.0))
+    assert rms < rms_bound and largest < max_bound and corr > 0.3
 
 
 @pytest.mark.parametrize("model", ["era5", "jra3q"])

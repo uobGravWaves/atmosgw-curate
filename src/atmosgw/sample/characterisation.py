@@ -38,6 +38,10 @@ The schema (every key is required unless marked)::
     offset_degrees = 227.0                         # track_offset (else ignored)
     [sources]          # where each value comes from (or UNVERIFIED)
     along = "..."; across = "..."; vertical = "..."; line_of_sight = "..."
+    [sampling]         # optional: the default integration for this instrument
+    nodes = [33, 9, 61]          # odd counts along, across, vertical
+    extent_sigma = 4.0           # the blob is cut at +/- this many sigma
+    source = "..."               # where the values come from (e.g. a study)
 
 Science
 -------
@@ -68,6 +72,7 @@ Usage
 Change log
 ----------
 2026/12/02 [Claude] first version
+2026/12/02 [Claude] optional [sampling] table (per-instrument node counts and extent)
 """
 
 import hashlib
@@ -228,6 +233,7 @@ def _check(char, where):
     else:
         bad.extend(f"[sources] has no {key!r}" for key in SOURCE_KEYS
                    if not isinstance(sources.get(key), str))
+    bad.extend(_check_sampling(char.get("sampling")))
     if bad:
         raise ValueError(f"Invalid characterisation ({where}):\n- "
                          + "\n- ".join(bad))
@@ -252,6 +258,27 @@ def _check_width(axis, spec, present):
     if not _is_number(spec) or not spec > 0:
         return [f"widths_fwhm_km.{axis} must be a finite positive number or a table"]
     return []
+
+
+def _check_sampling(sampling):
+    """Problems of the optional [sampling] table (none if it is absent)."""
+    if sampling is None:
+        return []
+    if not isinstance(sampling, dict):
+        return ["[sampling] must be a table"]
+    out = []
+    nodes = sampling.get("nodes")
+    if (not isinstance(nodes, list) or len(nodes) != 3
+            or not all(isinstance(n, int) and not isinstance(n, bool) and n > 0
+                       and n % 2 == 1 for n in nodes)):
+        out.append("sampling.nodes must be three positive odd integers "
+                   "(along, across, vertical)")
+    extent = sampling.get("extent_sigma")
+    if not _is_number(extent) or not extent > 0:
+        out.append("sampling.extent_sigma must be a positive number")
+    if not isinstance(sampling.get("source"), str):
+        out.append("sampling.source must say where the values come from")
+    return out
 
 
 def _is_number(value):

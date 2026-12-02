@@ -3,7 +3,7 @@ The direct and factored routes: sum the model over the nodes of every blob.
 
 Inputs and outputs
 ------------------
-``sample_direct(plan, field, *, nodes=DEFAULT_NODES, extent_sigma=4.0,
+``sample_direct(plan, field, *, nodes=None, extent_sigma=None,
 time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET, batch_points=None)`` and
 ``sample_factored`` (same arguments) return a dict of NumPy arrays on (profile,
 level):
@@ -38,8 +38,10 @@ for the direct route; a ``GriddedField`` for the factored route (TypeError
 otherwise). Every route needs ``view_zenith_angle`` == 0 at every sampled
 measurement (limb geometry): oblique viewing is not implemented and raises
 NotImplementedError rather than being ignored. ``nodes``: (along, across,
-vertical) odd node counts (provisional default (33, 9, 61)). ``extent_sigma``:
-the blob is cut at +/- this many sigma. ``time``: "nearest" or "linear".
+vertical) odd node counts; ``extent_sigma``: the blob is cut at +/- this many
+sigma. None (default): the instrument's values from its characterisation
+(``[sampling]``, carried by the plan), else ``DEFAULT_NODES`` and 4.0
+(``plan.sampling_settings``). ``time``: "nearest" or "linear".
 
 ``memory_budget`` (bytes, default 1 GiB) bounds the incremental working memory
 (``budget``: what is counted, the shares, the constants). Batches of
@@ -159,8 +161,7 @@ from atmosgw.sample.budget import (
     too_big,
 )
 from atmosgw.sample.geometry import place_nodes
-from atmosgw.sample.plan import PLAN_DIMS, check_plan, plan_valid
-from atmosgw.sample.quadrature import DEFAULT_NODES
+from atmosgw.sample.plan import PLAN_DIMS, check_plan, plan_valid, sampling_settings
 from atmosgw.sample.templates import group_by_template, make_template
 
 _FLAT_NAMES = ("latitude", "longitude", "pressure", "line_of_sight_azimuth",
@@ -179,7 +180,7 @@ class _TooBigError(Exception):
         self.what, self.size, self.share = what, size, share
 
 
-def sample_direct(plan, field, *, nodes=DEFAULT_NODES, extent_sigma=4.0,
+def sample_direct(plan, field, *, nodes=None, extent_sigma=None,
                   time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET,
                   batch_points=None):
     """Sample a field over the blobs of a plan (see the module docstring)."""
@@ -187,7 +188,7 @@ def sample_direct(plan, field, *, nodes=DEFAULT_NODES, extent_sigma=4.0,
                 batch_points)
 
 
-def sample_factored(plan, field, *, nodes=DEFAULT_NODES, extent_sigma=4.0,
+def sample_factored(plan, field, *, nodes=None, extent_sigma=None,
                     time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET,
                     batch_points=None):
     """The factored route (see the module docstring)."""
@@ -405,6 +406,7 @@ def sample_steps(flat, index, step, field, route, nodes, extent_sigma,
 def _run(plan, field, route, nodes, extent_sigma, time, memory_budget,
          batch_points):
     check_time(time)
+    nodes, extent_sigma = sampling_settings(plan, nodes, extent_sigma)
     flat, shape = prepare_plan(plan)
     index = np.flatnonzero(flat["valid"])
     if route == "factored":
