@@ -33,6 +33,51 @@ the package stays at 0.x until the first stage is complete and checked.
   in the comparison script (`benchmarks/compare_default_with_matlab.py`);
   `plan_to_track(weight_rule=...)` says whether a width is single-valued or a
   double; files are read with MATLAB's classes.
+- [Claude] Stage 3, part one (synthetic data only): lazy block reads and a memory
+  budget. `GriddedField` holds its values by reference (NumPy array, netCDF4
+  variable, file-backed `xarray.DataArray`, any sliceable object; `axes=` names the
+  stored order) and reads contiguous blocks (`read_block`, `block_request`) with a
+  small cache; every route reads only the block its batch touches. New
+  `memory_budget` (bytes, default 1 GiB) on `sample_direct`, `sample_factored`,
+  `build_weights`, `apply_weights` and `sample_model`, with `MemoryBudgetError`;
+  `batch_points` is now optional and defaults to a size derived from the budget.
+  A model larger than the budget is sampled within it (`tests/test_lazy.py`).
+- [Claude] Hybrid and stored-pressure vertical coordinates (`HybridLevels`,
+  `StoredPressure`): the field is interpolated vertically within each column and
+  then horizontally (R7); the factored route and the weight table handle them (R8),
+  with rows that depend on the surface pressure flagged and refused for a different
+  one (R9). The weight table stores the centre value as a sparse row (`point_w`)
+  instead of stencil arrays, and `WeightTable.dependent`, `.dependence` are new.
+- [Claude] `time="linear"`: linear interpolation in time of the sampled values,
+  each bracketing step with its own vertical geometry (R10); new outputs
+  `model_time_before`, `model_time_after`, `model_time_fraction`.
+  `"nearest"` stays the default and unchanged.
+- [Claude] Stage 3, part two: model readers `open_model`, `open_era5`,
+  `open_jawara`, `open_jra3q`, `open_merra2` and `from_dataset` (`fields/readers.py`):
+  lazy, spanning daily files, with the L137 coefficients as package data
+  (`fields/data/ecmwf_l137.txt`, nine rows checked against ECMWF's table).
+  ERA5 in both file layouts with the real surface pressure (default) or the
+  MATLAB loader's fixed one (`surface_pressure="matlab"`, `as_matlab_model`);
+  `open_era5(variable="u")` for reuse of a table. Checked on synthetic files in
+  every layout and on 2007-01-01 against HIRDLS and SABER geometry; the ERA5 arrays
+  equal the MATLAB reference's (identical) and the matching mode fed from the reader
+  reproduces its `T` to 7.9e-4 K. Fixed a wrap of the surface-pressure block over
+  the dateline (`Hyperslab.read`). `tests/test_matlab_reference.py` now defaults to
+  every 100th profile (was 10).
+- [Claude] `benchmarks/stage3_benchmark.py` (lazy ERA5, factored route and table
+  reuse on a second variable) and `benchmarks/era5_surface_pressure_difference.py`
+  (real against fixed surface pressure, HIRDLS 2007-01-01: rms 10.9 K below 12 km,
+  0.99 K at 12-18 km, 2.2e-4 K at 18-30 km, exactly 0 above 30 km).
+- [Claude] Stage 3 review fixes: `build_weights` with a `fixed_mask` and the
+  factored route's fallback to the direct route now stay within `memory_budget`
+  (with a 64 MiB budget the traced peak was 799 MiB and 204 MiB; now 42 and
+  22 MiB; `tests/test_budget_adverse.py`); the surface-pressure area scanned to
+  choose levels is bounded by the block share. A missing (NaN) surface pressure
+  now leaves the levels with b == 0 in every route (before, the routes could
+  disagree). Linear time at a fraction of exactly 0 or 1 uses only that step.
+  Model blocks are always copies; `clear_cache()` after changing a backing array
+  in place. Weights are tested with `!= 0` rather than `> 0`. The readers check
+  the units of the pressure variables.
 - [Claude] Changed (behaviour change): the provisional default vertical node
   count is 61, was 13. With 13 nodes the default route differed from a converged
   calculation by 0.19 K rms (up to 3.2 K) for MLS on ERA5; 0.007 K rms for HIRDLS

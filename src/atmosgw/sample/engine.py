@@ -4,25 +4,34 @@ The direct and factored routes: sum the model over the nodes of every blob.
 Inputs and outputs
 ------------------
 ``sample_direct(plan, field, *, nodes=DEFAULT_NODES, extent_sigma=4.0,
-time="nearest", batch_points=2_000_000)`` and ``sample_factored`` (same
-arguments) return a dict of NumPy arrays on (profile, level):
+time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET, batch_points=None)`` and
+``sample_factored`` (same arguments) return a dict of NumPy arrays on (profile,
+level):
 
 =============================  ==============================================
 ``temperature``                float64; the weighted mean over the blob, NaN
                                where the measurement is not sampled, has no
-                               node with a value, or its centre pressure is
-                               outside the field's vertical range
+                               node with a value, or its centre has no
+                               vertical support (see Science)
 ``temperature_point``          float64; the field at the measurement centre,
                                NaN if unavailable
 ``on_grid_fraction``           float64; sum of weights of nodes geometrically
                                on the grid (NaN if not sampled)
 ``valid_weight_fraction``      float64; sum of weights of nodes that produced
                                a value (0 if there is none, and for a centre
-                               outside the vertical range; NaN if not sampled)
-``model_time``                 datetime64[us]; the time step used (NaT for a
-                               field without times, or not sampled)
-``model_time_offset_seconds``  float64; model minus observation time
+                               without vertical support; NaN if not sampled)
+``model_time``                 datetime64[us]; the time step used with
+                               ``time="nearest"`` (NaT for a field without
+                               times, not sampled, or ``time="linear"``)
+``model_time_offset_seconds``  float64; model minus observation time (NaN as
+                               ``model_time``)
 =============================  ==============================================
+
+and, with ``time="linear"`` only, ``model_time_before``, ``model_time_after``
+(datetime64[us], the two bracketing steps; NaT where the measurement is not
+sampled or is outside the model's span, and set even where the sampled value is
+NaN) and ``model_time_fraction`` (float64: 0 at the earlier step, 1 at the
+later; NaN likewise).
 
 ``plan``: from ``make_plan`` (checked). ``field``: any ``fields.base.Field``
 for the direct route; a ``GriddedField`` for the factored route (TypeError
@@ -30,12 +39,20 @@ otherwise). Every route needs ``view_zenith_angle`` == 0 at every sampled
 measurement (limb geometry): oblique viewing is not implemented and raises
 NotImplementedError rather than being ignored. ``nodes``: (along, across,
 vertical) odd node counts (provisional default (33, 9, 61)). ``extent_sigma``:
-the blob is cut at +/- this many sigma. ``time``: only "nearest".
-``batch_points``: at most about this many nodes (direct) or stencil
-entries (factored) are held at once; a single measurement is never split.
+the blob is cut at +/- this many sigma. ``time``: "nearest" or "linear".
+
+``memory_budget`` (bytes, default 1 GiB) bounds the incremental working memory
+(``budget``: what is counted, the shares, the constants). Batches of
+consecutive measurements are sized from it, each reads only the model block its
+stencils touch, and a batch is halved, down to one measurement, if its block or
+its working arrays exceed their share; ``MemoryBudgetError`` if one measurement
+does not fit. ``batch_points`` (optional) replaces the starting batch size by
+the number of nodes (direct) or stencil entries (factored) it allows.
 
 ``nearest_time_index(model_times, times)`` -> int array, -1 where the time is
-NaT; ties go to the earlier step.
+NaT; ties go to the earlier step. ``linear_time_index(model_times, times)`` ->
+``(before, after, fraction)``: the two bracketing steps and the weight of the
+later one, -1 and NaN for a time outside the model's span (and for NaT).
 
 Science
 -------
@@ -50,16 +67,29 @@ Gaussian is in altitude. The field is evaluated at every node and
 
 as MATLAB's ``IncludeNaNs`` option. Weights sum to 1 over the full Cartesian
 product (nothing is pruned). No minimum on ``valid_weight_fraction`` is
-imposed. The model time step is the nearest to the observation time (no
-interpolation in time: a linear blend would smear phase fronts of fast
-waves). Observation times outside the model's span use the first or last
-step, and the offset says by how much. Measurements are sampled wherever
-their geolocation is valid, whether or not the observed temperature was.
+imposed.
 
-Centre rule: if the centre pressure is outside the field's vertical range the
-measurement has no value, whatever part of the blob is inside (the node
-counts are still computed: ``on_grid_fraction`` is reported, ``valid_weight
-_fraction`` is 0). Nothing similar applies horizontally.
+Time. ``"nearest"``: the model time step nearest the observation time (ties to
+the earlier step); times outside the model's span use the first or last step,
+and the offset says by how much. ``"linear"``: each of the two steps that
+bracket the observation time is sampled completely, with its own vertical
+geometry (its own surface pressure), and the two sampled values are combined
+with the time fraction, (1 - f) before + f after; a measurement outside the
+model's span, or for which either step gives no value, has none (NaN, and NaN
+fractions when outside the span). ``on_grid_fraction`` and
+``valid_weight_fraction`` are the smaller of the two steps'. At a fraction of
+exactly 0 or 1 (an observation at a model time) only that step is used. A field without
+times cannot be sampled with ``"linear"`` (ValueError). Linear interpolation
+smears the phase fronts of waves that move between steps (relation R10); it is
+an option, not the default. Measurements are sampled wherever their
+geolocation is valid, whether or not the observed temperature was.
+
+Centre rule: for fixed levels, if the centre pressure is outside the field's
+vertical range the measurement has no value, whatever part of the blob is
+inside (``on_grid_fraction`` is reported, ``valid_weight_fraction`` is 0). For
+column-dependent levels the centre needs vertical support: every column of its
+horizontal stencil that carries weight must support the centre pressure
+(``fields.gridded``, R7). Nothing similar applies horizontally.
 
 Factored route. On a grid with fixed pressure levels the horizontal nodes are
 the same at every height and trilinear interpolation is a product of a
@@ -75,6 +105,12 @@ _fraction`` is the product of the two sums, and with no missing values
 ``valid_weight_fraction`` equals it. A measurement for which any field value
 with non-zero weight is NaN is recomputed with the direct route (the
 node-level rule: nodes using a NaN value are dropped, the others kept).
+Column-dependent levels (R8): the horizontal weights H[c] are summed over the
+columns c the blob touches and the vertical weights V[c, k] separately for each
+such column, and the value is sum over c of H[c] sum over k of V[c, k] T[k, c].
+That equals the direct route when every column supports every vertical node;
+a measurement for which some column does not (near the surface or the model
+top), or with a NaN value under a weight, is computed with the direct route.
 
 Origin
 ------
@@ -83,12 +119,14 @@ Port of ``innercore`` (``sampling_core_v3.m``, Model-Sampling commit
 measurements; nodes on a regular quadrature in (x, y, altitude) rather than
 (x, y, log pressure); no pruning of small weights; the stencils are computed
 once per horizontal position and once per vertical position. The factored
-route is new.
+route, block reading, column-dependent levels and linear time are new.
 
 Validation
 ----------
 ``tests/test_engine_analytic.py`` (exact plane-wave responses),
-``tests/test_gridded.py``, ``tests/test_routes.py`` (factored against direct).
+``tests/test_gridded.py``, ``tests/test_routes.py`` (factored against direct),
+``tests/test_lazy.py`` (memory budget), ``tests/test_hybrid.py``,
+``tests/test_time_linear.py``.
 
 Status
 ------
@@ -103,12 +141,23 @@ Change log
 ----------
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] sample_factored; shared stencil and pair-sum helpers
+2026/12/02 [Claude] memory budget and block reads; column-dependent levels;
+    linear time
+2026/12/02 [Claude] budgeted direct fallback and pair sums; linear time at f = 0, 1
 """
 
 import numpy as np
 import scipy.sparse as sp
 from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 
+from atmosgw.sample.budget import (
+    DEFAULT_MEMORY_BUDGET,
+    P_BYTES,
+    Shares,
+    direct_bytes,
+    factored_bytes,
+    too_big,
+)
 from atmosgw.sample.geometry import place_nodes
 from atmosgw.sample.plan import PLAN_DIMS, check_plan, plan_valid
 from atmosgw.sample.quadrature import DEFAULT_NODES
@@ -117,20 +166,33 @@ from atmosgw.sample.templates import group_by_template, make_template
 _FLAT_NAMES = ("latitude", "longitude", "pressure", "line_of_sight_azimuth",
                "view_zenith_angle", "sigma_along", "sigma_across", "sigma_vertical",
                "time")
-_RESULT_NAMES = ("temperature", "temperature_point", "on_grid_fraction",
-                 "valid_weight_fraction", "model_time_offset_seconds")
+_STEP_NAMES = ("temperature", "temperature_point", "on_grid_fraction",
+               "valid_weight_fraction")
+TIMES = ("nearest", "linear")
+
+
+class _TooBigError(Exception):
+    """A batch exceeds a share of the budget (the batch is then halved)."""
+
+    def __init__(self, what, size, share):
+        super().__init__(what)
+        self.what, self.size, self.share = what, size, share
 
 
 def sample_direct(plan, field, *, nodes=DEFAULT_NODES, extent_sigma=4.0,
-                  time="nearest", batch_points=2_000_000):
+                  time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET,
+                  batch_points=None):
     """Sample a field over the blobs of a plan (see the module docstring)."""
-    return _run(plan, field, "direct", nodes, extent_sigma, time, batch_points)
+    return _run(plan, field, "direct", nodes, extent_sigma, time, memory_budget,
+                batch_points)
 
 
 def sample_factored(plan, field, *, nodes=DEFAULT_NODES, extent_sigma=4.0,
-                    time="nearest", batch_points=2_000_000):
+                    time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET,
+                    batch_points=None):
     """The factored route (see the module docstring)."""
-    return _run(plan, field, "factored", nodes, extent_sigma, time, batch_points)
+    return _run(plan, field, "factored", nodes, extent_sigma, time, memory_budget,
+                batch_points)
 
 
 def nearest_time_index(model_times, times):
@@ -148,6 +210,30 @@ def nearest_time_index(model_times, times):
     d_high = np.abs((model_times[high] - times).astype(np.int64))
     choice = np.where(d_low <= d_high, low, high)
     return np.where(np.isnat(times), -1, choice)
+
+
+def linear_time_index(model_times, times):
+    """``(before, after, fraction)`` for linear interpolation in time: the
+    indices of the two model steps that bracket each time and the weight of the
+    later one. A time outside [first, last] (and NaT) gives -1, -1 and NaN; a
+    time equal to the last step gives the last two steps and fraction 1. A model
+    with one step gives that step twice, fraction 0, only for a time equal to it."""
+    model_times = np.asarray(model_times).astype("datetime64[us]")
+    times = np.asarray(times).astype("datetime64[us]")
+    if np.any(np.diff(model_times.astype(np.int64)) <= 0):
+        raise ValueError("the model times must be ascending.")
+    n = model_times.size
+    nat = np.isnat(times)
+    safe = np.where(nat, model_times[0], times)
+    inside = ~nat & (safe >= model_times[0]) & (safe <= model_times[-1])
+    if n == 1:
+        before = np.where(inside, 0, -1)
+        return before, before.copy(), np.where(inside, 0.0, np.nan)
+    low = np.clip(np.searchsorted(model_times, safe, side="right") - 1, 0, n - 2)
+    span = (model_times[low + 1] - model_times[low]).astype(np.int64)
+    done = (safe - model_times[low]).astype(np.int64)
+    fraction = np.where(inside, done / span, np.nan)
+    return (np.where(inside, low, -1), np.where(inside, low + 1, -1), fraction)
 
 
 def prepare_plan(plan):
@@ -173,150 +259,208 @@ def require_vertical_view(flat, index):
 
 def require_gridded(field, what):
     if not (hasattr(field, "horizontal_stencil")
-            and hasattr(field, "vertical_stencil")):
-        raise TypeError(f"{what} needs a GriddedField (fixed pressure levels), "
-                        f"not {type(field).__name__}; use the direct route.")
+            and hasattr(field, "read_block")):
+        raise TypeError(f"{what} needs a GriddedField, not "
+                        f"{type(field).__name__}; use the direct route.")
 
 
-def run_flat(flat, index, field, route, nodes, extent_sigma, batch_points):
+def check_time(time):
+    if time not in TIMES:
+        raise ValueError(f"time is {time!r}; available: {', '.join(TIMES)}.")
+
+
+def time_steps(field, obs_time, time):
+    """The model steps of each observation time: ``(before, after, fraction)``
+    int, int and float arrays. Nearest: ``after`` is None and ``fraction`` None
+    (``before`` is the step, -1 for NaT); a field without times gives step 0."""
+    check_time(time)
+    if field.times is None:
+        if time == "linear":
+            raise ValueError("time='linear' needs a field with times; this "
+                             "field has none.")
+        return np.where(np.isnat(obs_time), -1, 0), None, None
+    if time == "nearest":
+        return nearest_time_index(field.times, obs_time), None, None
+    return linear_time_index(field.times, obs_time)
+
+
+def blend_linear(first, second, fraction):
+    """Combine the results of two time steps (dicts of the four ``_STEP_NAMES``
+    arrays): temperatures (1 - f) a + f b, fractions of weight the smaller of
+    the two; NaN if either is NaN. At f exactly 0 or 1 only that step is used
+    (its own values and fractions; the other step may have none)."""
+    only_first, only_second = fraction == 0, fraction == 1
+    out = {}
+    for name in _STEP_NAMES:
+        if name in ("temperature", "temperature_point"):
+            both = (1.0 - fraction) * first[name] + fraction * second[name]
+        else:
+            both = np.minimum(first[name], second[name])
+        out[name] = np.where(only_first, first[name],
+                             np.where(only_second, second[name], both))
+    return out
+
+
+def run_flat(flat, index, field, route, nodes, extent_sigma, time,
+             memory_budget, batch_points):
     """Sample the measurements ``index`` (flat positions) of a prepared plan;
-    returns full-length 1-D result arrays (NaN elsewhere) and ``model_time``."""
+    returns full-length 1-D result arrays (NaN elsewhere): the four of
+    ``_STEP_NAMES``, ``model_time`` and ``model_time_offset_seconds`` and, for
+    linear time, ``model_time_before``, ``model_time_after`` and
+    ``model_time_fraction``."""
+    n_all = flat["valid"].size
+    obs_time = flat["time"][index]
+    before, after, fraction = time_steps(field, obs_time, time)
+    nat = np.datetime64("NaT", "us")
+    args = (field, route, nodes, extent_sigma, memory_budget, batch_points)
+    first = sample_steps(flat, index, before, *args)
+    result = {"model_time": np.full(n_all, nat, dtype="datetime64[us]"),
+              "model_time_offset_seconds": np.full(n_all, np.nan)}
+    if after is None:
+        result.update(first)
+        if field.times is not None:
+            used = before >= 0
+            result["model_time"][index[used]] = field.times[before[used]]
+            result["model_time_offset_seconds"][index] = np.where(
+                used, (field.times[np.maximum(before, 0)] - obs_time)
+                / np.timedelta64(1, "us") / 1e6, np.nan)
+        return result
+    second = sample_steps(flat, index, after, *args)
+    f_all = np.full(n_all, np.nan)
+    f_all[index] = fraction
+    result.update(blend_linear(first, second, f_all))
+    result.update(linear_time_outputs(field, n_all, index, before, after, fraction))
+    return result
+
+
+def linear_time_outputs(field, n_all, index, before, after, fraction):
+    """The bracketing times and fraction, as full-length arrays."""
+    nat = np.datetime64("NaT", "us")
+    used = before >= 0
+    t_before = np.full(n_all, nat, dtype="datetime64[us]")
+    t_after = np.full(n_all, nat, dtype="datetime64[us]")
+    t_before[index[used]] = field.times[before[used]]
+    t_after[index[used]] = field.times[after[used]]
+    f_all = np.full(n_all, np.nan)
+    f_all[index] = fraction
+    return {"model_time_before": t_before, "model_time_after": t_after,
+            "model_time_fraction": f_all}
+
+
+def sample_steps(flat, index, step, field, route, nodes, extent_sigma,
+                 memory_budget, batch_points):
+    """Sample the measurements ``index`` at the model time step ``step`` (an
+    int array aligned with ``index``; -1: not sampled). Returns the four
+    ``_STEP_NAMES`` arrays, full length, NaN where not sampled."""
     require_vertical_view(flat, index)
     nodes = tuple(int(n) for n in nodes)
+    shares = Shares(memory_budget)
     n_all = flat["valid"].size
-    result = {name: np.full(n_all, np.nan) for name in _RESULT_NAMES}
-    model_time = np.full(n_all, np.datetime64("NaT", "us"), dtype="datetime64[us]")
+    out = {name: np.full(n_all, np.nan) for name in _STEP_NAMES}
     lat0, lon0, p0, az = (flat[n][index] for n in
                           ("latitude", "longitude", "pressure",
                            "line_of_sight_azimuth"))
     sigmas = np.stack([flat[n][index] for n in
                        ("sigma_along", "sigma_across", "sigma_vertical")], axis=1)
-    obs_time = flat["time"][index]
-
-    # nearest model time step of every measurement
-    if field.times is None:
-        step = np.zeros(index.size, dtype=np.int64)
-        step_of = [None]
-    else:
-        step = nearest_time_index(field.times, obs_time)
-        model_time[index] = field.times[step]
-        result["model_time_offset_seconds"][index] = (
-            (field.times[step] - obs_time) / np.timedelta64(1, "us") / 1e6)
-        step_of = np.unique(step)
     unique_sigmas, group = group_by_template(sigmas)
-
     nx, ny, nz = nodes
+    nh = nx * ny
+    column = bool(field.column_dependent)
     if route == "direct":
-        chunk_fn, cost = _direct_chunk, nx * ny * nz
+        chunk_fn = _direct_chunk
+        start = direct_bytes(1, nh, nz, pairs=nh if column else 0)
+        points_per = nx * ny * nz
     else:
-        chunk_fn, cost = _factored_chunk, nx * ny * 4 + 512
-    chunk = max(1, int(batch_points) // cost)
-    for t in step_of:
-        in_step = np.ones(index.size, dtype=bool) if t is None else step == t
-        for g in np.unique(group[in_step]):
-            members = np.flatnonzero(in_step & (group == g))
-            template = make_template(*unique_sigmas[g], nodes=nodes,
-                                     extent_sigma=extent_sigma)
-            for start in range(0, members.size, chunk):
-                sel = members[start:start + chunk]
-                temp, point, on_frac, val_frac = chunk_fn(
-                    field, template, lat0[sel], lon0[sel], p0[sel], az[sel], t)
-                where = index[sel]
-                result["temperature"][where] = temp
-                result["temperature_point"][where] = point
-                result["on_grid_fraction"][where] = on_frac
-                result["valid_weight_fraction"][where] = val_frac
-    return result, model_time
+        chunk_fn = _factored_chunk_columns if column else _factored_chunk
+        start = factored_bytes(1, nh, nz, pairs=nh if column else 0, column=column)
+        points_per = nx * ny * 4 + 512
+    if batch_points is None:
+        chunk0 = max(1, shares.work // start)
+    else:
+        chunk0 = max(1, int(batch_points) // points_per)
+    chunk = chunk0
+    with field.limit_cache(shares.cache, shares.block):
+        for t in np.unique(step[step >= 0]):
+            time_index = None if field.times is None else int(t)
+            in_step = step == t
+            for g in np.unique(group[in_step]):
+                members = np.flatnonzero(in_step & (group == g))
+                template = make_template(*unique_sigmas[g], nodes=nodes,
+                                         extent_sigma=extent_sigma)
+
+                def process(sel, template=template, time_index=time_index):
+                    results = chunk_fn(field, template, lat0[sel], lon0[sel],
+                                       p0[sel], az[sel], time_index, shares)
+                    where = index[sel]
+                    for name, values in zip(_STEP_NAMES, results):
+                        out[name][where] = values
+
+                chunk = _run_chunks(members, chunk, process, shares)
+    return out
 
 
 # supporting functions: the routes
 
 
-def _run(plan, field, route, nodes, extent_sigma, time, batch_points):
-    if time != "nearest":
-        raise ValueError(f"time is {time!r}; only 'nearest' is available.")
+def _run(plan, field, route, nodes, extent_sigma, time, memory_budget,
+         batch_points):
+    check_time(time)
     flat, shape = prepare_plan(plan)
     index = np.flatnonzero(flat["valid"])
     if route == "factored":
         require_gridded(field, "the factored route")
-    result, model_time = run_flat(flat, index, field, route, nodes, extent_sigma,
-                                  batch_points)
-    out = {name: values.reshape(shape) for name, values in result.items()}
-    out["model_time"] = model_time.reshape(shape)
-    return out
+    result = run_flat(flat, index, field, route, nodes, extent_sigma, time,
+                      memory_budget, batch_points)
+    return {name: values.reshape(shape) for name, values in result.items()}
 
 
-def _direct_chunk(field, template, lat0, lon0, p0, az, time_index):
-    """One chunk of measurements that share a template: temperature, point
-    value, on-grid and valid weight fractions (all (m,))."""
-    m = lat0.size
-    nx, ny, nz = template.nodes
-    # horizontal nodes (m, nx * ny, 1)
-    lat, lon = place_nodes(lat0[:, None, None], lon0[:, None, None],
-                           az[:, None, None], template.x[None, :, None],
-                           template.y[None, None, :])
-    lat = np.asarray(lat).reshape(m, nx * ny, 1)
-    lon = np.asarray(lon).reshape(m, nx * ny, 1)
-    # vertical nodes (m, 1, nz): the Gaussian is in altitude
-    z_centre = pressure_to_height(p0)
-    pressure = height_to_pressure(z_centre[:, None] + template.z[None, :])
-    pressure = np.asarray(pressure).reshape(m, 1, nz)
-
-    value, on_grid = field.evaluate(lon, lat, pressure, time_index)
-    has_value = ~np.isnan(value)
-    weights = template.weights_2d().reshape(-1)
-    flat = (m, -1)
-    numerator = np.where(has_value, value, 0.0).reshape(flat) @ weights
-    valid_fraction = has_value.reshape(flat) @ weights
-    on_fraction = on_grid.reshape(flat) @ weights
-    with np.errstate(invalid="ignore", divide="ignore"):
-        temperature = np.where(valid_fraction > 0, numerator / valid_fraction,
-                               np.nan)
-    return _centre_rule(field, lon0, lat0, p0, time_index, temperature, on_fraction,
-                        valid_fraction)
+def _run_chunks(members, chunk, process, shares):
+    """Call ``process`` on runs of ``members``, halving a run whenever it
+    raises ``_TooBig``; the error for a single measurement that does not fit.
+    Returns the run length in use at the end (it only shrinks)."""
+    start = 0
+    while start < members.size:
+        sel = members[start:start + chunk]
+        try:
+            process(sel)
+        except _TooBigError as error:
+            if sel.size == 1:
+                raise too_big(error.what, error.size, error.share,
+                              shares.budget) from None
+            chunk = max(1, sel.size // 2)
+            continue
+        start += sel.size
+    return chunk
 
 
-def _centre_rule(field, lon0, lat0, p0, time_index, temperature, on_fraction,
-                 valid_fraction):
-    """Point value, and the centre rule applied to the blob's results."""
-    point, _ = field.evaluate(lon0, lat0, p0, time_index)
-    centre_ok = np.asarray(field.pressure_in_range(p0))
-    return (np.where(centre_ok, temperature, np.nan),
-            np.where(centre_ok, point, np.nan), on_fraction,
-            np.where(centre_ok, valid_fraction, 0.0))
+def _check_work(estimate, shares):
+    if estimate > shares.work:
+        raise _TooBigError("the working arrays of the batch", estimate, shares.work)
 
 
-def _factored_chunk(field, template, lat0, lon0, p0, az, time_index):
-    stencils = node_stencils(field, template, lat0, lon0, p0, az)
-    h, v, sum_h, sum_v = separable_weights(field, template, stencils)
-    values = field.values(time_index)
-    numerator = pair_sum(h, v, lambda wh, wv, k, c: wh * wv * np.asarray(
-        values[k, c], dtype=np.float64))
-    valid_fraction = sum_h * sum_v
-    with np.errstate(invalid="ignore", divide="ignore"):
-        temperature = np.where(valid_fraction > 0, numerator / valid_fraction,
-                               np.nan)
-    on_fraction = valid_fraction.copy()
-    # a NaN field value with non-zero weight: the node-level rule, directly
-    redo = np.isnan(temperature) & (valid_fraction > 0)
-    if redo.any():
-        t2, _, _, v2 = _direct_chunk(field, template, lat0[redo], lon0[redo],
-                                     p0[redo], az[redo], time_index)
-        temperature[redo] = t2
-        valid_fraction = valid_fraction.copy()
-        valid_fraction[redo] = v2
-    return _centre_rule(field, lon0, lat0, p0, time_index, temperature, on_fraction,
-                        valid_fraction)
+def _get_block(field, points, time_index, shares):
+    """The model block the stencils of ``points`` touch (None for a field read
+    without blocks); ``_TooBig`` if it exceeds its share."""
+    request = field.block_request(points, time_index)
+    if request is None:
+        return None
+    return _read(field, request, shares)
 
 
-# supporting functions: stencils and sums, shared with weights.py
+def _read(field, request, shares):
+    if request.nbytes > shares.block:
+        raise _TooBigError("the model block of the batch", request.nbytes,
+                           shares.block)
+    return field.read_block(time_index=request.time_index,
+                            level_range=request.level_range,
+                            lat_range=request.lat_range,
+                            lon_range=request.lon_range,
+                            with_values=request.with_values,
+                            with_vertical=request.with_vertical)
 
 
-def node_stencils(field, template, lat0, lon0, p0, az):
-    """Stencils of every node of the blobs of m measurements: a dict with
-    ``cols`` (m, nh, 4), ``wb`` (m, nh, 4), ``on_h`` (m, nh) for the nh = nx ny
-    horizontal nodes (index ix * ny + iy) and ``levs`` (m, nz, 2), ``wl``
-    (m, nz, 2), ``on_v`` (m, nz) for the nz vertical nodes."""
+def _nodes(template, lat0, lon0, p0, az):
+    """Horizontal node positions (m, nh) and vertical node pressures (m, nz)."""
     m = lat0.size
     nx, ny, nz = template.nodes
     lat, lon = place_nodes(lat0[:, None, None], lon0[:, None, None],
@@ -327,6 +471,208 @@ def node_stencils(field, template, lat0, lon0, p0, az):
     z_centre = pressure_to_height(p0)
     pressure = np.asarray(height_to_pressure(z_centre[:, None]
                                              + template.z[None, :]))
+    return lat, lon, pressure
+
+
+def _direct_chunk(field, template, lat0, lon0, p0, az, time_index, shares):
+    """One chunk of measurements that share a template: temperature, point
+    value, on-grid and valid weight fractions (all (m,))."""
+    m = lat0.size
+    nx, ny, nz = template.nodes
+    nh = nx * ny
+    _check_work(direct_bytes(m, nh, nz), shares)
+    lat, lon, pressure = _nodes(template, lat0, lon0, p0, az)
+    block = _get_block(field, [(lon[:, :, None], lat[:, :, None],
+                                pressure[:, None, :]), (lon0, lat0, p0)],
+                       time_index, shares)
+    if field.column_dependent:
+        cb = field.column_blobs(lon, lat, pressure, block)
+        _check_work(direct_bytes(m, nh, nz, cb.u_col.size), shares)
+        value, on_grid = field.blob_values(cb, block)
+        del cb
+    else:
+        value, on_grid = field.evaluate_blobs(lon, lat, pressure, time_index, block)
+    has_value = ~np.isnan(value)
+    weights = template.weights_2d().reshape(-1)
+    flat = (m, -1)
+    numerator = np.where(has_value, value, 0.0).reshape(flat) @ weights
+    valid_fraction = has_value.reshape(flat) @ weights
+    on_fraction = on_grid.reshape(flat) @ weights
+    del value, has_value, on_grid
+    with np.errstate(invalid="ignore", divide="ignore"):
+        temperature = np.where(valid_fraction > 0, numerator / valid_fraction,
+                               np.nan)
+    return _centre_rule(field, lon0, lat0, p0, time_index, block, temperature,
+                        on_fraction, valid_fraction)
+
+
+def _centre_rule(field, lon0, lat0, p0, time_index, block, temperature, on_fraction,
+                 valid_fraction):
+    """Point value, and the centre rule applied to the blob's results."""
+    point, centre_ok = field.centre(lon0, lat0, p0, time_index, block)
+    centre_ok = np.asarray(centre_ok)
+    return (np.where(centre_ok, temperature, np.nan),
+            np.where(centre_ok, point, np.nan), on_fraction,
+            np.where(centre_ok, valid_fraction, 0.0))
+
+
+def _factored_chunk(field, template, lat0, lon0, p0, az, time_index, shares):
+    m = lat0.size
+    nx, ny, nz = template.nodes
+    used = factored_bytes(m, nx * ny, nz)
+    _check_work(used, shares)
+    stencils = node_stencils(field, template, lat0, lon0, p0, az)
+    c_cols, _, c_on = field.horizontal_stencil(lon0, lat0)
+    c_levs, _, c_on_v = field.vertical_stencil(p0)
+    request = field.request_from_stencils(
+        [stencils["cols"][stencils["on_h"]].reshape(-1), c_cols[c_on].reshape(-1)],
+        [stencils["levs"][stencils["on_v"]].reshape(-1),
+         c_levs[c_on_v].reshape(-1)], time_index)
+    block = _read(field, request, shares)
+    h, v, sum_h, sum_v = separable_weights(field, template, stencils)
+    numerator = pair_sum(h, v, lambda wh, wv, k, c: wh * wv * block.gather(k, c),
+                         pair_limit(h, v, used, shares))
+    del stencils, h, v
+    valid_fraction = sum_h * sum_v
+    with np.errstate(invalid="ignore", divide="ignore"):
+        temperature = np.where(valid_fraction > 0, numerator / valid_fraction,
+                               np.nan)
+    on_fraction = valid_fraction.copy()
+    # a NaN field value with non-zero weight: the node-level rule, directly
+    redo = np.isnan(temperature) & (valid_fraction > 0)
+    if redo.any():
+        t2, v2 = _direct_subset(field, template, lat0[redo], lon0[redo], p0[redo],
+                                az[redo], time_index, block, shares)
+        temperature[redo] = t2
+        valid_fraction = valid_fraction.copy()
+        valid_fraction[redo] = v2
+    return _centre_rule(field, lon0, lat0, p0, time_index, block, temperature,
+                        on_fraction, valid_fraction)
+
+
+def pair_limit(h, v, used, shares):
+    """Entry pairs ``pair_sum`` may handle at once on top of a batch's own arrays
+    (``used`` bytes): what is left of the working share. ``pair_sum`` takes at
+    least one whole row, so ``_TooBigError`` if the largest row does not fit."""
+    largest = int((np.diff(h.indptr) * np.diff(v.indptr)).max(initial=0))
+    _check_work(used + P_BYTES * largest, shares)
+    return max(1, (shares.work - used) // P_BYTES)
+
+
+def _factored_chunk_columns(field, template, lat0, lon0, p0, az, time_index, shares):
+    """The factored route on column-dependent levels: value = sum over the
+    columns c of H[c] sum_k V[c, k] T[k, c], where every column supports every
+    vertical node and no value under a weight is NaN; other measurements go to
+    the direct route."""
+    m = lat0.size
+    nx, ny, nz = template.nodes
+    nh = nx * ny
+    _check_work(factored_bytes(m, nh, nz), shares)
+    lat, lon, pressure = _nodes(template, lat0, lon0, p0, az)
+    block = _get_block(field, [(lon[:, :, None], lat[:, :, None],
+                                pressure[:, None, :]), (lon0, lat0, p0)],
+                       time_index, shares)
+    cb = field.column_blobs(lon, lat, pressure, block)
+    n_pairs = cb.u_col.size
+    _check_work(factored_bytes(m, nh, nz, n_pairs, column=True), shares)
+    node_h = template.horizontal_weights()[None, :] * cb.on_h  # (m, nh)
+    node_v = template.wz[None, :] * cb.on_v  # (m, nz)
+    sum_h, sum_v = node_h.sum(axis=1), node_v.sum(axis=1)
+    h_pair = np.bincount(cb.uidx.reshape(-1),
+                         weights=(node_h[:, :, None] * cb.wb).reshape(-1),
+                         minlength=n_pairs + 1)[:n_pairs]
+    v0 = block.gather(cb.levs[..., 0], cb.u_col[:, None])
+    v1 = block.gather(cb.levs[..., 1], cb.u_col[:, None])
+    w0, w1 = cb.wl[..., 0], cb.wl[..., 1]
+    u_weight = node_v[cb.u_meas]  # (pairs, nz): vertical node weights
+    counted = u_weight != 0
+    bad = ((np.isnan(v0) & (w0 != 0)) | (np.isnan(v1) & (w1 != 0))) & counted
+    unsupported = ~cb.sup & counted
+    column_value = (np.where(np.isnan(v0), 0.0, v0) * w0
+                    + np.where(np.isnan(v1), 0.0, v1) * w1)
+    pair_value = np.sum(u_weight * column_value, axis=1)  # sum_k V[c, k] T[k, c]
+    numerator = np.bincount(cb.u_meas, weights=h_pair * pair_value, minlength=m)
+    needs_direct = np.bincount(cb.u_meas, weights=(
+        (bad | unsupported).any(axis=1) & (h_pair != 0)), minlength=m) > 0
+    del v0, v1, column_value, bad, unsupported, cb
+    valid_fraction = sum_h * sum_v
+    with np.errstate(invalid="ignore", divide="ignore"):
+        temperature = np.where(valid_fraction > 0, numerator / valid_fraction,
+                               np.nan)
+    on_fraction = valid_fraction.copy()
+    redo = needs_direct & (valid_fraction > 0)
+    if redo.any():
+        t2, v2 = _direct_subset(field, template, lat0[redo], lon0[redo], p0[redo],
+                                az[redo], time_index, block, shares)
+        temperature[redo] = t2
+        valid_fraction = valid_fraction.copy()
+        valid_fraction[redo] = v2
+    return _centre_rule(field, lon0, lat0, p0, time_index, block, temperature,
+                        on_fraction, valid_fraction)
+
+
+def _direct_subset(field, template, lat0, lon0, p0, az, time_index, block, shares):
+    """The direct route (temperature, valid fraction) for a subset of a factored
+    batch, using the batch's block, in runs sized by the DIRECT cost and checked
+    like any batch: the factored batch was sized for the cheaper route. A run is
+    halved on ``_TooBigError``; one measurement that does not fit raises it for
+    the caller (which halves its own batch or names the budget)."""
+    nx, ny, nz = template.nodes
+    m = lat0.size
+    temperature, valid = np.empty(m), np.empty(m)
+    chunk = max(1, shares.work // direct_bytes(
+        1, nx * ny, nz, nx * ny if field.column_dependent else 0))
+    start = 0
+    while start < m:
+        part = slice(start, start + chunk)
+        try:
+            out = _direct_with_block(field, template, lat0[part], lon0[part],
+                                     p0[part], az[part], time_index, block, shares)
+        except _TooBigError:
+            if chunk == 1:
+                raise
+            chunk = max(1, chunk // 2)
+            continue
+        n = out[0].size
+        temperature[start:start + n], valid[start:start + n] = out[0], out[3]
+        start += n
+    return temperature, valid
+
+
+def _direct_with_block(field, template, lat0, lon0, p0, az, time_index, block,
+                       shares):
+    """The direct route for a subset, using a block that covers it."""
+    m = lat0.size
+    nx, ny, nz = template.nodes
+    _check_work(direct_bytes(m, nx * ny, nz), shares)
+    lat, lon, pressure = _nodes(template, lat0, lon0, p0, az)
+    if field.column_dependent:
+        cb = field.column_blobs(lon, lat, pressure, block)
+        _check_work(direct_bytes(m, nx * ny, nz, cb.u_col.size), shares)
+        value, on_grid = field.blob_values(cb, block)
+        del cb
+    else:
+        value, on_grid = field.evaluate_blobs(lon, lat, pressure, time_index, block)
+    has_value = ~np.isnan(value)
+    weights = template.weights_2d().reshape(-1)
+    numerator = np.where(has_value, value, 0.0).reshape(m, -1) @ weights
+    valid_fraction = has_value.reshape(m, -1) @ weights
+    on_fraction = on_grid.reshape(m, -1) @ weights
+    with np.errstate(invalid="ignore", divide="ignore"):
+        temperature = np.where(valid_fraction > 0, numerator / valid_fraction,
+                               np.nan)
+    return temperature, None, on_fraction, valid_fraction
+
+
+# supporting functions: stencils and sums, shared with weights.py
+
+
+def node_stencils(field, template, lat0, lon0, p0, az):
+    """Stencils of every node of the blobs of m measurements (fixed levels): a
+    dict with ``cols`` (m, nh, 4), ``wb`` (m, nh, 4), ``on_h`` (m, nh) for the
+    nh = nx ny horizontal nodes (index ix * ny + iy) and ``levs`` (m, nz, 2),
+    ``wl`` (m, nz, 2), ``on_v`` (m, nz) for the nz vertical nodes."""
+    lat, lon, pressure = _nodes(template, lat0, lon0, p0, az)
     cols, wb, on_h = field.horizontal_stencil(lon, lat)
     levs, wl, on_v = field.vertical_stencil(pressure)
     return {"cols": cols, "wb": wb, "on_h": on_h, "levs": levs, "wl": wl,
@@ -341,7 +687,7 @@ def separable_weights(field, template, stencils, use_h=None, use_v=None):
     the on-grid ones; they must be subsets of those). Zero entries are not
     stored, so every stored weight is non-zero."""
     n_cols = field.longitude.size * field.latitude.size
-    n_levs = field.pressure.size
+    n_levs = field.vertical.n_levels
     cols, wb, levs, wl = (stencils[k] for k in ("cols", "wb", "levs", "wl"))
     m = cols.shape[0]
     use_h = stencils["on_h"] if use_h is None else use_h

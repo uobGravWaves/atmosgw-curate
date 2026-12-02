@@ -20,10 +20,19 @@ A field is any object with:
 - ``description``: short text naming the field (for the output attributes).
 
 The arguments are not broadcast before they are used where a field can avoid
-it: the engine passes horizontal positions with shape (m, h, 1) and
-pressures with shape (m, 1, v) so that a gridded field computes its
-horizontal stencil m * h times and its vertical stencil m * v times, not
-m * h * v times.
+it: the engine calls ``evaluate_blobs(lon [m, h], lat [m, h], pressure [m, v],
+time_index, block)`` -> ``(value, on_grid)`` of shape (m, h, v), so that a
+gridded field computes its horizontal stencil m * h times and its vertical
+stencil m * v times, not m * h * v times. The default calls ``evaluate`` with
+shapes (m, h, 1) and (m, 1, v).
+
+Optional, for fields read in blocks (``GriddedField``): ``block_request(points,
+time_index, with_values)`` (the model block the stencils of the ``(lon, lat,
+pressure)`` arrays in ``points`` need, with its size in bytes; the default
+returns None), ``limit_cache(nbytes)`` (a context that bounds the block cache)
+and ``centre(lon, lat, pressure, time_index, block)`` -> ``(value, supported)``
+(the value at the measurement centres, and whether their pressure is inside
+the field's vertical range; the default compares with ``pressure_range``).
 
 Origin
 ------
@@ -46,6 +55,8 @@ Change log
 2026/12/02 [Claude] first version
 """
 
+from contextlib import nullcontext
+
 import numpy as np
 
 
@@ -56,9 +67,33 @@ class Field:
     pressure_range = (0.0, np.inf)
     description = ""
     files = ()  # model files read (empty for an in-memory field)
+    column_dependent = False  # True if level pressures vary between columns
 
     def evaluate(self, lon, lat, pressure, time_index=None):
         raise NotImplementedError
+
+    def evaluate_blobs(self, lon, lat, pressure, time_index=None, block=None):
+        """Values at the nodes of m blobs: ``lon``, ``lat`` (m, nh) and
+        ``pressure`` (m, nz) -> ``(value, on_grid)`` of shape (m, nh, nz)."""
+        return self.evaluate(lon[:, :, None], lat[:, :, None], pressure[:, None, :],
+                             time_index)
+
+    def centre(self, lon, lat, pressure, time_index=None, block=None):
+        """``(value, supported)`` at the measurement centres: ``supported`` is
+        True where the pressure is inside the field's vertical range."""
+        value, _ = self.evaluate(lon, lat, pressure, time_index)
+        return value, self.pressure_in_range(pressure)
+
+    def block_request(self, points, time_index=None, with_values=True,
+                      with_vertical=True):
+        """The model block the stencils of ``points`` need; None for a field
+        that is not read in blocks."""
+        return None
+
+    def limit_cache(self, nbytes, hull_limit=None):
+        """A context that bounds the field's block cache to ``nbytes``; nothing
+        to do for a field without one."""
+        return nullcontext(self)
 
     def pressure_in_range(self, pressure):
         low, high = self.pressure_range

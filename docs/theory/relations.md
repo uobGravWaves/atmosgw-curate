@@ -53,7 +53,7 @@ On a grid whose pressure levels are the same in every column, trilinear interpol
 
 with sums over the on-grid nodes. The valid weight is (sum of w_n over on-grid n)(sum of u_j over on-grid j). It is the same discrete sum as the direct route, not an approximation.
 
-- Assumptions: no missing values (otherwise R6 applies node by node); fixed pressure levels (no hybrid levels); view zenith angle zero (the horizontal nodes do not depend on height).
+- Assumptions: no missing values (otherwise R6 applies node by node); fixed pressure levels (for levels that vary between columns see R7 and R8); view zenith angle zero (the horizontal nodes do not depend on height).
 - Status: new derivation (algebra). Checked numerically by `tests/test_routes.py` (the direct, factored and table routes agree to 1e-10 K on non-constant global and regional fields) and, on a day of HIRDLS geometry, by the milestone run in `docs/validation.md` (differences of about 1e-12 K).
 
 ## R6 The missing-data rule
@@ -62,3 +62,39 @@ A node has no value if it is off the grid or if any of its interpolation neighbo
 
 - Assumptions: nodes are never weighted down for being near a missing value, and no minimum `valid_weight_fraction` is imposed; the caller applies any threshold.
 - Status: as MATLAB (`IncludeNaNs`, `sampling_core_v3.m` lines 735-738; centre rule lines 585-588), with the neighbour rule stated. Checked numerically against `scipy.interpolate.RegularGridInterpolator` in `tests/test_gridded.py::test_nan_cell_drops_the_nodes_that_use_it`, and between the three routes in `tests/test_weights.py`.
+
+## R7 The per-column operator (levels that vary between columns)
+
+Where the pressure of level k depends on the column c (hybrid levels, p[k, c] = a[k] + b[k] ps[c, t]; or a stored pressure variable), the field at (lon, lat, p) is defined as follows. Let b_c be the bilinear weights of the (up to four) columns of the horizontal stencil. In each column with b_c > 0, find the two levels k, k + 1 of that column whose pressures bracket p and interpolate T linearly in ln p between them,
+
+    T_c(p) = (1 - w_c) T[k, c] + w_c T[k + 1, c],    w_c = ln(p / p[k, c]) / ln(p[k + 1, c] / p[k, c]),
+
+then combine, T(lon, lat, p) = sum_c b_c T_c(p). The point has a value only if EVERY column with b_c > 0 supports p (p[0, c] <= p <= p[last, c]) and the values used (with non-zero weight) are finite; otherwise it has none, as a node with a missing neighbour (R6). A measurement has no value if its centre point has no vertical support (some weighted column does not contain the centre pressure), whatever part of the blob has. `on_grid_fraction` counts the nodes inside the horizontal grid and the field's nominal `pressure_range` (default: all), so the nodes the columns do not support show as `valid_weight_fraction` below `on_grid_fraction`.
+
+- Assumptions: level pressures increase with level index in each column used (checked); T is linear in ln p between a column's levels; the horizontal interpolation of R6 is unchanged. The alternative order, interpolating horizontally on model levels first and then vertically in the interpolated column, is a different operator when the level pressures differ between the columns of a stencil; it is not used.
+- Status: new derivation (a definition, chosen so that each column is interpolated where its own data are). Checked numerically by `tests/test_hybrid.py::test_point_operator_matches_the_closed_form_and_the_alternative_does_not` (T exactly linear in ln p with column-dependent intercept and slope, surface pressure alternating between 550 and 1050 hPa in neighbouring columns: the closed form sum_c b_c (alpha_c + beta_c ln p) is matched to 6e-14 K, and the alternative order differs from it by 0.057 to 0.471 K, median 0.273 K, over 40 random points) and `test_blob_value_matches_the_closed_form_in_every_route`. The choice itself is UNVERIFIED against any published convention.
+
+## R8 The factored form on levels that vary between columns
+
+Let the distinct columns that a blob touches be c, with horizontal weight H[c] = sum over horizontal nodes n and stencil entries with column c of w_n b_{n,c}, and let V[c, k] = sum over vertical nodes j of u_j l^c_{j,k}, where l^c_{j,k} are the vertical weights of node j in column c (R7). Then, summing the operator of R7 over all nodes,
+
+    sum_{n, j} w_n u_j T(n, j) = sum_c H[c] sum_k V[c, k] T[k, c].
+
+V depends on the column, so the sum is not the product of one horizontal and one vertical vector (R5); a weight-table row is the sparse vector H[c] V[c, k] over (level, column). The identity needs every column to support every vertical node with non-zero weight and no missing values under a weight: then it is the same discrete sum as the direct route, and the weights of the nodes with a value sum to (sum_n w_n)(sum_j u_j). Measurements for which some column does not support a node (near the surface or the model top), or with a NaN under a weight, are computed with the direct route (the node-level rule of R6 and R7).
+
+- Assumptions: as R5, with the nominal `pressure_range` (default none) as the only vertical range condition outside the columns.
+- Status: new derivation (algebra). Checked numerically by `tests/test_hybrid.py` (direct, factored and table-applied results agree to 2.3e-13 K on a fully supported case with noise, and to 2.8e-13 K on a case in which one measurement is partly below the lowest level of some columns; fractions to 6e-16).
+
+## R9 Dependence of table rows on the surface pressure
+
+On hybrid levels a weight-table row (R8) depends on the surface pressure through the level pressures, which fix the brackets and the vertical weights, and through which nodes the columns support. Let n_fixed be the number of leading levels (top first) with b = 0; there p[k, c] = a[k] in every column. A vertical node of pressure p has an outcome (value or none, and weights) independent of the surface pressure when p is above the first level (the node is outside every column) or between two of the n_fixed levels (every column brackets it by the same two levels, with the same weights); for any other p, the bracket reaches a level with b != 0 or lies below the lowest level, and the outcome depends on ps. A row is stored separably (R5) only if all its vertical nodes with weight are independent in this sense and the validity of its nodes is an outer product; any other supported row is stored as a sparse row over (level, column), and every row with a dependent node is flagged. A stored pressure variable has no leading levels: every row is flagged. For each model time step used by flagged rows the table stores the columns they use and a SHA-256 of the vertical description (the coefficients and the surface pressure or pressure at those columns); `apply_weights` recomputes it for the field it is given and refuses the whole application if it differs. Rows that are not flagged give the same result for any surface pressure.
+
+- Assumptions: b == 0 levels are at the same pressure in every column and increase upward in pressure; a level pressure that is a constant a[k] is the same for every time step.
+- Status: new derivation. Checked numerically by `tests/test_hybrid.py::test_rows_on_fixed_levels_are_reusable_and_the_others_refuse_a_new_ps` and `test_a_reused_row_on_another_time_step_with_different_surface_pressure` (a separable row applied to a field with another surface pressure equals the direct route to 1e-10 K; a flagged row differs by 1.05 K when the surface pressure changes, and is refused).
+
+## R10 Linear interpolation in time
+
+With model steps t_0 < t_1 < ... and an observation at t, t_i <= t <= t_{i+1}, each of the two steps is sampled completely (R5-R9, with that step's own vertical geometry and missing values) and the sampled values S_i and S_{i+1} are combined, S = (1 - f) S_i + f S_{i+1}, f = (t - t_i) / (t_{i+1} - t_i). S has no value if either step gives none, and no value is given for t outside [t_0, t_last]. This is the interpolation of the sampled value, not of the model field: for a field linear in time it is exact, and it equals the interpolation of the field only where the sampling operator is linear (it is, except for the node-dropping rule of R6).
+
+- Assumptions: nothing about the model between steps; linear interpolation smears the phase fronts of waves that move by a fraction of a wavelength between steps (the reason "nearest" is the default).
+- Status: new derivation (definition). Checked numerically by `tests/test_time_linear.py` (equal to the hand blend of two single-step samplings to 1e-12 relative in every route; exact at a step; outside the span no value; hybrid fields with different surface pressure at the two steps).

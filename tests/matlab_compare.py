@@ -106,7 +106,8 @@ def to_track_order(reshaped, recon):
     return flat
 
 
-def compare_reference(reference, case, *, stride=1, placement_class=None):
+def compare_reference(reference, case, *, stride=1, placement_class=None,
+                      model=None):
     """Run the matching mode on every ``stride``-th profile (all levels, so every
     instrument and level is covered) and compare with the MATLAB output.
     Returns a report dict: per-instrument statistics of T and TSimple, status
@@ -124,7 +125,8 @@ def compare_reference(reference, case, *, stride=1, placement_class=None):
     # node arrays are kept ONLY for the few recorded blobs, in a separate small
     # run: keeping them for every measurement needs tens of gigabytes
     result, _, model = run_case(reference, case, indices=indices,
-                                placement_class=placement_class, keep_nodes=False)
+                                placement_class=placement_class, keep_nodes=False,
+                                model=model)
     blob_nodes = {}
     if blob_indices:
         blob_result, _, _ = run_case(

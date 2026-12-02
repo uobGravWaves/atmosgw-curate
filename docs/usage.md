@@ -131,9 +131,79 @@ result = matlab.sample_track(track, model=model, fine_grid="HIRDLS", keep_nodes=
 
 `result["reconstructed"]["T"]` is [levels x profiles] as the MATLAB output file; `result["nodes"]` has every kept blob. Whether MATLAB's `reckon` works in single is not known: `placement_class="double"` is the alternative to try if positions differ (`docs/quirks.md`).
 
+## Memory budget and lazy fields
+
+`sample_direct`, `sample_factored`, `build_weights`, `apply_weights` and `sample_model` take `memory_budget` (bytes, default 1 GiB): the sampler's incremental working memory, i.e. the node arrays and stencils of a batch of measurements, the model blocks it reads and the block cache. It does not count the plan, the results, the weight table or the model's own backing array. A batch is a run of consecutive measurements of one time step; each batch reads only the block of the model its stencils touch (a few levels, latitude rows and longitude columns), and a batch is halved, down to one measurement, if its block or its arrays exceed their share of the budget. A single measurement that does not fit raises `MemoryBudgetError`, naming the budget and the quantity. `batch_points` (optional) sets the starting batch size by node count. The accounting and its constants are in `atmosgw.sample.budget`.
+
+A `GriddedField` holds its values by reference and reads them in blocks, so the model may be larger than the budget (and than memory): give a NumPy array, a netCDF4 variable, an `xarray.DataArray` on a file, or any object with `shape`, `dtype` and slicing by integers and slices. `axes=` names its stored axes (default `("time", "level", "latitude", "longitude")`); descending latitude, levels in any order and any longitude range are handled. `GriddedField.from_dataset` leaves the variable in its stored order. `field.read_block(time_index, level_range, lat_range, lon_range)` returns a block as a float array with missing and masked values as NaN; `field.values(t)` reads a whole step (for small fields). For a model on disk build the field from the file and pass the budget:
+
+```python
+field = GriddedField.from_dataset(xr.open_dataset(path))  # nothing is read yet
+sampled = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/1", memory_budget=2 * 2**30)
+```
+
+## Reading model files
+
+`open_model(name, time_range, *, path=None, **options)` (or `open_era5`, `open_jawara`, `open_jra3q`, `open_merra2`) opens daily model files lazily as a `GriddedField`. `time_range` is `(first, last)` (datetime64) of the observations: the field has the model steps that bracket them, across the daily files (the first step of the following day, and the last of the previous day when it exists, are included). A missing day raises `FileNotFoundError` listing the paths looked for. The folder is `path`, else the dataset's folder in the `atmosgw-curate` settings (`atmosgw.curate.paths.dataset_dir(name)`, if you added one under `[datasets.<name>]`), else the data root `data_dir` of those settings plus `ERA5`, `JAWARA/regular`, `JRA-3Q/regular` or `MERRA2`. Nothing is read when a file is opened but its coordinates and times (and, for JAWARA and JRA-3Q, one step of each level to find levels that are entirely missing); values come in blocks within `memory_budget`.
+
+```python
+import numpy as np
+from atmosgw.sample import open_era5, open_jawara, open_jra3q, open_merra2, sample_model
+
+span = (obs["time"].values.min(), obs["time"].values.max())
+era5 = open_era5(span)                        # 137 model levels, real surface pressure (lnsp)
+era5_matlab = open_era5(span, surface_pressure="matlab")  # the MATLAB loader's fixed axis
+wind = open_era5(span, variable="u")          # same grid: a weight table can be reused
+jawara = open_jawara(span)                    # hPa levels, hourly; matlab_levels=True drops the end levels
+jra3q = open_jra3q(span)                      # Pa levels converted to hPa, 6-hourly
+merra2 = open_merra2(span)                    # 72 model levels with the file's own pressure PL
+sampled = sample_model(obs, era5, "HIRDLS-TEMPERATURE-gaussian/1")
+```
+
+- **ERA5** (`era5_YYYYdDDD.nc`): both layouts of the group's archive are read, old (`time`, `level`; packed shorts) and new (`valid_time`, `model_level`; floats), also in one range. Full-level pressure is the mean of the two half-level pressures A + B ps (coefficients in `fields/data/ecmwf_l137.txt`). A file without `lnsp` raises an error that suggests `surface_pressure="matlab"`. With `"matlab"` the levels are fixed, at the MATLAB loader's ln ps = 11.06059 (636 hPa), and `as_matlab_model(field)` returns the arrays in the loader's layout (`Lon` wrapped and padded, `Lat`, `Prs`, `Time` as datenum, `T` [time, lon, lat, prs]) for the matching mode: `matlab.prepare_model(m["Lon"], m["Lat"], m["Prs"], m["Time"], m["T"])`.
+- **JAWARA, JRA-3Q**: all levels are kept, except those that are entirely missing at the first step (named in `field.description`); the MATLAB loaders drop the top and bottom level, which `matlab_levels=True` reproduces (`docs/quirks.md`).
+- **MERRA-2**: a `StoredPressure` field using the file's `PL`; the `T` and `PL` fill value 1e15 becomes NaN.
+- Every field has `description` and `files` saying what was opened.
+
+For your own regular gridded dataset use `from_dataset`. Names of the dimensions are arguments; the variable stays on disk:
+
+```python
+import xarray as xr
+from atmosgw.sample import from_dataset, sample_model
+
+ds = xr.open_dataset("my_model.nc")   # temperature(time, plev, lat, lon), plev in hPa
+field = from_dataset(ds, "temperature", time="time", level="plev",
+                     latitude="lat", longitude="lon")
+# model levels with a pressure variable stored like the temperature:
+# from_dataset(ds, "T", vertical=StoredPressure(ds["P"]), level="lev", ...)
+sampled = sample_model(obs, field, "SABER-TEMPERATURE-gaussian/1")
+```
+
+## Hybrid levels and stored pressure
+
+When the pressure of a level depends on the column, give the field its vertical coordinate:
+
+```python
+from atmosgw.sample import GriddedField, HybridLevels, StoredPressure
+
+# p[k, column] = a[k] + b[k] * ps[column, time]; ps (or ln ps) is read lazily
+field = GriddedField(lon, lat, None, temperature, times,
+                     vertical=HybridLevels(a, b, ps, log_surface_pressure=False,
+                                           pressure_scale=1.0))
+# a pressure variable stored like the values
+field = GriddedField(lon, lat, None, temperature, times,
+                     vertical=StoredPressure(pressure))
+```
+
+`a` and `ps` are in the same unit; `pressure_scale` converts it to hPa (0.01 for Pa), and `log_surface_pressure=True` says the stored variable is ln(ps) (as ERA5 `lnsp`). The field at a point is found by interpolating vertically within each of the four columns of its horizontal stencil and then combining them (`docs/theory/relations.md`, R7). A node has no value if some column with weight does not contain its pressure (below the lowest level in a high-pressure column, above the top), so `valid_weight_fraction` falls below `on_grid_fraction` near the surface, and a measurement whose centre pressure some weighted column does not contain has no value. All three routes work; the factored route uses the direct one for the measurements that need it (R8). A weight table built on such a field stores sparse rows over (level, column); rows whose levels all have b == 0 (typically the stratosphere) are separable and reusable on any surface pressure, the others are flagged and applied only to a field with the same surface pressure (R9): `apply_weights` raises `ValueError` otherwise. The MATLAB-matching mode needs fixed levels.
+
+## Linear time
+
+`time="linear"` (every route, `build_weights` and `sample_model`; the default stays `"nearest"`) samples the two model steps that bracket each observation, each with its own surface pressure, and blends the results with the time fraction. A measurement outside the model's span, or for which either step has no value, gets NaN (NaN fractions outside the span). The output has `model_time_before`, `model_time_after` and `model_time_fraction` (0 at the earlier step, 1 at the later); `model_time` and `model_time_offset_seconds` are NaT and NaN. A field without times raises `ValueError`. Linear interpolation smears the phase fronts of fast waves (R10); keep "nearest" unless the model steps are close in time.
+
 ## Things to know
 
-- A `GriddedField` has regular longitude and latitude axes and fixed pressure levels (any order); a global grid wraps in longitude, a regional one does not. Hybrid levels are not supported yet.
-- A table is tied to one grid (axes and time steps, checked by SHA-256) and one plan (a deep copy is stored and checked against its recorded hash; pass `plan=` to `apply_weights` to check that you are applying it to the plan you think). `apply_weights` takes a `GriddedField` only: a bare array is refused because its layout cannot be checked.
+- A `GriddedField` has regular longitude and latitude axes and fixed pressure levels (any order) or hybrid or stored-pressure levels (above); a global grid wraps in longitude, a regional one does not.
+- A table is tied to one grid (axes, vertical coefficients and time steps, checked by SHA-256) and one plan (a deep copy is stored and checked against its recorded hash; pass `plan=` to `apply_weights` to check that you are applying it to the plan you think). `apply_weights` takes a `GriddedField` only: a bare array is refused because its layout cannot be checked.
 - A `fixed_mask` is stored in the table and wins over the field: a cell it marks invalid is missing everywhere (stored rows, the direct-route fallback, `temperature_point`) even if the field is finite there, so a measurement gives the same answer whether or not another NaN sent it to the fallback.
 - Node counts (`nodes`, default (33, 9, 61)) are provisional; `nodes_required(sigma, k_max, eps)` gives the smallest odd count for a wave of wavenumber `k_max`.
