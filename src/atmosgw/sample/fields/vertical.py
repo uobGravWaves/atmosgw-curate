@@ -66,6 +66,7 @@ Usage
 Change log
 ----------
 2026/12/02 [Claude] first version
+2026/12/02 [Claude] a level with b == 0 is at a even for a NaN surface pressure
 """
 
 import numpy as np
@@ -141,7 +142,10 @@ class HybridLevels:
         (latitude, longitude) indices: (len, levels)."""
         ps = block.surface[lat, lon]
         a, b = self.a[block.k0:block.k1], self.b[block.k0:block.k1]
-        return self.scale * (a[None, :] + b[None, :] * ps[:, None])
+        # a level with b == 0 is at a whatever the surface pressure (even NaN)
+        with np.errstate(invalid="ignore"):
+            full = a[None, :] + b[None, :] * ps[:, None]
+        return self.scale * np.where(b[None, :] == 0, a[None, :], full)
 
     def level_bounds(self, ps_min, ps_max):
         """Lowest and highest pressure (hPa) of each level for surface

@@ -311,6 +311,39 @@ def test_a_reused_row_on_another_time_step_with_different_surface_pressure():
     assert_same(sample_direct(plan, two, nodes=NODES), apply_weights(table, two))
 
 
+@pytest.mark.parametrize("where", ["everywhere", "under_the_blob"])
+def test_a_missing_surface_pressure_leaves_the_b0_levels_in_every_route(where):
+    """A NaN surface pressure removes the levels with b != 0 of its column but
+    not those with b == 0 (their pressure is a): a measurement on the b == 0
+    levels keeps its value, the same in every route and the same as with the
+    surface pressure present; one on the b != 0 levels has none in every route."""
+    p_high, p_low = 0.35, 3.0  # levels with b == 0 only; levels with b != 0
+    heights = [float(pressure_to_height(p_high)), float(pressure_to_height(p_low))]
+    plan = plan_at(heights, n=1, vertical=1.0)
+    ps = PS.copy()
+    if where == "everywhere":
+        ps[:] = np.nan
+    else:  # the columns within about 5 degrees of the measurement
+        lat0, lon0 = (float(plan[n][0, 0]) for n in ("latitude", "longitude"))
+        near = (np.abs(LAT[:, None] - lat0) < 5.0) & (np.abs(LON[None, :] - lon0) < 5.0)
+        ps[near] = np.nan
+    values = linear_values(PS)  # the temperatures do not depend on ps
+    field = hybrid_field(ps, values=values)
+    present = sample_direct(plan, hybrid_field(values=values), nodes=NODES)
+    direct, factored, applied, table = routes(plan, field)
+    for result in (direct, factored, applied):
+        assert_same(direct, result)
+    # on the b == 0 levels: unchanged by the missing surface pressure
+    np.testing.assert_allclose(direct["temperature"][0, 0],
+                               present["temperature"][0, 0], rtol=0, atol=T_TOL)
+    assert abs(direct["valid_weight_fraction"][0, 0] - 1.0) < F_TOL
+    assert table.kind[0] == SEPARABLE and not table.dependent[0]
+    # on the b != 0 levels: nothing, and the row is flagged as dependent
+    assert np.isnan(direct["temperature"][0, 1])
+    assert direct["valid_weight_fraction"][0, 1] == 0.0
+    assert table.dependent[1]
+
+
 # (e) stored pressure
 
 

@@ -177,6 +177,24 @@ def test_either_step_without_a_value_leaves_no_value():
     assert np.isnan(apply_weights(table, other)["temperature"]).all()
 
 
+def test_at_a_model_step_exactly_the_other_step_does_not_matter():
+    field, values, p = stepped_field()
+    holed = values.copy()
+    holed[2] = np.nan  # the later step of the bracket (1, 2) has no data
+    other = GriddedField(field.longitude, field.latitude, p, holed, TIMES)
+    plan = plan_for((45.0, -10.0), n=4, bearing=50.0)  # profile 2: step 1, f = 0
+    ref1 = sample_direct(plan, single_step(values, p, 1), nodes=NODES)
+    kw = {"nodes": NODES, "time": "linear"}
+    for result in (sample_direct(plan, other, **kw), sample_factored(plan, other, **kw),
+                   apply_weights(build_weights(plan, other, **kw), other)):
+        assert result["model_time_fraction"][2, 0] == 0.0
+        for name in ("temperature", "temperature_point", "valid_weight_fraction",
+                     "on_grid_fraction"):
+            np.testing.assert_allclose(result[name][2], ref1[name][2], rtol=REL, atol=0)
+        assert np.isfinite(result["temperature"][2]).all()
+        assert np.isnan(result["temperature"][3]).all()  # f = 15/70: needs step 2
+
+
 def test_linear_time_with_hybrid_levels_uses_each_steps_own_surface_pressure():
     ps = np.stack([PS, 900.0 + 120.0 * (-1.0) ** (II + JJ + 1)])
     times = np.array([us(-60), us(60)])

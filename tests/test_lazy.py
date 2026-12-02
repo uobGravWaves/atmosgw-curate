@@ -94,7 +94,8 @@ def test_blocks_in_every_storage_order_with_descending_latitude_and_levels(axes)
             lon_i = (lon_range[0] + np.arange(lon_range[1])) % ni
             expected = truth[t][1:5][:, 2:6][:, :, lon_i]
             assert block.values.dtype == np.float32
-            assert np.array_equal(block.values, expected)  # a copy: bit for bit
+            assert np.array_equal(block.values, expected)  # equal bit for bit
+            assert not np.shares_memory(block.values, backing.array)  # a copy
             # gather: internal level and flattened (lat, lon) column indices
             cols = 3 * ni + lon_i
             got = block.gather(np.full(lon_i.size, 2), cols)
@@ -134,6 +135,27 @@ def test_cache_returns_covered_blocks_and_respects_its_limit():
         assert a.nbytes <= big.nbytes // 2 + 1
     # the cache limit of the engine is restored after a call
     assert field._cache.limit == 64 << 20
+
+
+def test_blocks_are_snapshots_and_clear_cache_sees_an_in_place_change():
+    arr = np.random.default_rng(3).normal(250.0, 5.0, size=(6, 20, 40))
+    field = GriddedField(np.arange(40) * 9.0, np.linspace(-80, 80, 20),
+                         np.geomspace(100, 0.1, 6)[::-1], arr)
+    plan = plan_for((10.0, 40.0), n=2, bearing=50.0)
+    before = sample_direct(plan, field, nodes=NODES)
+    # contiguous runs (would be views) and a picked range (a copy) alike
+    blocks = [field.read_block(None, (0, 6), (2, 12), (0, 20)),
+              field.read_block(None, (0, 6), (2, 12), (35, 10))]
+    kept = [b.values.copy() for b in blocks]
+    arr += 7.0  # the backing changed in place
+    for block, values in zip(blocks, kept):
+        assert np.array_equal(block.values, values)  # a block is a snapshot
+    # the cache outlives a call: the change is seen only after clear_cache
+    assert_same(before, sample_direct(plan, field, nodes=NODES))
+    field.clear_cache()
+    after = sample_direct(plan, field, nodes=NODES)
+    np.testing.assert_allclose(after["temperature"], before["temperature"] + 7.0,
+                               rtol=0, atol=1e-9)
 
 
 def test_a_lazy_backing_must_have_the_stated_shape():

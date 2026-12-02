@@ -18,6 +18,8 @@ and ``(start, count)`` for longitudes, the longitude range being cyclic: a
 range that wraps the end of a global grid is read as two stored slices. Returns
 a float array (level, latitude, longitude): masked values (netCDF4 masked
 arrays) and integer types are decoded (masked to NaN; integers to float64).
+The array is always a copy (a snapshot at the time of reading), never a view
+of the backing.
 
 ``Block``: the values (and, for column-dependent vertical coordinates, the
 surface pressure or the pressure) of one such range, with ``gather(levels,
@@ -63,6 +65,7 @@ Usage
 Change log
 ----------
 2026/12/02 [Claude] first version
+2026/12/02 [Claude] blocks are always copies, never views of the backing
 """
 
 from collections import OrderedDict
@@ -157,7 +160,9 @@ class Hyperslab:
                                 internal.index(axis))
             parts.append(raw)
         out = parts[0] if len(parts) == 1 else np.concatenate(parts, axis=-1)
-        return out if "level" in names else out[None]
+        out = out if "level" in names else out[None]
+        # always a snapshot, never a view of the backing
+        return out if out.flags.owndata else out.copy()
 
 
 class Block:

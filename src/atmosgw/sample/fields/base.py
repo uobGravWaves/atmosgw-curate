@@ -90,7 +90,7 @@ class Field:
         that is not read in blocks."""
         return None
 
-    def limit_cache(self, nbytes):
+    def limit_cache(self, nbytes, hull_limit=None):
         """A context that bounds the field's block cache to ``nbytes``; nothing
         to do for a field without one."""
         return nullcontext(self)

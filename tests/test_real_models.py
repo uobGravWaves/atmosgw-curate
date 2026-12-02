@@ -32,13 +32,13 @@ import warnings
 import matlab_compare as mc
 import numpy as np
 import pytest
-from atmosgw.curate import paths
 from atmosgw.curate.data import validate
 from atmosgw.curate.obs import load_limb_sounders
 from builders import make_obs
 from test_routes import characterisation
 
 from atmosgw.sample import make_plan, open_era5, open_model, sample_direct, sample_model
+from atmosgw.sample.fields import readers
 
 DAY = "2007-01-01"
 CHAR = {"HIRDLS": "HIRDLS-TEMPERATURE-gaussian/1",
@@ -48,15 +48,17 @@ MODELS = {"era5": {}, "era5 matlab": {"surface_pressure": "matlab"}, "jawara": {
 STRIDE = {"merra2": 40}
 
 
-def _need(*files):
-    try:
-        root = paths.local_data_dir()
-    except Exception as error:
-        pytest.skip(f"no data folder: {error}")
-    for file in files:
-        if not (root / file).is_file():
-            pytest.skip(f"{root / file} not found")
-    return root
+def _need(**files):
+    """Skip unless every file exists: ``model=(relative paths in its folder)``,
+    the folder resolved as the readers do (``readers._root``)."""
+    for name, relative in files.items():
+        try:
+            root = readers._root(name, None)
+        except Exception as error:
+            pytest.skip(f"no data folder for {name}: {error}")
+        for file in relative:
+            if not (root / file).is_file():
+                pytest.skip(f"{root / file} not found")
 
 
 @pytest.fixture(scope="module")
@@ -70,9 +72,10 @@ def capped():
 
 @pytest.fixture(scope="module")
 def observations(capped):
-    _need("ERA5/2007/era5_2007d001.nc", "ERA5/2007/era5_2007d002.nc",
-          "JAWARA/regular/2007/jawara_t_20070101.nc",
-          "JRA-3Q/regular/2007/jra3q_t_20070101.nc", "MERRA2/2007/merra2_t_2007001.nc")
+    _need(era5=("2007/era5_2007d001.nc", "2007/era5_2007d002.nc"),
+          jawara=("2007/jawara_t_20070101.nc", "2007/jawara_t_20070102.nc"),
+          jra3q=("2007/jra3q_t_20070101.nc", "2007/jra3q_t_20070102.nc"),
+          merra2=("2007/merra2_t_2007001.nc", "2007/merra2_t_2007002.nc"))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
@@ -154,7 +157,7 @@ def test_routes_and_time_interpolation_on_real_models(observations, model):
 
 
 def test_new_format_era5_on_a_synthetic_track(capped):
-    _need("ERA5/2020/era5_2020d020.nc")
+    _need(era5=("2020/era5_2020d020.nc",))
     when = np.datetime64("2020-01-20T10:00", "us")
     obs = make_obs(n_profiles=6, spacing_km=200.0, start=(45.0, 10.0),
                    heights=np.arange(20.0, 60.1, 5.0))

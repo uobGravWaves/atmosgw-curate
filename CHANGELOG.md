@@ -66,7 +66,18 @@ the package stays at 0.x until the first stage is complete and checked.
   every 100th profile (was 10).
 - [Claude] `benchmarks/stage3_benchmark.py` (lazy ERA5, factored route and table
   reuse on a second variable) and `benchmarks/era5_surface_pressure_difference.py`
-  (real against fixed surface pressure: 10.9 K rms below 12 km, none above 18 km).
+  (real against fixed surface pressure, HIRDLS 2007-01-01: rms 10.9 K below 12 km,
+  0.99 K at 12-18 km, 2.2e-4 K at 18-30 km, exactly 0 above 30 km).
+- [Claude] Stage 3 review fixes: `build_weights` with a `fixed_mask` and the
+  factored route's fallback to the direct route now stay within `memory_budget`
+  (with a 64 MiB budget the traced peak was 799 MiB and 204 MiB; now 42 and
+  22 MiB; `tests/test_budget_adverse.py`); the surface-pressure area scanned to
+  choose levels is bounded by the block share. A missing (NaN) surface pressure
+  now leaves the levels with b == 0 in every route (before, the routes could
+  disagree). Linear time at a fraction of exactly 0 or 1 uses only that step.
+  Model blocks are always copies; `clear_cache()` after changing a backing array
+  in place. Weights are tested with `!= 0` rather than `> 0`. The readers check
+  the units of the pressure variables.
 - [Claude] Changed (behaviour change): the provisional default vertical node
   count is 61, was 13. With 13 nodes the default route differed from a converged
   calculation by 0.19 K rms (up to 3.2 K) for MLS on ERA5; 0.007 K rms for HIRDLS

@@ -109,6 +109,7 @@ Change log
 ----------
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] memory budget; column-dependent levels; linear time
+2026/12/02 [Claude] fixed-mask build within the budget; weights tested with != 0
 """
 
 import hashlib
@@ -121,6 +122,7 @@ import scipy.sparse as sp
 from atmosgw.sample.budget import (
     C_BYTES,
     DEFAULT_MEMORY_BUDGET,
+    NODE_LEVEL_BYTES,
     P_BYTES,
     Shares,
     direct_bytes,
@@ -136,6 +138,7 @@ from atmosgw.sample.engine import (
     blend_linear,
     check_time,
     node_stencils,
+    pair_limit,
     pair_sum,
     prepare_plan,
     require_gridded,
@@ -392,7 +395,7 @@ def _build_part(flat, index, field, nodes, extent_sigma, fixed_mask, shares,
     chunk = max(1, shares.work // start if batch_points is None
                 else int(batch_points) // points_per)
     builder = _build_chunk_columns if column else _build_chunk
-    with field.limit_cache(shares.cache):
+    with field.limit_cache(shares.cache, shares.block):
         for t in np.unique(step[step >= 0]):
             time_index = None if field.times is None else int(t)
             in_step = step == t
@@ -464,10 +467,10 @@ def _point_rows(field, where, lon0, lat0, p0, block, time_index, acc):
     if rows.size:
         cells = levs[rows] * acc["n_cols"] + cols[rows][:, :, None]
         data = wb[rows][:, :, None] * wl[rows]
-        keep = data > 0
+        keep = data != 0
         ids = np.broadcast_to(where[rows][:, None, None], data.shape)
         acc["pt"].append((ids[keep], cells[keep], data[keep]))
-    dependent = ~field.vertical.independent(p0) & (wb.sum(axis=1) > 0)
+    dependent = ~field.vertical.independent(p0) & (wb != 0).any(axis=1)
     acc["point_dependent"][where] = dependent
     if dependent.any():
         _record_columns(acc, time_index, cols[dependent].reshape(-1))
@@ -483,8 +486,8 @@ def _build_chunk(field, template, where, lat0, lon0, p0, az, time_index, shares,
     """Classify and store the rows of one chunk of measurements (fixed levels)."""
     kind, on_frac, val_frac = (acc[k] for k in ("kind", "on_frac", "val_frac"))
     nx, ny, nz = template.nodes
-    _check_work(factored_bytes(where.size, nx * ny, nz), shares)
-    budget = max(1, shares.work // P_BYTES)
+    used = factored_bytes(where.size, nx * ny, nz)
+    _check_work(used, shares)
     centre = np.asarray(field.pressure_in_range(p0))
     stencils = node_stencils(field, template, lat0, lon0, p0, az)
     h, v, sum_h, sum_v = separable_weights(field, template, stencils)
@@ -494,7 +497,7 @@ def _build_chunk(field, template, where, lat0, lon0, p0, az, time_index, shares,
     bad = np.zeros(where.size, dtype=bool)
     if fixed_mask is not None:
         invalid = pair_sum(h, v, lambda wh, wv, k, c: (~fixed_mask[k, c]).astype(float),
-                           budget)
+                           pair_limit(h, v, used, shares))
         bad = invalid > 0
     clean = ~bad
     usable = clean & support & centre
@@ -512,8 +515,13 @@ def _build_chunk(field, template, where, lat0, lon0, p0, az, time_index, shares,
 
     # rows touching an invalid cell: decide node by node
     rows = np.flatnonzero(bad)
-    nh = stencils["cols"].shape[1]
-    sub = max(1, int(shares.work) // (nh * nz * 8))
+    # the arrays of one row are about NODE_LEVEL_BYTES per node (nh nz); the
+    # batch's own stencils are still held, so a row that does not fit raises
+    # for the caller to halve the batch or name the budget
+    per_row = NODE_LEVEL_BYTES * nx * ny * nz
+    if rows.size:
+        _check_work(used + per_row, shares)
+    sub = max(1, int((shares.work - used) // per_row))
     for start in range(0, rows.size, sub):
         part = rows[start:start + sub]
         _node_level(field, template, stencils, part, where, centre, fixed_mask,
@@ -538,8 +546,8 @@ def _node_level(field, template, st, part, where, centre, fixed_mask, acc):
     for a in range(4):
         for b in range(2):
             w = wb[:, :, a][:, :, None] * wl[:, :, b][:, None, :]
-            bad |= (w > 0) & ~fixed_mask[levs[:, :, b][:, None, :],
-                                          cols[:, :, a][:, :, None]]
+            bad |= (w != 0) & ~fixed_mask[levs[:, :, b][:, None, :],
+                                           cols[:, :, a][:, :, None]]
     keep = on_h[:, :, None] & on_v[:, None, :] & ~bad
     weights = template.horizontal_weights()[None, :, None] * template.wz[None, None, :]
     node_w = weights * keep
@@ -563,22 +571,23 @@ def _node_level(field, template, st, part, where, centre, fixed_mask, acc):
     rows = np.flatnonzero(ok & ~separable)
     if rows.size:
         coef = node_w[rows] / total[rows][:, None, None]
-        r_all, c_all, d_all = [], [], []
-        shape = coef.shape
-        row_id = np.broadcast_to(np.arange(rows.size)[:, None, None], shape)
+        del node_w, bad, keep
+        matrix = None
+        wb_r, wl_r = wb[rows], wl[rows]
+        cols_r, levs_r = cols[rows], levs[rows]
         for a in range(4):
             for b in range(2):
-                w = (coef * wb[rows][:, :, a][:, :, None]
-                     * wl[rows][:, :, b][:, None, :])
-                cell = (levs[rows][:, :, b][:, None, :] * n_cols
-                        + cols[rows][:, :, a][:, :, None])
-                nonzero = w > 0
-                r_all.append(row_id[nonzero])
-                c_all.append(np.broadcast_to(cell, shape)[nonzero])
-                d_all.append(w[nonzero])
-        matrix = sp.csr_matrix((np.concatenate(d_all),
-                                (np.concatenate(r_all), np.concatenate(c_all))),
-                               shape=(rows.size, n_levs * n_cols))
+                # one of the eight (column, level) corners at a time, summed into
+                # the sparse matrix at once: no list of entries is kept
+                w = (coef * wb_r[:, :, a][:, :, None] * wl_r[:, :, b][:, None, :])
+                r_idx, n_idx, j_idx = np.nonzero(w != 0)
+                cell = levs_r[r_idx, j_idx, b] * n_cols + cols_r[r_idx, n_idx, a]
+                part_matrix = sp.csr_matrix(
+                    (w[r_idx, n_idx, j_idx], (r_idx, cell)),
+                    shape=(rows.size, n_levs * n_cols))
+                del w, r_idx, n_idx, j_idx, cell
+                matrix = part_matrix if matrix is None else matrix + part_matrix
+        matrix.sum_duplicates()
         acc["w"].append(matrix)
         acc["exc"].append(ids[rows])
         kind[ids[rows]] = EXCEPTION
@@ -612,9 +621,9 @@ def _build_chunk_columns(field, template, where, lat0, lon0, p0, az, time_index,
     pair_ok = cb.sup.copy()
     if fixed_mask is not None:
         pair_ok &= (fixed_mask[cb.levs[..., 0], cb.u_col[:, None]]
-                    | ~(cb.wl[..., 0] > 0))
+                    | (cb.wl[..., 0] == 0))
         pair_ok &= (fixed_mask[cb.levs[..., 1], cb.u_col[:, None]]
-                    | ~(cb.wl[..., 1] > 0))
+                    | (cb.wl[..., 1] == 0))
     ok_ext = np.vstack([pair_ok, np.ones((1, nz), dtype=bool)])
     keep = cb.on_h[:, :, None] & cb.on_v[:, None, :]
     for a in range(4):
@@ -627,13 +636,13 @@ def _build_chunk_columns(field, template, where, lat0, lon0, p0, az, time_index,
 
     # dependence on the surface pressure
     nfix = getattr(field.vertical, "n_fixed", 0)
-    dep = (~field.vertical.independent(pressure) & (node_v > 0)).any(axis=1)
+    dep = (~field.vertical.independent(pressure) & (node_v != 0)).any(axis=1)
     dep |= ~field.vertical.independent(p0)
     first = np.searchsorted(cb.u_meas, np.arange(m))
     first = np.minimum(first, max(n_pairs - 1, 0))
     use_v = keep.any(axis=1)
     if n_pairs:
-        touch = ((cb.levs[first] >= nfix) & (cb.wl[first] > 0)
+        touch = ((cb.levs[first] >= nfix) & (cb.wl[first] != 0)
                  & use_v[:, :, None]).any(axis=(1, 2))
         dep |= touch & usable
     acc["dependent"][where] = dep
@@ -695,7 +704,7 @@ def _sparse_rows(field, template, cb, keep, node_h, node_v, total, rows, n_cols,
     for b in range(2):
         data = coef * cb.wl[chosen][..., b]
         cells = cb.levs[chosen][..., b] * n_cols + cb.u_col[chosen][:, None]
-        nonzero = data > 0
+        nonzero = data != 0
         r_all.append(np.broadcast_to(pair_local[chosen][:, None], data.shape)[nonzero])
         c_all.append(cells[nonzero])
         d_all.append(data[nonzero])
@@ -720,30 +729,33 @@ def _apply_part(table, field, flat, shares, batch_points):
                 else int(batch_points))
     cell_limit = max(1, shares.work // C_BYTES if batch_points is None
                      else int(batch_points))
-    with field.limit_cache(shares.cache):
+    with field.limit_cache(shares.cache, shares.block):
         for t in np.unique(table.step[table.step >= 0]):
             time_index = None if field.times is None else int(t)
             _check_identity(table, field, int(t), time_index)
             rows = np.flatnonzero(table.step[table.separable_index] == t)
+            # the rows of a batch are copied out of the table (never a whole
+            # step's rows at once: the table is not part of the budget)
             if rows.size:
-                h, v = table.h[rows], table.v[rows]
-                counts = np.diff(h.indptr) * np.diff(v.indptr)
+                counts = (np.diff(table.h.indptr)[rows]
+                          * np.diff(table.v.indptr)[rows])
                 out["temperature"][table.separable_index[rows]] = _by_rows(
                     rows.size, counts, limit, shares,
-                    lambda a, b: _separable_rows(h[a:b], v[a:b], field,
-                                                 time_index, shares, limit))
+                    lambda a, b: _separable_rows(
+                        table.h[rows[a:b]], table.v[rows[a:b]], field, time_index,
+                        shares, limit))
             rows = np.flatnonzero(table.step[table.exception_index] == t)
             if rows.size:
-                w = table.w[rows]
                 out["temperature"][table.exception_index[rows]] = _by_rows(
-                    rows.size, np.diff(w.indptr), cell_limit, shares,
-                    lambda a, b: _cell_rows(w[a:b], field, time_index, shares))
+                    rows.size, np.diff(table.w.indptr)[rows], cell_limit, shares,
+                    lambda a, b: _cell_rows(table.w[rows[a:b]], field, time_index,
+                                            shares))
             ids = np.flatnonzero((table.step == t) & table.point_on)
             if ids.size:
-                pw = table.point_w[ids]
                 out["temperature_point"][ids] = _by_rows(
-                    ids.size, np.diff(pw.indptr), cell_limit, shares,
-                    lambda a, b: _cell_rows(pw[a:b], field, time_index, shares))
+                    ids.size, np.diff(table.point_w.indptr)[ids], cell_limit, shares,
+                    lambda a, b: _cell_rows(table.point_w[ids[a:b]], field,
+                                            time_index, shares))
         # a NaN value under a stored weight: the direct route, for those rows
         sampled = np.concatenate([table.separable_index, table.exception_index])
         redo = sampled[np.isnan(out["temperature"][sampled])]

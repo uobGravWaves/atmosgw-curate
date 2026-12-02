@@ -45,7 +45,13 @@ direct (column-dependent) the same, plus U_BYTES u nz
 factored (fixed levels)   m (S_BYTES nh + Z_FACTORED_BYTES nz)
 factored (column-dep.)    m S_BYTES nh + U_BYTES u nz
 table apply, per pair     P_BYTES per (horizontal, vertical) entry pair
+node level (fixed mask)   NODE_LEVEL_BYTES nh nz per row decided node by node
 ========================  ===================================================
+
+The entry-pair sums of the factored route and the table build use what is
+left of ``work`` after the batch's own estimate (at least one row, which must
+fit); a factored measurement that falls back to the direct route is redone in
+runs sized by the direct estimate.
 
 Origin
 ------
@@ -68,6 +74,7 @@ Usage
 Change log
 ----------
 2026/12/02 [Claude] first version
+2026/12/02 [Claude] NODE_LEVEL_BYTES for rows decided node by node
 """
 
 DEFAULT_MEMORY_BUDGET = 1 << 30
@@ -79,6 +86,7 @@ U_BYTES = 120  # per (pair, vertical node) on a column-dependent field
 S_BYTES = 300  # per horizontal node of the factored route (stencils, CSR)
 P_BYTES = 200  # per entry pair in the table apply
 Z_FACTORED_BYTES = 400  # per vertical node of the factored route
+NODE_LEVEL_BYTES = 150  # per node of a row decided node by node (fixed mask)
 C_BYTES = 120  # per stored cell of an exception or centre row in the table apply
 
 

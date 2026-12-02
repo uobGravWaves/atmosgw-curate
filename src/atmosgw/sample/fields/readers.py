@@ -75,7 +75,7 @@ two end levels of the 57 or 124 (a quirk, ``docs/quirks.md``).
 Origin
 ------
 New code. The coefficient table is copied from ``ecmwf_prs_v3.m`` (the group's
-MatlabFunctions, 2021, Corwin J. Wright); the file layouts and the "matlab"
+MatlabFunctions repository, 2021); the file layouts and the "matlab"
 mode follow ``load_era5.m``, ``load_jawara.m``, ``load_jra3q.m`` and
 ``load_merra2.m`` of Model-Sampling.
 
@@ -97,6 +97,7 @@ Usage
 Change log
 ----------
 2026/12/02 [Claude] first version
+2026/12/02 [Claude] check the units of the level and PL variables; no personal name
 """
 
 import re
@@ -114,6 +115,9 @@ _DATA = Path(__file__).parent / "data"
 _FOLDERS = {"era5": ("ERA5", ""), "jawara": ("JAWARA", "regular"),
             "jra3q": ("JRA-3Q", "regular"), "merra2": ("MERRA2", "")}
 _UNITS = {"seconds": 1.0, "minutes": 60.0, "hours": 3600.0, "days": 86400.0}
+_HPA = ("hpa", "millibar", "millibars", "mbar", "mb")
+_PA = ("pa", "pascal", "pascals")
+_PRESSURE_UNITS = {1.0: _HPA, 0.01: _PA}  # by the factor to hPa
 
 
 class ConcatTime:
@@ -239,6 +243,8 @@ def open_merra2(time_range, *, path=None):
     datasets = [s["ds"] for s in sources]
     values = ConcatTime([_variable(ds, "T") for ds in datasets], first, stop)
     pressure = ConcatTime([_variable(ds, "PL") for ds in datasets], first, stop)
+    for ds in datasets:
+        _check_pressure_units(ds["PL"], _PA, ds.filepath())
     times = np.concatenate([s["times"] for s in sources])[first:stop]
     field = GriddedField(_coordinate(datasets, "lon"), _coordinate(datasets, "lat"),
                          None, values, times, axes=("time", "level", "latitude",
@@ -427,6 +433,16 @@ def _steps(sources, time_range):
     return start, stop
 
 
+def _check_pressure_units(var, accepted, file):
+    """Refuse a pressure variable whose ``units`` attribute is not one of
+    ``accepted`` (lower case); a variable without the attribute is taken as
+    the layout's unit."""
+    units = getattr(var, "units", None)
+    if units is not None and str(units).strip().lower() not in accepted:
+        raise ValueError(f"{file}: {var.name!r} has units {units!r}; expected one "
+                         f"of {sorted(accepted)}.")
+
+
 def _variable(ds, name):
     if name not in ds.variables:
         raise ValueError(f"{ds.filepath()} has no variable {name!r}; it has "
@@ -462,6 +478,8 @@ def _pressure_levels(name, root, time_range, file_of, level_name, to_hpa,
     first, stop = _steps(sources, time_range)
     datasets = [s["ds"] for s in sources]
     var = [_variable(ds, "t") for ds in datasets]
+    for ds in datasets:
+        _check_pressure_units(ds[level_name], _PRESSURE_UNITS[to_hpa], ds.filepath())
     pressure = _coordinate(datasets, level_name) * to_hpa
     if matlab_levels:
         order = np.argsort(pressure, kind="stable")

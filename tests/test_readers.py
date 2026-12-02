@@ -12,6 +12,7 @@ Tolerances:
 - hybrid pressures against a + b ps written out in the test: 1e-9 relative.
 """
 
+import netCDF4
 import numpy as np
 import pytest
 import xarray as xr
@@ -213,6 +214,31 @@ def test_pressure_level_readers_drop_dead_levels_and_match_matlab_levels(tmp_pat
                         matlab_levels=True)
         np.testing.assert_allclose(matlab.pressure, np.sort(levels_hpa)[1:-1],
                                    rtol=1e-6)
+
+
+def _set_units(file, name, units):
+    with netCDF4.Dataset(file, "a") as ds:
+        ds[name].units = units
+
+
+def test_pressure_units_are_checked(tmp_path):
+    levels_hpa = np.array([500.0, 50.0, 5.0, 0.5, 0.05, 1e-6])
+    for day in (DAY1, DAY2):
+        folder = tmp_path / "2007"
+        folder.mkdir(exist_ok=True)
+        write_pressure_levels(folder / f"jra3q_t_{str(day).replace('-', '')}.nc", day,
+                              "jra3q", [0, 6, 12, 18], levels_hpa, 100.0, "pressure")
+    when = (np.datetime64("2007-01-01T20:00"),) * 2
+    for day in ("20070101", "20070102"):
+        _set_units(tmp_path / "2007" / f"jra3q_t_{day}.nc", "pressure", "Pa")
+    field = open_jra3q(when, path=tmp_path)  # accepted
+    assert field.pressure.max() == pytest.approx(500.0)
+    for ds in field._open_files:  # release the files before changing them
+        ds.close()
+    for day in ("20070101", "20070102"):
+        _set_units(tmp_path / "2007" / f"jra3q_t_{day}.nc", "pressure", "hPa")
+    with pytest.raises(ValueError, match="units 'hPa'"):  # values are in Pa
+        open_jra3q(when, path=tmp_path)
 
 
 def test_merra2_stored_pressure_and_the_fill_value(tmp_path):

@@ -42,8 +42,11 @@ time_index, with_values)`` -> ``BlockRequest`` (the ranges and bytes of the
 smallest block covering the stencils of the ``(lon, lat, pressure)`` arrays in
 ``points``; None for fields that have no blocks). A small cache keeps the most
 recent blocks (``limit_cache(nbytes)`` bounds it; the sampling functions set it
-from ``memory_budget``). ``values(time_index)`` reads a WHOLE time step as
-float array (level, column): for small fields and tests only.
+from ``memory_budget``). Blocks are copies made when read, and the cache lasts
+between sampling calls: after changing a backing array in place, call
+``clear_cache()``, or later calls may use the values read before the change.
+``values(time_index)`` reads a WHOLE time step as float array (level, column):
+for small fields and tests only.
 
 Methods: ``horizontal_stencil(lon, lat)`` -> ``(columns [..., 4], weights
 [..., 4], on_grid)``, columns indexing the flattened (latitude ascending,
@@ -112,6 +115,7 @@ Change log
 ----------
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] lazy blocks, stored axes, hybrid and stored-pressure levels
+2026/12/02 [Claude] NaN surface pressure keeps the b == 0 levels; bounded level scan
 """
 
 import hashlib
@@ -238,6 +242,7 @@ class GriddedField(Field):
         self._aux_itemsize = 8
         self._setup_vertical(vertical, times is not None)
         self.column_dependent = bool(vertical.varies)
+        self._hull_limit = None
         self._cache = BlockCache()
         self._cache.set_limit(DEFAULT_CACHE_BYTES)
         self._memo = {}  # single-entry memos: surface pressure hull, level bounds
@@ -381,14 +386,20 @@ class GriddedField(Field):
         return int(time_index)
 
     @contextmanager
-    def limit_cache(self, nbytes):
-        """Bound the block cache to ``nbytes`` while the context is open."""
-        before = self._cache.limit
+    def limit_cache(self, nbytes, hull_limit=None):
+        """Bound the block cache to ``nbytes`` while the context is open, and
+        (``hull_limit``, bytes) the surface-pressure or pressure area a request
+        may read to find its levels: a request whose columns cover more than that
+        is not scanned but asked for all levels, which the caller's block share
+        then refuses (it would otherwise read an unbounded area first)."""
+        before = (self._cache.limit, self._hull_limit)
         self._cache.set_limit(nbytes)
+        self._hull_limit = hull_limit
         try:
             yield self
         finally:
-            self._cache.set_limit(before)
+            self._cache.set_limit(before[0])
+            self._hull_limit = before[1]
 
     def clear_cache(self):
         """Forget the cached blocks."""
@@ -450,7 +461,10 @@ class GriddedField(Field):
         if isinstance(vertical, HybridLevels):
             ps = self._surface(t, lat_range, lon_range)
             if not np.isfinite(ps).any():
-                return None
+                # only the levels with b == 0 exist; the others bracket nothing
+                low, high = vertical.level_bounds(0.0, 0.0)
+                fixed = vertical.b == 0
+                return np.where(fixed, low, np.inf), np.where(fixed, high, np.inf)
             return vertical.level_bounds(np.nanmin(ps), np.nanmax(ps))
         key = ("bounds", t, tuple(lat_range), tuple(lon_range))
         if self._memo.get("bounds", (None,))[0] != key:
@@ -473,8 +487,7 @@ class GriddedField(Field):
         if not p_lo <= p_hi:  # no usable pressure
             return 0, 2
         bounds = self._level_bounds(t, lat_range, lon_range)
-        if bounds is None or not (np.isfinite(bounds[0]).all()
-                                  and np.isfinite(bounds[1]).all()):
+        if bounds is None or np.isnan(bounds[0]).any() or np.isnan(bounds[1]).any():
             return 0, n
         low, high = bounds
         k0 = max(int(np.sum(high < p_lo)) - 1, 0)
@@ -527,8 +540,12 @@ class GriddedField(Field):
             lon_range = cyclic_range(c % n_lon, n_lon, self.periodic)
         else:
             lat_range, lon_range = (0, 1), (0, 1)
+        cells = (lat_range[1] - lat_range[0]) * lon_range[1]
         if self.vertical.varies and not explicit_levels:
-            level_range = self._level_range(t, lat_range, lon_range, p_lo, p_hi)
+            if self._hull_limit is not None and cells * 8 > self._hull_limit:
+                level_range = (0, self._n_lev)  # too wide to scan: the share says no
+            else:
+                level_range = self._level_range(t, lat_range, lon_range, p_lo, p_hi)
         else:
             level_range = (lev_lo, lev_hi) if lev_hi > lev_lo else (0, 2)
         level_range = (level_range[0], max(level_range[1], level_range[0] + 1))
@@ -603,7 +620,7 @@ class GriddedField(Field):
                 weight = w_h[..., c] * w_v[..., k]
                 v = block.gather(levels[..., k], columns[..., c])
                 missing = np.isnan(v)
-                bad |= missing & (weight > 0)
+                bad |= missing & (weight != 0)
                 v[missing] = 0.0
                 total += v * weight
         on = np.broadcast_to(on_h & on_v, shape)
@@ -624,10 +641,10 @@ class GriddedField(Field):
         v0 = block.gather(levs[..., 0], cols)
         v1 = block.gather(levs[..., 1], cols)
         w0, w1 = wl[..., 0], wl[..., 1]
-        bad = (np.isnan(v0) & (w0 > 0)) | (np.isnan(v1) & (w1 > 0))
+        bad = (np.isnan(v0) & (w0 != 0)) | (np.isnan(v1) & (w1 != 0))
         column_value = (np.where(np.isnan(v0), 0.0, v0) * w0
                         + np.where(np.isnan(v1), 0.0, v1) * w1)
-        used = wb > 0
+        used = wb != 0
         total = np.sum(wb * column_value, axis=1)
         ok = supported & ~np.any(used & bad, axis=1)
         value = np.where(on & ok, total, np.nan)
@@ -661,7 +678,7 @@ class GriddedField(Field):
         w1 = w1[:, 0]
         levs = np.stack([k, k + 1], axis=-1).reshape(n, 4, 2)
         wl = np.stack([1.0 - w1, w1], axis=-1).reshape(n, 4, 2)
-        supported = np.all((wb <= 0) | sup[:, 0].reshape(n, 4), axis=1)
+        supported = np.all((wb == 0) | sup[:, 0].reshape(n, 4), axis=1)
         with np.errstate(invalid="ignore"):
             on_v = np.isfinite(p) & (p > 0) & self.pressure_in_range(p)
         return cols, wb, levs, wl, on_h & on_v, supported
@@ -676,7 +693,7 @@ class GriddedField(Field):
         m, nz = pressure.shape
         n_cols = self.longitude.size * self.latitude.size
         cols, wb, on_h = self.horizontal_stencil(lon, lat)
-        used = wb > 0
+        used = wb != 0
         key = (np.arange(m, dtype=np.int64)[:, None, None] * n_cols + cols)[used]
         unique, inverse = np.unique(key, return_inverse=True)
         n_pairs = unique.size
@@ -698,7 +715,7 @@ class GriddedField(Field):
         v0 = block.gather(cb.levs[..., 0], cb.u_col[:, None])
         v1 = block.gather(cb.levs[..., 1], cb.u_col[:, None])
         w0, w1 = cb.wl[..., 0], cb.wl[..., 1]
-        bad = (np.isnan(v0) & (w0 > 0)) | (np.isnan(v1) & (w1 > 0))
+        bad = (np.isnan(v0) & (w0 != 0)) | (np.isnan(v1) & (w1 != 0))
         column_value = (np.where(np.isnan(v0), 0.0, v0) * w0
                         + np.where(np.isnan(v1), 0.0, v1) * w1)
         # a last row for the entries without a column (zero weight)
@@ -764,25 +781,29 @@ def column_brackets(pressure, p):
     with np.errstate(invalid="ignore", divide="ignore"):
         log_levels = np.log(pressure)
         q = np.log(np.where(p > 0, p, np.nan))
-    finite = np.isfinite(log_levels).all(axis=1)  # a missing surface pressure
-    if not finite.all():
-        log_levels = np.where(finite[:, None], log_levels,
-                              np.log(np.arange(1.0, n + 1)))
-    if n < 2 or not np.all(np.diff(log_levels, axis=1) > 0):
+    # only the leading run of finite levels of a column counts (a missing surface
+    # pressure leaves the levels with b == 0, at the top, and nothing below)
+    lead = np.cumprod(np.isfinite(log_levels), axis=1).astype(bool)
+    n_lead = lead.sum(axis=1)
+    use = np.where(lead, log_levels, np.inf)
+    steps = np.where(lead[:, 1:],
+                     np.diff(np.where(lead, log_levels, 0.0), axis=1), 1.0)
+    if n < 2 or not np.all(steps > 0):
         raise ValueError("the level pressures must increase with level index "
                          "in every column used (and the block needs at least 2 "
                          "levels).")
-    sup = np.isfinite(q) & (q >= log_levels[:, :1] - _TOL_LOG_P) \
-        & (q <= log_levels[:, -1:] + _TOL_LOG_P) & finite[:, None]
+    rows = np.arange(pressure.shape[0])[:, None]
+    last = use[np.arange(pressure.shape[0]), np.maximum(n_lead - 1, 0)][:, None]
+    sup = np.isfinite(q) & (n_lead > 0)[:, None] & (q >= use[:, :1] - _TOL_LOG_P) \
+        & (q <= last + _TOL_LOG_P)
     count = np.zeros(p.shape, dtype=np.int64)
     for level in range(n):
-        count += log_levels[:, level:level + 1] <= q
+        count += use[:, level:level + 1] <= q
     k = np.clip(count - 1, 0, n - 2)
-    rows = np.arange(pressure.shape[0])[:, None]
-    low, high = log_levels[rows, k], log_levels[rows, k + 1]
+    low, high = use[rows, k], use[rows, k + 1]
     with np.errstate(invalid="ignore"):
         w = np.clip((q - low) / (high - low), 0.0, 1.0)
-    return k, np.where(sup, w, 0.0), sup
+    return k, np.where(sup, np.nan_to_num(w), 0.0), sup
 
 
 def _axis_names(axes, leading, what, who, level=True):
