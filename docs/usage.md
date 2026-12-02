@@ -142,6 +142,43 @@ field = GriddedField.from_dataset(xr.open_dataset(path))  # nothing is read yet
 sampled = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/1", memory_budget=2 * 2**30)
 ```
 
+## Reading model files
+
+`open_model(name, time_range, *, path=None, **options)` (or `open_era5`, `open_jawara`, `open_jra3q`, `open_merra2`) opens daily model files lazily as a `GriddedField`. `time_range` is `(first, last)` (datetime64) of the observations: the field has the model steps that bracket them, across the daily files (the first step of the following day, and the last of the previous day when it exists, are included). A missing day raises `FileNotFoundError` listing the paths looked for. The folder is `path`, else the dataset's folder in the `atmosgw-curate` settings (`atmosgw.curate.paths.dataset_dir(name)`, if you added one under `[datasets.<name>]`), else the data root `data_dir` of those settings plus `ERA5`, `JAWARA/regular`, `JRA-3Q/regular` or `MERRA2`. Nothing is read when a file is opened but its coordinates and times (and, for JAWARA and JRA-3Q, one step of each level to find levels that are entirely missing); values come in blocks within `memory_budget`.
+
+```python
+import numpy as np
+from atmosgw.sample import open_era5, open_jawara, open_jra3q, open_merra2, sample_model
+
+span = (obs["time"].values.min(), obs["time"].values.max())
+era5 = open_era5(span)                        # 137 model levels, real surface pressure (lnsp)
+era5_matlab = open_era5(span, surface_pressure="matlab")  # the MATLAB loader's fixed axis
+wind = open_era5(span, variable="u")          # same grid: a weight table can be reused
+jawara = open_jawara(span)                    # hPa levels, hourly; matlab_levels=True drops the end levels
+jra3q = open_jra3q(span)                      # Pa levels converted to hPa, 6-hourly
+merra2 = open_merra2(span)                    # 72 model levels with the file's own pressure PL
+sampled = sample_model(obs, era5, "HIRDLS-TEMPERATURE-gaussian/1")
+```
+
+- **ERA5** (`era5_YYYYdDDD.nc`): both layouts of the group's archive are read, old (`time`, `level`; packed shorts) and new (`valid_time`, `model_level`; floats), also in one range. Full-level pressure is the mean of the two half-level pressures A + B ps (coefficients in `fields/data/ecmwf_l137.txt`). A file without `lnsp` raises an error that suggests `surface_pressure="matlab"`. With `"matlab"` the levels are fixed, at the MATLAB loader's ln ps = 11.06059 (636 hPa), and `as_matlab_model(field)` returns the arrays in the loader's layout (`Lon` wrapped and padded, `Lat`, `Prs`, `Time` as datenum, `T` [time, lon, lat, prs]) for the matching mode: `matlab.prepare_model(m["Lon"], m["Lat"], m["Prs"], m["Time"], m["T"])`.
+- **JAWARA, JRA-3Q**: all levels are kept, except those that are entirely missing at the first step (named in `field.description`); the MATLAB loaders drop the top and bottom level, which `matlab_levels=True` reproduces (`docs/quirks.md`).
+- **MERRA-2**: a `StoredPressure` field using the file's `PL`; the `T` and `PL` fill value 1e15 becomes NaN.
+- Every field has `description` and `files` saying what was opened.
+
+For your own regular gridded dataset use `from_dataset`. Names of the dimensions are arguments; the variable stays on disk:
+
+```python
+import xarray as xr
+from atmosgw.sample import from_dataset, sample_model
+
+ds = xr.open_dataset("my_model.nc")   # temperature(time, plev, lat, lon), plev in hPa
+field = from_dataset(ds, "temperature", time="time", level="plev",
+                     latitude="lat", longitude="lon")
+# model levels with a pressure variable stored like the temperature:
+# from_dataset(ds, "T", vertical=StoredPressure(ds["P"]), level="lev", ...)
+sampled = sample_model(obs, field, "SABER-TEMPERATURE-gaussian/1")
+```
+
 ## Hybrid levels and stored pressure
 
 When the pressure of a level depends on the column, give the field its vertical coordinate:

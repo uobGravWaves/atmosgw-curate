@@ -24,8 +24,15 @@ from atmosgw.sample.fields import (
     HybridLevels,
     PlaneWave,
     StoredPressure,
+    as_matlab_model,
     field_on_grid,
+    from_dataset,
     gaussian_response,
+    open_era5,
+    open_jawara,
+    open_jra3q,
+    open_merra2,
+    open_model,
     synthetic_field,
 )
 from atmosgw.sample.geometry import fwhm_to_sigma, place_nodes
@@ -43,10 +50,11 @@ from atmosgw.sample.weights import (
 __all__ = [
     "DEFAULT_MEMORY_BUDGET", "DEFAULT_NODES", "GriddedField", "HybridLevels",
     "MemoryBudgetError", "PlaneWave", "StoredPressure", "WeightTable", "__version__",
-    "apply_weights", "build_weights", "check_plan", "field_on_grid",
-    "find_characterisation", "fwhm_to_sigma", "gaussian_axis", "gaussian_response",
-    "group_by_template", "linear_time_index", "make_plan", "make_template",
-    "mask_from_field", "matlab", "nearest_time_index", "nodes_required",
-    "place_nodes", "read_characterisation", "sample_direct", "sample_factored",
-    "sample_model", "synthetic_field", "widths_at",
+    "apply_weights", "as_matlab_model", "build_weights", "check_plan",
+    "field_on_grid", "find_characterisation", "from_dataset", "fwhm_to_sigma",
+    "gaussian_axis", "gaussian_response", "group_by_template", "linear_time_index",
+    "make_plan", "make_template", "mask_from_field", "matlab", "nearest_time_index",
+    "nodes_required", "open_era5", "open_jawara", "open_jra3q", "open_merra2",
+    "open_model", "place_nodes", "read_characterisation", "sample_direct",
+    "sample_factored", "sample_model", "synthetic_field", "widths_at",
 ]

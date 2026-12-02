@@ -156,7 +156,7 @@ class Hyperslab:
                     raw = _pick(raw, stored[axis][0] - stored[axis][1],
                                 internal.index(axis))
             parts.append(raw)
-        out = parts[0] if len(parts) == 1 else np.concatenate(parts, axis=2)
+        out = parts[0] if len(parts) == 1 else np.concatenate(parts, axis=-1)
         return out if "level" in names else out[None]
 
 

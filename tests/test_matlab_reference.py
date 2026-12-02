@@ -16,8 +16,10 @@ The files are then used WITHOUT the SHA-256 check (a note says so).
 A full comparison is slow (one measurement at a time, about 16 measurements
 per second on the (10, 0.5, 1/80) grid: 14,190 measurements took 15 minutes),
 so the test compares every ``STRIDE``-th profile with all its
-levels (so every instrument and level is covered); set
-``ATMOSGW_SAMPLE_REFERENCE_STRIDE=1`` for every measurement. Statistics per
+levels (so every instrument and level is covered). The default stride is 100
+(about two minutes for both files; it was 10, about 18 minutes); set
+``ATMOSGW_SAMPLE_REFERENCE_STRIDE`` (10, or 1 for every measurement) for a
+fuller run. Statistics per
 instrument and model case are printed (run with ``-s``) and recorded.
 
 Tolerances: the NaN pattern, status codes and model steps must be identical;
@@ -42,7 +44,7 @@ ERA5_SHA256 = "cbd15e02aea74fe520af5120b24dcbdd5e832fa1740f6c0554cdd4599f40b88d"
 FILES = {"synthetic": ("sampler_reference_synthetic.mat", SYNTHETIC_SHA256),
          "era5": ("sampler_reference_era5.mat", ERA5_SHA256)}
 T_TOL, TSIMPLE_TOL = 2e-3, 3e-5
-STRIDE = int(os.environ.get("ATMOSGW_SAMPLE_REFERENCE_STRIDE", "10"))
+STRIDE = int(os.environ.get("ATMOSGW_SAMPLE_REFERENCE_STRIDE", "100"))
 
 
 def _folder():

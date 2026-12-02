@@ -1,0 +1,174 @@
+"""The readers and the sampler on real model files (local data only).
+
+Skipped (a skip is not a pass) if the data folder is not configured or the
+files are absent. Each test caps its address space at 8 GiB while it runs
+(``matlab_compare.limit_memory``, put back afterwards), opens the files lazily
+and uses every 20th profile of 2007-01-01 (every 40th for MERRA-2, whose 0.5
+degree grid is the slowest) of HIRDLS and SABER (``load_limb_sounders``; HIRDLS
+with ``ViewDirectionAtNominalAltitude``, SABER with ``saber_los=True``).
+
+What is asserted, and why the bounds are what they are (the numbers observed on
+2026-12-02 are printed with ``-s`` and in ``docs/validation.md``):
+
+- the output passes ``atmosgw.curate.data.validate`` and every measurement
+  between 18 and 60 km has a value and ``on_grid_fraction`` 1 (the models' tops
+  are at 0.01 hPa and their bottoms below 10 km);
+- sampled minus point value (the blob's effect): rms below 1 K and largest
+  value below 8 K (observed 0.12-0.17 K rms for HIRDLS and 0.32-0.42 K for
+  SABER, whose blob is much deeper; up to 4.2 K at the steepest gradients),
+  and smooth in height (lag-1 correlation of the difference along the profile
+  above 0.3; observed 0.49 to 0.8: levels are 0.5 km apart and the blob's
+  vertical width 1 to 4 km);
+- the direct, factored and table routes agree on 4 profiles to 1e-4 K, which
+  is the float32 resolution of the stored temperature (observed: identical);
+- nearest and linear time: rms difference below 1.5 K and largest below 12 K
+  (waves moving between model steps 1 to 6 hours apart; the same models have
+  point differences of the order of the wave amplitude, a few K).
+"""
+
+import time
+import warnings
+
+import matlab_compare as mc
+import numpy as np
+import pytest
+from atmosgw.curate import paths
+from atmosgw.curate.data import validate
+from atmosgw.curate.obs import load_limb_sounders
+from builders import make_obs
+from test_routes import characterisation
+
+from atmosgw.sample import make_plan, open_era5, open_model, sample_direct, sample_model
+
+DAY = "2007-01-01"
+CHAR = {"HIRDLS": "HIRDLS-TEMPERATURE-gaussian/1",
+        "SABER": "SABER-TEMPERATURE-gaussian/1"}
+MODELS = {"era5": {}, "era5 matlab": {"surface_pressure": "matlab"}, "jawara": {},
+          "jra3q": {}, "merra2": {}}
+STRIDE = {"merra2": 40}
+
+
+def _need(*files):
+    try:
+        root = paths.local_data_dir()
+    except Exception as error:
+        pytest.skip(f"no data folder: {error}")
+    for file in files:
+        if not (root / file).is_file():
+            pytest.skip(f"{root / file} not found")
+    return root
+
+
+@pytest.fixture(scope="module")
+def capped():
+    previous = mc.limit_memory(8.0)
+    try:
+        yield
+    finally:
+        mc.restore_memory(previous)
+
+
+@pytest.fixture(scope="module")
+def observations(capped):
+    _need("ERA5/2007/era5_2007d001.nc", "ERA5/2007/era5_2007d002.nc",
+          "JAWARA/regular/2007/jawara_t_20070101.nc",
+          "JRA-3Q/regular/2007/jra3q_t_20070101.nc", "MERRA2/2007/merra2_t_2007001.nc")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            return {
+                "HIRDLS": load_limb_sounders(
+                    DAY, "HIRDLS", additional_vars=["ViewDirectionAtNominalAltitude"]),
+                "SABER": load_limb_sounders(DAY, "SABER", saber_los=True)}
+        except Exception as error:  # observation data absent
+            pytest.skip(f"observations not available: {type(error).__name__}: "
+                        f"{str(error)[:100]}")
+
+
+def _subset(obs, stride):
+    return obs.isel(profile=slice(None, None, stride))
+
+
+def _span(obs):
+    return obs["time"].values.min(), obs["time"].values.max()
+
+
+@pytest.mark.parametrize("instrument", ["HIRDLS", "SABER"])
+@pytest.mark.parametrize("model", list(MODELS))
+def test_sampling_real_models(observations, model, instrument, record_property):
+    stride = STRIDE.get(model, 20)
+    obs = _subset(observations[instrument], stride)
+    start = time.time()
+    name = model.split()[0]
+    field = open_model(name, _span(obs), **MODELS[model])
+    kw = {"nodes": (17, 5, 31)}
+    out = sample_model(obs, field, CHAR[instrument], route="auto", **kw)
+    seconds = time.time() - start
+    validate(out, "profile")
+    inner = (out["altitude"].values >= 18.0) & (out["altitude"].values <= 60.0)
+    temperature = out["temperature"].values.astype(np.float64)
+    assert np.isfinite(temperature[inner]).all(), "a measurement has no value"
+    assert (out["on_grid_fraction"].values[inner] >= 1 - 1e-6).all()
+    diff = temperature - out["temperature_point"].values.astype(np.float64)
+    rms = float(np.sqrt(np.nanmean(diff ** 2)))
+    largest = float(np.nanmax(np.abs(diff)))
+    # smoothness: lag-1 correlation of the difference along each profile
+    a, b = diff[:, :-1], diff[:, 1:]
+    good = np.isfinite(a) & np.isfinite(b)
+    corr = float(np.sum(a[good] * b[good]) / np.sqrt(np.sum(a[good] ** 2)
+                                                     * np.sum(b[good] ** 2)))
+    print(f"{model} {instrument}: {obs.sizes['profile']} profiles, {field.times.size} "
+          f"steps, {seconds:.1f} s; blob minus point rms {rms:.3f} K, max "
+          f"{largest:.2f} K, lag-1 correlation {corr:.3f}")
+    for key, value in (("rms", rms), ("max", largest), ("lag1", corr), ("s", seconds)):
+        record_property(f"{model}_{instrument}_{key}", value)
+    assert rms < 1.0 and largest < 8.0 and corr > 0.3
+
+
+@pytest.mark.parametrize("model", ["era5", "jra3q"])
+def test_routes_and_time_interpolation_on_real_models(observations, model):
+    obs = _subset(observations["HIRDLS"], 20)
+    few = obs.isel(profile=slice(0, 4))
+    field = open_model(model, _span(obs))
+    kw = {"nodes": (17, 5, 31)}
+    direct = sample_model(few, field, CHAR["HIRDLS"], route="direct", **kw)
+    factored = sample_model(few, field, CHAR["HIRDLS"], route="factored", **kw)
+    table = sample_model(few, field, CHAR["HIRDLS"], route="table", **kw)
+    diff_f = np.nanmax(np.abs(direct["temperature"].values.astype(np.float64)
+                              - factored["temperature"].values))
+    diff_t = np.nanmax(np.abs(direct["temperature"].values.astype(np.float64)
+                              - table["temperature"].values))
+    # the stored values are float32: compare at its resolution (3e-5 K at 250 K)
+    near = sample_model(obs, field, CHAR["HIRDLS"], route="auto", **kw)
+    lin = sample_model(obs, field, CHAR["HIRDLS"], route="auto", time="linear", **kw)
+    d = lin["temperature"].values.astype(np.float64) - near["temperature"].values
+    inside = np.isfinite(d)
+    rms = float(np.sqrt(np.mean(d[inside] ** 2)))
+    largest = float(np.abs(d[inside]).max())
+    step = np.diff(field.times).astype("timedelta64[h]").max()
+    print(f"{model}: direct-factored {diff_f:.2e} K, direct-table {diff_t:.2e} K "
+          f"(float32 output); nearest vs linear: {inside.mean():.4f} with a value, "
+          f"rms {rms:.3f} K, max {largest:.2f} K, model step {step}")
+    assert diff_f < 1e-4 and diff_t < 1e-4
+    assert inside.mean() > 0.95 and rms < 1.5 and largest < 12.0
+
+
+def test_new_format_era5_on_a_synthetic_track(capped):
+    _need("ERA5/2020/era5_2020d020.nc")
+    when = np.datetime64("2020-01-20T10:00", "us")
+    obs = make_obs(n_profiles=6, spacing_km=200.0, start=(45.0, 10.0),
+                   heights=np.arange(20.0, 60.1, 5.0))
+    obs["time"] = obs["time"] + (when - np.datetime64("2007-01-01T12:00", "us"))
+    plan = make_plan(obs, characterisation(), line_of_sight=np.full(6, 45.0))
+    field = open_era5((when, when + np.timedelta64(100, "s")))
+    assert field.times.size == 2 and "hybrid" in field.description
+    out = sample_direct(plan, field, nodes=(17, 5, 31))
+    t = out["temperature"]
+    print(f"new format 2020-01-20: {field.description}; temperature "
+          f"{np.nanmin(t):.1f} to {np.nanmax(t):.1f} K, on-grid min "
+          f"{np.nanmin(out['on_grid_fraction']):.3f}")
+    assert np.isfinite(t).all() and (out["on_grid_fraction"] > 1 - 1e-9).all()
+    assert 150 < np.nanmin(t) and np.nanmax(t) < 320
+    # temperature falls through the stratosphere at 45 N in January then rises
+    # above the stratopause; the point value is within 3 K of the blob value
+    assert np.abs(t - out["temperature_point"]).max() < 3.0

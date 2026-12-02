@@ -52,6 +52,21 @@ the package stays at 0.x until the first stage is complete and checked.
   each bracketing step with its own vertical geometry (R10); new outputs
   `model_time_before`, `model_time_after`, `model_time_fraction`.
   `"nearest"` stays the default and unchanged.
+- [Claude] Stage 3, part two: model readers `open_model`, `open_era5`,
+  `open_jawara`, `open_jra3q`, `open_merra2` and `from_dataset` (`fields/readers.py`):
+  lazy, spanning daily files, with the L137 coefficients as package data
+  (`fields/data/ecmwf_l137.txt`, nine rows checked against ECMWF's table).
+  ERA5 in both file layouts with the real surface pressure (default) or the
+  MATLAB loader's fixed one (`surface_pressure="matlab"`, `as_matlab_model`);
+  `open_era5(variable="u")` for reuse of a table. Checked on synthetic files in
+  every layout and on 2007-01-01 against HIRDLS and SABER geometry; the ERA5 arrays
+  equal the MATLAB reference's (identical) and the matching mode fed from the reader
+  reproduces its `T` to 7.9e-4 K. Fixed a wrap of the surface-pressure block over
+  the dateline (`Hyperslab.read`). `tests/test_matlab_reference.py` now defaults to
+  every 100th profile (was 10).
+- [Claude] `benchmarks/stage3_benchmark.py` (lazy ERA5, factored route and table
+  reuse on a second variable) and `benchmarks/era5_surface_pressure_difference.py`
+  (real against fixed surface pressure: 10.9 K rms below 12 km, none above 18 km).
 - [Claude] Changed (behaviour change): the provisional default vertical node
   count is 61, was 13. With 13 nodes the default route differed from a converged
   calculation by 0.19 K rms (up to 3.2 K) for MLS on ERA5; 0.007 K rms for HIRDLS
