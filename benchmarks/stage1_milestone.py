@@ -208,7 +208,7 @@ def build_fields(report):
 
 
 def compare_routes(plan, field_one, field_two, report):
-    say("routes (default nodes (33, 9, 13)); times include tracemalloc overhead:")
+    say("routes (default nodes); times include tracemalloc overhead:")
     direct = measure("direct, field one", report, sample_direct, plan, field_one)
     factored = measure("factored, field one", report, sample_factored, plan, field_one)
     table = measure("table build", report, build_weights, plan, field_one)
