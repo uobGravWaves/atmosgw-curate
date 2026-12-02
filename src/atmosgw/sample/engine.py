@@ -29,7 +29,7 @@ for the direct route; a ``GriddedField`` for the factored route (TypeError
 otherwise). Every route needs ``view_zenith_angle`` == 0 at every sampled
 measurement (limb geometry): oblique viewing is not implemented and raises
 NotImplementedError rather than being ignored. ``nodes``: (along, across,
-vertical) odd node counts (provisional default (33, 9, 13)). ``extent_sigma``:
+vertical) odd node counts (provisional default (33, 9, 61)). ``extent_sigma``:
 the blob is cut at +/- this many sigma. ``time``: only "nearest".
 ``batch_points``: at most about this many nodes (direct) or stencil
 entries (factored) are held at once; a single measurement is never split.

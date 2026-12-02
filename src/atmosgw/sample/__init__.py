@@ -6,6 +6,7 @@ a namespace package shared with ``atmosgw-curate``: there is no
 ``atmosgw/__init__.py``.
 """
 
+from atmosgw.sample import matlab
 from atmosgw.sample.characterisation import (
     find_characterisation,
     read_characterisation,
@@ -35,7 +36,7 @@ __all__ = [
     "DEFAULT_NODES", "GriddedField", "PlaneWave", "WeightTable", "__version__",
     "apply_weights", "build_weights", "check_plan", "field_on_grid",
     "find_characterisation", "fwhm_to_sigma", "gaussian_axis", "gaussian_response",
-    "group_by_template", "make_plan", "make_template", "mask_from_field",
+    "group_by_template", "make_plan", "make_template", "mask_from_field", "matlab",
     "nearest_time_index", "nodes_required", "place_nodes", "read_characterisation",
     "sample_direct", "sample_factored", "sample_model", "synthetic_field",
     "widths_at",

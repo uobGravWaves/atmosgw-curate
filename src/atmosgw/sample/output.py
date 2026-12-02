@@ -4,7 +4,8 @@ Sample a model as an instrument would observe it, and return a profile Dataset.
 Inputs and outputs
 ------------------
 ``sample_model(obs, model, characterisation, *, route="direct",
-nodes=DEFAULT_NODES, extent_sigma=4.0, time="nearest", instrument=None)`` -> a
+nodes=DEFAULT_NODES, extent_sigma=4.0, time="nearest", instrument=None,
+mode="default", fine_grid=None, blob_scale=3.0, min_signal=0.97)`` -> a
 "profile" ``xarray.Dataset`` that passes ``atmosgw.curate.data.validate`` and
 goes into ``detrend`` and ``analyse_waves`` unchanged.
 
@@ -21,6 +22,27 @@ goes into ``detrend`` and ``analyse_waves`` unchanged.
   records ``route`` (asked for) and ``route_used``. ``nodes``,
   ``extent_sigma``, ``time``: see ``engine``.
 - ``instrument``: the instrument imitated; default the characterisation's.
+- ``mode``: "default" (the routes above) or "matlab": reproduce what the MATLAB
+  sampler computes (``matlab``), one measurement at a time. It needs a
+  ``GriddedField``; ``route``, ``nodes``, ``extent_sigma`` and ``time`` are
+  ignored; the line of sight uses MATLAB's arithmetic longitude mean
+  (``make_plan(..., lon_mean="arithmetic")``) and the widths MATLAB's
+  sigma = FWHM / 2.355; ``fine_grid`` (km along, km across, decades of
+  pressure; or a key of ``matlab.FINE_GRIDS``; default: the instrument's
+  entry), ``blob_scale`` and ``min_signal`` are MATLAB's ``FineGrid``,
+  ``BlobScale`` and ``MinSignal``. The default fine grid is the one MATLAB's
+  ``instrument_settings.m`` has for a track of the instrument's NAME:
+  (10, 2, 1/80) for an instrument named HIRDLS or SABER, which is what that
+  entry gives to tracks of those names. The merged-limb track generator
+  (``oif_mergedlimb.m``) names its tracks ``limb_regions``, whose entry is
+  (10, 0.5, 1/80), and both large MATLAB references used that grid; to compare
+  with them give ``fine_grid="limb_regions"`` (or ``(10, 0.5, 1/80)``).
+  ``on_grid_fraction`` is NaN (MATLAB has no counterpart) and
+  ``valid_weight_fraction`` is the weight of the kept nodes that had a model
+  value. ``options`` records ``mode``, ``route_used`` ("matlab"),
+  ``fine_grid``, ``blob_scale`` and ``min_signal`` (and the usual
+  ``line_of_sight_rule`` and counts), not ``route``, ``nodes``, ``extent_sigma``
+  or ``time``, which this mode does not use.
 
 The output keeps ``obs``'s profile order, ``latitude``, ``longitude``,
 ``time``, ``altitude``, ``pressure`` (with its flag, origin and uncertainty)
@@ -75,6 +97,7 @@ Usage
 Change log
 ----------
 2026/12/02 [Claude] first version
+2026/12/02 [Claude] mode="matlab" (MATLAB-matching mode)
 """
 
 import json
@@ -86,6 +109,7 @@ from atmosgw.curate import __version__ as curate_version
 from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import FORMATS
 
+from atmosgw.sample import matlab
 from atmosgw.sample.characterisation import read_characterisation
 from atmosgw.sample.engine import sample_direct, sample_factored
 from atmosgw.sample.fields.base import Field
@@ -99,6 +123,7 @@ _OBSERVATION_ATTRS = ("source", "files_read", "files_not_found", "multiple_match
                       "atmosgw_curate_version", "source_versions",
                       "files_without_data")
 ROUTES = ("direct", "factored", "table", "auto")
+MODES = ("default", "matlab")
 # variables of obs that stay true of the sampled data
 _KEEP = ("latitude", "longitude", "time", "altitude", "pressure", "pressure_flag",
          "pressure_uncertainty", "source_profile", "source_file", "original_files",
@@ -112,30 +137,60 @@ except PackageNotFoundError:
 
 def sample_model(obs, model, characterisation, *, route="direct",
                  nodes=DEFAULT_NODES, extent_sigma=4.0, time="nearest",
-                 instrument=None):
-    """Sample a model as the instrument would (see the module docstring)."""
+                 instrument=None, mode="default", fine_grid=None, blob_scale=3.0,
+                 min_signal=0.97):
+    """Sample a model as the instrument would (see the module docstring).
+
+    ``mode="matlab"``: the default ``fine_grid`` for an instrument named HIRDLS or
+    SABER is (10, 2, 1/80), MATLAB's entry for tracks of that name; the merged-limb
+    generator and the two large references use ``limb_regions``, (10, 0.5, 1/80):
+    give ``fine_grid="limb_regions"`` to match them. ``options`` then records only
+    the settings that mode uses (``mode``, ``route_used``, ``fine_grid``,
+    ``blob_scale``, ``min_signal``), not ``route``, ``nodes``, ``extent_sigma`` or
+    ``time``."""
     if route not in ROUTES:
         raise ValueError(f"route is {route!r}; available: {', '.join(ROUTES)}.")
+    if mode not in MODES:
+        raise ValueError(f"mode is {mode!r}; available: {', '.join(MODES)}.")
     if str(obs.attrs.get("product", "")).lower() == "hlos_wind":
         raise ValueError("sample_model samples temperature; the observations are "
                          "an HLOS wind product.")
     char = read_characterisation(characterisation)
     field = model if isinstance(model, Field) else _field_from(model)
-    plan = make_plan(obs, char)
+    if mode == "matlab" and not isinstance(field, GriddedField):
+        raise TypeError("mode='matlab' needs a GriddedField (fixed pressure "
+                        f"levels), not {type(field).__name__}.")
+    plan = make_plan(obs, char, lon_mean="arithmetic" if mode == "matlab"
+                     else "circular")
     check_plan(plan)
     route_used = route
-    if route == "auto":
-        route_used = "factored" if _factored_possible(plan, field) else "direct"
-    kwargs = {"nodes": nodes, "extent_sigma": extent_sigma, "time": time}
-    if route_used == "direct":
-        sampled = sample_direct(plan, field, **kwargs)
-    elif route_used == "factored":
-        sampled = sample_factored(plan, field, **kwargs)
+    matlab_options = {}
+    if mode == "matlab":
+        route_used = "matlab"
+        grid = _matlab_fine_grid(fine_grid, char)
+        sampled = _sample_matlab(plan, field, grid, blob_scale, min_signal)
+        matlab_options = {"fine_grid": [float(v) for v in grid],
+                          "blob_scale": float(blob_scale),
+                          "min_signal": float(min_signal)}
     else:
-        sampled = apply_weights(build_weights(plan, field, **kwargs), field)
-    options = {"route": route, "route_used": route_used,
-               "nodes": [int(n) for n in nodes],
-               "extent_sigma": float(extent_sigma), "time": time,
+        if route == "auto":
+            route_used = "factored" if _factored_possible(plan, field) else "direct"
+        kwargs = {"nodes": nodes, "extent_sigma": extent_sigma, "time": time}
+        if route_used == "direct":
+            sampled = sample_direct(plan, field, **kwargs)
+        elif route_used == "factored":
+            sampled = sample_factored(plan, field, **kwargs)
+        else:
+            sampled = apply_weights(build_weights(plan, field, **kwargs), field)
+    if mode == "matlab":
+        # only the settings this mode used: the route, node counts, extent and time
+        # rule belong to the default mode and are not recorded
+        used = {"mode": mode, "route_used": route_used, **matlab_options}
+    else:
+        used = {"mode": mode, "route": route, "route_used": route_used,
+                "nodes": [int(n) for n in nodes],
+                "extent_sigma": float(extent_sigma), "time": time}
+    options = {**used,
                "line_of_sight_rule": plan.attrs["line_of_sight_rule"],
                "measurements": int(plan["valid"].size),
                "measurements_sampled": int(plan["valid"].values.sum()),
@@ -145,6 +200,47 @@ def sample_model(obs, model, characterisation, *, route="direct",
 
 
 # supporting functions
+
+
+def _matlab_fine_grid(fine_grid, char):
+    """The fine grid of the MATLAB mode: the argument, or the instrument's own
+    entry of ``matlab.FINE_GRIDS`` (``instrument_settings.m``)."""
+    if fine_grid is not None:
+        return matlab.resolve_fine_grid(fine_grid)
+    if char["instrument"] in matlab.FINE_GRIDS:
+        return matlab.FINE_GRIDS[char["instrument"]]
+    raise ValueError(f"mode='matlab' needs fine_grid for instrument "
+                     f"{char['instrument']!r} (MATLAB sets it per track name: "
+                     f"{', '.join(matlab.FINE_GRIDS)}), as (km, km, decades).")
+
+
+def _sample_matlab(plan, field, fine_grid, blob_scale, min_signal):
+    """The plan sampled by the MATLAB mode, as the arrays ``_assemble`` takes."""
+    shape = tuple(plan.sizes[d] for d in PLAN_DIMS)
+    track, weight, _ = matlab.plan_to_track(plan)
+    model = matlab.model_from_field(field)
+    result = matlab.sample_track(track, weight, model, fine_grid=fine_grid,
+                                 blob_scale=blob_scale, min_signal=min_signal)
+    sampled = {"temperature": result["T"].astype(np.float64).reshape(shape),
+               "temperature_point": result["TSimple"].astype(np.float64).reshape(shape),
+               # MATLAB has no counterpart of the on-grid fraction
+               "on_grid_fraction": np.full(shape, np.nan),
+               "valid_weight_fraction": np.where(
+                   result["status"] == 0, result["valid_weight"], np.nan
+               ).astype(np.float64).reshape(shape)}
+    step = result["time_step"].reshape(shape)
+    obs_time = np.asarray(plan["time"].transpose(*PLAN_DIMS).values)
+    if field.times is None:
+        sampled["model_time"] = np.full(shape, np.datetime64("NaT", "us"),
+                                        dtype="datetime64[us]")
+        sampled["model_time_offset_seconds"] = np.full(shape, np.nan)
+    else:
+        model_time = np.where(step >= 0, field.times[np.maximum(step, 0)],
+                              np.datetime64("NaT", "us")).astype("datetime64[us]")
+        sampled["model_time"] = model_time
+        sampled["model_time_offset_seconds"] = (
+            (model_time - obs_time) / np.timedelta64(1, "us") / 1e6)
+    return sampled
 
 
 def _factored_possible(plan, field):

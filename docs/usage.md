@@ -107,9 +107,33 @@ amplitude kept by the 1 km blob: 0.958 (Gaussian prediction 0.965)
 
 The 0.958 is below the Gaussian prediction because the model's 1 km levels are interpolated linearly in log pressure, which slightly damps a 10 km wave (the point value and the blob value both include this); the last number is the float32 rounding of the stored temperature.
 
+## MATLAB-matching mode
+
+To compare with the MATLAB sampler (Model-Sampling, commit 9e2c32b) rather than to get the package's own answer, ask for the matching mode. It reproduces the MATLAB calculation node by node (see `docs/quirks.md`, "MATLAB-matching mode"), one measurement at a time (about 16 measurements per second on the (10, 0.5, 1/80) grid in the reference comparison, 14,190 measurements in 15 minutes; faster with fewer nodes, see `docs/validation.md`), and needs a `GriddedField` and limb geometry:
+
+```python
+sampled = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/1", mode="matlab")
+```
+
+`fine_grid` is (km along, km across, decades of pressure); the default is the instrument's own entry of `atmosgw.sample.matlab.FINE_GRIDS` (HIRDLS, SABER), and an instrument that is not listed must give it. That entry is MATLAB's for a track NAMED HIRDLS or SABER: (10, 2, 1/80). The merged-limb generator (`oif_mergedlimb.m`) and both large references use the entry for `limb_regions`, (10, 0.5, 1/80), which is not the default for HIRDLS or SABER here: give `fine_grid="limb_regions"` to compare with them. `blob_scale` (3) and `min_signal` (0.97) are MATLAB's `BlobScale` and `MinSignal`. `route`, `nodes`, `extent_sigma` and `time` are ignored and not recorded; `options` records `mode`, `route_used` ("matlab"), `fine_grid`, `blob_scale` and `min_signal`. `matlab.blob`, `matlab.sample_measurement` and `matlab.sample_track` take `vertical_measure="height"` to weight each vertical node by the height it covers (not MATLAB's; the default `"log_pressure"` is), and `sample_track(..., keep_nodes=True)` stores at most 2e7 values in total (about nine of the largest blobs; `keep_full_weights=True` adds the weights of the whole blob). The widths are FWHM / 2.355 and the `track_offset` line of sight uses MATLAB's arithmetic longitude mean (`make_plan(obs, char, lon_mean="arithmetic")` gives the same plan by itself).
+
+The steps are separate functions for checking against MATLAB's saved arrays, in the order MATLAB runs them:
+
+```python
+from atmosgw.sample import matlab
+
+track = matlab.read_track("track_HIRDLS_733043.mat")  # Track, Weight, Recon, classes kept
+model = matlab.prepare_model(lon, lat, pressure_hpa, datenum, t)  # t: [time, lon, lat, prs]
+x, y, prs, w = matlab.blob(log10_prs, weight_x, weight_y, weight_z, (10, 2, 1 / 80))
+kept, weights = matlab.thin(w)  # kept + 1 is MATLAB's Points
+result = matlab.sample_track(track, model=model, fine_grid="HIRDLS", keep_nodes=True)
+```
+
+`result["reconstructed"]["T"]` is [levels x profiles] as the MATLAB output file; `result["nodes"]` has every kept blob. Whether MATLAB's `reckon` works in single is not known: `placement_class="double"` is the alternative to try if positions differ (`docs/quirks.md`).
+
 ## Things to know
 
 - A `GriddedField` has regular longitude and latitude axes and fixed pressure levels (any order); a global grid wraps in longitude, a regional one does not. Hybrid levels are not supported yet.
 - A table is tied to one grid (axes and time steps, checked by SHA-256) and one plan (a deep copy is stored and checked against its recorded hash; pass `plan=` to `apply_weights` to check that you are applying it to the plan you think). `apply_weights` takes a `GriddedField` only: a bare array is refused because its layout cannot be checked.
 - A `fixed_mask` is stored in the table and wins over the field: a cell it marks invalid is missing everywhere (stored rows, the direct-route fallback, `temperature_point`) even if the field is finite there, so a measurement gives the same answer whether or not another NaN sent it to the fallback.
-- Node counts (`nodes`, default (33, 9, 13)) are provisional; `nodes_required(sigma, k_max, eps)` gives the smallest odd count for a wave of wavenumber `k_max`.
+- Node counts (`nodes`, default (33, 9, 61)) are provisional; `nodes_required(sigma, k_max, eps)` gives the smallest odd count for a wave of wavenumber `k_max`.

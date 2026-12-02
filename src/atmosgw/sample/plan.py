@@ -4,13 +4,16 @@ its blob is.
 
 Inputs and outputs
 ------------------
-``make_plan(obs, characterisation, *, line_of_sight=None)`` -> an
-``xarray.Dataset`` on (``profile``, ``level``). ``obs``: a "profile" Dataset
-(``load_limb_sounders``) with ``latitude``, ``longitude``, ``time``,
+``make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular")``
+-> an ``xarray.Dataset`` on (``profile``, ``level``). ``obs``: a "profile"
+Dataset (``load_limb_sounders``) with ``latitude``, ``longitude``, ``time``,
 ``altitude`` and ``pressure``. ``characterisation``: a mapping, a path or a
 name (see ``characterisation``). ``line_of_sight`` (None): an optional array
 of azimuths in degrees, shape (profile,) or (profile, level), that replaces
-the characterisation's rule.
+the characterisation's rule. ``lon_mean`` ("circular"): how the ``track_offset``
+rule averages the longitudes of a profile; "arithmetic" is MATLAB's ``nanmean``
+(used by the MATLAB-matching mode, ``matlab``), and is wrong for a profile
+that straddles +/-180 degrees (``docs/quirks.md``, Q6).
 
 Variables, all (profile, level): float64 ``latitude`` (degrees_north),
 ``longitude`` (degrees_east), ``pressure`` (hPa), ``altitude`` (km, copied
@@ -42,7 +45,8 @@ Line-of-sight rules (``line_of_sight.rule`` of the characterisation):
   longitude, the longitude mean circular, NaN ignored) as a backward
   difference, the first two profiles taking the third's value (with fewer than
   three profiles, the last one's), then ``wrapTo180(bearing - offset_degrees)``
-  (bearing MINUS offset), repeated over levels.
+  (bearing MINUS offset), repeated over levels. With ``lon_mean="arithmetic"``
+  the longitude mean is the arithmetic one, as MATLAB.
 
 Science
 -------
@@ -74,6 +78,7 @@ Usage
 Change log
 ----------
 2026/12/02 [Claude] first version
+2026/12/02 [Claude] lon_mean option (MATLAB's arithmetic longitude mean)
 """
 
 import json
@@ -86,6 +91,7 @@ from atmosgw.sample.characterisation import read_characterisation, widths_at
 from atmosgw.sample.geometry import fwhm_to_sigma
 
 PLAN_DIMS = ("profile", "level")
+LON_MEANS = ("circular", "arithmetic")
 _PLAN_FLOATS = ("latitude", "longitude", "pressure", "altitude",
                 "line_of_sight_azimuth", "view_zenith_angle", "sigma_along",
                 "sigma_across", "sigma_vertical")
@@ -97,8 +103,11 @@ _PLAN_ATTRS = ("format", "plan_version", "instrument", "characterisation",
                "characterisation_sha256", "line_of_sight_rule", "built_from")
 
 
-def make_plan(obs, characterisation, *, line_of_sight=None):
+def make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular"):
     """The sampling plan of obs (see the module docstring)."""
+    if lon_mean not in LON_MEANS:
+        raise ValueError(f"lon_mean is {lon_mean!r}; available: "
+                         f"{', '.join(LON_MEANS)}.")
     char = read_characterisation(characterisation)
     if obs.attrs.get("format") != "profile":
         raise ValueError("make_plan needs a 'profile' Dataset (load_limb_sounders); "
@@ -120,8 +129,10 @@ def make_plan(obs, characterisation, *, line_of_sight=None):
         azimuth_values = _as_grid(line_of_sight, shape, "line_of_sight")
         rule_used = f"{rule} (replaced by the line_of_sight argument)"
     else:
-        azimuth_values = _line_of_sight(obs, char, out, shape)
+        azimuth_values = _line_of_sight(obs, char, out, shape, lon_mean)
         rule_used = rule
+        if rule == "track_offset" and lon_mean == "arithmetic":
+            rule_used = f"{rule} (arithmetic longitude mean, as MATLAB)"
     out["line_of_sight_azimuth"] = azimuth_values
     out["view_zenith_angle"] = np.zeros(shape)
     along, across, vertical = widths_at(char, out["altitude"])
@@ -198,7 +209,7 @@ def check_plan(plan):
 # supporting functions
 
 
-def _line_of_sight(obs, char, out, shape):
+def _line_of_sight(obs, char, out, shape, lon_mean="circular"):
     los = char["line_of_sight"]
     rule = los["rule"]
     if rule == "file_variable":
@@ -218,7 +229,7 @@ def _line_of_sight(obs, char, out, shape):
         return _as_grid(obs["line_of_sight_azimuth"], shape, "line_of_sight_azimuth",
                         obs=obs)
     return _track_offset(out["latitude"], out["longitude"],
-                         float(los["offset_degrees"]))
+                         float(los["offset_degrees"]), lon_mean)
 
 
 def _as_grid(values, shape, name, obs=None):
@@ -240,13 +251,17 @@ def _as_grid(values, shape, name, obs=None):
                      f"({shape[0]},).")
 
 
-def _track_offset(lat, lon, offset_degrees):
+def _track_offset(lat, lon, offset_degrees, lon_mean="circular"):
     """The MATLAB rule: wrapTo180(bearing of the track - offset), per profile."""
     mean_lat = _nanmean_rows(lat)
-    # circular mean: a profile whose levels straddle +/-180 has no meaningful
-    # arithmetic mean (MATLAB's nanmean has that fault; see docs/quirks.md Q6)
-    mean_lon = np.rad2deg(np.arctan2(_nanmean_rows(np.sin(np.deg2rad(lon))),
-                                     _nanmean_rows(np.cos(np.deg2rad(lon)))))
+    if lon_mean == "arithmetic":
+        # as MATLAB's nanmean: wrong for a profile that straddles +/-180
+        mean_lon = _nanmean_rows(lon)
+    else:
+        # circular mean: a profile whose levels straddle +/-180 has no meaningful
+        # arithmetic mean (MATLAB's nanmean has that fault; see docs/quirks.md Q6)
+        mean_lon = np.rad2deg(np.arctan2(_nanmean_rows(np.sin(np.deg2rad(lon))),
+                                         _nanmean_rows(np.cos(np.deg2rad(lon)))))
     n = mean_lat.size
     bearing = np.full(n, np.nan)
     if n > 1:
