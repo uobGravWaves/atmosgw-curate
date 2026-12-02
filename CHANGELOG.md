@@ -33,6 +33,25 @@ the package stays at 0.x until the first stage is complete and checked.
   in the comparison script (`benchmarks/compare_default_with_matlab.py`);
   `plan_to_track(weight_rule=...)` says whether a width is single-valued or a
   double; files are read with MATLAB's classes.
+- [Claude] Stage 3, part one (synthetic data only): lazy block reads and a memory
+  budget. `GriddedField` holds its values by reference (NumPy array, netCDF4
+  variable, file-backed `xarray.DataArray`, any sliceable object; `axes=` names the
+  stored order) and reads contiguous blocks (`read_block`, `block_request`) with a
+  small cache; every route reads only the block its batch touches. New
+  `memory_budget` (bytes, default 1 GiB) on `sample_direct`, `sample_factored`,
+  `build_weights`, `apply_weights` and `sample_model`, with `MemoryBudgetError`;
+  `batch_points` is now optional and defaults to a size derived from the budget.
+  A model larger than the budget is sampled within it (`tests/test_lazy.py`).
+- [Claude] Hybrid and stored-pressure vertical coordinates (`HybridLevels`,
+  `StoredPressure`): the field is interpolated vertically within each column and
+  then horizontally (R7); the factored route and the weight table handle them (R8),
+  with rows that depend on the surface pressure flagged and refused for a different
+  one (R9). The weight table stores the centre value as a sparse row (`point_w`)
+  instead of stencil arrays, and `WeightTable.dependent`, `.dependence` are new.
+- [Claude] `time="linear"`: linear interpolation in time of the sampled values,
+  each bracketing step with its own vertical geometry (R10); new outputs
+  `model_time_before`, `model_time_after`, `model_time_fraction`.
+  `"nearest"` stays the default and unchanged.
 - [Claude] Changed (behaviour change): the provisional default vertical node
   count is 61, was 13. With 13 nodes the default route differed from a converged
   calculation by 0.19 K rms (up to 3.2 K) for MLS on ERA5; 0.007 K rms for HIRDLS

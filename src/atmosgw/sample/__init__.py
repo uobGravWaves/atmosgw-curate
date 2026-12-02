@@ -7,15 +7,23 @@ a namespace package shared with ``atmosgw-curate``: there is no
 """
 
 from atmosgw.sample import matlab
+from atmosgw.sample.budget import DEFAULT_MEMORY_BUDGET, MemoryBudgetError
 from atmosgw.sample.characterisation import (
     find_characterisation,
     read_characterisation,
     widths_at,
 )
-from atmosgw.sample.engine import nearest_time_index, sample_direct, sample_factored
+from atmosgw.sample.engine import (
+    linear_time_index,
+    nearest_time_index,
+    sample_direct,
+    sample_factored,
+)
 from atmosgw.sample.fields import (
     GriddedField,
+    HybridLevels,
     PlaneWave,
+    StoredPressure,
     field_on_grid,
     gaussian_response,
     synthetic_field,
@@ -33,11 +41,12 @@ from atmosgw.sample.weights import (
 )
 
 __all__ = [
-    "DEFAULT_NODES", "GriddedField", "PlaneWave", "WeightTable", "__version__",
+    "DEFAULT_MEMORY_BUDGET", "DEFAULT_NODES", "GriddedField", "HybridLevels",
+    "MemoryBudgetError", "PlaneWave", "StoredPressure", "WeightTable", "__version__",
     "apply_weights", "build_weights", "check_plan", "field_on_grid",
     "find_characterisation", "fwhm_to_sigma", "gaussian_axis", "gaussian_response",
-    "group_by_template", "make_plan", "make_template", "mask_from_field", "matlab",
-    "nearest_time_index", "nodes_required", "place_nodes", "read_characterisation",
-    "sample_direct", "sample_factored", "sample_model", "synthetic_field",
-    "widths_at",
+    "group_by_template", "linear_time_index", "make_plan", "make_template",
+    "mask_from_field", "matlab", "nearest_time_index", "nodes_required",
+    "place_nodes", "read_characterisation", "sample_direct", "sample_factored",
+    "sample_model", "synthetic_field", "widths_at",
 ]

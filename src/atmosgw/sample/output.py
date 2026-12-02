@@ -20,7 +20,11 @@ goes into ``detrend`` and ``analyse_waves`` unchanged.
   (builds a weight table and applies it once) or "auto" (factored where it
   is valid, else direct). The result is the same to rounding; ``options``
   records ``route`` (asked for) and ``route_used``. ``nodes``,
-  ``extent_sigma``, ``time``: see ``engine``.
+  ``extent_sigma``, ``time`` ("nearest", or "linear" in time), ``memory_budget``
+  (bytes, default 1 GiB) and ``batch_points``: see ``engine`` and ``budget``.
+  With ``time="linear"`` the output also has ``model_time_before``,
+  ``model_time_after`` and ``model_time_fraction``, and ``model_time`` and
+  ``model_time_offset_seconds`` are NaT and NaN.
 - ``instrument``: the instrument imitated; default the characterisation's.
 - ``mode``: "default" (the routes above) or "matlab": reproduce what the MATLAB
   sampler computes (``matlab``), one measurement at a time. It needs a
@@ -110,6 +114,7 @@ from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import FORMATS
 
 from atmosgw.sample import matlab
+from atmosgw.sample.budget import DEFAULT_MEMORY_BUDGET
 from atmosgw.sample.characterisation import read_characterisation
 from atmosgw.sample.engine import sample_direct, sample_factored
 from atmosgw.sample.fields.base import Field
@@ -138,7 +143,8 @@ except PackageNotFoundError:
 def sample_model(obs, model, characterisation, *, route="direct",
                  nodes=DEFAULT_NODES, extent_sigma=4.0, time="nearest",
                  instrument=None, mode="default", fine_grid=None, blob_scale=3.0,
-                 min_signal=0.97):
+                 min_signal=0.97, memory_budget=DEFAULT_MEMORY_BUDGET,
+                 batch_points=None):
     """Sample a model as the instrument would (see the module docstring).
 
     ``mode="matlab"``: the default ``fine_grid`` for an instrument named HIRDLS or
@@ -175,7 +181,8 @@ def sample_model(obs, model, characterisation, *, route="direct",
     else:
         if route == "auto":
             route_used = "factored" if _factored_possible(plan, field) else "direct"
-        kwargs = {"nodes": nodes, "extent_sigma": extent_sigma, "time": time}
+        kwargs = {"nodes": nodes, "extent_sigma": extent_sigma, "time": time,
+                  "memory_budget": memory_budget, "batch_points": batch_points}
         if route_used == "direct":
             sampled = sample_direct(plan, field, **kwargs)
         elif route_used == "factored":
@@ -189,7 +196,8 @@ def sample_model(obs, model, characterisation, *, route="direct",
     else:
         used = {"mode": mode, "route": route, "route_used": route_used,
                 "nodes": [int(n) for n in nodes],
-                "extent_sigma": float(extent_sigma), "time": time}
+                "extent_sigma": float(extent_sigma), "time": time,
+                "memory_budget": int(memory_budget)}
     options = {**used,
                "line_of_sight_rule": plan.attrs["line_of_sight_rule"],
                "measurements": int(plan["valid"].size),
@@ -295,7 +303,18 @@ def _assemble(obs, plan, sampled, field, char, options, instrument):
         "units": "s", "long_name": "model time step minus observation time"},
         flagged=False)
     add("model_time", sampled["model_time"], {
-        "long_name": "time of the model step used"}, flagged=False)
+        "long_name": "time of the model step used (NaT for time='linear')"},
+        flagged=False)
+    if "model_time_before" in sampled:
+        add("model_time_before", sampled["model_time_before"], {
+            "long_name": "earlier model time step of the linear interpolation"},
+            flagged=False)
+        add("model_time_after", sampled["model_time_after"], {
+            "long_name": "later model time step of the linear interpolation"},
+            flagged=False)
+        add("model_time_fraction", sampled["model_time_fraction"], {
+            "units": "1", "long_name": "weight of the later step (0 at the "
+            "earlier one, 1 at the later)"}, flagged=False)
     add("line_of_sight_azimuth", plan["line_of_sight_azimuth"].values.copy(), {
         "units": "degree",
         "long_name": "azimuth of the blob's +X axis, clockwise from north"},

@@ -9,6 +9,8 @@ from atmosgw.sample.fields.analytic import (
 )
 from atmosgw.sample.fields.base import Field
 from atmosgw.sample.fields.gridded import GriddedField
+from atmosgw.sample.fields.vertical import FixedLevels, HybridLevels, StoredPressure
 
-__all__ = ["Field", "GriddedField", "PlaneWave", "SyntheticField", "field_on_grid",
+__all__ = ["Field", "FixedLevels", "GriddedField", "HybridLevels", "PlaneWave",
+           "StoredPressure", "SyntheticField", "field_on_grid",
            "gaussian_response", "synthetic_field"]

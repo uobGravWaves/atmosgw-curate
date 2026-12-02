@@ -351,7 +351,11 @@ def prepare_model(lon, lat, pressure_hpa, time_datenum, t, *, min_prs=0.0,
 def model_from_field(field, *, min_prs=0.0, max_prs=1100.0):
     """``prepare_model`` for a ``GriddedField``: longitudes brought into
     [-180, 180] as MATLAB's model loaders do, one time step per model time
-    (a single step at datenum 0 if the field has no times)."""
+    (a single step at datenum 0 if the field has no times). Fixed pressure
+    levels only: MATLAB has one pressure axis for every column."""
+    if field.column_dependent:
+        raise TypeError("the MATLAB-matching mode needs fixed pressure levels, "
+                        "not hybrid or stored-pressure levels.")
     nlev, nlat, nlon = field.pressure.size, field.latitude.size, field.longitude.size
     steps = 1 if field.times is None else field.times.size
     t = np.empty((steps, nlon, nlat, nlev), dtype=np.float32)

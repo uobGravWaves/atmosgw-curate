@@ -16,6 +16,10 @@ The reference is `sampling_core_v3.m` and `common/gaussian_blob.m` of github.com
 
 **Q6. Circular mean of longitude in the `track_offset` rule.** MATLAB averages each profile's longitudes arithmetically (`nanmean`, `oif_mergedlimb.m` lines 180-181), so a profile whose levels straddle +/-180 degrees gets a mean near 0 and a wrong track bearing (3 of 5553 HIRDLS profiles on 2007-01-01, giving 6 azimuths off by 43 to 175 degrees). Here the mean is circular (atan2 of the mean sine and cosine). The MATLAB-matching mode reproduces the arithmetic mean: `make_plan(..., lon_mean="arithmetic")` (see "MATLAB-matching mode" below).
 
+**Q7. Levels that vary between columns.** MATLAB uses one fixed pressure axis for every column of the model (`Model.Prs`, sorted and narrowed at `sampling_core_v3.m` lines 305-339, as in "MATLAB-matching mode" below), so a model on hybrid or model levels has to be put on pressure levels before sampling, by a separate step that is not part of that code (UNVERIFIED how the group's loaders do it). Here a `GriddedField` can keep the model's own levels, p[k, column] = a[k] + b[k] ps (hybrid) or a stored pressure, and the vertical interpolation is done within each column at the node's pressure before the columns are combined horizontally (`docs/theory/relations.md`, R7). The two differ by the horizontal and vertical interpolation made in MATLAB's pre-processing (not measured); the MATLAB-matching mode refuses such fields. Nothing here changes the fixed-level results.
+
+**Q8. Linear interpolation in time is available.** MATLAB takes the nearest model step only (K4). Here `time="linear"` is an option (R10); the default is still nearest, so the MATLAB behaviour stays the default and its tie rule is unchanged.
+
 ## Kept as MATLAB
 
 **K1. Centre rule.** A measurement whose centre pressure is outside the model's vertical range gets no value (`sampling_core_v3.m` lines 585-588; the limits are the settings, narrowed to the model's levels at lines 305-313 and, for a zero minimum, line 441), whatever part of the blob lies inside. Nothing equivalent applies horizontally.
@@ -26,7 +30,7 @@ The reference is `sampling_core_v3.m` and `common/gaussian_blob.m` of github.com
 
 **K5. Vertical distances in standard-atmosphere kilometres.** As MATLAB (`gaussian_blob.m` lines 33 and 92, `p2h`; `sampling_core_v3.m` line 668), heights and vertical offsets are altitudes of the US Standard Atmosphere for the pressure, not geometric heights above the real Earth: the vertical widths in kilometres are true kilometres only where the model's scale height matches the standard atmosphere's.
 
-**K4. Nearest model time step.** The step nearest the observation time is used (line 722); a tie is taken as the earlier step (MATLAB's `min` returns the first of equal values, the earlier step if the model times ascend), and there is no interpolation in time.
+**K4. Nearest model time step.** The step nearest the observation time is used (line 722); a tie is taken as the earlier step (MATLAB's `min` returns the first of equal values, the earlier step if the model times ascend), and there is no interpolation in time by default (`time="linear"` is the option of Q8).
 
 ## Not implemented
 
