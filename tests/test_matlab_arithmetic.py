@@ -24,6 +24,8 @@ integer, 26 of 1,134 cases, up to 2 spacings of the larger end point).
   ``cosd``, ``reckon`` (double: 4), and in single ``normpdf`` and the blob
   weights (2);
 - sums of singles: not reproducible (order unknown); bounds below.
+The spacing counts are those seen on the development machine; the tests allow
+``PLATFORM_MARGIN`` more, for differences between mathematical libraries.
 """
 
 from pathlib import Path
@@ -65,8 +67,18 @@ def spacings(got, want):
     return np.where(difference == 0, 0.0, difference / scale)
 
 
+# Elementary functions (exp, log10, sin, cos, atan2, asin) differ by a spacing or
+# two between platforms' mathematical libraries: atan2d was 1 spacing from MATLAB
+# on the development machine and 2 on the Linux CI runners. Every comparison made
+# with assert_within involves such functions, so each gets this margin on top of
+# the number of spacings seen on the development machine.
+PLATFORM_MARGIN = 2
+
+
 def assert_within(got, want, max_spacings, label, floor=0.0):
-    """Within ``max_spacings``; ``floor`` is an absolute allowance for values near 0."""
+    """Within ``max_spacings`` (plus ``PLATFORM_MARGIN``); ``floor`` is an absolute
+    allowance for values near 0."""
+    max_spacings = max_spacings + PLATFORM_MARGIN
     got, want = np.asarray(got), np.asarray(want)
     s = spacings(got, want)
     if floor:
@@ -291,7 +303,7 @@ def test_reckon_distdim_wrap_atan2d_trig_quadadd(fx, tag, cls, max_spacings):
     difference = np.abs(np.mod(lon.astype(F64) - r["Lon"] + 180, 360) - 180)
     near_pole = np.abs(g["Lat0"]) > 89.99
     scale = np.spacing(np.abs(r["Lon"]).astype(cls)).astype(F64)
-    allowed = max_spacings * np.maximum(scale, 1e-300)
+    allowed = (max_spacings + PLATFORM_MARGIN) * np.maximum(scale, 1e-300)
     assert np.all(difference[~near_pole] <= allowed[~near_pole])
     distance, wrap = g["Dist" + tag], g["Wrap" + tag]
     np.testing.assert_array_equal(cp.km_to_deg(distance["X"]), distance["Y"])
