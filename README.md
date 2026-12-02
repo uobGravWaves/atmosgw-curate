@@ -34,11 +34,16 @@ Without `uv`: `pip install -e ".[dev]"` in a virtual environment. The dependency
 
 ## Usage
 
-To be written with the first release.
+A short draft with a worked example is in [docs/usage.md](docs/usage.md); it will
+be completed with the first release.
 
 ## What has been checked
 
-Nothing yet.
+The first stage is checked against analytic plane waves and on one day of
+HIRDLS geometry; it has not yet been compared with the MATLAB sampler or run on
+real model files. See [docs/validation.md](docs/validation.md) for the numbers
+and limits, and [docs/characterisations.md](docs/characterisations.md) for the
+status of each instrument value.
 
 ## Credit and citation
 

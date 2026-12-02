@@ -1,0 +1,22 @@
+# HIRDLS (Aura) temperature: Gaussian weighting-volume widths and line of sight.
+# See docs/characterisations.md. Bump the integer in `id` whenever a value changes.
+id = "HIRDLS-TEMPERATURE-gaussian/1"
+instrument = "HIRDLS"
+product = "temperature"
+kernel = "gaussian"
+
+[widths_fwhm_km]  # full width at half maximum, km
+along = 150.0     # along the horizontal line of sight
+across = 20.0     # across the line of sight
+vertical = 1.0
+
+[line_of_sight]
+rule = "file_variable"  # default: direction read from the level-2 file
+variable = "ViewDirectionAtNominalAltitude"
+offset_degrees = 227.0  # used only if rule is changed to "track_offset" (line of sight = track bearing minus offset_degrees)
+
+[sources]
+along = "From Params.HIRDLS.WeightDetails(1) in CreateTracks/oif_mergedlimb.m, github.com/corwin365/Model-Sampling commit 9e2c32b; checked against Wright and Hindley (2018, ACP 18, 13703), Sect. 2.4: differs, it states about 200 km along the line of sight; no primary HIRDLS document consulted states 150 km (HIRDLS V7 Data Quality Document and Gille et al. 2008 NOT OBTAINED)"
+across = "From Params.HIRDLS.WeightDetails(2) in CreateTracks/oif_mergedlimb.m, commit 9e2c32b of github.com/corwin365/Model-Sampling; checked against Wright and Hindley (2018, ACP 18, 13703), Sect. 2.4: agrees, about 20 km across the line of sight (secondary source; primary HIRDLS documents NOT OBTAINED)"
+vertical = "From Params.HIRDLS.WeightDetails(3) in CreateTracks/oif_mergedlimb.m, commit 9e2c32b of github.com/corwin365/Model-Sampling; checked against Wright and Hindley (2018, ACP 18, 13703), Sect. 2.4: agrees for the stratosphere (1 km, rising to 2 km in the mesosphere, not represented here); whether 1 km is an averaging-kernel FWHM is UNVERIFIED"
+line_of_sight = "Default is the file variable ViewDirectionAtNominalAltitude (matches the spacecraft-to-tangent-point bearing to 0.2 degrees on 2007-01-01 data); the offset 227 degrees is Params.HIRDLS.ViewAngle in CreateTracks/oif_mergedlimb.m, commit 9e2c32b of github.com/corwin365/Model-Sampling, kept as the alternative; checked against Wright and Hindley (2018), Sect. 2.4: differs in kind, it states 47 degrees off-track opposite to satellite travel (the 227-degree rule is about 5 degrees from the file variable; UNVERIFIED which offset is correct)"

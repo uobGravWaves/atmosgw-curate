@@ -1,0 +1,20 @@
+# Test characterisation: vertical width table, line of sight from SABER's
+# derived azimuth. The numbers are for the tests only.
+id = "TESTTABLE-temperature-gaussian/2"
+instrument = "TESTTABLE"
+product = "temperature"
+kernel = "gaussian"
+
+[widths_fwhm_km]
+along = 300.0
+across = 100.0
+vertical = { altitude_km = [20.0, 40.0, 60.0], fwhm_km = [2.0, 4.0, 8.0] }
+
+[line_of_sight]
+rule = "saber_los"
+
+[sources]
+along = "test value"
+across = "test value"
+vertical = "test value"
+line_of_sight = "test value"

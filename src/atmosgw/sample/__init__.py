@@ -1,0 +1,42 @@
+"""
+AtmosGW Sample: model fields as a satellite instrument would observe them.
+
+The public interface; see each module's docstring for details. ``atmosgw`` is
+a namespace package shared with ``atmosgw-curate``: there is no
+``atmosgw/__init__.py``.
+"""
+
+from atmosgw.sample.characterisation import (
+    find_characterisation,
+    read_characterisation,
+    widths_at,
+)
+from atmosgw.sample.engine import nearest_time_index, sample_direct, sample_factored
+from atmosgw.sample.fields import (
+    GriddedField,
+    PlaneWave,
+    field_on_grid,
+    gaussian_response,
+    synthetic_field,
+)
+from atmosgw.sample.geometry import fwhm_to_sigma, place_nodes
+from atmosgw.sample.output import __version__, sample_model
+from atmosgw.sample.plan import check_plan, make_plan
+from atmosgw.sample.quadrature import DEFAULT_NODES, gaussian_axis, nodes_required
+from atmosgw.sample.templates import group_by_template, make_template
+from atmosgw.sample.weights import (
+    WeightTable,
+    apply_weights,
+    build_weights,
+    mask_from_field,
+)
+
+__all__ = [
+    "DEFAULT_NODES", "GriddedField", "PlaneWave", "WeightTable", "__version__",
+    "apply_weights", "build_weights", "check_plan", "field_on_grid",
+    "find_characterisation", "fwhm_to_sigma", "gaussian_axis", "gaussian_response",
+    "group_by_template", "make_plan", "make_template", "mask_from_field",
+    "nearest_time_index", "nodes_required", "place_nodes", "read_characterisation",
+    "sample_direct", "sample_factored", "sample_model", "synthetic_field",
+    "widths_at",
+]

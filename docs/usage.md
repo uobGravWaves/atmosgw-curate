@@ -1,0 +1,115 @@
+# Usage (draft)
+
+`atmosgw.sample` takes a model field and the geometry of an instrument's observations and returns what the instrument would have seen: a "profile" `xarray.Dataset` that `atmosgw.curate` can detrend and analyse like real data. The instrument's numbers (blob widths, how the line of sight is found) come from a characterisation file in `characterisations/`; see `docs/characterisations.md`.
+
+Main calls:
+
+- `sample_model(obs, model, characterisation, route="auto")`: the whole job. `obs` is the instrument's observations (`load_limb_sounders`; HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`), `model` a `GriddedField` (or an `xarray.Dataset` with `longitude`, `latitude`, `pressure` in hPa, `time` and `temperature`), `characterisation` an id, name or path. `route` is `"direct"`, `"factored"` (a gridded model and limb geometry), `"table"` or `"auto"` (factored where valid, else direct); the results agree to rounding.
+- `make_plan`, `sample_direct`, `sample_factored`: the steps behind it.
+- `build_weights(plan, field)` and `apply_weights(table, field)`: compute the weights once for a grid and apply them to many fields on that grid (a model run's time steps, ensemble members). `fixed_mask=mask_from_field(field)` marks cells known to be missing at build time.
+
+The output keeps the observations' geolocation, times, pressure and source indices; replaces `temperature` with the sampled value (state `derived`; `not_computed` where NaN); and adds `temperature_point` (the model at the measurement centre, no blob: the control), `on_grid_fraction`, `valid_weight_fraction`, `model_time`, `model_time_offset_seconds` and `line_of_sight_azimuth`. Attributes that describe how the observations were loaded (`source`, `files_read`, `files_not_found`, `multiple_matches`, `atmosgw_curate_version`, ...) are given values true of the sampled data (`source` is the model description) and the originals are kept as `observation_source`, `observation_files_read` and so on. Apply your own threshold to `valid_weight_fraction`: none is imposed. Measurements are sampled wherever their geolocation is valid, whether or not the observed temperature was (`docs/quirks.md`, K3).
+
+## Worked example
+
+This runs as it stands (synthetic observations and model; about 10 s). In practice the observations come from `load_limb_sounders` and the model from `GriddedField.from_dataset`.
+
+```python
+import numpy as np
+import xarray as xr
+
+from atmosgw.curate.analysis import analyse_waves, detrend
+from atmosgw.curate.atmosphere import height_to_pressure
+from atmosgw.curate.data import states, validate
+from atmosgw.curate.data.formats import FORMATS
+from atmosgw.sample import (
+    PlaneWave,
+    apply_weights,
+    build_weights,
+    field_on_grid,
+    make_plan,
+    sample_model,
+    synthetic_field,
+)
+
+# 1. Observations: a minimal valid "profile" Dataset (in practice: the output
+#    of atmosgw.curate.obs.load_limb_sounders, loaded with
+#    additional_vars=["ViewDirectionAtNominalAltitude"] for HIRDLS).
+dims = ("profile", "level")
+height = np.arange(18.0, 60.1, 0.5)
+shape = (5, height.size)
+ds = xr.Dataset({
+    "latitude": (dims, np.full(shape, 50.0) + np.arange(5)[:, None] * 0.9,
+                 {"units": "degrees_north"}),
+    "longitude": (dims, np.full(shape, 10.0), {"units": "degrees_east"}),
+    "time": (dims, np.full(shape, np.datetime64("2007-01-01T12:00", "us"))),
+    "altitude": (dims, np.broadcast_to(height, shape).copy(), {"units": "km"}),
+    "pressure": (dims, np.broadcast_to(height_to_pressure(height), shape).copy(),
+                 {"units": "hPa", "origin": "derived",
+                  "ancillary_variables": "pressure_flag"}),
+    "pressure_flag": (dims, states.new_flags(shape), states.flag_attrs()),
+    "temperature": (dims, np.full(shape, 220.0, dtype=np.float32),
+                    {"units": "K", "origin": "retrieved",
+                     "ancillary_variables": "temperature_flag"}),
+    "temperature_flag": (dims, states.new_flags(shape), states.flag_attrs()),
+    "ViewDirectionAtNominalAltitude": (dims, np.full(shape, 60.0)),
+})
+missing = [n for n, v in FORMATS["profile"]["variables"].items()
+           if v.get("tracked") and n not in ds.variables]
+ds.attrs = {a: "" for a in FORMATS["profile"]["attrs"]}
+ds.attrs.update(
+    format="profile", format_version=3, instrument="HIRDLS", product="temperature",
+    data="raw", characterisation="HIRDLS-placeholder/0",
+    availability=states.format_availability(
+        {**{n: "not_requested" for n in missing},
+         "temperature_uncertainty": "not_provided",
+         "pressure_uncertainty": "not_provided"}))
+validate(ds, "profile")
+
+# 2. A model: a global 2.5 degree field, 1 km levels, background plus a wave
+#    (here analytic; in practice GriddedField.from_dataset(model_dataset)).
+wave = PlaneWave(amplitude=3.0, kx=0.0, ky=0.0, m=2 * np.pi / 10.0, phase=0.4,
+                 lat0=50.0, lon0=10.0, z0=40.0)  # a 10 km vertical wave
+analytic = synthetic_field([wave], background=lambda z: 250.0 - 0.5 * z)
+field = field_on_grid(analytic, np.arange(0.0, 360.0, 2.5),
+                      np.arange(-90.0, 90.1, 2.5),
+                      height_to_pressure(np.arange(0.0, 80.1, 1.0)))
+
+# 3. Sample it as HIRDLS would see it ("auto" uses the factored route for a
+#    gridded field), then analyse it like real data.
+sampled = sample_model(ds, field, "HIRDLS-TEMPERATURE-gaussian/1", route="auto")
+validate(sampled, "profile")
+waves = analyse_waves(detrend(sampled, fill_nan="zero", fill_ends=True), "limb_1d")
+control = sampled.assign(temperature=sampled["temperature_point"])
+waves_point = analyse_waves(detrend(control, fill_nan="zero", fill_ends=True),
+                            "limb_1d")
+inner = (sampled["altitude"].values[2] > 30) & (sampled["altitude"].values[2] < 48)
+ratio = (waves["amplitude_voice"].values[2][inner]
+         / waves_point["amplitude_voice"].values[2][inner])
+print(f"amplitude kept by the 1 km blob: {ratio.mean():.3f} "
+      f"(Gaussian prediction {np.exp(-0.5 * (2 * np.pi / 10 * 1 / 2.3548) ** 2):.3f})")
+
+# 4. Reusing the weights: build a table once for a grid, apply to many fields.
+plan = make_plan(ds, "HIRDLS-TEMPERATURE-gaussian/1")
+table = build_weights(plan, field)
+again = apply_weights(table, field)  # a second model on the same grid works too
+print(table.counts, f"{table.nbytes / 1e6:.1f} MB")
+print(float(np.nanmax(np.abs(again["temperature"] - sampled["temperature"].values))))
+```
+
+Printed output:
+
+```
+amplitude kept by the 1 km blob: 0.958 (Gaussian prediction 0.965)
+{'not sampled': 0, 'separable': 425, 'exception': 0, 'unsupported': 0} 0.2 MB
+7.545210536363811e-06
+```
+
+The 0.958 is below the Gaussian prediction because the model's 1 km levels are interpolated linearly in log pressure, which slightly damps a 10 km wave (the point value and the blob value both include this); the last number is the float32 rounding of the stored temperature.
+
+## Things to know
+
+- A `GriddedField` has regular longitude and latitude axes and fixed pressure levels (any order); a global grid wraps in longitude, a regional one does not. Hybrid levels are not supported yet.
+- A table is tied to one grid (axes and time steps, checked by SHA-256) and one plan (a deep copy is stored and checked against its recorded hash; pass `plan=` to `apply_weights` to check that you are applying it to the plan you think). `apply_weights` takes a `GriddedField` only: a bare array is refused because its layout cannot be checked.
+- A `fixed_mask` is stored in the table and wins over the field: a cell it marks invalid is missing everywhere (stored rows, the direct-route fallback, `temperature_point`) even if the field is finite there, so a measurement gives the same answer whether or not another NaN sent it to the fallback.
+- Node counts (`nodes`, default (33, 9, 13)) are provisional; `nodes_required(sigma, k_max, eps)` gives the smallest odd count for a wave of wavenumber `k_max`.

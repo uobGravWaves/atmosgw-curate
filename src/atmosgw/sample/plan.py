@@ -1,0 +1,290 @@
+"""
+The sampling plan: where each measurement is, which way it looks and how wide
+its blob is.
+
+Inputs and outputs
+------------------
+``make_plan(obs, characterisation, *, line_of_sight=None)`` -> an
+``xarray.Dataset`` on (``profile``, ``level``). ``obs``: a "profile" Dataset
+(``load_limb_sounders``) with ``latitude``, ``longitude``, ``time``,
+``altitude`` and ``pressure``. ``characterisation``: a mapping, a path or a
+name (see ``characterisation``). ``line_of_sight`` (None): an optional array
+of azimuths in degrees, shape (profile,) or (profile, level), that replaces
+the characterisation's rule.
+
+Variables, all (profile, level): float64 ``latitude`` (degrees_north),
+``longitude`` (degrees_east), ``pressure`` (hPa), ``altitude`` (km, copied
+from ``obs`` for information; it also selects the width from a table),
+``line_of_sight_azimuth`` (degree), ``view_zenith_angle`` (degree, 0 for limb
+sounders), ``sigma_along``, ``sigma_across``, ``sigma_vertical`` (km);
+``time`` datetime64[us]; ``valid`` (bool); ``source_profile`` and
+``source_file`` if ``obs`` has them (1-based, untouched).
+
+Attributes: ``format`` "sampling_plan", ``plan_version`` 1, ``instrument``,
+``characterisation`` (the id), ``characterisation_sha256``,
+``line_of_sight_rule``, ``built_from`` (JSON of the attributes of ``obs``).
+
+A measurement is sampled only where ``valid``: latitude, longitude, pressure
+(positive), time, azimuth and the three sigmas are finite (sigmas positive).
+
+``check_plan(plan)``: raises ValueError listing every problem. ``plan_valid
+(plan)``: the ``valid`` mask recomputed from the plan's values.
+
+Line-of-sight rules (``line_of_sight.rule`` of the characterisation):
+
+- ``file_variable``: the variable named in the characterisation, from ``obs``
+  ((profile, level), or (profile,) repeated over levels). Absent: error naming
+  ``load_limb_sounders(..., additional_vars=[name])``.
+- ``saber_los``: ``obs["line_of_sight_azimuth"]``. Absent: error naming
+  ``saber_los=True``.
+- ``track_offset``: as MATLAB ``oif_mergedlimb.m``: the bearing between
+  consecutive profiles' positions (means over levels of latitude and of
+  longitude, the longitude mean circular, NaN ignored) as a backward
+  difference, the first two profiles taking the third's value (with fewer than
+  three profiles, the last one's), then ``wrapTo180(bearing - offset_degrees)``
+  (bearing MINUS offset), repeated over levels.
+
+Science
+-------
+Sigma = FWHM / (2 sqrt(2 ln 2)), the FWHM from the characterisation at the
+observation's altitude. ``offset_degrees`` applies to ``track_offset`` only;
+for the other rules it is ignored. UNVERIFIED: that the stored
+``line_of_sight_azimuth`` of each loader is the bearing of +X of the blob
+frame (the direction the instrument looks along, in degrees clockwise from
+north); this is the characterisation's responsibility.
+
+Origin
+------
+New code; ``track_offset`` ports lines 178-186 of ``oif_mergedlimb.m``
+(Model-Sampling, commit 9e2c32b).
+
+Validation
+----------
+``tests/test_plan.py``.
+
+Status
+------
+New and preliminary. AI-written (Claude); not yet reviewed line by line.
+
+Usage
+-----
+>>> from atmosgw.sample.plan import make_plan  # doctest: +SKIP
+>>> plan = make_plan(obs, "HIRDLS-TEMPERATURE-gaussian/1")  # doctest: +SKIP
+
+Change log
+----------
+2026/12/02 [Claude] first version
+"""
+
+import json
+
+import numpy as np
+import xarray as xr
+from atmosgw.curate.geodesy import azimuth
+
+from atmosgw.sample.characterisation import read_characterisation, widths_at
+from atmosgw.sample.geometry import fwhm_to_sigma
+
+PLAN_DIMS = ("profile", "level")
+_PLAN_FLOATS = ("latitude", "longitude", "pressure", "altitude",
+                "line_of_sight_azimuth", "view_zenith_angle", "sigma_along",
+                "sigma_across", "sigma_vertical")
+_UNITS = {"latitude": "degrees_north", "longitude": "degrees_east",
+          "pressure": "hPa", "altitude": "km", "line_of_sight_azimuth": "degree",
+          "view_zenith_angle": "degree", "sigma_along": "km", "sigma_across": "km",
+          "sigma_vertical": "km"}
+_PLAN_ATTRS = ("format", "plan_version", "instrument", "characterisation",
+               "characterisation_sha256", "line_of_sight_rule", "built_from")
+
+
+def make_plan(obs, characterisation, *, line_of_sight=None):
+    """The sampling plan of obs (see the module docstring)."""
+    char = read_characterisation(characterisation)
+    if obs.attrs.get("format") != "profile":
+        raise ValueError("make_plan needs a 'profile' Dataset (load_limb_sounders); "
+                         f"its 'format' attribute is {obs.attrs.get('format')!r}.")
+    absent = [n for n in ("latitude", "longitude", "time", "altitude", "pressure")
+              if n not in obs.variables]
+    if absent:
+        raise ValueError(f"the observations lack {', '.join(absent)}.")
+    shape = tuple(obs.sizes[d] for d in PLAN_DIMS)
+
+    def get(name):
+        return obs[name].transpose(*PLAN_DIMS).values
+
+    out = {name: np.asarray(get(name), dtype=np.float64)
+           for name in ("latitude", "longitude", "pressure", "altitude")}
+    out["time"] = np.asarray(get("time")).astype("datetime64[us]")
+    rule = char["line_of_sight"]["rule"]
+    if line_of_sight is not None:
+        azimuth_values = _as_grid(line_of_sight, shape, "line_of_sight")
+        rule_used = f"{rule} (replaced by the line_of_sight argument)"
+    else:
+        azimuth_values = _line_of_sight(obs, char, out, shape)
+        rule_used = rule
+    out["line_of_sight_azimuth"] = azimuth_values
+    out["view_zenith_angle"] = np.zeros(shape)
+    along, across, vertical = widths_at(char, out["altitude"])
+    out["sigma_along"] = fwhm_to_sigma(along)
+    out["sigma_across"] = fwhm_to_sigma(across)
+    out["sigma_vertical"] = fwhm_to_sigma(vertical)
+
+    plan = xr.Dataset(coords={d: obs[d] for d in PLAN_DIMS if d in obs.coords})
+    for name in _PLAN_FLOATS:
+        plan[name] = (PLAN_DIMS, out[name], {"units": _UNITS[name]})
+    plan["time"] = (PLAN_DIMS, out["time"])
+    for name in ("source_profile", "source_file"):
+        if name in obs.variables and obs[name].dims == PLAN_DIMS:
+            plan[name] = (PLAN_DIMS, get(name), dict(obs[name].attrs))
+    plan["valid"] = (PLAN_DIMS, plan_valid(plan), {
+        "comment": "True where the measurement is sampled: all of latitude, "
+                   "longitude, pressure, time, azimuth and the three sigmas are "
+                   "finite"})
+    plan.attrs = {
+        "format": "sampling_plan", "plan_version": 1,
+        "instrument": char["instrument"], "characterisation": char["id"],
+        "characterisation_sha256": char["sha256"], "line_of_sight_rule": rule_used,
+        "built_from": json.dumps(dict(obs.attrs), default=_json_default),
+    }
+    return plan
+
+
+def plan_valid(plan):
+    """Bool array (profile, level): measurements the plan lets be sampled."""
+    def values(name):
+        return np.asarray(plan[name].transpose(*PLAN_DIMS).values)
+
+    with np.errstate(invalid="ignore"):
+        ok = ~np.isnat(values("time"))
+        for name in ("latitude", "longitude", "line_of_sight_azimuth"):
+            ok &= np.isfinite(values(name))
+        ok &= np.isfinite(values("pressure")) & (values("pressure") > 0)
+        for name in ("sigma_along", "sigma_across", "sigma_vertical"):
+            ok &= np.isfinite(values(name)) & (values(name) > 0)
+    return ok
+
+
+def check_plan(plan):
+    """Raise ValueError listing every way plan is not a valid sampling plan."""
+    bad = []
+    if plan.attrs.get("format") != "sampling_plan":
+        bad.append(f"attribute 'format' is {plan.attrs.get('format')!r}, not "
+                   "'sampling_plan'")
+    bad.extend(f"missing attribute {a!r}" for a in _PLAN_ATTRS
+               if a not in plan.attrs)
+    for name in _PLAN_FLOATS + ("time",):
+        if name not in plan.variables:
+            bad.append(f"missing variable {name!r}")
+            continue
+        if tuple(plan[name].dims) != PLAN_DIMS:
+            bad.append(f"{name!r} has dimensions {plan[name].dims}, not {PLAN_DIMS}")
+        elif name == "time":
+            if plan[name].dtype != np.dtype("datetime64[us]"):
+                bad.append(f"'time' is {plan[name].dtype}, not datetime64[us]")
+        elif plan[name].dtype != np.float64:
+            bad.append(f"{name!r} is {plan[name].dtype}, not float64")
+    if not bad:
+        valid = plan_valid(plan)
+        if "valid" in plan.variables and not np.array_equal(
+                plan["valid"].transpose(*PLAN_DIMS).values, valid):
+            bad.append("'valid' does not match the finite values of the plan")
+        lat = plan["latitude"].values[valid]
+        if np.any(np.abs(lat) > 90):
+            bad.append("latitude outside [-90, 90] in a valid measurement")
+    if bad:
+        raise ValueError("Invalid sampling plan:\n- " + "\n- ".join(bad))
+
+
+# supporting functions
+
+
+def _line_of_sight(obs, char, out, shape):
+    los = char["line_of_sight"]
+    rule = los["rule"]
+    if rule == "file_variable":
+        name = los["variable"]
+        if name not in obs.variables:
+            raise ValueError(
+                f"the observations have no variable {name!r}, which the "
+                f"characterisation {char['id']!r} needs for the line of sight. "
+                f"Load it with load_limb_sounders(..., additional_vars=[{name!r}]).")
+        return _as_grid(obs[name], shape, name, obs=obs)
+    if rule == "saber_los":
+        if "line_of_sight_azimuth" not in obs.variables:
+            raise ValueError(
+                "the observations have no 'line_of_sight_azimuth', which the "
+                f"characterisation {char['id']!r} needs. Load SABER with "
+                "load_limb_sounders(..., saber_los=True).")
+        return _as_grid(obs["line_of_sight_azimuth"], shape, "line_of_sight_azimuth",
+                        obs=obs)
+    return _track_offset(out["latitude"], out["longitude"],
+                         float(los["offset_degrees"]))
+
+
+def _as_grid(values, shape, name, obs=None):
+    """Azimuths as a float64 (profile, level) array from (profile,) or 2-D."""
+    if isinstance(values, xr.DataArray):
+        if values.dims == ("profile",):
+            values = values.values
+        elif set(values.dims) == set(PLAN_DIMS):
+            values = values.transpose(*PLAN_DIMS).values
+        else:
+            raise ValueError(f"{name!r} has dimensions {values.dims}; expected "
+                             "('profile',) or ('profile', 'level').")
+    values = np.asarray(values, dtype=np.float64)
+    if values.shape == shape:
+        return values.copy()
+    if values.shape == (shape[0],):
+        return np.repeat(values[:, None], shape[1], axis=1)
+    raise ValueError(f"{name!r} has shape {values.shape}; expected {shape} or "
+                     f"({shape[0]},).")
+
+
+def _track_offset(lat, lon, offset_degrees):
+    """The MATLAB rule: wrapTo180(bearing of the track - offset), per profile."""
+    mean_lat = _nanmean_rows(lat)
+    # circular mean: a profile whose levels straddle +/-180 has no meaningful
+    # arithmetic mean (MATLAB's nanmean has that fault; see docs/quirks.md Q6)
+    mean_lon = np.rad2deg(np.arctan2(_nanmean_rows(np.sin(np.deg2rad(lon))),
+                                     _nanmean_rows(np.cos(np.deg2rad(lon)))))
+    n = mean_lat.size
+    bearing = np.full(n, np.nan)
+    if n > 1:
+        bearing[1:] = azimuth(mean_lat[:-1], mean_lon[:-1], mean_lat[1:],
+                              mean_lon[1:])
+    # the first two profiles take the third's value (MATLAB: Azim(1:2) = Azim(3))
+    if n >= 3:
+        bearing[:2] = bearing[2]
+    elif n == 2:
+        bearing[0] = bearing[1]
+    azimuth_values = _wrap_to_180(bearing - offset_degrees)
+    return np.repeat(azimuth_values[:, None], lat.shape[1], axis=1)
+
+
+def _nanmean_rows(a):
+    finite = np.isfinite(a)
+    count = finite.sum(axis=1)
+    total = np.where(finite, a, 0.0).sum(axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(count > 0, total / count, np.nan)
+
+
+def _wrap_to_180(angle):
+    """Degrees wrapped to [-180, 180] as MATLAB wrapTo180: values inside
+    unchanged, positive odd multiples of 180 become 180."""
+    angle = np.array(angle, dtype=np.float64)
+    with np.errstate(invalid="ignore"):
+        outside = (angle < -180) | (angle > 180)
+    shifted = angle[outside] + 180
+    wrapped = np.mod(shifted, 360)
+    wrapped[(wrapped == 0) & (shifted > 0)] = 360
+    angle[outside] = wrapped - 180
+    return angle
+
+
+def _json_default(value):
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    return str(value)
