@@ -1,0 +1,175 @@
+"""sample_model: format validity, attributes, and a vertical wave through the
+pipeline (detrend, then analyse_waves "limb_1d").
+
+Pipeline test. Field: a background (250 K minus 0.5 K/km) plus a plane wave of
+amplitude 3 K, vertical wavelength 10 km and horizontal wavelength 3000 km,
+with reference point at the middle profile. The characterisation has FWHM
+150 km along, 20 km across and 4 km vertical (sigma 1.70 km), so at the
+middle profile the exact response is exp(-0.5 ((k_along sigma_x)^2 +
+(k_across sigma_y)^2 + (m sigma_z)^2)). The blob is a Gaussian, so the sampled
+profile at the centre is R times the point profile (the wave at the centre,
+temperature_point), and the same detrend and S-transform, being linear before
+the choice of the dominant voice, give amplitude_voice(sampled) /
+amplitude_voice(point) = R at every level where the dominant voice is the
+same. The ratio is compared in the middle of the profile (levels 12 km or more
+from either end, away from the S-transform's end effects) to 1e-4 absolute:
+detrend and the transform are linear, the dominant voice of the two profiles
+is the same one, and the observed agreement is to five
+figures (the ratio equals the response to better than 1e-5); the margin allows
+for float32 storage (1.5e-5 K near 250 K, relative 5e-6 of the 3 K wave) and
+quadrature error (1e-6, nodes from the helper).
+"""
+
+import json
+
+import numpy as np
+import pytest
+from atmosgw.curate import __version__ as curate_version
+from atmosgw.curate.analysis import analyse_waves, detrend
+from atmosgw.curate.atmosphere import pressure_to_height
+from atmosgw.curate.data import states, validate
+from builders import make_obs
+
+from atmosgw.sample import (
+    PlaneWave,
+    gaussian_response,
+    nodes_required,
+    sample_model,
+    synthetic_field,
+)
+from atmosgw.sample.geometry import fwhm_to_sigma
+
+
+def characterisation(along=150.0, across=20.0, vertical=4.0):
+    return {"id": "OUTPUT-test/1", "instrument": "OUTPUT", "product": "temperature",
+            "kernel": "gaussian", "sha256": "ab" * 32,
+            "widths_fwhm_km": {"along": along, "across": across, "vertical": vertical},
+            "line_of_sight": {"rule": "file_variable",
+                              "variable": "ViewDirectionAtNominalAltitude"},
+            "sources": {k: "test" for k in ("along", "across", "vertical",
+                                            "line_of_sight")}}
+
+
+def test_sample_model_output_is_a_valid_profile_dataset():
+    obs = make_obs(n_profiles=7)
+    wave = PlaneWave(2.0, 0.003, 0.001, 0.4, 0.2, 41.0, -19.0, 40.0)
+    model = synthetic_field([wave], background=lambda z: 250.0 - 0.5 * z)
+    out = sample_model(obs, model, characterisation(), nodes=(9, 5, 7))
+    validate(out, "profile")  # raises listing every problem
+    assert out["temperature"].dtype == np.float32
+    assert out["temperature_point"].dtype == np.float32
+    assert out["on_grid_fraction"].dtype == np.float32
+    assert out["model_time_offset_seconds"].dtype == np.float64
+    assert out["model_time"].dtype == np.dtype("datetime64[us]")
+    assert out["line_of_sight_azimuth"].dtype == np.float64
+    assert out["temperature"].attrs["origin"] == "derived"
+    flag = out["temperature_flag"].values
+    assert states.has_state(flag, "derived").all()
+    assert not np.isnan(out["temperature"].values).any()
+    # geolocation and source indices come through untouched (1-based)
+    for name in ("latitude", "longitude", "time", "altitude", "pressure",
+                 "source_profile"):
+        assert np.array_equal(out[name].values, obs[name].values), name
+    # observation-only variables are gone and listed
+    assert "temperature_uncertainty" not in out
+    assert "ViewDirectionAtNominalAltitude" not in out
+    assert "temperature_uncertainty: not_provided" in out.attrs["availability"]
+    attrs = out.attrs
+    assert attrs["data"] == "sampled" and attrs["instrument"] == "OUTPUT"
+    assert attrs["characterisation"] == "OUTPUT-test/1"
+    assert attrs["characterisation_sha256"] == "ab" * 32
+    assert "analytic" in attrs["sampled_from"]
+    assert attrs["atmosgw_sample_version"]
+    options = json.loads(attrs["options"])
+    assert options["route"] == "direct" and options["nodes"] == [9, 5, 7]
+    assert options["extent_sigma"] == 4.0 and options["time"] == "nearest"
+    assert json.loads(options["observation_options"]) == {"synthetic": True}
+    # attributes describing how the OBSERVATIONS were loaded do not describe the
+    # sampled data: the format's own ones are true of it, the originals moved
+    assert attrs["source"] == attrs["sampled_from"] and "analytic" in attrs["source"]
+    assert attrs["files_read"] == "" and attrs["files_not_found"] == ""
+    assert attrs["multiple_matches"] == ""
+    assert attrs["atmosgw_curate_version"] == curate_version
+    for key in ("source", "files_read", "files_not_found", "multiple_matches",
+                "atmosgw_curate_version"):
+        assert attrs[f"observation_{key}"] == obs.attrs[key]
+    assert obs.attrs["atmosgw_curate_version"] == ""  # (the synthetic obs has none)
+    assert attrs["time_range"] == obs.attrs["time_range"]
+    # the input is not altered
+    assert obs.attrs["data"] == "raw" and "temperature_uncertainty" in obs
+
+
+def test_nan_values_get_not_computed_and_still_validate():
+    obs = make_obs(n_profiles=3)
+    obs["latitude"].values[1, 5] = np.nan  # cannot be sampled
+    model = synthetic_field([], background=250.0)
+    out = sample_model(obs, model, characterisation(), nodes=(5, 3, 3))
+    assert np.isnan(out["temperature"].values[1, 5])
+    assert states.has_state(out["temperature_flag"].values, "not_computed")[1, 5]
+    validate(out, "profile")
+
+
+def test_unknown_route_and_model_type_are_refused():
+    obs = make_obs(n_profiles=2)
+    with pytest.raises(ValueError, match="route"):
+        sample_model(obs, synthetic_field([]), characterisation(), route="weights")
+    with pytest.raises(TypeError):
+        sample_model(obs, "a file name", characterisation())
+
+
+def test_vertical_wave_through_detrend_and_the_stockwell_analysis():
+    n_profiles, middle = 9, 4
+    obs = make_obs(n_profiles=n_profiles)
+    char = characterisation()
+    wavelength_z, wavelength_h = 10.0, 3000.0
+    m = 2 * np.pi / wavelength_z
+    k = 2 * np.pi / wavelength_h
+    azimuth = float(obs["ViewDirectionAtNominalAltitude"].values[0, 0])  # 60
+    lat0 = float(obs["latitude"].values[middle, 0])
+    lon0 = float(obs["longitude"].values[middle, 0])
+    # horizontal wave along the track's perpendicular: kx, ky from the azimuth
+    a = np.deg2rad(azimuth)
+    kx, ky = k * np.sin(a + 1.0), k * np.cos(a + 1.0)  # oblique to the line of sight
+    wave = PlaneWave(3.0, kx, ky, m, 0.7, lat0, lon0, 40.0)
+    model = synthetic_field([wave], background=lambda z: 250.0 - 0.5 * z)
+    sigmas = [float(fwhm_to_sigma(char["widths_fwhm_km"][n]))
+              for n in ("along", "across", "vertical")]
+    response = gaussian_response(wave, *sigmas, azimuth)
+    assert 0.5 < response < 0.99  # the vertical blob matters (m sigma_z = 1.07)
+    nodes = tuple(nodes_required(s, kk, 1e-6, 5.0) for s, kk in zip(
+        sigmas, (np.hypot(kx, ky), np.hypot(kx, ky), m)))
+    sampled = sample_model(obs, model, char, nodes=nodes, extent_sigma=5.0)
+    control = sampled.copy()
+    control["temperature"] = (control["temperature"].dims,
+                              control["temperature_point"].values,
+                              control["temperature"].attrs)
+
+    def waves(ds):
+        d = detrend(ds, fill_nan="zero", fill_ends=True)
+        return analyse_waves(d, "limb_1d")
+
+    w_sampled, w_control = waves(sampled), waves(control)
+    altitude = sampled["altitude"].values[middle]
+    inner = (altitude >= 30.0) & (altitude <= 48.0)
+    a_sampled = w_sampled["amplitude_voice"].values[middle][inner]
+    a_control = w_control["amplitude_voice"].values[middle][inner]
+    ratio = a_sampled / a_control
+    print(f"predicted response {response:.5f}; ratio min {ratio.min():.5f} "
+          f"max {ratio.max():.5f} mean {ratio.mean():.5f}")
+    assert np.all(np.abs(ratio - response) < 1e-4)
+    # both recover the vertical wavelength (10 km): the dominant voice's
+    # wavenumber, 1/wavelength, to the scale resolution of the voices (cycles
+    # over the padded profile: 0.025 / km spacing 1/(85+40) / 0.5 km); 0.01 /km
+    for w in (w_sampled, w_control):
+        kz = w["wavenumber_level"].values[middle][inner]
+        assert np.all(np.abs(kz - 1.0 / wavelength_z) < 0.01)
+    # the point-value control is exactly the wave at the centre, and the first
+    # check of the sampling itself: the sampled profile is R times it plus the
+    # background (float32 storage: 1e-4 K, ~7e-6 relative to 250 K)
+    middle_sampled = sampled["temperature"].values[middle]
+    middle_point = sampled["temperature_point"].values[middle]
+    z = pressure_to_height(sampled["pressure"].values[middle])
+    background = 250.0 - 0.5 * z
+    np.testing.assert_allclose(middle_sampled - background,
+                               response * (middle_point - background),
+                               rtol=0, atol=2e-4)
