@@ -168,17 +168,17 @@ Targets (agreed 2026-12-02): on analytic waves, 0.1 % of the wave amplitude; on 
 
 | case | counts chosen | rounds | estimated rms / largest (K) | true rms / largest (K) | check / run time (s) |
 |---|---|---|---|---|---|
-| ERA5 HIRDLS 2007-01-01 | (49, 7, 31) | 1 | 8.9e-4 / 5.6e-3 | 5.4e-4 / 1.6e-2 | 0.9 / 3.7 |
-| ERA5 HIRDLS 2007-07-01 | (49, 7, 31) | 1 | 9.5e-4 / 5.7e-3 | 4.7e-4 / 6.3e-3 | 0.9 / 3.6 |
-| ERA5 SABER 2007-01-01 | (49, 9, 31) | 1 | 2.8e-3 / 2.0e-2 | 1.2e-3 / 1.4e-2 | 1.3 / 5.5 |
-| ERA5 SABER 2007-07-01 | (49, 9, 31) | 1 | 1.9e-3 / 7.6e-3 | 1.1e-3 / 1.0e-2 | 1.3 / 5.4 |
-| ERA5 MLS 2007-01-01 | (49, 5, 121) | 1 | 6.5e-4 / 3.7e-3 | 3.4e-4 / 3.6e-3 | 3.7 / 6.1 |
-| ERA5 MLS 2007-07-01 | (49, 5, 121) | 1 | 6.9e-4 / 3.7e-3 | 3.3e-4 / 2.6e-3 | 3.6 / 5.9 |
-| GEOS HIRDLS | (97, 13, 31) | 2 | 4.3e-3 / 2.5e-2 | 1.9e-3 / 1.9e-2 | 9 / 30 |
-| GEOS SABER | (97, 17, 31) | 2 | 6.1e-3 / 3.2e-2 | 3.8e-3 / 3.1e-2 | 27 / 60 |
-| GEOS MLS | (49, 5, 121) | 1 | 5.3e-3 / 2.2e-2 | 2.8e-3 / 1.9e-2 | 16 / 19 |
+| ERA5 HIRDLS 2007-01-01 | (49, 7, 31) | 1 | 1.3e-3 / 8.9e-3 | 5.4e-4 / 1.6e-2 | 0.8 / 3.8 |
+| ERA5 HIRDLS 2007-07-01 | (49, 7, 31) | 1 | 5.4e-4 / 2.1e-3 | 4.7e-4 / 6.3e-3 | 1.0 / 4.0 |
+| ERA5 SABER 2007-01-01 | (49, 9, 31) | 1 | 1.9e-3 / 8.3e-3 | 1.2e-3 / 1.4e-2 | 1.4 / 6.4 |
+| ERA5 SABER 2007-07-01 | (49, 9, 31) | 1 | 2.2e-3 / 9.5e-3 | 1.1e-3 / 1.0e-2 | 1.4 / 5.9 |
+| ERA5 MLS 2007-01-01 | (49, 5, 121) | 1 | 3.7e-4 / 1.2e-3 | 3.4e-4 / 3.6e-3 | 3.7 / 6.4 |
+| ERA5 MLS 2007-07-01 | (49, 5, 121) | 1 | 7.6e-4 / 5.2e-3 | 3.3e-4 / 2.6e-3 | 3.7 / 6.4 |
+| GEOS HIRDLS | (97, 13, 31) | 2 | 2.8e-3 / 1.5e-2 | 1.9e-3 / 1.9e-2 | 8 / 27 |
+| GEOS SABER | (97, 17, 31) | 2 | 5.5e-3 / 2.1e-2 | 3.8e-3 / 3.1e-2 | 24 / 55 |
+| GEOS MLS | (49, 5, 121) | 1 | 5.3e-3 / 2.5e-2 | 2.8e-3 / 1.9e-2 | 13 / 21 |
 
-The starting counts are kept on ERA5 and the horizontal counts doubled for HIRDLS and SABER on GEOS, which brings the SABER error from 0.015 K to 3.8e-3 K rms; every true error is within the tolerance. The rms estimate (2 |d|) is above the true rms in every case; the largest error can be missed by the subsample (ERA5 HIRDLS 2007-01-01: estimated 5.6e-3, true 1.6e-2 K, both far below the 0.1 K target). The check costs 25-80 % of a run of 10,000 measurements; it is capped at 2000 measurements (five subsample runs a round), so on a full day (472,005 HIRDLS measurements) it is a few per cent. Measurements whose blob loses nodes to missing values or the model's edge are left out of the estimate (a decision: they converge only as n^-1 and their value is set by the missing-data rule; they are counted in `partial_left_out`); none was in these cases. Script: `benchmarks/sensitivity_auto.py` (needs the outputs of `sensitivity_era5.py` and `sensitivity_geos.py`); `tests/test_autonodes.py` holds the known-answer test (a plane wave, true error against counts four times finer).
+The starting counts are kept on ERA5 and the horizontal counts doubled for HIRDLS and SABER on GEOS, which brings the SABER error from 0.015 K to 3.8e-3 K rms; every true error is within the tolerance. The rms estimate (2 |d|) is above the true rms in every case, though only just in some (ERA5 MLS 2007-01-01: 3.7e-4 against 3.4e-4 K; the subsample's own rms varies with the profiles drawn); the largest error can be missed by the subsample (ERA5 HIRDLS 2007-01-01: estimated 8.9e-3, true 1.6e-2 K, both far below the 0.1 K target). The subsample is whole profiles with valid data drawn at random with a fixed seed (an earlier version took every k-th profile, which can fall in step with an orbit; the counts chosen were the same). The check costs 22-62 % of a run of 10,000 measurements; it is capped at 2000 measurements (five subsample runs a round), so on a full day (472,005 HIRDLS measurements) it is a few per cent. Measurements whose blob loses nodes to missing values or the model's edge are left out of the estimate (a decision: they converge only as n^-1 and their value is set by the missing-data rule; they are counted in `partial_left_out`); none was in these cases. Script: `benchmarks/sensitivity_auto.py` (needs the outputs of `sensitivity_era5.py` and `sensitivity_geos.py`); `tests/test_autonodes.py` holds the known-answer test (a plane wave, true error against counts four times finer).
 
 ## Not yet checked
 

@@ -3,9 +3,12 @@ The weight table: the factored weights of a plan on a grid, stored and reused.
 
 Inputs and outputs
 ------------------
-``build_weights(plan, field, *, nodes=None, extent_sigma=None, node_tolerance,
+``build_weights(plan, field, *, nodes=None, extent_sigma=None,
 time="nearest", fixed_mask=None, memory_budget=DEFAULT_MEMORY_BUDGET,
-batch_points=None)`` -> ``WeightTable``. ``field``: a ``GriddedField`` (only its
+batch_points=None, node_tolerance=(0.01, 0.1))`` -> ``WeightTable``
+(``nodes``, ``extent_sigma``, ``node_tolerance``: as ``engine``; the counts
+used are in ``settings["nodes"]`` and, if chosen automatically,
+``settings["node_choice"]``). ``field``: a ``GriddedField`` (only its
 grid, times, vertical coordinate and, for ``fixed_mask``, nothing else is read:
 the model values are not read to build a table). ``fixed_mask``: None, or a
 bool array (level, column) of the cells known to hold valid values at build

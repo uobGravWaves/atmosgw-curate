@@ -4,7 +4,8 @@ The direct and factored routes: sum the model over the nodes of every blob.
 Inputs and outputs
 ------------------
 ``sample_direct(plan, field, *, nodes=None, extent_sigma=None,
-time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET, batch_points=None)`` and
+time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET, batch_points=None,
+node_tolerance=(0.01, 0.1))`` and
 ``sample_factored`` (same arguments) return a dict of NumPy arrays on (profile,
 level):
 

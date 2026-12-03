@@ -111,9 +111,42 @@ def test_the_cap_and_the_budget_stop_the_refinement_with_a_warning(monkeypatch):
     field = synthetic_field([wave], background=250.0)
     plan = make_plan(obs, char)
     monkeypatch.setattr(autonodes, "MAX_NODES", 9)
-    with pytest.warns(UserWarning, match="reached 9"):
+    with pytest.warns(UserWarning, match="reached 9 "):
         nodes, report = choose_nodes(plan, field, tolerance=(1e-6, 1e-5))
     assert not report["converged"] and max(nodes) <= 9
+    # an axis at the cap is neither checked nor refined
+    assert "along" not in report["rounds"][0]["per_axis"]
+
+
+def test_a_check_that_does_not_fit_keeps_the_counts_that_do():
+    """The start counts fit in the budget but their all-axes check does not
+    (direct route on an analytic field: (9, 3, 5) about 15 kB a measurement,
+    (17, 5, 9) about 66 kB, work share 30 kB): the start is kept, with a
+    warning, not an error."""
+    obs, char, wave, _ = wave_case()
+    field = synthetic_field([wave], background=250.0)
+    plan = make_plan(obs, char)
+    with pytest.warns(UserWarning, match="does not fit"):
+        nodes, report = choose_nodes(plan, field, memory_budget=60_000)
+    assert nodes == (9, 3, 5) and not report["converged"]
+    out = sample_direct(plan, field, nodes=nodes, memory_budget=60_000)
+    assert np.isfinite(out["temperature"]).any()  # the counts used do fit
+
+
+def test_linear_time_uses_the_same_choice_and_records_it():
+    obs, char, wave, _ = wave_case()
+    t0 = obs["time"].values.min().astype("datetime64[us]")
+    times = np.array([t0 - np.timedelta64(1, "h"), t0 + np.timedelta64(2, "h")])
+    grid = field_on_grid(synthetic_field([wave], background=250.0),
+                         np.arange(-40.0, 0.01, 0.5), np.arange(30.0, 60.01, 0.5),
+                         np.geomspace(100.0, 0.1, 81), times)
+    out = sample_model(obs, grid, char, route="auto", time="linear")
+    options = json.loads(out.attrs["options"])
+    assert options["node_choice"]["converged"] and options["time"] == "linear"
+    again = sample_model(obs, grid, char, route="auto", time="linear",
+                         nodes=tuple(options["nodes"]))
+    np.testing.assert_array_equal(out["temperature"].values,
+                                  again["temperature"].values)
 
 
 def test_partly_supported_blobs_are_counted_but_do_not_choose_the_counts():
@@ -122,11 +155,25 @@ def test_partly_supported_blobs_are_counted_but_do_not_choose_the_counts():
     pressure = np.geomspace(100.0, 0.1, 81)
     grid = field_on_grid(synthetic_field([wave], background=250.0), lon, lat, pressure)
     values = np.asarray(grid._values).copy()
-    values[..., ::3, ::4] = np.nan  # holes under many blobs
+    values[:, 16:20, :] = np.nan  # a band at 38-39.5 N: cuts the first blobs only
     holed = type(grid)(lon, lat, pressure, values)  # values in the order given
     plan = make_plan(obs, char)
     with warnings.catch_warnings():
-        warnings.simplefilter("error")  # no cap or budget warning
-        nodes, report = choose_nodes(plan, holed)
+        warnings.simplefilter("error")  # no cap, budget or estimate warning
+        nodes, report = choose_nodes(plan, holed, subsample=10_000)  # all of them
     assert report["converged"]
     assert report["estimated_error"]["partial"] > 0
+    assert report["estimated_error"]["n"] >= autonodes.MIN_USED
+
+
+def test_too_few_fully_supported_measurements_say_so():
+    obs, char, wave, _ = wave_case()
+    lon, lat = np.arange(-40.0, 0.01, 0.5), np.arange(30.0, 60.01, 0.5)
+    pressure = np.geomspace(100.0, 0.1, 81)
+    grid = field_on_grid(synthetic_field([wave], background=250.0), lon, lat, pressure)
+    values = np.asarray(grid._values).copy()
+    values[::5, :, ::3] = np.nan  # cuts every blob
+    plan = make_plan(obs, char)
+    with pytest.warns(UserWarning, match="could not be estimated"):
+        nodes, report = choose_nodes(plan, type(grid)(lon, lat, pressure, values))
+    assert not report["converged"] and nodes == (9, 3, 5)

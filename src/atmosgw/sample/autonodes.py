@@ -11,13 +11,21 @@ three counts (along, across, vertical) to use for this plan and field.
 (rms, largest; K), ``estimated_error`` (rms and largest, K, of the chosen
 counts on the subsample), ``rounds`` (one entry per round: counts, per-axis
 and combined estimates), ``subsample`` (measurements checked),
-``check_route`` and ``converged`` (False, with a warning, if an axis reached
-``MAX_NODES`` or a refined check did not fit in ``memory_budget``; the last
-counts that could be checked are used). ``start``: the counts to begin from (default the
-plan's ``nodes`` attribute from the characterisation's ``[sampling]`` table,
-else ``DEFAULT_NODES``). ``tolerance`` = (rms, largest) in K, default (0.01,
-0.1). ``subsample``: number of measurements to check (default 2 % of the
-plan's valid measurements, at least 300 and at most 2000, whole profiles).
+``check_route`` and ``converged``. ``converged`` is False, with a warning,
+when the counts could not be shown to meet the tolerance: an axis reached
+``MAX_NODES``; a check did not fit in ``memory_budget`` (the counts of that
+round are used: they fit, only their check does not; the previous round's
+estimate is reported as an upper bound, none in the first round); or no
+fully supported measurement was in the subsample, or fewer than ``MIN_USED``
+(30) and fewer than the partly supported ones (a small plan whose few
+measurements are all fully supported is checked whole and is not flagged).
+``start``: the counts to begin from (default the plan's ``nodes`` attribute
+from the characterisation's ``[sampling]`` table, else ``DEFAULT_NODES``).
+``tolerance`` = (rms, largest) in K, default (0.01, 0.1). ``subsample``:
+number of measurements to check (default 2 % of the plan's valid
+measurements, at least 300 and at most 2000): whole profiles with valid
+measurements, chosen at random with a fixed seed (``SEED``), so every call on
+the same plan checks the same profiles.
 
 ``sample_direct``, ``sample_factored``, ``build_weights`` and ``sample_model``
 call it when ``nodes`` is None or "auto" (the default), and use the counts it
@@ -39,15 +47,19 @@ value is set by the missing-data rule, so such measurements would drive the
 counts up without bound; they are counted (``partial``) but do not choose
 the counts (a decision; see ``docs/validation.md``). If the estimate from the
 all-axes refinement is within the tolerance (rms and largest), the counts are
-accepted; otherwise every axis whose own estimate
-exceeds half the tolerance is refined (or, if none does, the axis with the
-largest estimate), and the round is repeated. Counts are never reduced below
-``start``. The check uses the factored route on a ``GriddedField`` (the same
+accepted; otherwise every axis whose own estimate exceeds half the tolerance
+is refined (or, if none does, the axis with the largest rms/tol_rms +
+max/tol_max), and the round is repeated. An axis at ``MAX_NODES`` is neither
+checked nor refined further. Counts are never reduced below ``start``. The
+check uses the factored route on a ``GriddedField`` (the same
 discrete sum as the direct route, cheaper), else the direct route, so every
 route gets the same counts.
 
-Assumptions: the subsample (every k-th profile) is representative of the
-plan; the estimate holds once the counts are in the asymptotic range (a count
+Assumptions: the subsample (randomly chosen profiles) is representative of
+the plan, and its largest error may be below the plan's largest (the rms
+estimate is the reliable one); counts are not checked for measurements whose
+blobs are partly off the model, which converge more slowly; the estimate
+holds once the counts are in the asymptotic range (a count
 that is far too small can give a small d by chance; the starting counts from
 the stage 4 study are in that range for the models tested).
 
@@ -83,6 +95,8 @@ from atmosgw.sample.plan import PLAN_DIMS, sampling_settings
 DEFAULT_TOLERANCE = (0.01, 0.1)  # K: rms, largest
 MAX_NODES = 513
 FULL = 1.0 - 1e-6  # valid_weight_fraction of a fully supported blob
+MIN_USED = 30  # fully supported measurements needed for an estimate
+SEED = 20261203  # the subsample's profiles
 _AXES = ("along", "across", "vertical")
 
 
@@ -93,7 +107,9 @@ def choose_nodes(plan, field, *, start=None, extent_sigma=None, time="nearest",
     docstring): ``(nodes, report)``."""
     from atmosgw.sample.engine import _run  # here: engine imports this module
     from atmosgw.sample.fields.gridded import GriddedField
+    from atmosgw.sample.plan import check_plan
 
+    check_plan(plan)
     start, extent_sigma = sampling_settings(plan, start, extent_sigma)
     tol_rms, tol_max = (float(t) for t in tolerance)
     if not (tol_rms > 0 and tol_max > 0):
@@ -107,49 +123,67 @@ def choose_nodes(plan, field, *, start=None, extent_sigma=None, time="nearest",
                    batch_points)
         return out["temperature"], out["valid_weight_fraction"]
 
+    def stop(message, estimate):
+        warnings.warn(f"choose_nodes: {message}", stacklevel=4)
+        return False, estimate
+
     nodes = start
     rounds = []
-    converged = True
+    converged, estimate = True, None
     while True:
+        open_axes = [i for i in range(3) if nodes[i] < MAX_NODES]
+        if not open_axes:  # nothing can be refined, so nothing can be checked
+            last = rounds[-1]["combined"] if rounds else None
+            converged, estimate = stop(
+                f"every axis reached {MAX_NODES} with the estimated error still "
+                f"above the tolerance; using {nodes}.", last)
+            break
         try:
             base = sample(nodes)
-            per_axis = {}
-            for i, axis in enumerate(_AXES):
-                per_axis[axis] = _estimate(base, sample(_refine(nodes, [i])))
-            combined = _estimate(base, sample(_refine(nodes, [0, 1, 2])))
+            per_axis = {_AXES[i]: _estimate(base, sample(_refine(nodes, [i])))
+                        for i in open_axes}
+            combined = _estimate(base, sample(_refine(nodes, open_axes)))
         except MemoryBudgetError as error:
-            if not rounds:
-                raise
-            converged = False
-            warnings.warn(f"choose_nodes: the refined check of {nodes} does not fit "
-                          f"in memory_budget ({error}); using the counts of the "
-                          f"previous round, {tuple(rounds[-1]['nodes'])}.",
-                          stacklevel=2)
-            nodes = tuple(rounds[-1]["nodes"])
+            # the counts of this round fit (they are at most the previous
+            # round's all-axes check, or the start); only their check does not
+            bound = rounds[-1]["combined"] if rounds else None
+            converged, estimate = stop(
+                f"the check of {nodes} does not fit in memory_budget ({error}); "
+                f"using {nodes} unchecked"
+                + (f" (the previous round's estimate, {bound['rms']:.3g} K rms, is "
+                   "an upper bound)" if bound else ""), bound)
             break
         rounds.append({"nodes": list(nodes), "per_axis": per_axis,
                        "combined": combined})
+        estimate = combined
+        if combined["n"] == 0 or (combined["n"] < MIN_USED
+                                  and combined["partial"] > combined["n"]):
+            converged, estimate = stop(
+                f"only {combined['n']} fully supported measurements in the "
+                f"subsample ({combined['partial']} partly supported left out): "
+                f"the error of {nodes} could not be estimated.", combined)
+            break
         if combined["rms"] <= tol_rms and combined["max"] <= tol_max:
             break
-        over = [i for i, axis in enumerate(_AXES)
-                if per_axis[axis]["rms"] > tol_rms / 2
-                or per_axis[axis]["max"] > tol_max / 2]
-        if not over:  # the axes interact: refine the worst one
-            over = [int(np.argmax([per_axis[a]["rms"] / tol_rms
-                                   + per_axis[a]["max"] / tol_max for a in _AXES]))]
-        over = [i for i in over if nodes[i] < MAX_NODES]
+        over = [i for i in open_axes
+                if per_axis[_AXES[i]]["rms"] > tol_rms / 2
+                or per_axis[_AXES[i]]["max"] > tol_max / 2]
+        if not over and open_axes:  # the axes interact: refine the worst one
+            score = [per_axis[_AXES[i]]["rms"] / tol_rms
+                     + per_axis[_AXES[i]]["max"] / tol_max for i in open_axes]
+            over = [open_axes[int(np.argmax(score))]]
         if not over:
-            converged = False
-            warnings.warn(f"choose_nodes: the counts reached {MAX_NODES} on the axes "
-                          f"that need refining and the estimated error "
-                          f"({combined['rms']:.3g} K rms, {combined['max']:.3g} K "
-                          f"largest) is still above the tolerance; using {nodes}.",
-                          stacklevel=2)
+            converged, estimate = stop(
+                f"the counts reached {MAX_NODES} and the estimated error "
+                f"({combined['rms']:.3g} K rms, {combined['max']:.3g} K largest) is "
+                f"still above the tolerance; using {nodes}.", combined)
             break
         nodes = tuple(min(n, MAX_NODES) for n in _refine(nodes, over))
+    if estimate is None:
+        estimate = {"rms": float("nan"), "max": float("nan"), "n": 0, "partial": 0}
     report = {"start": list(start), "nodes": list(nodes),
               "extent_sigma": extent_sigma, "tolerance": [tol_rms, tol_max],
-              "estimated_error": rounds[-1]["combined"], "rounds": rounds,
+              "estimated_error": estimate, "rounds": rounds,
               "subsample": n_checked, "check_route": route, "converged": converged}
     return tuple(nodes), report
 
@@ -212,14 +246,25 @@ def _estimate(base, refined):
 
 
 def _subsample(plan, subsample):
-    """Every k-th profile of the plan: about ``subsample`` valid measurements
-    (default 2 % of them, at least 300 and at most 2000)."""
+    """Whole profiles with valid measurements, chosen at random with a fixed
+    seed (the same for every call, so every route gets the same counts; random
+    rather than every k-th, which can fall in step with an orbit): about
+    ``subsample`` valid measurements (default 2 % of them, at least 300 and at
+    most 2000)."""
     valid = np.asarray(plan["valid"].transpose(*PLAN_DIMS).values)
-    total = int(valid.sum())
+    per_profile = valid.sum(axis=1)
+    candidates = np.flatnonzero(per_profile > 0)
+    total = int(per_profile.sum())
     if subsample is None:
         subsample = int(np.clip(0.02 * total, 300, 2000))
-    n_profiles = valid.shape[0]
-    step = max(1, int(round(total / max(int(subsample), 1))) if total else 1)
-    step = min(step, n_profiles) if n_profiles else 1
-    sub = plan.isel(profile=slice(None, None, step))
+    if total <= subsample or candidates.size <= 1:
+        chosen = candidates
+    else:
+        mean = total / candidates.size
+        count = int(np.clip(round(subsample / mean), 1, candidates.size))
+        chosen = np.sort(np.random.default_rng(SEED).choice(
+            candidates, size=count, replace=False))
+    if chosen.size == 0:
+        chosen = np.arange(min(1, valid.shape[0]))
+    sub = plan.isel(profile=chosen)
     return sub, int(np.asarray(sub["valid"].values).sum())

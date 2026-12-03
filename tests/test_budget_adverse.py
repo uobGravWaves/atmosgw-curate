@@ -174,13 +174,15 @@ def test_the_automatic_node_choice_stays_in_budget():
     NaN-laden field the cut blobs do not drive the counts up."""
     field = fixed_field(holes=True)
     obs, plan = plan_of([30.0, 36.0, 42.0])
-    model, peak = traced(lambda: sample_model(obs, field, characterisation(),
-                                              route="auto", memory_budget=BUDGET))
+    with pytest.warns(UserWarning, match="could not be estimated"):
+        model, peak = traced(lambda: sample_model(obs, field, characterisation(),
+                                                  route="auto", memory_budget=BUDGET))
     check("automatic nodes", peak)
     choice = json.loads(model.attrs["options"])["node_choice"]
     print("node choice:", choice)
-    assert choice["converged"] and choice["rounds"] <= 3
-    assert choice["partial_left_out"] > 0  # the holes cut nearly every blob
+    # the holes cut every blob: nothing to estimate from, said so, start kept
+    assert not choice["converged"] and choice["rounds"] == 1
+    assert choice["partial_left_out"] > 0 and choice["measurements_used"] == 0
 
 
 @pytest.mark.parametrize("kind", ["fixed", "hybrid"])
