@@ -53,14 +53,17 @@ Without `uv`: `pip install -e ".[dev]"` in a virtual environment. The dependency
 ## Usage
 
 ```python
+from atmosgw.curate.analysis import analyse_waves, detrend
 from atmosgw.curate.obs import load_limb_sounders
 from atmosgw.sample import open_era5, sample_model
 
-obs = load_limb_sounders("2007-01-01", "HIRDLS",
-                         additional_vars=["ViewDirectionAtNominalAltitude"])
-era5 = open_era5((obs["time"].values.min(), obs["time"].values.max()))
-sampled = sample_model(obs, era5, "HIRDLS-TEMPERATURE-gaussian/2", route="auto")
+obs = load_limb_sounders("2020-01-20", "SABER", saber_los=True)
+waves = analyse_waves(detrend(sample_model(obs, open_era5(obs), "saber")), "limb_1d")
 ```
+
+`open_era5(obs)` opens the ERA5 steps that bracket the observations' times;
+`"saber"` names the instrument's characterisation file. HIRDLS needs
+`load_limb_sounders(..., additional_vars=["ViewDirectionAtNominalAltitude"])`.
 
 The full guide, with a worked example that runs as it stands, is
 [docs/usage.md](docs/usage.md).

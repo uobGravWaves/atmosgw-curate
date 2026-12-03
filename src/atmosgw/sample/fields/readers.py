@@ -37,7 +37,9 @@ Inputs and outputs
 - ``as_matlab_model(field)``: the arrays of the MATLAB loader's layout (see
   ``matlab.model_from_field``) of a fixed-level field.
 
-``time_range``: ``(first, last)`` datetime64 (or a single time): the model steps
+``time_range``: ``(first, last)`` datetime64 (or a single time), or the
+observations or a plan themselves (a Dataset with ``time``: the span of its
+valid times, NaT ignored, as ``open_era5(obs)``): the model steps
 returned are the last step at or before ``first`` and the first step at or
 after ``last`` and all between (so the steps that bracket every time of the
 range, whether sampled "nearest" or "linear"), spanning the daily files, the
@@ -98,6 +100,7 @@ Change log
 ----------
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] check the units of the level and PL variables; no personal name
+2026/12/03 [Claude] time_range may be the observations or a plan (their time span)
 """
 
 import re
@@ -377,6 +380,13 @@ def _daily(root, day, prefix):
 
 
 def _range(time_range):
+    # observations or a plan: the span of their valid times
+    if hasattr(time_range, "variables") and "time" in time_range.variables:
+        t = np.asarray(time_range["time"].values, dtype="datetime64[us]").reshape(-1)
+        t = t[~np.isnat(t)]
+        if t.size == 0:
+            raise ValueError("the dataset given as time_range has no valid times.")
+        return t.min(), t.max()
     t = np.atleast_1d(np.asarray(time_range, dtype="datetime64[us]"))
     if t.size not in (1, 2) or np.isnat(t).any():
         raise ValueError("time_range must be one time or (first, last), not NaT.")
