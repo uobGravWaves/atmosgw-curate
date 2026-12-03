@@ -1,4 +1,4 @@
-# Usage (draft)
+# Usage
 
 `atmosgw.sample` takes a model field and the geometry of an instrument's observations and returns what the instrument would have seen: a "profile" `xarray.Dataset` that `atmosgw.curate` can detrend and analyse like real data. The instrument's numbers (blob widths, how the line of sight is found) come from a characterisation file in `characterisations/`; see `docs/characterisations.md`.
 
@@ -7,6 +7,9 @@ Main calls:
 - `sample_model(obs, model, characterisation, route="auto")`: the whole job. `obs` is the instrument's observations (`load_limb_sounders`; HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`), `model` a `GriddedField` (or an `xarray.Dataset` with `longitude`, `latitude`, `pressure` in hPa, `time` and `temperature`), `characterisation` an id, name or path. `route` is `"direct"`, `"factored"` (a gridded model and limb geometry), `"table"` or `"auto"` (factored where valid, else direct); the results agree to rounding.
 - `make_plan`, `sample_direct`, `sample_factored`: the steps behind it.
 - `build_weights(plan, field)` and `apply_weights(table, field)`: compute the weights once for a grid and apply them to many fields on that grid (a model run's time steps, ensemble members). `fixed_mask=mask_from_field(field)` marks cells known to be missing at build time.
+- `save_plan`, `load_plan`, `WeightTable.save` (or `save_weights`) and `load_weights`: keep a plan or a table in a netCDF file (below, "Saving plans and weight tables"); `sample_model` also accepts a loaded plan in place of the observations.
+- `open_model` and the readers (`open_era5`, ...), `from_dataset`: model files as lazy `GriddedField`s ("Reading model files").
+- `choose_nodes(plan, field)`: the automatic node counts, to choose once and reuse ("Things to know").
 
 The output keeps the observations' geolocation, times, pressure and source indices; replaces `temperature` with the sampled value (state `derived`; `not_computed` where NaN); and adds `temperature_point` (the model at the measurement centre, no blob: the control), `on_grid_fraction`, `valid_weight_fraction`, `model_time`, `model_time_offset_seconds` and `line_of_sight_azimuth`. Attributes that describe how the observations were loaded (`source`, `files_read`, `files_not_found`, `multiple_matches`, `atmosgw_curate_version`, ...) are given values true of the sampled data (`source` is the model description) and the originals are kept as `observation_source`, `observation_files_read` and so on. Apply your own threshold to `valid_weight_fraction`: none is imposed. Measurements are sampled wherever their geolocation is valid, whether or not the observed temperature was (`docs/quirks.md`, K3).
 
@@ -200,6 +203,32 @@ field = GriddedField(lon, lat, None, temperature, times,
 ## Linear time
 
 `time="linear"` (every route, `build_weights` and `sample_model`; the default stays `"nearest"`) samples the two model steps that bracket each observation, each with its own surface pressure, and blends the results with the time fraction. A measurement outside the model's span, or for which either step has no value, gets NaN (NaN fractions outside the span). The output has `model_time_before`, `model_time_after` and `model_time_fraction` (0 at the earlier step, 1 at the later); `model_time` and `model_time_offset_seconds` are NaT and NaN. A field without times raises `ValueError`. Linear interpolation smears the phase fronts of fast waves (R10); keep "nearest" unless the model steps are close in time.
+
+## Saving plans and weight tables
+
+A plan (the geometry of the observations, about 16 MB for a day of HIRDLS) and a weight table (the weights for one plan on one grid) can be saved to netCDF-4 and loaded back exactly: every array of the loaded object equals the original bit for bit, so results computed from it are identical.
+
+```python
+from atmosgw.sample import (apply_weights, build_weights, load_plan, load_weights,
+                            make_plan, sample_model, save_plan)
+
+plan = make_plan(obs, "HIRDLS-TEMPERATURE-gaussian/1")
+save_plan(plan, "hirdls_20070101_plan.nc")
+
+# later, without the observation files:
+plan = load_plan("hirdls_20070101_plan.nc")
+sampled = sample_model(plan, era5, None)   # None: the plan's own characterisation
+
+table = build_weights(plan, era5)
+table.save("hirdls_20070101_era5_weights.nc")   # or save_weights(table, path)
+table = load_weights("hirdls_20070101_era5_weights.nc")
+wind = apply_weights(table, open_era5(span, variable="u"))
+```
+
+- A plan made by `make_plan` carries the observation variables the output keeps (geolocation, time, altitude, pressure and its flag and uncertainty, source indices, `dx`, as `observation_<name>`) and the observations' attributes, so `sample_model(plan, ...)` returns the same dataset as `sample_model(obs, ...)` with the observations that made it. The observations' other variables (the observed temperature, its flag) are not in the plan and not in the output. A plan without them (made by an older version, or with the `observation_` variables dropped) is refused.
+- With a plan, `characterisation` may be `None` (the plan's id is looked up, so it must be a file in `characterisations/` or a path); a characterisation that is given must have the plan's id and, when both are known, the same SHA-256. `mode="matlab"` needs a plan made with `lon_mean="arithmetic"` when the line of sight is `track_offset`.
+- A table file holds the table, a copy of its plan (checked against the table's recorded plan hash on load) and, for `time="linear"`, the second step's table. The checks of `apply_weights` are kept: the grid hash, the surface pressure for dependent rows on hybrid levels, and `plan=` if given.
+- The files have the attributes `file_format` (`sampling_plan_file` or `weight_table_file`) and `file_version`; a file of the other kind or another version is refused. Times are stored as int64 microseconds, booleans as uint8, sparse matrices as their CSR arrays, settings as JSON attributes; arrays are compressed (zlib, level 4). They are meant for reloading with this package, not as an exchange format.
 
 ## Things to know
 

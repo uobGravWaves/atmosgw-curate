@@ -108,6 +108,14 @@ the package stays at 0.x until the first stage is complete and checked.
   several-fold (HIRDLS to (13, 3, 21) and (13, 3, 11) on two days), every
   true error within the tolerance (the first subsample's bound was exceeded
   by up to 1.4 times, for MLS).
+- [Claude] Stage 5: plans and weight tables saved to and loaded from netCDF-4
+  (`save_plan`, `load_plan`, `save_weights`, `WeightTable.save`, `load_weights`;
+  `files.py`), exactly (bit-identical arrays). A table file carries its plan,
+  checked against the recorded plan hash, and the second step of a linear-time
+  table. `make_plan` now copies the observation variables the output keeps into
+  the plan (`observation_<name>`, `plan.OBSERVATION_KEEP`), and `sample_model`
+  accepts a plan in place of the observations (characterisation `None` means the
+  plan's own), giving the same output. README and `docs/usage.md` completed.
 - [Claude] Changed (behaviour change): the provisional default vertical node
   count is 61, was 13. With 13 nodes the default route differed from a converged
   calculation by 0.19 K rms (up to 3.2 K) for MLS on ERA5; 0.007 K rms for HIRDLS

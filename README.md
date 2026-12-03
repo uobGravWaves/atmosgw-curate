@@ -12,10 +12,16 @@ It is a Python port and redesign of the group's MATLAB sampler
 whose method is described by Wright and Hindley (2018). `atmosgw.sample` is a
 sibling of `atmosgw.curate` in the shared `atmosgw` namespace.
 
-Status: pre-alpha, version 0.1.0, not yet released. The first stage is in
-development: limb sounders (HIRDLS, SABER, MLS) only, with analytic test wave
-fields and regular gridded model fields as input. The instrument constants are
-hand-editable TOML files in `characterisations/`. Interfaces may change.
+Status: pre-alpha, version 0.1.0, not yet released. Interfaces may change.
+
+- Instruments: limb sounders (HIRDLS, SABER, MLS), with their constants in
+  hand-editable TOML files in `characterisations/`.
+- Models: ERA5 (both archive layouts), JAWARA, JRA-3Q and MERRA-2 readers, any
+  regular gridded dataset (`from_dataset`), fixed, hybrid or stored-pressure
+  levels, read lazily within a memory budget; analytic wave fields for tests.
+- Three routes that give the same answer (direct, factored, weight table), the
+  node counts chosen per call from an error target, nearest or linear time, a
+  MATLAB-matching mode, and plans and weight tables saved to netCDF.
 
 ## Install
 
@@ -34,16 +40,30 @@ Without `uv`: `pip install -e ".[dev]"` in a virtual environment. The dependency
 
 ## Usage
 
-A short draft with a worked example is in [docs/usage.md](docs/usage.md); it will
-be completed with the first release.
+```python
+from atmosgw.curate.obs import load_limb_sounders
+from atmosgw.sample import open_era5, sample_model
+
+obs = load_limb_sounders("2007-01-01", "HIRDLS",
+                         additional_vars=["ViewDirectionAtNominalAltitude"])
+era5 = open_era5((obs["time"].values.min(), obs["time"].values.max()))
+sampled = sample_model(obs, era5, "HIRDLS-TEMPERATURE-gaussian/1", route="auto")
+```
+
+The full guide, with a worked example that runs as it stands, is
+[docs/usage.md](docs/usage.md).
 
 ## What has been checked
 
-The first stage is checked against analytic plane waves and on one day of
-HIRDLS geometry; it has not yet been compared with the MATLAB sampler or run on
-real model files. See [docs/validation.md](docs/validation.md) for the numbers
-and limits, and [docs/characterisations.md](docs/characterisations.md) for the
-status of each instrument value.
+Against exact analytic answers; between the three routes (to rounding); against
+the MATLAB sampler (its own reference outputs reproduced to 9e-4 K in the
+matching mode); on real model files (ERA5, JAWARA, JRA-3Q, MERRA-2) with HIRDLS,
+SABER and MLS geometry; within the memory budget in adverse cases; and the node
+counts against error targets on analytic waves, ERA5 and GEOS 3 km. See
+[docs/validation.md](docs/validation.md) for the numbers and limits,
+[docs/quirks.md](docs/quirks.md) for the differences from MATLAB, and
+[docs/characterisations.md](docs/characterisations.md) for the status of each
+instrument value (several are UNVERIFIED against primary sources).
 
 ## Credit and citation
 
