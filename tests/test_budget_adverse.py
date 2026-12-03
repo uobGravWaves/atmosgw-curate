@@ -24,7 +24,7 @@ from test_hybrid import A, B
 from test_routes import characterisation
 
 from atmosgw.sample import (
-    DEFAULT_NODES,
+    DEFAULT_FINE_GRID,
     GriddedField,
     HybridLevels,
     MemoryBudgetError,
@@ -129,7 +129,7 @@ def check(label, peak):
 
 
 def assert_equal(result, reference):
-    for name in ("temperature", "temperature_point"):
+    for name in ("temperature", "temperature_simple"):
         np.testing.assert_allclose(result[name], reference[name], rtol=0, atol=1e-9,
                                    equal_nan=True, err_msg=name)
 
@@ -144,7 +144,7 @@ def test_nan_laden_fields_stay_in_budget_in_every_route(kind, time):
         kind, [20.0, 23.0, 26.0])  # hybrid_low: most blobs partly below the surface
     obs, plan = plan_of(heights)
     # fixed counts: the automatic choice is tested separately below
-    kw = {"time": time, "memory_budget": BUDGET, "nodes": DEFAULT_NODES}
+    kw = {"time": time, "memory_budget": BUDGET, "fine_grid": DEFAULT_FINE_GRID}
     reference, peak = traced(lambda: sample_direct(plan, field, **kw))
     check(f"{kind} {time} direct", peak)
     assert np.isfinite(reference["temperature"]).mean() > 0.5
@@ -162,7 +162,7 @@ def test_nan_laden_fields_stay_in_budget_in_every_route(kind, time):
     # sample_model "auto" (the factored route) from observations
     model, peak = traced(lambda: sample_model(
         obs, field, characterisation(), route="auto", time=time,
-        memory_budget=BUDGET, nodes=DEFAULT_NODES))
+        memory_budget=BUDGET, fine_grid=DEFAULT_FINE_GRID))
     check(f"{kind} {time} auto", peak)
     np.testing.assert_allclose(model["temperature"].values.astype(np.float64),
                                reference["temperature"], rtol=0, atol=5e-5,
@@ -170,7 +170,7 @@ def test_nan_laden_fields_stay_in_budget_in_every_route(kind, time):
 
 
 def test_the_automatic_node_choice_stays_in_budget():
-    """nodes=None: the check (subsample, refined counts) is budgeted too; on a
+    """fine_grid=None: the check (subsample, refined counts) is budgeted too; on a
     NaN-laden field the cut blobs do not drive the counts up."""
     field = fixed_field(holes=True)
     obs, plan = plan_of([30.0, 36.0, 42.0])
@@ -178,7 +178,7 @@ def test_the_automatic_node_choice_stays_in_budget():
         model, peak = traced(lambda: sample_model(obs, field, characterisation(),
                                                   route="auto", memory_budget=BUDGET))
     check("automatic nodes", peak)
-    choice = json.loads(model.attrs["options"])["node_choice"]
+    choice = json.loads(model.attrs["options"])["fine_grid_choice"]
     print("node choice:", choice)
     # the holes cut every blob: nothing to estimate from, said so, start kept
     assert not choice["converged"] and choice["rounds"] == 1
@@ -265,7 +265,7 @@ def test_the_surface_pressure_area_scanned_for_levels_is_within_the_block_share(
                    heights=np.array([28.0, 33.0, 38.0]))
     plan = make_plan(obs, characterisation(), line_of_sight=np.full(20, 45.0))
     budget = 1 << 20
-    result = sample_direct(plan, field, nodes=(5, 3, 5), memory_budget=budget)
+    result = sample_direct(plan, field, fine_grid=(5, 3, 5), memory_budget=budget)
     assert np.isfinite(result["temperature"]).any()
     print(f"largest surface-pressure read {max(surface.reads)} bytes, block share "
           f"{Shares(budget).block}")
@@ -284,11 +284,11 @@ def test_node_level_bytes_cover_the_traced_peak_of_a_row():
     flat, _ = eng.prepare_plan(plan)
     index = np.flatnonzero(flat["valid"])
     lat0, lon0, p0, az = (flat[k][index] for k in ("latitude", "longitude", "pressure",
-                                                   "line_of_sight_azimuth"))
-    sig = [float(flat[k][index[0]]) for k in ("sigma_along", "sigma_across",
-                                              "sigma_vertical")]
-    nodes = (33, 9, 61)
-    template = make_template(*sig, nodes, 4.0)
+                                                   "horizontal_viewing_angle"))
+    sig = [float(flat[k][index[0]]) for k in ("sigma_x", "sigma_y",
+                                              "sigma_z")]
+    fine_grid = (33, 9, 61)
+    template = make_template(*sig, fine_grid, 4.0)
     mask = (np.arange(40)[:, None] + np.arange(N_LAT * N_LON)[None, :]) % 11 != 0
     stencils = eng.node_stencils(field, template, lat0, lon0, p0, az)
     n = index.size

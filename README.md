@@ -9,8 +9,14 @@ model can be analysed exactly as the real observations are.
 
 It is a Python port and redesign of the group's MATLAB sampler
 ([Model-Sampling](https://github.com/corwin365/Model-Sampling), commit 9e2c32b),
-whose method is described by Wright and Hindley (2018). `atmosgw.sample` is a
-sibling of `atmosgw.curate` in the shared `atmosgw` namespace.
+whose method is described by Wright and Hindley (2018, Appendix A). Its names
+follow that paper: the observation import function (OIF) is `atmosgw-curate`'s
+loader plus `make_plan`, the model import function (MIF) is the model readers,
+and the core samples each measurement on a fine grid of points inside the blob
+(its weighting volume); `temperature_simple` is the paper's single-point
+approximation. See [docs/usage.md](docs/usage.md) for the mapping.
+`atmosgw.sample` is a sibling of `atmosgw.curate` in the shared `atmosgw`
+namespace.
 
 Status: pre-alpha, version 0.1.0, not yet released. Interfaces may change.
 

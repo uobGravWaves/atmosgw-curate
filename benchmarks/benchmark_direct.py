@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from builders import make_obs, small_grid  # noqa: E402
 
 from atmosgw.sample import (  # noqa: E402
-    DEFAULT_NODES,
+    DEFAULT_FINE_GRID,
     GriddedField,
     PlaneWave,
     make_plan,
@@ -44,9 +44,10 @@ def main_timing(n_profiles):
     n = int(plan["valid"].values.sum())
     start = time.perf_counter()
     # the package fallback; instruments carry their own counts ([sampling])
-    sample_direct(plan, field, nodes=DEFAULT_NODES)
+    sample_direct(plan, field, fine_grid=DEFAULT_FINE_GRID)
     seconds = time.perf_counter() - start
-    print(f"{n} measurements, nodes {DEFAULT_NODES} ({int(np.prod(DEFAULT_NODES))} "
+    print(f"{n} measurements, nodes {DEFAULT_FINE_GRID} "
+          f"({int(np.prod(DEFAULT_FINE_GRID))} "
           f"per blob): {seconds:.2f} s, {n / seconds:.0f} measurements/s")
 
 

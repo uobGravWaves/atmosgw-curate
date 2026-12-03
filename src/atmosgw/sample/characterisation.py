@@ -73,6 +73,7 @@ Change log
 ----------
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] optional [sampling] table (per-instrument node counts and extent)
+2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 """
 
 import hashlib
@@ -267,12 +268,12 @@ def _check_sampling(sampling):
     if not isinstance(sampling, dict):
         return ["[sampling] must be a table"]
     out = [f"[sampling] has an unknown key {key!r}" for key in sampling
-           if key not in ("nodes", "extent_sigma", "source")]
-    nodes = sampling.get("nodes")
-    if (not isinstance(nodes, (list, tuple)) or len(nodes) != 3
+           if key not in ("fine_grid", "extent_sigma", "source")]
+    fine_grid = sampling.get("fine_grid")
+    if (not isinstance(fine_grid, (list, tuple)) or len(fine_grid) != 3
             or not all(isinstance(n, int) and not isinstance(n, bool) and n > 0
-                       and n % 2 == 1 for n in nodes)):
-        out.append("sampling.nodes must be three positive odd integers "
+                       and n % 2 == 1 for n in fine_grid)):
+        out.append("sampling.fine_grid must be three positive odd integers "
                    "(along, across, vertical)")
     extent = sampling.get("extent_sigma")
     if not _is_number(extent) or not extent > 0:

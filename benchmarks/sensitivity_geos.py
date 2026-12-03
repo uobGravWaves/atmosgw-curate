@@ -84,14 +84,15 @@ def settings():
            ("doubled", tuple(2 * n - 1 for n in REFERENCE), 4.0)]
     for axis, counts in SWEEP.items():
         for n in counts:
-            nodes = list(REFERENCE)
-            nodes[("along", "across", "vertical").index(axis)] = n
-            out.append((f"{axis} {n}", tuple(nodes), 4.0))
+            fine_grid = list(REFERENCE)
+            fine_grid[("along", "across", "vertical").index(axis)] = n
+            out.append((f"{axis} {n}", tuple(fine_grid), 4.0))
     for extent in EXTENTS:
-        nodes = tuple(int(round((n - 1) * extent / 4.0 / 2)) * 2 + 1 for n in REFERENCE)
-        out.append((f"extent {extent}", nodes, extent))
-    for nodes in sum(CANDIDATES.values(), []):
-        out.append((f"candidate {nodes}", nodes, 4.0))
+        fine_grid = tuple(int(round((n - 1) * extent / 4.0 / 2)) * 2 + 1
+                          for n in REFERENCE)
+        out.append((f"extent {extent}", fine_grid, extent))
+    for fine_grid in sum(CANDIDATES.values(), []):
+        out.append((f"candidate {fine_grid}", fine_grid, 4.0))
     return out
 
 
@@ -122,15 +123,16 @@ def main(path, out_dir):
                          line_of_sight=obs["ViewDirectionAtNominalAltitude"].values)
         store = {}
         rows = {}
-        for label, nodes, extent in settings():
-            if label.startswith("candidate") and nodes not in CANDIDATES[instrument]:
+        for label, fine_grid, extent in settings():
+            if (label.startswith("candidate")
+                    and fine_grid not in CANDIDATES[instrument]):
                 continue
             t0 = time.time()
-            result = sample_factored(plan, field, nodes=nodes, extent_sigma=extent,
-                                     memory_budget=1 << 30)
+            result = sample_factored(plan, field, fine_grid=fine_grid,
+                                     extent_sigma=extent, memory_budget=1 << 30)
             store[label] = result["temperature"]
             store[label + " valid"] = result["valid_weight_fraction"]
-            rows[label] = {"nodes": list(nodes), "extent": extent,
+            rows[label] = {"fine_grid": list(fine_grid), "extent": extent,
                            "seconds": time.time() - t0}
             print(f"  {instrument} {label}: {rows[label]['seconds']:.0f} s", flush=True)
         np.savez(out_dir / f"geos_{instrument}.npz", **store)

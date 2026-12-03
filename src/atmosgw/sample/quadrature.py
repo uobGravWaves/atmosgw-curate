@@ -9,16 +9,16 @@ evenly spaced offsets (same units as sigma) symmetric about 0 spanning
 probability density at the offsets, normalised to sum to 1. ``n`` must be odd
 (so that 0 is a node); n = 1 gives ``([0], [1])``.
 
-``nodes_required(sigma, k_max, eps, extent_sigma=4.0)`` -> the smallest odd n
+``fine_grid_required(sigma, k_max, eps, extent_sigma=4.0)`` -> the smallest odd n
 for which the discretisation error of the response to a wave of wavenumber
 up to ``k_max`` is about ``eps`` (relative to the amplitude; at least 3).
 
-``DEFAULT_NODES = (33, 9, 61)`` (nodes along, across and vertical) and
+``DEFAULT_FINE_GRID = (33, 9, 61)`` (nodes along, across and vertical) and
 ``DEFAULT_EXTENT_SIGMA = 4.0``: the fallback for a characterisation without a
 ``[sampling]`` table. The instrument files carry their own defaults, chosen by
 the stage 4 sensitivity study (``docs/validation.md``): HIRDLS (49, 7, 31),
 SABER (49, 9, 31), MLS (49, 5, 121), all at 4 sigma. These are the STARTING
-counts of the automatic choice (``autonodes``), which refines them for each
+counts of the automatic choice (``fine_grid``), which refines them for each
 call until the estimated error is within the tolerance.
 
 Science
@@ -61,11 +61,12 @@ Change log
 ----------
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] DEFAULT_EXTENT_SIGMA; per-instrument defaults live in the files
+2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 """
 
 import numpy as np
 
-DEFAULT_NODES = (33, 9, 61)  # (along, across, vertical); fallback only
+DEFAULT_FINE_GRID = (33, 9, 61)  # (along, across, vertical); fallback only
 DEFAULT_EXTENT_SIGMA = 4.0
 
 
@@ -85,7 +86,7 @@ def gaussian_axis(sigma, n, extent_sigma=4.0):
     return offsets, weights / weights.sum()
 
 
-def nodes_required(sigma, k_max, eps, extent_sigma=4.0):
+def fine_grid_required(sigma, k_max, eps, extent_sigma=4.0):
     """Smallest odd number of nodes for tolerance eps and wavenumber k_max."""
     if not 0 < eps < 1:
         raise ValueError("eps must be between 0 and 1.")

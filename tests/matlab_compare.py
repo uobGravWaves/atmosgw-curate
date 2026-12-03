@@ -87,7 +87,7 @@ def run_case(reference, case, *, indices=None, placement_class=None, keep_nodes=
     model = prepared_model(reference, case) if model is None else model
     result = sample_track(
         track, model=model,
-        fine_grid=tuple(float(v) for v in np.atleast_1d(st["FineGrid"])),
+        fine_spacing=tuple(float(v) for v in np.atleast_1d(st["FineGrid"])),
         blob_scale=float(st["BlobScale"]), min_signal=float(st["MinSignal"]),
         include_nans=bool(st["IncludeNaNs"]), indices=indices,
         placement_class=placement_class, keep_nodes=keep_nodes)

@@ -8,7 +8,7 @@ with reference point at the middle profile. The characterisation has FWHM
 middle profile the exact response is exp(-0.5 ((k_along sigma_x)^2 +
 (k_across sigma_y)^2 + (m sigma_z)^2)). The blob is a Gaussian, so the sampled
 profile at the centre is R times the point profile (the wave at the centre,
-temperature_point), and the same detrend and S-transform, being linear before
+temperature_simple), and the same detrend and S-transform, being linear before
 the choice of the dominant voice, give amplitude_voice(sampled) /
 amplitude_voice(point) = R at every level where the dominant voice is the
 same. The ratio is compared in the middle of the profile (levels 12 km or more
@@ -33,8 +33,8 @@ from builders import make_obs
 
 from atmosgw.sample import (
     PlaneWave,
+    fine_grid_required,
     gaussian_response,
-    nodes_required,
     sample_model,
     synthetic_field,
 )
@@ -55,14 +55,14 @@ def test_sample_model_output_is_a_valid_profile_dataset():
     obs = make_obs(n_profiles=7)
     wave = PlaneWave(2.0, 0.003, 0.001, 0.4, 0.2, 41.0, -19.0, 40.0)
     model = synthetic_field([wave], background=lambda z: 250.0 - 0.5 * z)
-    out = sample_model(obs, model, characterisation(), nodes=(9, 5, 7))
+    out = sample_model(obs, model, characterisation(), fine_grid=(9, 5, 7))
     validate(out, "profile")  # raises listing every problem
     assert out["temperature"].dtype == np.float32
-    assert out["temperature_point"].dtype == np.float32
+    assert out["temperature_simple"].dtype == np.float32
     assert out["on_grid_fraction"].dtype == np.float32
     assert out["model_time_offset_seconds"].dtype == np.float64
     assert out["model_time"].dtype == np.dtype("datetime64[us]")
-    assert out["line_of_sight_azimuth"].dtype == np.float64
+    assert out["horizontal_viewing_angle"].dtype == np.float64
     assert out["temperature"].attrs["origin"] == "derived"
     flag = out["temperature_flag"].values
     assert states.has_state(flag, "derived").all()
@@ -82,7 +82,7 @@ def test_sample_model_output_is_a_valid_profile_dataset():
     assert "analytic" in attrs["sampled_from"]
     assert attrs["atmosgw_sample_version"]
     options = json.loads(attrs["options"])
-    assert options["route"] == "direct" and options["nodes"] == [9, 5, 7]
+    assert options["route"] == "direct" and options["fine_grid"] == [9, 5, 7]
     assert options["extent_sigma"] == 4.0 and options["time"] == "nearest"
     assert json.loads(options["observation_options"]) == {"synthetic": True}
     # attributes describing how the OBSERVATIONS were loaded do not describe the
@@ -104,7 +104,7 @@ def test_nan_values_get_not_computed_and_still_validate():
     obs = make_obs(n_profiles=3)
     obs["latitude"].values[1, 5] = np.nan  # cannot be sampled
     model = synthetic_field([], background=250.0)
-    out = sample_model(obs, model, characterisation(), nodes=(5, 3, 3))
+    out = sample_model(obs, model, characterisation(), fine_grid=(5, 3, 3))
     assert np.isnan(out["temperature"].values[1, 5])
     assert states.has_state(out["temperature_flag"].values, "not_computed")[1, 5]
     validate(out, "profile")
@@ -137,12 +137,12 @@ def test_vertical_wave_through_detrend_and_the_stockwell_analysis():
               for n in ("along", "across", "vertical")]
     response = gaussian_response(wave, *sigmas, azimuth)
     assert 0.5 < response < 0.99  # the vertical blob matters (m sigma_z = 1.07)
-    nodes = tuple(nodes_required(s, kk, 1e-6, 5.0) for s, kk in zip(
+    fine_grid = tuple(fine_grid_required(s, kk, 1e-6, 5.0) for s, kk in zip(
         sigmas, (np.hypot(kx, ky), np.hypot(kx, ky), m)))
-    sampled = sample_model(obs, model, char, nodes=nodes, extent_sigma=5.0)
+    sampled = sample_model(obs, model, char, fine_grid=fine_grid, extent_sigma=5.0)
     control = sampled.copy()
     control["temperature"] = (control["temperature"].dims,
-                              control["temperature_point"].values,
+                              control["temperature_simple"].values,
                               control["temperature"].attrs)
 
     def waves(ds):
@@ -168,7 +168,7 @@ def test_vertical_wave_through_detrend_and_the_stockwell_analysis():
     # check of the sampling itself: the sampled profile is R times it plus the
     # background (float32 storage: 1e-4 K, ~7e-6 relative to 250 K)
     middle_sampled = sampled["temperature"].values[middle]
-    middle_point = sampled["temperature_point"].values[middle]
+    middle_point = sampled["temperature_simple"].values[middle]
     z = pressure_to_height(sampled["pressure"].values[middle])
     background = 250.0 - 0.5 * z
     np.testing.assert_allclose(middle_sampled - background,
@@ -204,11 +204,12 @@ def test_oblique_wave_through_detrend_and_limb_pairs():
     sigmas = [float(fwhm_to_sigma(char["widths_fwhm_km"][n]))
               for n in ("along", "across", "vertical")]
     response = gaussian_response(wave, *sigmas, azimuth)
-    nodes = tuple(nodes_required(s, kk, 1e-6, 5.0) for s, kk in zip(sigmas, (k, k, m)))
-    sampled = sample_model(obs, model, char, nodes=nodes, extent_sigma=5.0)
+    fine_grid = tuple(fine_grid_required(s, kk, 1e-6, 5.0)
+                      for s, kk in zip(sigmas, (k, k, m)))
+    sampled = sample_model(obs, model, char, fine_grid=fine_grid, extent_sigma=5.0)
     control = sampled.copy()
     control["temperature"] = (control["temperature"].dims,
-                              control["temperature_point"].values,
+                              control["temperature_simple"].values,
                               control["temperature"].attrs)
 
     def pairs(ds):
@@ -220,7 +221,7 @@ def test_oblique_wave_through_detrend_and_limb_pairs():
     z = pressure_to_height(sampled["pressure"].values)
     band = (z >= 30.0) & (z <= 48.0)
     s = np.where(band, sampled["temperature"].values - (250.0 - 0.5 * z), 0.0)
-    p = np.where(band, sampled["temperature_point"].values - (250.0 - 0.5 * z), 0.0)
+    p = np.where(band, sampled["temperature_simple"].values - (250.0 - 0.5 * z), 0.0)
     r = (s * p).sum(axis=1) / (p * p).sum(axis=1)
     assert abs(r[4] - response) < 1e-3  # the middle profile, as the test above
     altitude = w_sampled["altitude"].values

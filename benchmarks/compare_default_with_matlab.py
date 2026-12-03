@@ -121,12 +121,12 @@ def compare(reference, case, default_stride, variant_stride):
     plan = xr.Dataset({
         "latitude": (DIMS, grid(track["Lat"])), "longitude": (DIMS, grid(track["Lon"])),
         "pressure": (DIMS, pressure), "altitude": (DIMS, pressure_to_height(pressure)),
-        "line_of_sight_azimuth": (DIMS, grid(track["ViewAngleH"])),
-        "view_zenith_angle": (DIMS, np.zeros((n_profile, n_level))),
+        "horizontal_viewing_angle": (DIMS, grid(track["ViewAngleH"])),
+        "vertical_viewing_angle": (DIMS, np.full((n_profile, n_level), 90.0)),
         # the sigmas MATLAB used (FWHM / 2.355), not the package's FWHM / 2.3548
-        "sigma_along": (DIMS, grid(weight["X"])),
-        "sigma_across": (DIMS, grid(weight["Y"])),
-        "sigma_vertical": (DIMS, grid(weight["Z"])),
+        "sigma_x": (DIMS, grid(weight["X"])),
+        "sigma_y": (DIMS, grid(weight["Y"])),
+        "sigma_z": (DIMS, grid(weight["Z"])),
         "time": (DIMS, datenum_to_datetime(grid(track["Time"]), "us")),
     })
     plan["valid"] = (DIMS, plan_valid(plan))
@@ -151,7 +151,7 @@ def compare(reference, case, default_stride, variant_stride):
     started = time.time()
     default = sample_direct(plan, field)
     default_seconds = time.time() - started
-    got, got_simple = default["temperature"], default["temperature_point"]
+    got, got_simple = default["temperature"], default["temperature_simple"]
 
     chosen = np.zeros((n_profile, n_level), dtype=bool)
     chosen[np.arange(n_profile)[::default_stride], :] = True
@@ -172,12 +172,12 @@ def compare(reference, case, default_stride, variant_stride):
     parsed = ml.read_track({k: reference[k] for k in ("Track", "Weight", "Recon")})
     prepared = mc.prepared_model(reference, case)
     settings = mc.settings(reference, case)
-    fine_grid = tuple(float(v) for v in np.atleast_1d(settings["FineGrid"]))
+    fine_spacing = tuple(float(v) for v in np.atleast_1d(settings["FineGrid"]))
     index = np.flatnonzero(subset[x, z])
     report["variants"] = {}
     for name, options in VARIANTS.items():
         started = time.time()
-        result = ml.sample_track(parsed, model=prepared, fine_grid=fine_grid,
+        result = ml.sample_track(parsed, model=prepared, fine_spacing=fine_spacing,
                                  indices=index, **options)
         seconds = time.time() - started
         values = np.full((n_profile, n_level), np.nan)

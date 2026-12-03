@@ -101,7 +101,7 @@ def test_model_limits_and_steps_follow_the_core(fixture, runs):
 
 
 def test_recorded_blobs_step_by_step(fixture, runs, record_property):
-    fine_grid = tuple(float(v) for v in np.atleast_1d(
+    fine_spacing = tuple(float(v) for v in np.atleast_1d(
         mc.settings(fixture, "global")["FineGrid"]))
     worst = {"W_rel": 0.0, "Wnorm": 0.0, "rot": 0.0, "pos": 0.0}
     n_built = 0
@@ -110,7 +110,8 @@ def test_recorded_blobs_step_by_step(fixture, runs, record_property):
             continue
         n_built += 1
         s = b["Sample"]
-        x, y, p, w = blob(s["Prs"], s["WeightX"], s["WeightY"], s["WeightZ"], fine_grid)
+        x, y, p, w = blob(s["Prs"], s["WeightX"], s["WeightY"], s["WeightZ"],
+                          fine_spacing)
         classes = b["FineClasses"]
         for got, name in ((x, "X"), (y, "Y"), (p, "Prs"), (w, "W")):
             assert got.dtype == np.dtype(classes[name]), f"{name} class"

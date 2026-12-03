@@ -51,6 +51,7 @@ Change log
 ----------
 2026/12/03 [Claude] first version
 2026/12/03 [Claude] review: dtypes of times and strings kept; second step checked
+2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 """
 
 import json
@@ -62,9 +63,9 @@ import xarray as xr
 
 FILE_VERSION = 1
 _DTYPE = "atmosgw_dtype"  # marks variables stored in another type
-_SPARSE = ("h", "v", "w", "point_w")
-_ARRAYS = ("kind", "separable_index", "exception_index", "dependent", "point_on",
-           "point_dependent", "on_grid_fraction", "valid_weight_fraction", "step",
+_SPARSE = ("h", "v", "w", "simple_w")
+_ARRAYS = ("kind", "separable_index", "exception_index", "dependent", "simple_on",
+           "simple_dependent", "on_grid_fraction", "valid_weight_fraction", "step",
            "model_time", "model_time_offset_seconds")
 _LINEAR = ("time_before", "time_after", "time_fraction")
 

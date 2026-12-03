@@ -45,7 +45,7 @@ Steps, each a function (names after the MATLAB code):
 ``plan_to_track``       a sampling plan as ``Track``, ``Weight``, ``Recon``
 ======================  ====================================================
 
-``sample_track(track, weight, model, *, fine_grid, recon=None, ...)`` returns
+``sample_track(track, weight, model, *, fine_spacing, recon=None, ...)`` returns
 a dict: ``T``, ``TSimple`` (flat, track order, class of ``Track.Lon``),
 ``status`` (int8: 0 sampled; 2 NaN input; 3 centre above the pressure range;
 4 below it; MATLAB's ``InnerError``; 1 not computed, outside ``indices``),
@@ -64,7 +64,7 @@ and ``Tnodes`` (and ``Wfull``, the weights of the whole blob, only with
 ``MAX_KEPT_VALUES`` (2e7), checked as the run proceeds. ``indices`` restricts
 the work to those flat track positions (0-based); the rest stay NaN.
 
-``sample_model(..., mode="matlab", fine_grid=...)`` (see ``output``) runs this
+``sample_model(..., mode="matlab", fine_spacing=...)`` (see ``output``) runs this
 for a sampling plan and a ``GriddedField``.
 
 Science
@@ -173,7 +173,7 @@ Port of ``sampling_core_v3.m`` (set-up lines 204-358, 441; ``innercore`` 520-753
 ``common/gaussian_blob.m``, ``common/instrument_settings.m`` (FineGrid values) and
 ``common/unified_reconstructor.m`` (Model-Sampling, commit 9e2c32b), with
 ``p2h``/``h2p`` replaced by their Python equivalents in ``atmosgw.curate``. MATLAB
-names to Python names: ``Settings.FineGrid`` ``fine_grid``; ``BlobScale``
+names to Python names: ``Settings.FineGrid`` ``fine_spacing``; ``BlobScale``
 ``blob_scale``; ``MinSignal`` ``min_signal``; ``MinPrs``, ``MaxPrs`` ``min_prs``,
 ``max_prs``; ``IncludeNaNs`` ``include_nans``; ``Sample.WeightX/Y/Z``
 ``weight_x/y/z``; ``Sample.AngleH`` ``angle_h``; ``Fine`` the tuple (X, Y, Prs);
@@ -207,6 +207,8 @@ Change log
 ----------
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] arithmetic follows the arithmetic fixture; keep_nodes capped by
+2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
+2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
 MAX_KEPT_VALUES, no Wfull unless asked; vertical_measure; weight_rule; _round_1e4
 and the file classes corrected
 """
@@ -238,7 +240,7 @@ from atmosgw.sample._compat import (
 from atmosgw.sample.geometry import FWHM_PER_SIGMA
 
 # common/instrument_settings.m lines 62-75: [along km, across km, decades of p]
-FINE_GRIDS = {
+FINE_SPACINGS = {
     "limb_regions": (10.0, 0.5, 1 / 80), "limb_merged": (10.0, 0.5, 1 / 80),
     "gnss_htest": (10.0, 0.5, 1 / 80), "COSMIC": (10.0, 0.5, 1 / 80),
     "HIRDLS": (10.0, 2.0, 1 / 80), "SABER": (10.0, 2.0, 1 / 80),
@@ -368,13 +370,13 @@ def model_from_field(field, *, min_prs=0.0, max_prs=1100.0):
                          min_prs=min_prs, max_prs=max_prs)
 
 
-def blob(sample_log10_prs, weight_x, weight_y, weight_z, fine_grid, blob_scale=3.0,
+def blob(sample_log10_prs, weight_x, weight_y, weight_z, fine_spacing, blob_scale=3.0,
          vertical_measure="log_pressure"):
     """``gaussian_blob.m``: (X, Y, Prs, W), each [nX, nY, nPrs], MATLAB's
     ``Fine.X``, ``Fine.Y``, ``Fine.Prs`` (``meshgrid`` of the three axes, as
     lines 99-103) and ``W`` (the product of three normal densities). Flatten
     with ``order="F"`` for MATLAB's ``(:)``. ``sample_log10_prs``: the centre in
-    log10 hPa; ``weight_x/y/z``: sigmas in km; ``fine_grid``: (km, km, decades).
+    log10 hPa; ``weight_x/y/z``: sigmas in km; ``fine_spacing``: (km, km, decades).
 
     ``vertical_measure``: what a vertical node stands for. ``"log_pressure"``
     (default, MATLAB's): every node has the weight of the Gaussian in height at
@@ -398,7 +400,7 @@ def blob(sample_log10_prs, weight_x, weight_y, weight_z, fine_grid, blob_scale=3
     if weight_z < 0:
         raise NotImplementedError("Weight.Z < 0 selects a channel weighting "
                                   "function (gaussian_blob.m lines 38-70).")
-    step_x, step_y, step_z = fine_grid
+    step_x, step_y, step_z = fine_spacing
     x = colon(arith(np.multiply, -blob_scale, weight_x), step_x,
               arith(np.multiply, blob_scale, weight_x))
     y = colon(arith(np.multiply, -blob_scale, weight_y), step_y,
@@ -543,7 +545,7 @@ def combine(t_nodes, w, include_nans=True):
 
 
 def sample_measurement(lat, lon, log_prs, time, angle_h, angle_z, weight_x, weight_y,
-                       weight_z, model, *, fine_grid, blob_scale=3.0,
+                       weight_z, model, *, fine_spacing, blob_scale=3.0,
                        min_signal=0.97, include_nans=True, placement_class=None,
                        keep_nodes=False, keep_full_weights=False,
                        vertical_measure="log_pressure"):
@@ -574,7 +576,7 @@ def sample_measurement(lat, lon, log_prs, time, angle_h, angle_z, weight_x, weig
                                   "is not implemented.")
 
     grid_x, grid_y, grid_p, w_full = blob(log_prs, weight_x, weight_y, weight_z,
-                                          fine_grid, blob_scale, vertical_measure)
+                                          fine_spacing, blob_scale, vertical_measure)
     kept, w = thin(w_full, min_signal)
     x = grid_x.reshape(-1, order="F")[kept]
     y = grid_y.reshape(-1, order="F")[kept]
@@ -598,7 +600,7 @@ def sample_measurement(lat, lon, log_prs, time, angle_h, angle_z, weight_x, weig
     return out
 
 
-def sample_track(track, weight=None, model=None, *, fine_grid, recon=None,
+def sample_track(track, weight=None, model=None, *, fine_spacing, recon=None,
                  blob_scale=3.0, min_signal=0.97, include_nans=True,
                  placement_class=None, indices=None, keep_nodes=False,
                  keep_full_weights=False, vertical_measure="log_pressure",
@@ -606,7 +608,7 @@ def sample_track(track, weight=None, model=None, *, fine_grid, recon=None,
     """Sample ``model`` along a track as MATLAB does (see the module
     docstring). ``track`` and ``weight``: dicts as from ``read_track`` (or the
     whole ``read_track`` result as ``track``, with ``weight`` and ``recon``
-    omitted). ``fine_grid``: (km, km, decades) or a key of ``FINE_GRIDS``.
+    omitted). ``fine_spacing``: (km, km, decades) or a key of ``FINE_SPACINGS``.
     ``keep_nodes`` stores the node arrays of every measurement run; the total
     number of stored values is limited to ``MAX_KEPT_VALUES`` (2e7: about 9
     of the largest SABER blobs on the (10, 0.5, 1/80) grid, 245,000 nodes and nine
@@ -619,7 +621,7 @@ def sample_track(track, weight=None, model=None, *, fine_grid, recon=None,
                                 recon if recon is not None else track.get("Recon"))
     if weight is None or model is None:
         raise TypeError("sample_track needs the track, its weights and a model.")
-    fine_grid = resolve_fine_grid(fine_grid)
+    fine_spacing = resolve_fine_spacing(fine_spacing)
     n = np.asarray(track["Lat"]).size
     formats = np.asarray(weight.get("Format", ["gaussian"] * n)).reshape(-1)
     if not all(str(f).lower() == "gaussian" for f in formats):
@@ -650,7 +652,7 @@ def sample_track(track, weight=None, model=None, *, fine_grid, recon=None,
         one = sample_measurement(
             lat[i], lon[i], log_prs[i], time[i], angle_h[i], angle_z.reshape(-1)[i],
             weights[0][i], weights[1][i], weights[2][i], model,
-            fine_grid=fine_grid, blob_scale=blob_scale, min_signal=min_signal,
+            fine_spacing=fine_spacing, blob_scale=blob_scale, min_signal=min_signal,
             include_nans=include_nans, placement_class=placement_class,
             keep_nodes=keep_nodes, keep_full_weights=keep_full_weights,
             vertical_measure=vertical_measure)
@@ -738,8 +740,9 @@ def plan_to_track(plan, *, track_dtype=np.float64, weight_dtype=np.float64,
     say which, so give ``weight_rule`` as one string or a dict for ``"X"``,
     ``"Y"``, ``"Z"``. The committed fixture shows both: MLS along-track single,
     across-track and vertical double; HIRDLS and SABER all single.
-    ``ViewAngleH`` is the plan's line-of-sight
-    azimuth, ``ViewAngleZ`` its view zenith angle. As the track generator
+    ``ViewAngleH`` is the plan's horizontal viewing angle; ``ViewAngleZ``, the
+    tilt of the blob from the vertical, is 90 minus its vertical viewing angle
+    (0 for limb sounders, as ``oif_mergedlimb.m`` 197). As the track generator
     (``oif_mergedlimb.m`` 238-246), measurements with latitude outside [-90, 90],
     longitude outside [-180, 180] (longitudes are first wrapped to
     [-180, 180], as MATLAB's loaders return them) or pressure outside
@@ -756,16 +759,17 @@ def plan_to_track(plan, *, track_dtype=np.float64, weight_dtype=np.float64,
         bad = ~valid | (lat < -90) | (lat > 90) | (lon < -180) | (lon > 180) \
             | (pressure < 1e-5) | (pressure > 1200)
     track = {"Lat": lat, "Lon": lon, "Prs": pressure,
-             "ViewAngleH": flat("line_of_sight_azimuth").astype(np.float64),
-             "ViewAngleZ": flat("view_zenith_angle").astype(np.float64)}
+             "ViewAngleH": flat("horizontal_viewing_angle").astype(np.float64),
+             # limb: MATLAB's tilt is 90 - beta (nadir sounders not implemented)
+             "ViewAngleZ": 90.0 - flat("vertical_viewing_angle").astype(np.float64)}
     for name in track:
         track[name] = np.where(bad, np.nan, track[name]).astype(track_dtype)
     track["Time"] = np.where(bad, np.nan, datetime_to_datenum(
         flat("time").astype("datetime64[us]"))).astype(np.float64)
     wdt = np.dtype(weight_dtype)
     weight = {}
-    for out_name, name in (("X", "sigma_along"), ("Y", "sigma_across"),
-                           ("Z", "sigma_vertical")):
+    for out_name, name in (("X", "sigma_x"), ("Y", "sigma_y"),
+                           ("Z", "sigma_z")):
         fwhm = flat(name).astype(np.float64) * FWHM_PER_SIGMA
         rule = weight_rule
         if isinstance(weight_rule, dict):
@@ -870,14 +874,14 @@ def _placement_dtype(placement_class):
                      "'double'.")
 
 
-def resolve_fine_grid(fine_grid):
-    if isinstance(fine_grid, str):
-        if fine_grid not in FINE_GRIDS:
-            raise ValueError(f"fine_grid {fine_grid!r} is not one of "
-                             f"{', '.join(FINE_GRIDS)}; give (km, km, decades).")
-        return FINE_GRIDS[fine_grid]
-    fine_grid = tuple(fine_grid)
-    if len(fine_grid) != 3 or not all(v > 0 for v in fine_grid):
-        raise ValueError("fine_grid needs three positive numbers (along km, "
+def resolve_fine_spacing(fine_spacing):
+    if isinstance(fine_spacing, str):
+        if fine_spacing not in FINE_SPACINGS:
+            raise ValueError(f"fine_spacing {fine_spacing!r} is not one of "
+                             f"{', '.join(FINE_SPACINGS)}; give (km, km, decades).")
+        return FINE_SPACINGS[fine_spacing]
+    fine_spacing = tuple(fine_spacing)
+    if len(fine_spacing) != 3 or not all(v > 0 for v in fine_spacing):
+        raise ValueError("fine_spacing needs three positive numbers (along km, "
                          "across km, decades of pressure).")
-    return fine_grid
+    return fine_spacing

@@ -10,7 +10,7 @@ with the sampled value A R cos(phi) (the Gaussian is even, so only the cosine
 part survives at the centre).
 
 Quadrature error budget (stated, used for the tolerances below). Nodes come
-from ``nodes_required`` with eps = 1e-7 (the nearest alias of the discrete sum
+from ``fine_grid_required`` with eps = 1e-7 (the nearest alias of the discrete sum
 is about exp(-c^2/2) = eps of the amplitude) and extent_sigma = 6, whose
 truncation error is 2 Q(6) = 2e-9 of the amplitude. Both are far below the
 1e-5 K tolerance used on a 1 K wave; the other errors are float64 rounding of
@@ -25,9 +25,9 @@ from builders import make_obs
 
 from atmosgw.sample import (
     PlaneWave,
+    fine_grid_required,
     gaussian_response,
     make_plan,
-    nodes_required,
     sample_direct,
     synthetic_field,
 )
@@ -79,9 +79,9 @@ def _height_of(p):
 
 
 def nodes_for(k_along, k_across, m):
-    return (nodes_required(SIGMA_ALONG, abs(k_along), EPS, EXTENT),
-            nodes_required(SIGMA_ACROSS, abs(k_across), EPS, EXTENT),
-            nodes_required(SIGMA_VERT, abs(m), EPS, EXTENT))
+    return (fine_grid_required(SIGMA_ALONG, abs(k_along), EPS, EXTENT),
+            fine_grid_required(SIGMA_ACROSS, abs(k_across), EPS, EXTENT),
+            fine_grid_required(SIGMA_VERT, abs(m), EPS, EXTENT))
 
 
 def fit_cos_sin(phases, values):
@@ -92,14 +92,14 @@ def fit_cos_sin(phases, values):
 
 
 def sample_phases(plan, k_along, k_across, m, azimuth, lat0=LAT0, lon0=LON0):
-    nodes = nodes_for(k_along, k_across, m)
+    fine_grid = nodes_for(k_along, k_across, m)
     sampled, point = [], []
     for phase in PHASES:
         wave = wave_from_blob_frame(k_along, k_across, m, azimuth, phase, lat0, lon0)
-        result = sample_direct(plan, synthetic_field([wave]), nodes=nodes,
+        result = sample_direct(plan, synthetic_field([wave]), fine_grid=fine_grid,
                                extent_sigma=EXTENT)
         sampled.append(result["temperature"][0, 0])
-        point.append(result["temperature_point"][0, 0])
+        point.append(result["temperature_simple"][0, 0])
     return np.array(sampled), np.array(point), result
 
 
@@ -194,12 +194,12 @@ def test_oblique_wave_distinguishes_the_true_geometry(azimuth):
 def test_background_alone_is_returned_and_weights_sum_to_one():
     plan = one_point_plan(LAT0, LON0, 10.0)
     field = synthetic_field([], background=lambda z: 300.0 - 2.0 * z)
-    result = sample_direct(plan, field, nodes=(9, 5, 15), extent_sigma=EXTENT)
+    result = sample_direct(plan, field, fine_grid=(9, 5, 15), extent_sigma=EXTENT)
     # a linear background is averaged exactly (even blob) apart from truncation of
     # the weights, which are renormalised: 1e-9 K
     centre = 300.0 - 2.0 * float(_height_of(plan_pressure()))
     assert abs(result["temperature"][0, 0] - centre) < 1e-9
-    assert abs(result["temperature_point"][0, 0] - centre) < 1e-9
+    assert abs(result["temperature_simple"][0, 0] - centre) < 1e-9
 
 
 def test_batches_do_not_change_the_result():
@@ -207,8 +207,8 @@ def test_batches_do_not_change_the_result():
     plan = make_plan(obs, characterisation(), line_of_sight=[10.0, 50.0, 90.0])
     wave = PlaneWave(1.0, 0.01, 0.02, 0.3, 0.4, 40.0, -20.0, 40.0)
     field = synthetic_field([wave], background=250.0)
-    one = sample_direct(plan, field, nodes=(9, 5, 7), batch_points=10**7)
-    small = sample_direct(plan, field, nodes=(9, 5, 7), batch_points=1)
+    one = sample_direct(plan, field, fine_grid=(9, 5, 7), batch_points=10**7)
+    small = sample_direct(plan, field, fine_grid=(9, 5, 7), batch_points=1)
     # same arithmetic on the same nodes, only chunked: identical to 1e-12 K
     # (matrix-vector product summation order may differ in the last bits)
     np.testing.assert_allclose(one["temperature"], small["temperature"],

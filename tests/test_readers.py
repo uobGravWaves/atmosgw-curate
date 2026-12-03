@@ -300,7 +300,7 @@ def test_sampling_through_the_readers_equals_sampling_the_same_arrays_in_memory(
     monkeypatch.setattr(readers.ConcatTime, "__getitem__", recording)
     whole = N_LEV * LAT.size * LON.size
     for time in ("nearest", "linear"):
-        kw = {"nodes": NODES, "time": time, "memory_budget": 400_000}
+        kw = {"fine_grid": NODES, "time": time, "memory_budget": 400_000}
         want = sample_direct(plan, memory, **{**kw, "memory_budget": 1 << 30})
         for result in (sample_direct(plan, field, **kw),
                        sample_factored(plan, field, **kw),
@@ -308,8 +308,8 @@ def test_sampling_through_the_readers_equals_sampling_the_same_arrays_in_memory(
                                      memory_budget=400_000)):
             np.testing.assert_allclose(result["temperature"], want["temperature"],
                                        rtol=0, atol=1e-9, equal_nan=True)
-            np.testing.assert_allclose(result["temperature_point"],
-                                       want["temperature_point"], rtol=0, atol=1e-9,
+            np.testing.assert_allclose(result["temperature_simple"],
+                                       want["temperature_simple"], rtol=0, atol=1e-9,
                                        equal_nan=True)
     assert np.isfinite(want["temperature"]).any()
     assert sizes and max(sizes) < whole  # blocks, not whole variables

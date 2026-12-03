@@ -14,7 +14,7 @@ times; and the process's peak resident size so far), the number of model block
 reads and bytes read as a fraction of the two daily files, and how many
 batches the memory budget split. Table: size and the split of its rows into
 separable, sparse (exception) and rows flagged as depending on the surface
-pressure. ``--memory-budget`` (bytes, default 1 GiB), ``--nodes`` (default
+pressure. ``--memory-budget`` (bytes, default 1 GiB), ``--fine-grid`` (default
 33,9,61), ``--out`` a folder for ``stage3_benchmark.txt`` and ``.json``
 (default a new temporary folder). Threads are capped at 4 and the address
 space at 8 GiB before numpy is imported.
@@ -112,11 +112,11 @@ def main():
     parser.add_argument("--stride", type=int, default=1)
     parser.add_argument("--smoke", action="store_true", help="every 50th profile")
     parser.add_argument("--memory-budget", type=int, default=1 << 30)
-    parser.add_argument("--nodes", default="33,9,61")
+    parser.add_argument("--fine-grid", default="33,9,61")
     parser.add_argument("--out", default=None)
     args = parser.parse_args()
     stride = 50 if args.smoke else args.stride
-    nodes = tuple(int(n) for n in args.nodes.split(","))
+    fine_grid = tuple(int(n) for n in args.fine_grid.split(","))
     out_dir = Path(args.out) if args.out else Path(tempfile.mkdtemp(prefix="stage3_"))
     out_dir.mkdir(parents=True, exist_ok=True)
     install_counters()
@@ -132,7 +132,8 @@ def main():
     field_u = open_era5(span, variable="u")
     size = sum(os.path.getsize(f) for f in field_t.files)
     report = {"day": args.day, "stride": stride, "profiles": int(obs.sizes["profile"]),
-              "measurements": int(plan["valid"].values.sum()), "nodes": list(nodes),
+              "measurements": int(plan["valid"].values.sum()),
+              "fine_grid": list(fine_grid),
               "memory_budget": args.memory_budget, "files": list(field_t.files),
               "files_MB": size / 1e6, "model_steps": int(field_t.times.size),
               "same_grid_and_levels": grid_hash(field_t) == grid_hash(field_u)}
@@ -140,7 +141,7 @@ def main():
           f"{field_t.times.size} model steps, {len(field_t.files)} files "
           f"({size / 1e6:.0f} MB); u on the same grid and levels: "
           f"{report['same_grid_and_levels']}")
-    common = {"nodes": nodes, "memory_budget": args.memory_budget}
+    common = {"fine_grid": fine_grid, "memory_budget": args.memory_budget}
     measure("factored_temperature", report, sample_factored, plan, field_t,
             size=size, **common)
     table = measure("table_build", report, build_weights, plan, field_t, size=size,
@@ -156,7 +157,7 @@ def main():
         "sparse": int(np.count_nonzero(kinds == EXCEPTION)),
         "unsupported": int(np.count_nonzero(kinds == 3)),
         "flagged_surface_pressure": int(np.count_nonzero(table.dependent)),
-        "centre_rows_flagged": int(np.count_nonzero(table.point_dependent))}
+        "centre_rows_flagged": int(np.count_nonzero(table.simple_dependent))}
     print("table:", json.dumps(report["table"]))
     text = json.dumps(report, indent=1)
     (out_dir / "stage3_benchmark.json").write_text(text)

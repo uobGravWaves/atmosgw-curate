@@ -39,11 +39,12 @@ from atmosgw.sample.files import FILE_VERSION
 
 
 def assert_tables_equal(a, b):
-    for name in ("kind", "separable_index", "exception_index", "dependent", "point_on",
-                 "point_dependent", "on_grid_fraction", "valid_weight_fraction", "step",
-                 "model_time", "model_time_offset_seconds"):
+    for name in ("kind", "separable_index", "exception_index", "dependent", "simple_on",
+                 "simple_dependent", "on_grid_fraction",
+                 "valid_weight_fraction", "step", "model_time",
+                 "model_time_offset_seconds"):
         np.testing.assert_array_equal(getattr(a, name), getattr(b, name), err_msg=name)
-    for name in ("h", "v", "w", "point_w"):
+    for name in ("h", "v", "w", "simple_w"):
         x, y = getattr(a, name), getattr(b, name)
         assert x.shape == y.shape, name
         np.testing.assert_array_equal(x.toarray(), y.toarray(), err_msg=name)
@@ -84,11 +85,11 @@ def test_nanosecond_times_strings_and_a_file_dimension_round_trip(tmp_path):
     assert_same_dtypes(plan, loaded)
     assert loaded["observation_time"].dtype == np.dtype("datetime64[ns]")
     model = synthetic_field([], background=lambda z: 250.0 - 0.5 * z)
-    from_obs = sample_model(obs, model, hirdls, nodes=(9, 5, 7))
-    assert_same_dtypes(from_obs, sample_model(loaded, model, None, nodes=(9, 5, 7)))
+    from_obs = sample_model(obs, model, hirdls, fine_grid=(9, 5, 7))
+    assert_same_dtypes(from_obs, sample_model(loaded, model, None, fine_grid=(9, 5, 7)))
     # a mapping with the same id (no file hash): the plan's hash is recorded
     mapping = dict(read_characterisation(hirdls), sha256="")
-    out = sample_model(loaded, model, mapping, nodes=(9, 5, 7))
+    out = sample_model(loaded, model, mapping, fine_grid=(9, 5, 7))
     assert out.attrs["characterisation_sha256"] == plan.attrs["characterisation_sha256"]
     assert out.attrs["characterisation_sha256"] != ""
 
@@ -103,8 +104,8 @@ def test_a_plan_round_trips_exactly(tmp_path):
     assert_same_dtypes(plan, loaded)
     assert not loaded["valid"].values[2, 3]
     field = global_field()
-    a = sample_direct(plan, field, nodes=NODES)["temperature"]
-    b = sample_direct(loaded, field, nodes=NODES)["temperature"]
+    a = sample_direct(plan, field, fine_grid=NODES)["temperature"]
+    b = sample_direct(loaded, field, fine_grid=NODES)["temperature"]
     np.testing.assert_array_equal(a, b)
 
 
@@ -115,24 +116,24 @@ def test_sample_model_from_a_saved_plan_equals_sampling_the_observations(tmp_pat
     path = tmp_path / "plan.nc"
     save_plan(make_plan(obs, char), path)
     plan = load_plan(path)
-    from_obs = sample_model(obs, model, char, nodes=(9, 5, 7))
-    from_plan = sample_model(plan, model, char, nodes=(9, 5, 7))
+    from_obs = sample_model(obs, model, char, fine_grid=(9, 5, 7))
+    from_plan = sample_model(plan, model, char, fine_grid=(9, 5, 7))
     assert_same_dtypes(from_obs, from_plan)
     # the characterisation may be left to the plan (found by its id: a file)
     hirdls = "HIRDLS-TEMPERATURE-gaussian/1"
     save_plan(make_plan(obs, hirdls), path)
     xr.testing.assert_identical(
-        sample_model(obs, model, hirdls, nodes=(9, 5, 7)),
-        sample_model(load_plan(path), model, None, nodes=(9, 5, 7)))
+        sample_model(obs, model, hirdls, fine_grid=(9, 5, 7)),
+        sample_model(load_plan(path), model, None, fine_grid=(9, 5, 7)))
     # but a different one is refused, as is a plan without the observations
     other = characterisation()
     other["id"] = "OTHER-test/1"
     with pytest.raises(ValueError, match="made with characterisation"):
-        sample_model(plan, model, other, nodes=(9, 5, 7))
+        sample_model(plan, model, other, fine_grid=(9, 5, 7))
     stripped = plan.drop_vars([v for v in plan.variables
                                if str(v).startswith("observation_")])
     with pytest.raises(ValueError, match="does not carry"):
-        sample_model(stripped, model, char, nodes=(9, 5, 7))
+        sample_model(stripped, model, char, fine_grid=(9, 5, 7))
 
 
 def test_files_of_another_kind_or_version_are_refused(tmp_path):
@@ -163,7 +164,7 @@ def test_a_table_with_a_non_separable_fixed_mask_round_trips_and_applies(tmp_pat
     holed_values = values.copy()
     holed_values[k, j, i] = np.nan
     mask = ~np.isnan(holed_values.reshape(values.shape[0], -1))
-    table = build_weights(plan, clean, nodes=NODES, fixed_mask=mask)
+    table = build_weights(plan, clean, fine_grid=NODES, fixed_mask=mask)
     assert table.counts["exception"] >= 1 and table.dependent.any()
     path = tmp_path / "table.nc"
     table.save(path)
@@ -176,7 +177,7 @@ def test_a_table_with_a_non_separable_fixed_mask_round_trips_and_applies(tmp_pat
                                                other._values))
     np.testing.assert_array_equal(apply_weights(table, other)["temperature"],
                                   apply_weights(loaded, other)["temperature"])
-    direct = sample_direct(plan, other_holed, nodes=NODES)
+    direct = sample_direct(plan, other_holed, fine_grid=NODES)
     np.testing.assert_allclose(apply_weights(loaded, other)["temperature"],
                                direct["temperature"], rtol=0, atol=1e-10,
                                equal_nan=True)
@@ -189,7 +190,7 @@ def test_a_table_with_a_non_separable_fixed_mask_round_trips_and_applies(tmp_pat
 def test_a_linear_time_table_round_trips(tmp_path):
     field, values, p = stepped_field()
     plan = plan_for((45.0, -10.0), n=4, bearing=50.0)
-    table = build_weights(plan, field, nodes=NODES, time="linear")
+    table = build_weights(plan, field, fine_grid=NODES, time="linear")
     path = tmp_path / "linear.nc"
     table.save(path)
     loaded = load_weights(path)
@@ -205,7 +206,7 @@ def test_a_linear_time_table_round_trips(tmp_path):
 
 def test_a_table_whose_plan_does_not_match_its_hash_is_refused(tmp_path):
     plan = plan_for((45.0, -10.0), n=3, bearing=50.0)
-    table = build_weights(plan, global_field(), nodes=NODES)
+    table = build_weights(plan, global_field(), fine_grid=NODES)
     table.plan_hash = "0" * 64  # as if the stored plan had been edited
     path = tmp_path / "bad.nc"
     table.save(path)

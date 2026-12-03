@@ -3,7 +3,7 @@ Blob templates: the nodes and weights shared by measurements of equal widths.
 
 Inputs and outputs
 ------------------
-``make_template(sigma_along, sigma_across, sigma_vertical, nodes, extent_sigma)``
+``make_template(sigma_x, sigma_y, sigma_z, nodes, extent_sigma)``
 -> ``BlobTemplate``, a named tuple holding the widths, the node counts and, for
 each axis separately, 1-D offsets (km) and normalised 1-D weights: ``x``, ``wx``
 (along), ``y``, ``wy`` (across), ``z``, ``wz`` (vertical). The axes are kept
@@ -40,27 +40,28 @@ New and preliminary. AI-written (Claude); not yet reviewed line by line.
 Usage
 -----
 >>> from atmosgw.sample.templates import make_template
->>> t = make_template(60.0, 8.0, 0.4, nodes=(5, 3, 3))
+>>> t = make_template(60.0, 8.0, 0.4, fine_grid=(5, 3, 3))
 >>> round(float(t.weights().sum()), 12)
 1.0
 
 Change log
 ----------
 2026/12/02 [Claude] first version
+2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 """
 
 from typing import NamedTuple
 
 import numpy as np
 
-from atmosgw.sample.quadrature import DEFAULT_NODES, gaussian_axis
+from atmosgw.sample.quadrature import DEFAULT_FINE_GRID, gaussian_axis
 
 
 class BlobTemplate(NamedTuple):
-    sigma_along: float
-    sigma_across: float
-    sigma_vertical: float
-    nodes: tuple
+    sigma_x: float
+    sigma_y: float
+    sigma_z: float
+    fine_grid: tuple
     extent_sigma: float
     x: np.ndarray
     wx: np.ndarray
@@ -82,17 +83,17 @@ class BlobTemplate(NamedTuple):
         return self.horizontal_weights()[:, None] * self.wz[None, :]
 
 
-def make_template(sigma_along, sigma_across, sigma_vertical,
-                  nodes=DEFAULT_NODES, extent_sigma=4.0):
+def make_template(sigma_x, sigma_y, sigma_z,
+                  fine_grid=DEFAULT_FINE_GRID, extent_sigma=4.0):
     """The template of one set of widths (km); see the module docstring."""
-    nodes = tuple(int(n) for n in nodes)
-    if len(nodes) != 3:
-        raise ValueError("nodes must be (along, across, vertical).")
-    x, wx = gaussian_axis(sigma_along, nodes[0], extent_sigma)
-    y, wy = gaussian_axis(sigma_across, nodes[1], extent_sigma)
-    z, wz = gaussian_axis(sigma_vertical, nodes[2], extent_sigma)
-    return BlobTemplate(float(sigma_along), float(sigma_across),
-                        float(sigma_vertical), nodes, float(extent_sigma),
+    fine_grid = tuple(int(n) for n in fine_grid)
+    if len(fine_grid) != 3:
+        raise ValueError("fine_grid must be (x, y, z) counts.")
+    x, wx = gaussian_axis(sigma_x, fine_grid[0], extent_sigma)
+    y, wy = gaussian_axis(sigma_y, fine_grid[1], extent_sigma)
+    z, wz = gaussian_axis(sigma_z, fine_grid[2], extent_sigma)
+    return BlobTemplate(float(sigma_x), float(sigma_y),
+                        float(sigma_z), fine_grid, float(extent_sigma),
                         x, wx, y, wy, z, wz)
 
 

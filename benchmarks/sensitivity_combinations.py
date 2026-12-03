@@ -53,7 +53,7 @@ EXTRA = {"HIRDLS": {"additional_vars": ["ViewDirectionAtNominalAltitude"]},
 
 def era5(folder):
     out = {}
-    for instrument, nodes in CHOSEN.items():
+    for instrument, fine_grid in CHOSEN.items():
         diffs = []
         for day in DAYS:
             with warnings.catch_warnings():
@@ -63,17 +63,18 @@ def era5(folder):
             obs = obs.isel(profile=slice(None, None, meta["stride"]))
             plan = make_plan(obs, f"{instrument}-TEMPERATURE-gaussian/1")
             field = open_era5((obs["time"].values.min(), obs["time"].values.max()))
-            got = sample_factored(plan, field, nodes=nodes, memory_budget=1 << 30)
+            got = sample_factored(plan, field, fine_grid=fine_grid,
+                                  memory_budget=1 << 30)
             stored = np.load(Path(folder, f"{instrument}_{day}.npz"))
             ref = stored["reference/temperature"]
             both = np.isfinite(ref) & np.isfinite(got["temperature"])
             diffs.append((got["temperature"] - ref)[both])
         d = np.concatenate(diffs)
-        out[instrument] = {"nodes": list(nodes), "n": int(d.size),
+        out[instrument] = {"fine_grid": list(fine_grid), "n": int(d.size),
                            "rms": float(np.sqrt(np.mean(d * d))),
                            "p999": float(np.percentile(np.abs(d), 99.9)),
                            "max": float(np.abs(d).max())}
-        print(instrument, nodes, "ERA5:", out[instrument], flush=True)
+        print(instrument, fine_grid, "ERA5:", out[instrument], flush=True)
     return out
 
 
@@ -96,14 +97,14 @@ def analytic():
         for instrument, options in CANDIDATES.items():
             plan = make_plan(obs, f"{instrument}-TEMPERATURE-gaussian/1",
                              line_of_sight=[az] * 3)
-            refs = [sample_factored(plan, f, nodes=(129, 33, 321))["temperature"]
+            refs = [sample_factored(plan, f, fine_grid=(129, 33, 321))["temperature"]
                     for f in fields]
-            for nodes in options:
+            for fine_grid in options:
                 worst = max(float(np.nanmax(np.abs(
-                    sample_factored(plan, f, nodes=nodes)["temperature"] - r)))
+                    sample_factored(plan, f, fine_grid=fine_grid)["temperature"] - r)))
                     for f, r in zip(fields, refs))
-                out[f"{step} {instrument} {nodes}"] = worst
-                print(f"grid {step} {instrument} {nodes}: {worst:.2e}", flush=True)
+                out[f"{step} {instrument} {fine_grid}"] = worst
+                print(f"grid {step} {instrument} {fine_grid}: {worst:.2e}", flush=True)
     return out
 
 

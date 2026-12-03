@@ -30,13 +30,13 @@ def test_file_variable_rule_and_widths():
     assert len(plan.attrs["characterisation_sha256"]) == 64
     assert plan.attrs["instrument"] == "TESTSCALAR"
     assert json.loads(plan.attrs["built_from"])["options"] == '{"synthetic": true}'
-    assert np.all(plan["line_of_sight_azimuth"] == 123.0)
-    assert np.all(plan["view_zenith_angle"] == 0.0)
-    np.testing.assert_allclose(plan["sigma_along"], 150.0 / FWHM_PER_SIGMA,
+    assert np.all(plan["horizontal_viewing_angle"] == 123.0)
+    assert np.all(plan["vertical_viewing_angle"] == 90.0)  # beta of a limb sounder
+    np.testing.assert_allclose(plan["sigma_x"], 150.0 / FWHM_PER_SIGMA,
                                rtol=0, atol=TOL)
-    np.testing.assert_allclose(plan["sigma_across"], 20.0 / FWHM_PER_SIGMA,
+    np.testing.assert_allclose(plan["sigma_y"], 20.0 / FWHM_PER_SIGMA,
                                rtol=0, atol=TOL)
-    np.testing.assert_allclose(plan["sigma_vertical"], 1.0 / FWHM_PER_SIGMA,
+    np.testing.assert_allclose(plan["sigma_z"], 1.0 / FWHM_PER_SIGMA,
                                rtol=0, atol=TOL)
     assert plan["latitude"].dtype == np.float64
     assert plan["time"].dtype == np.dtype("datetime64[us]")
@@ -51,7 +51,7 @@ def test_file_variable_one_value_per_profile():
     obs = obs.drop_vars(LOS_NAME)
     obs[LOS_NAME] = (("profile",), per_profile)
     plan = make_plan(obs, DATA / "test-scalar.toml")
-    assert np.array_equal(plan["line_of_sight_azimuth"].values[:, 7], per_profile)
+    assert np.array_equal(plan["horizontal_viewing_angle"].values[:, 7], per_profile)
 
 
 def test_table_widths_and_saber_rule():
@@ -59,10 +59,10 @@ def test_table_widths_and_saber_rule():
     obs["line_of_sight_azimuth"] = (("profile", "level"),
                                     np.full(obs["latitude"].shape, 77.0))
     plan = make_plan(obs, DATA / "test-table.toml")
-    assert np.all(plan["line_of_sight_azimuth"] == 77.0)
+    assert np.all(plan["horizontal_viewing_angle"] == 77.0)
     char = read_characterisation(DATA / "test-table.toml")
     i = int(np.argmin(np.abs(obs["altitude"].values[0] - 50.0)))  # 6 km FWHM
-    assert abs(plan["sigma_vertical"].values[0, i] - 6.0 / FWHM_PER_SIGMA) < TOL
+    assert abs(plan["sigma_z"].values[0, i] - 6.0 / FWHM_PER_SIGMA) < TOL
     assert char["instrument"] == plan.attrs["instrument"]
 
 
@@ -78,7 +78,7 @@ def test_track_offset_rule_matches_matlab_recipe():
     expected[1:] = azimuth(lat[:-1], lon[:-1], lat[1:], lon[1:])
     expected[:2] = expected[2]
     expected = expected - 90.0  # already inside [-180, 180]
-    got = plan["line_of_sight_azimuth"].values
+    got = plan["horizontal_viewing_angle"].values
     assert np.all(got == got[:, :1])  # repeated over levels
     np.testing.assert_allclose(got[:, 0], expected, rtol=0, atol=TOL)
     assert abs(got[0, 0] - (40.0 - 90.0)) < 0.5  # about the track bearing - 90
@@ -87,7 +87,7 @@ def test_track_offset_rule_matches_matlab_recipe():
 def test_track_offset_wraps_to_180():
     obs = make_obs(n_profiles=5, bearing=300.0)  # track bearing near 300
     plan = make_plan(obs, DATA / "test-track.toml")
-    a = plan["line_of_sight_azimuth"].values
+    a = plan["horizontal_viewing_angle"].values
     # bearing 300 -> 210 after the offset -> wrapped to -150
     assert np.all((a >= -180) & (a <= 180))
     assert abs(a[2, 0] - (-150.0)) < 1.0
@@ -104,7 +104,7 @@ def test_missing_variable_errors_say_how_to_load_it():
 def test_line_of_sight_argument_replaces_rule():
     obs = make_obs(with_los=False)
     plan = make_plan(obs, DATA / "test-scalar.toml", line_of_sight=45.0 + np.zeros(9))
-    assert np.all(plan["line_of_sight_azimuth"] == 45.0)
+    assert np.all(plan["horizontal_viewing_angle"] == 45.0)
     with pytest.raises(ValueError, match="shape"):
         make_plan(obs, DATA / "test-scalar.toml", line_of_sight=np.zeros(4))
 
@@ -123,11 +123,11 @@ def test_nan_makes_a_measurement_invalid():
 def test_check_plan_reports_problems():
     plan = make_plan(make_obs(), DATA / "test-scalar.toml")
     broken = plan.copy()
-    broken["sigma_along"] = broken["sigma_along"].astype(np.float32)
+    broken["sigma_x"] = broken["sigma_x"].astype(np.float32)
     broken.attrs = {k: v for k, v in plan.attrs.items() if k != "plan_version"}
     with pytest.raises(ValueError) as error:
         check_plan(broken)
-    assert "sigma_along" in str(error.value) and "plan_version" in str(error.value)
+    assert "sigma_x" in str(error.value) and "plan_version" in str(error.value)
 
 
 def test_track_offset_across_the_dateline_uses_a_circular_mean():
@@ -140,7 +140,7 @@ def test_track_offset_across_the_dateline_uses_a_circular_mean():
     half = lon.shape[1] // 2
     lon[2, :half], lon[2, half:] = 179.995, -179.995
     plan = make_plan(obs, DATA / "test-track.toml")  # offset 90: azimuth = bearing - 90
-    azimuths = plan["line_of_sight_azimuth"].values[:, 0]
+    azimuths = plan["horizontal_viewing_angle"].values[:, 0]
     # an eastward track has bearing about 90, so the azimuth is about 0, in every
     # profile (tolerance 1 degree: the great-circle bearing drifts by a few
     # hundredths of a degree over this track and the straddling profile's mean

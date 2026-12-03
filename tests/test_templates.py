@@ -16,10 +16,10 @@ import pytest
 from atmosgw.curate.geodesy import azimuth, haversine
 
 from atmosgw.sample import (
+    fine_grid_required,
     gaussian_axis,
     group_by_template,
     make_template,
-    nodes_required,
     place_nodes,
 )
 from atmosgw.sample.geometry import FWHM_PER_SIGMA, offsets_to_east_north
@@ -50,7 +50,7 @@ def test_axis_rejects_even_or_bad_input():
 
 
 def test_template_product_sums_to_one_and_keeps_axes():
-    t = make_template(60.0, 8.0, 0.4, nodes=(33, 9, 13), extent_sigma=4.0)
+    t = make_template(60.0, 8.0, 0.4, fine_grid=(33, 9, 13), extent_sigma=4.0)
     w = t.weights()
     assert w.shape == (33, 9, 13)  # the full Cartesian product, nothing pruned
     assert abs(w.sum() - 1.0) < SUM_TOL
@@ -65,7 +65,7 @@ def test_template_product_sums_to_one_and_keeps_axes():
 
 def test_nodes_required_follows_the_bound():
     sigma, k, eps = 63.7, 0.02, 1e-6
-    n = nodes_required(sigma, k, eps, extent_sigma=5.0)
+    n = fine_grid_required(sigma, k, eps, extent_sigma=5.0)
     c = np.sqrt(2 * np.log(1 / eps))
     h = 2 * 5.0 * sigma / (n - 1)
     assert n % 2 == 1
@@ -74,15 +74,15 @@ def test_nodes_required_follows_the_bound():
     h_small = 2 * 5.0 * sigma / (n - 3)
     assert n == 3 or h_small > 2 * np.pi / (k + c / sigma)
     # a more demanding tolerance or wave needs at least as many nodes
-    assert nodes_required(sigma, 2 * k, eps, 5.0) >= n
-    assert nodes_required(sigma, k, 1e-9, 5.0) >= n
-    assert nodes_required(sigma, 0.0, 0.5) >= 3
+    assert fine_grid_required(sigma, 2 * k, eps, 5.0) >= n
+    assert fine_grid_required(sigma, k, 1e-9, 5.0) >= n
+    assert fine_grid_required(sigma, 0.0, 0.5) >= 3
 
 
 def test_discretised_response_is_close_to_gaussian_where_helper_says():
     # the weighted mean of cos(k x) over the nodes against exp(-(k sigma)^2 / 2)
     sigma, k, eps, extent = 20.0, 0.1, 1e-6, 6.0
-    n = nodes_required(sigma, k, eps, extent)
+    n = fine_grid_required(sigma, k, eps, extent)
     x, w = gaussian_axis(sigma, n, extent)
     got = float(np.sum(w * np.cos(k * x)))
     # tolerance: alias exp(-c^2 / 2) = eps, truncation 2 Q(6) = 2e-9; 5 eps is generous

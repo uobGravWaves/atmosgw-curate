@@ -3,14 +3,14 @@ The weight table: the factored weights of a plan on a grid, stored and reused.
 
 Inputs and outputs
 ------------------
-``build_weights(plan, field, *, nodes=None, extent_sigma=None,
+``build_weights(plan, field, *, fine_grid=None, extent_sigma=None,
 time="nearest", fixed_mask=None, memory_budget=DEFAULT_MEMORY_BUDGET,
-batch_points=None, node_tolerance=(0.01, 0.1))`` -> ``WeightTable``
-(``nodes``, ``extent_sigma``, ``node_tolerance``: as ``engine``; the counts
+batch_points=None, fine_grid_tolerance=(0.01, 0.1))`` -> ``WeightTable``
+(``fine_grid``, ``extent_sigma``, ``fine_grid_tolerance``: as ``engine``; the counts
 used are in ``settings["nodes"]`` and, if chosen automatically,
-``settings["node_choice"]``). ``field``: a ``GriddedField``. With given
-``nodes`` only its grid, times and vertical coordinate are read (the model
-values are not read to build a table); with automatic counts (``nodes=None``)
+``settings["fine_grid_choice"]``). ``field``: a ``GriddedField``. With given
+``fine_grid`` only its grid, times and vertical coordinate are read (the model
+values are not read to build a table); with automatic counts (``fine_grid=None``)
 the check samples the field's values on a small subsample, seen through the
 ``fixed_mask`` if one is given. ``fixed_mask``: None, or a
 bool array (level, column) of the cells known to hold valid values at build
@@ -40,9 +40,9 @@ unsupported (no support, or centre without vertical support: NaN,
 ``V`` (CSR, rows x levels), each row summing to 1, for the measurements
 ``separable_index``; exception rows: ``W`` (CSR, rows x (levels * columns), row
 summing to 1) for ``exception_index``. ``dependent`` (bool, per measurement):
-the row depends on the surface pressure; ``point_w`` (CSR, measurements x
-(levels * columns)) the weights of the centre value, ``point_on`` where it
-exists and ``point_dependent``; ``dependence``: for each time step with
+the row depends on the surface pressure; ``simple_w`` (CSR, measurements x
+(levels * columns)) the weights of the centre value, ``simple_on`` where it
+exists and ``simple_dependent``; ``dependence``: for each time step with
 dependent rows, the columns they use and the SHA-256 of the field's vertical
 description at them. Also ``on_grid_fraction`` and ``valid_weight_fraction``
 implied by the fixed mask and the vertical support, ``step`` (model time
@@ -83,7 +83,7 @@ weights touch a NaN value is recomputed with the direct route (so the result
 equals the direct route's); the others use the stored weights. The fixed mask
 is stored in the table and wins over the field: a cell the mask marks invalid is
 treated as missing everywhere (stored rows, the direct-route fallback and
-``temperature_point``) even where the field holds a finite value there, so a
+``temperature_simple``) even where the field holds a finite value there, so a
 measurement gives the same answer whether or not another NaN sent it to the
 fallback.
 
@@ -115,8 +115,9 @@ Change log
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] memory budget; column-dependent levels; linear time
 2026/12/02 [Claude] fixed-mask build within the budget; weights tested with != 0
-2026/12/03 [Claude] automatic node counts; settings["node_choice"]
+2026/12/03 [Claude] automatic node counts; settings["fine_grid_choice"]
 2026/12/03 [Claude] WeightTable.save (files.save_weights)
+2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 """
 
 import hashlib
@@ -126,7 +127,7 @@ from dataclasses import field as dataclass_field
 import numpy as np
 import scipy.sparse as sp
 
-from atmosgw.sample.autonodes import DEFAULT_TOLERANCE, resolve_nodes, summary
+from atmosgw.sample.auto_fine_grid import DEFAULT_TOLERANCE, resolve_fine_grid, summary
 from atmosgw.sample.budget import (
     C_BYTES,
     DEFAULT_MEMORY_BUDGET,
@@ -174,9 +175,9 @@ class WeightTable:
     exception_index: np.ndarray
     w: sp.csr_matrix
     dependent: np.ndarray
-    point_w: sp.csr_matrix
-    point_on: np.ndarray
-    point_dependent: np.ndarray
+    simple_w: sp.csr_matrix
+    simple_on: np.ndarray
+    simple_dependent: np.ndarray
     on_grid_fraction: np.ndarray
     valid_weight_fraction: np.ndarray
     step: np.ndarray
@@ -207,16 +208,16 @@ class WeightTable:
 
     @property
     def nnz(self):
-        total = self.h.nnz + self.v.nnz + self.w.nnz + self.point_w.nnz
+        total = self.h.nnz + self.v.nnz + self.w.nnz + self.simple_w.nnz
         return int(total + (0 if self.after is None else self.after.nnz))
 
     @property
     def nbytes(self):
         total = 0
-        for m in (self.h, self.v, self.w, self.point_w):
+        for m in (self.h, self.v, self.w, self.simple_w):
             total += m.data.nbytes + m.indices.nbytes + m.indptr.nbytes
         for name in ("kind", "separable_index", "exception_index", "dependent",
-                     "point_on", "point_dependent", "on_grid_fraction",
+                     "simple_on", "simple_dependent", "on_grid_fraction",
                      "valid_weight_fraction", "step", "model_time",
                      "model_time_offset_seconds"):
             total += getattr(self, name).nbytes
@@ -251,10 +252,10 @@ def grid_hash(field):
     return h.hexdigest()
 
 
-def build_weights(plan, field, *, nodes=None, extent_sigma=None,
+def build_weights(plan, field, *, fine_grid=None, extent_sigma=None,
                   time="nearest", fixed_mask=None,
                   memory_budget=DEFAULT_MEMORY_BUDGET, batch_points=None,
-                  node_tolerance=DEFAULT_TOLERANCE):
+                  fine_grid_tolerance=DEFAULT_TOLERANCE):
     """Build the weight table of a plan on a grid (see the module docstring)."""
     check_time(time)
     require_gridded(field, "the weight table")
@@ -267,8 +268,8 @@ def build_weights(plan, field, *, nodes=None, extent_sigma=None,
                              f"{(n_levs, n_cols)} (level, column).")
     # the counts are checked on the field as the table will see it (masked)
     seen = field if fixed_mask is None else _MaskedField(field, fixed_mask)
-    nodes, extent_sigma, node_choice = resolve_nodes(
-        plan, seen, nodes, extent_sigma, time, node_tolerance, memory_budget,
+    fine_grid, extent_sigma, fine_grid_choice = resolve_fine_grid(
+        plan, seen, fine_grid, extent_sigma, time, fine_grid_tolerance, memory_budget,
         batch_points)
     flat, shape = prepare_plan(plan)
     index = np.flatnonzero(flat["valid"])
@@ -276,7 +277,7 @@ def build_weights(plan, field, *, nodes=None, extent_sigma=None,
     obs_time = flat["time"][index]
     before, after, fraction = time_steps(field, obs_time, time)
     shares = Shares(memory_budget)
-    args = (flat, index, field, nodes, extent_sigma, fixed_mask, shares,
+    args = (flat, index, field, fine_grid, extent_sigma, fixed_mask, shares,
             batch_points)
     table = _build_part(*args, before, shape, plan, time, n_cols, n_levs)
     n = flat["valid"].size
@@ -297,10 +298,10 @@ def build_weights(plan, field, *, nodes=None, extent_sigma=None,
         table.time_before[index[used]] = field.times[before[used]]
         table.time_after[index[used]] = field.times[after[used]]
         table.time_fraction[index] = fraction
-    if node_choice is not None:
+    if fine_grid_choice is not None:
         for part in (table, getattr(table, "after", None)):
             if part is not None:
-                part.settings["node_choice"] = summary(node_choice)
+                part.settings["fine_grid_choice"] = summary(fine_grid_choice)
     return table
 
 
@@ -388,24 +389,24 @@ def _plan_hash(flat):
 # supporting functions: build
 
 
-def _build_part(flat, index, field, nodes, extent_sigma, fixed_mask, shares,
+def _build_part(flat, index, field, fine_grid, extent_sigma, fixed_mask, shares,
                 batch_points, step, shape, plan, time, n_cols, n_levs):
     """The rows of the measurements ``index`` whose model step is ``step``
     (aligned with ``index``; -1 skips)."""
     n = flat["valid"].size
     acc = {"kind": np.zeros(n, dtype=np.int8), "on_frac": np.full(n, np.nan),
            "val_frac": np.full(n, np.nan), "dependent": np.zeros(n, dtype=bool),
-           "point_on": np.zeros(n, dtype=bool),
-           "point_dependent": np.zeros(n, dtype=bool),
+           "simple_on": np.zeros(n, dtype=bool),
+           "simple_dependent": np.zeros(n, dtype=bool),
            "h": [], "v": [], "w": [], "sep": [], "exc": [], "pt": [],
            "dep_cols": {}, "n_cols": n_cols, "n_levs": n_levs}
     lat0, lon0, p0, az = (flat[k][index] for k in
                           ("latitude", "longitude", "pressure",
-                           "line_of_sight_azimuth"))
+                           "horizontal_viewing_angle"))
     sigmas = np.stack([flat[k][index] for k in
-                       ("sigma_along", "sigma_across", "sigma_vertical")], axis=1)
+                       ("sigma_x", "sigma_y", "sigma_z")], axis=1)
     unique_sigmas, group = group_by_template(sigmas)
-    nx, ny, nz = nodes
+    nx, ny, nz = fine_grid
     nh = nx * ny
     column = bool(field.column_dependent)
     if column:
@@ -423,7 +424,7 @@ def _build_part(flat, index, field, nodes, extent_sigma, fixed_mask, shares,
             in_step = step == t
             for g in np.unique(group[in_step]):
                 members = np.flatnonzero(in_step & (group == g))
-                template = make_template(*unique_sigmas[g], nodes=nodes,
+                template = make_template(*unique_sigmas[g], fine_grid=fine_grid,
                                          extent_sigma=extent_sigma)
 
                 def process(sel, template=template, time_index=time_index):
@@ -455,13 +456,13 @@ def _build_part(flat, index, field, nodes, extent_sigma, fixed_mask, shares,
         exception_index=np.concatenate(acc["exc"]) if acc["exc"]
         else np.zeros(0, dtype=np.int64),
         w=stack("w", n_levs * n_cols), dependent=acc["dependent"],
-        point_w=point, point_on=acc["point_on"],
-        point_dependent=acc["point_dependent"],
+        simple_w=point, simple_on=acc["simple_on"],
+        simple_dependent=acc["simple_dependent"],
         on_grid_fraction=acc["on_frac"], valid_weight_fraction=acc["val_frac"],
         step=full_step,
         model_time=np.full(n, np.datetime64("NaT", "us"), dtype="datetime64[us]"),
         model_time_offset_seconds=np.full(n, np.nan), dependence=dependence,
-        settings={"nodes": list(nodes), "extent_sigma": float(extent_sigma),
+        settings={"fine_grid": list(fine_grid), "extent_sigma": float(extent_sigma),
                   "time": time, "fixed_mask": fixed_mask is not None},
         grid_hash=grid_hash(field), plan_hash=_plan_hash(flat),
         plan=plan.copy(deep=True),
@@ -484,7 +485,7 @@ def _point_rows(field, where, lon0, lat0, p0, block, time_index, acc):
     cols, wb, levs, wl, on, supported = field.point_stencil(lon0, lat0, p0, block,
                                                              time_index)
     ok = on & supported
-    acc["point_on"][where] = ok
+    acc["simple_on"][where] = ok
     rows = np.flatnonzero(ok)
     if rows.size:
         cells = levs[rows] * acc["n_cols"] + cols[rows][:, :, None]
@@ -493,7 +494,7 @@ def _point_rows(field, where, lon0, lat0, p0, block, time_index, acc):
         ids = np.broadcast_to(where[rows][:, None, None], data.shape)
         acc["pt"].append((ids[keep], cells[keep], data[keep]))
     dependent = ~field.vertical.independent(p0) & (wb != 0).any(axis=1)
-    acc["point_dependent"][where] = dependent
+    acc["simple_dependent"][where] = dependent
     if dependent.any():
         _record_columns(acc, time_index, cols[dependent].reshape(-1))
 
@@ -507,7 +508,7 @@ def _build_chunk(field, template, where, lat0, lon0, p0, az, time_index, shares,
                  fixed_mask, acc):
     """Classify and store the rows of one chunk of measurements (fixed levels)."""
     kind, on_frac, val_frac = (acc[k] for k in ("kind", "on_frac", "val_frac"))
-    nx, ny, nz = template.nodes
+    nx, ny, nz = template.fine_grid
     used = factored_bytes(where.size, nx * ny, nz)
     _check_work(used, shares)
     centre = np.asarray(field.pressure_in_range(p0))
@@ -622,7 +623,7 @@ def _build_chunk_columns(field, template, where, lat0, lon0, p0, az, time_index,
     kind, on_frac, val_frac = acc["kind"], acc["on_frac"], acc["val_frac"]
     n_cols, n_levs = acc["n_cols"], acc["n_levs"]
     m = where.size
-    nx, ny, nz = template.nodes
+    nx, ny, nz = template.fine_grid
     nh = nx * ny
     _check_work(factored_bytes(m, nh, nz), shares)
     lat, lon, pressure = _nodes(template, lat0, lon0, p0, az)
@@ -744,7 +745,7 @@ def _apply_part(table, field, flat, shares, batch_points):
     """One part's sampled values (the four of the engine) at its steps."""
     n = table.kind.size
     out = {"temperature": np.full(n, np.nan),
-           "temperature_point": np.full(n, np.nan),
+           "temperature_simple": np.full(n, np.nan),
            "on_grid_fraction": table.on_grid_fraction.copy(),
            "valid_weight_fraction": table.valid_weight_fraction.copy()}
     limit = max(1, shares.work // P_BYTES if batch_points is None
@@ -772,18 +773,18 @@ def _apply_part(table, field, flat, shares, batch_points):
                     rows.size, np.diff(table.w.indptr)[rows], cell_limit, shares,
                     lambda a, b: _cell_rows(table.w[rows[a:b]], field, time_index,
                                             shares))
-            ids = np.flatnonzero((table.step == t) & table.point_on)
+            ids = np.flatnonzero((table.step == t) & table.simple_on)
             if ids.size:
-                out["temperature_point"][ids] = _by_rows(
-                    ids.size, np.diff(table.point_w.indptr)[ids], cell_limit, shares,
-                    lambda a, b: _cell_rows(table.point_w[ids[a:b]], field,
+                out["temperature_simple"][ids] = _by_rows(
+                    ids.size, np.diff(table.simple_w.indptr)[ids], cell_limit, shares,
+                    lambda a, b: _cell_rows(table.simple_w[ids[a:b]], field,
                                             time_index, shares))
         # a NaN value under a stored weight: the direct route, for those rows
         sampled = np.concatenate([table.separable_index, table.exception_index])
         redo = sampled[np.isnan(out["temperature"][sampled])]
         if redo.size:
             result = sample_steps(flat, redo, table.step[redo], field, "direct",
-                                  tuple(table.settings["nodes"]),
+                                  tuple(table.settings["fine_grid"]),
                                   table.settings["extent_sigma"], shares.budget,
                                   batch_points)
             for name in ("temperature", "valid_weight_fraction"):
@@ -795,7 +796,7 @@ def _check_identity(table, field, t, time_index):
     """Refuse a field whose vertical description differs, at the columns the
     dependent rows of step ``t`` use, from the one the table was built with."""
     n_rows = int(np.count_nonzero(table.dependent & (table.step == t))
-                 + np.count_nonzero(table.point_dependent & (table.step == t)))
+                 + np.count_nonzero(table.simple_dependent & (table.step == t)))
     if not n_rows or t not in table.dependence:
         return
     columns, stored = table.dependence[t]

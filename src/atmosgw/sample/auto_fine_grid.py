@@ -3,12 +3,12 @@ Node counts chosen for each call from an error target ("auto").
 
 Inputs and outputs
 ------------------
-``choose_nodes(plan, field, *, start=None, extent_sigma=None, time="nearest",
+``choose_fine_grid(plan, field, *, start=None, extent_sigma=None, time="nearest",
 tolerance=DEFAULT_TOLERANCE, memory_budget=DEFAULT_MEMORY_BUDGET,
 batch_points=None, subsample=None, coarsen_margin=0.5)`` -> ``(nodes,
-report)``. ``nodes``: the three counts (along, across, vertical) to use for
-this plan and field. ``report``: a dict with ``start``, ``nodes``,
-``verified_nodes`` (before any reduction), ``coarsen_margin``, ``coarsened``
+report)``. ``fine_grid``: the three counts (along, across, vertical) to use for
+this plan and field. ``report``: a dict with ``start``, ``fine_grid``,
+``verified_fine_grid`` (before any reduction), ``coarsen_margin``, ``coarsened``
 (the reduction tests), ``confirmation`` (the out-of-sample check of reduced
 counts: subsample size, difference, partly supported difference, accepted),
 ``extent_sigma``, ``tolerance``
@@ -23,8 +23,8 @@ estimate is reported as an upper bound, none in the first round); or no
 fully supported measurement was in the subsample, or fewer than ``MIN_USED``
 (30) and fewer than the partly supported ones (a small plan whose few
 measurements are all fully supported is checked whole and is not flagged).
-``start``: the counts to begin from (default the plan's ``nodes`` attribute
-from the characterisation's ``[sampling]`` table, else ``DEFAULT_NODES``).
+``start``: the counts to begin from (default the plan's ``fine_grid`` attribute
+from the characterisation's ``[sampling]`` table, else ``DEFAULT_FINE_GRID``).
 ``tolerance`` = (rms, largest) in K, default (0.01, 0.1). ``subsample``:
 number of measurements to check (default 2 % of the plan's valid
 measurements, at least 300 and at most 2000): whole profiles with valid
@@ -32,7 +32,7 @@ measurements, chosen at random with a fixed seed (``SEED``), so every call on
 the same plan checks the same profiles.
 
 ``sample_direct``, ``sample_factored``, ``build_weights`` and ``sample_model``
-call it when ``nodes`` is None or "auto" (the default), and use the counts it
+call it when ``fine_grid`` is None or "auto" (the default), and use the counts it
 returns; an explicit tuple is used as given.
 
 Science
@@ -57,7 +57,7 @@ max/tol_max), and the round is repeated. An axis at ``MAX_NODES`` is neither
 checked nor refined further.
 
 Reduction (``coarsen_margin``, default 0.5, between 0 and 1; 0 or None turns
-it off; only ``choose_nodes`` takes it, the sampling functions use the
+it off; only ``choose_fine_grid`` takes it, the sampling functions use the
 default): once counts are verified within the tolerance, each axis in turn
 (along, then across, then vertical: a greedy order, so the first axis takes
 most of the error budget) is reduced by bisection over odd counts, to no less
@@ -101,7 +101,7 @@ New code (stage 4, ``docs/validation.md``).
 
 Validation
 ----------
-``tests/test_autonodes.py``; ERA5 and GEOS 3 km checks in ``docs/validation.md``.
+``tests/test_fine_grid.py``; ERA5 and GEOS 3 km checks in ``docs/validation.md``.
 
 Status
 ------
@@ -109,13 +109,14 @@ New and preliminary. AI-written (Claude); not yet reviewed line by line.
 
 Usage
 -----
->>> from atmosgw.sample import choose_nodes  # doctest: +SKIP
->>> nodes, report = choose_nodes(plan, field)  # doctest: +SKIP
+>>> from atmosgw.sample import choose_fine_grid  # doctest: +SKIP
+>>> nodes, report = choose_fine_grid(plan, field)  # doctest: +SKIP
 
 Change log
 ----------
 2026/12/03 [Claude] first version
 2026/12/03 [Claude] reduction below the verified counts (coarsen_margin)
+2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 """
 
 import warnings
@@ -134,10 +135,10 @@ MAX_REDUCTION = 4  # an axis is reduced to no less than a quarter of its count
 KEEP_USED = 0.9  # a reduced count must keep 90 % of the measurements compared
 DEFAULT_COARSEN_MARGIN = 0.5  # reduced counts must stay within half the tolerance
 SEED = 20261203  # the subsample's profiles
-_AXES = ("along", "across", "vertical")
+_AXES = ("x", "y", "z")
 
 
-def choose_nodes(plan, field, *, start=None, extent_sigma=None, time="nearest",
+def choose_fine_grid(plan, field, *, start=None, extent_sigma=None, time="nearest",
                  tolerance=DEFAULT_TOLERANCE, memory_budget=DEFAULT_MEMORY_BUDGET,
                  batch_points=None, subsample=None,
                  coarsen_margin=DEFAULT_COARSEN_MARGIN):
@@ -159,42 +160,42 @@ def choose_nodes(plan, field, *, start=None, extent_sigma=None, time="nearest",
     route = "factored" if isinstance(field, GriddedField) else "direct"
     sub, n_checked, chosen = _subsample(plan, subsample)
 
-    def sample(nodes):
-        out = _run(sub, field, route, nodes, extent_sigma, time, memory_budget,
+    def sample(fine_grid):
+        out = _run(sub, field, route, fine_grid, extent_sigma, time, memory_budget,
                    batch_points)
         return out["temperature"], out["valid_weight_fraction"]
 
     def stop(message, estimate):
-        warnings.warn(f"choose_nodes: {message}", stacklevel=4)
+        warnings.warn(f"choose_fine_grid: {message}", stacklevel=4)
         return False, estimate
 
-    nodes = start
+    fine_grid = start
     rounds = []
     converged, estimate = True, None
     while True:
-        open_axes = [i for i in range(3) if nodes[i] < MAX_NODES]
+        open_axes = [i for i in range(3) if fine_grid[i] < MAX_NODES]
         if not open_axes:  # nothing can be refined, so nothing can be checked
             last = rounds[-1]["combined"] if rounds else None
             converged, estimate = stop(
                 f"every axis reached {MAX_NODES} with the estimated error still "
-                f"above the tolerance; using {nodes}.", last)
+                f"above the tolerance; using {fine_grid}.", last)
             break
         try:
-            base = sample(nodes)
-            per_axis = {_AXES[i]: _estimate(base, sample(_refine(nodes, [i])))
+            base = sample(fine_grid)
+            per_axis = {_AXES[i]: _estimate(base, sample(_refine(fine_grid, [i])))
                         for i in open_axes}
-            combined = _estimate(base, sample(_refine(nodes, open_axes)))
+            combined = _estimate(base, sample(_refine(fine_grid, open_axes)))
         except MemoryBudgetError as error:
             # the counts of this round fit (they are at most the previous
             # round's all-axes check, or the start); only their check does not
             bound = rounds[-1]["combined"] if rounds else None
             converged, estimate = stop(
-                f"the check of {nodes} does not fit in memory_budget ({error}); "
-                f"using {nodes} unchecked"
+                f"the check of {fine_grid} does not fit in memory_budget ({error}); "
+                f"using {fine_grid} unchecked"
                 + (f" (the previous round's estimate, {bound['rms']:.3g} K rms, is "
                    "an upper bound)" if bound else ""), bound)
             break
-        rounds.append({"nodes": list(nodes), "per_axis": per_axis,
+        rounds.append({"fine_grid": list(fine_grid), "per_axis": per_axis,
                        "combined": combined})
         estimate = combined
         if combined["n"] == 0 or (combined["n"] < MIN_USED
@@ -202,7 +203,7 @@ def choose_nodes(plan, field, *, start=None, extent_sigma=None, time="nearest",
             converged, estimate = stop(
                 f"only {combined['n']} fully supported measurements in the "
                 f"subsample ({combined['partial']} partly supported left out): "
-                f"the error of {nodes} could not be estimated.", combined)
+                f"the error of {fine_grid} could not be estimated.", combined)
             break
         if combined["rms"] <= tol_rms and combined["max"] <= tol_max:
             break
@@ -217,18 +218,18 @@ def choose_nodes(plan, field, *, start=None, extent_sigma=None, time="nearest",
             converged, estimate = stop(
                 f"the counts reached {MAX_NODES} and the estimated error "
                 f"({combined['rms']:.3g} K rms, {combined['max']:.3g} K largest) is "
-                f"still above the tolerance; using {nodes}.", combined)
+                f"still above the tolerance; using {fine_grid}.", combined)
             break
-        nodes = tuple(min(n, MAX_NODES) for n in _refine(nodes, over))
+        fine_grid = tuple(min(n, MAX_NODES) for n in _refine(fine_grid, over))
     if estimate is None:
         estimate = {"rms": float("nan"), "max": float("nan"), "n": 0, "partial": 0}
-    verified, coarsened, confirmation = tuple(nodes), [], None
+    verified, coarsened, confirmation = tuple(fine_grid), [], None
     if converged and coarsen_margin:
         verified_error = estimate
-        nodes, estimate, coarsened = _coarsen(
+        fine_grid, estimate, coarsened = _coarsen(
             sample, base, verified, verified_error, coarsen_margin * tol_rms,
             coarsen_margin * tol_max)
-        if tuple(nodes) != verified:
+        if tuple(fine_grid) != verified:
             # out of sample: the reduced counts against the verified ones on
             # other profiles (the search's own subsample favours what passed)
             sub2, n2, _ = _subsample(plan, 2 * n_checked, seed=SEED + 1,
@@ -241,7 +242,7 @@ def choose_nodes(plan, field, *, start=None, extent_sigma=None, time="nearest",
                     return out["temperature"], out["valid_weight_fraction"]
 
                 ref2 = sample2(verified)
-                trial2 = sample2(tuple(nodes))
+                trial2 = sample2(tuple(fine_grid))
                 diff = _difference(trial2, ref2)
                 ok = (diff["n"] > 0
                       and diff["rms"] + verified_error["rms"] <= tol_rms
@@ -250,36 +251,37 @@ def choose_nodes(plan, field, *, start=None, extent_sigma=None, time="nearest",
                                     partial_difference=_difference(
                                         trial2, ref2, partial=True))
                 if not ok:
-                    nodes, estimate = verified, verified_error
+                    fine_grid, estimate = verified, verified_error
             else:  # the first subsample was the whole plan: nothing out of sample
                 confirmation["accepted"] = None
-    report = {"start": list(start), "nodes": list(nodes),
-              "verified_nodes": list(verified), "extent_sigma": extent_sigma,
+    report = {"start": list(start), "fine_grid": list(fine_grid),
+              "verified_fine_grid": list(verified), "extent_sigma": extent_sigma,
               "tolerance": [tol_rms, tol_max], "coarsen_margin": coarsen_margin,
               "estimated_error": estimate, "rounds": rounds, "coarsened": coarsened,
               "confirmation": confirmation, "subsample": n_checked,
               "check_route": route, "converged": converged}
-    return tuple(nodes), report
+    return tuple(fine_grid), report
 
 
-def resolve_nodes(plan, field, nodes, extent_sigma, time, tolerance, memory_budget,
-                  batch_points):
-    """``(nodes, extent_sigma, report)``: ``nodes`` as given if it is a sequence,
-    else chosen by ``choose_nodes`` (report None for given counts)."""
-    if nodes is None or (isinstance(nodes, str) and nodes == "auto"):
-        chosen, report = choose_nodes(plan, field, extent_sigma=extent_sigma,
+def resolve_fine_grid(plan, field, fine_grid, extent_sigma, time, tolerance,
+                      memory_budget, batch_points):
+    """``(nodes, extent_sigma, report)``: ``fine_grid`` as given if it is a sequence,
+    else chosen by ``choose_fine_grid`` (report None for given counts)."""
+    if fine_grid is None or (isinstance(fine_grid, str) and fine_grid == "auto"):
+        chosen, report = choose_fine_grid(plan, field, extent_sigma=extent_sigma,
                                       time=time, tolerance=tolerance,
                                       memory_budget=memory_budget,
                                       batch_points=batch_points)
         return chosen, report["extent_sigma"], report
-    if isinstance(nodes, str):
-        raise ValueError(f"nodes is {nodes!r}; give three odd counts, None or 'auto'.")
-    nodes, extent_sigma = sampling_settings(plan, nodes, extent_sigma)
-    return nodes, extent_sigma, None
+    if isinstance(fine_grid, str):
+        raise ValueError(f"fine_grid is {fine_grid!r}; "
+                         "give three odd counts, None or 'auto'.")
+    fine_grid, extent_sigma = sampling_settings(plan, fine_grid, extent_sigma)
+    return fine_grid, extent_sigma, None
 
 
 def summary(report):
-    """The short form of a ``choose_nodes`` report kept in outputs: ``start``,
+    """The short form of a ``choose_fine_grid`` report kept in outputs: ``start``,
     ``verified`` (the counts verified before any reduction), ``tolerance``,
     ``coarsen_margin``, ``estimated_error`` (rms, largest), ``subsample``,
     ``measurements_used`` (fully supported; 0 means the estimate had nothing to
@@ -287,7 +289,7 @@ def summary(report):
     (number), ``reduction_tests`` (number), ``reduction_confirmed`` (True,
     False: the verified counts were used, or None: no reduction or nothing to
     confirm on) and ``converged``."""
-    return {"start": report["start"], "verified": report["verified_nodes"],
+    return {"start": report["start"], "verified": report["verified_fine_grid"],
             "tolerance": report["tolerance"],
             "coarsen_margin": report["coarsen_margin"],
             "estimated_error": [report["estimated_error"]["rms"],
@@ -333,7 +335,7 @@ def _coarsen(sample, base, verified, verified_error, limit_rms, limit_max):
                  "n": diff["n"], "partial": diff["partial"]}
         ok = (diff["n"] >= need and bound["rms"] <= limit_rms
               and bound["max"] <= limit_max)
-        tests.append({"nodes": list(trial), "difference": diff, "accepted": ok})
+        tests.append({"fine_grid": list(trial), "difference": diff, "accepted": ok})
         return ok, bound
 
     current = list(verified)
@@ -388,9 +390,9 @@ def _difference(trial, base, partial=False):
             "n": int(use.sum()), "partial": left}
 
 
-def _refine(nodes, axes):
+def _refine(fine_grid, axes):
     """The counts with ``axes`` refined to 2n - 1 (for the check: not capped)."""
-    return tuple(2 * n - 1 if i in axes else n for i, n in enumerate(nodes))
+    return tuple(2 * n - 1 if i in axes else n for i, n in enumerate(fine_grid))
 
 
 def _estimate(base, refined):
