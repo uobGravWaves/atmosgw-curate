@@ -99,9 +99,13 @@ the package stays at 0.x until the first stage is complete and checked.
   estimated error is within `node_tolerance` (default 0.01 K rms, 0.1 K
   largest). Every route gets the same counts. Recorded in
   `options["node_choice"]` (`sample_model`) and `settings["node_choice"]`
-  (weight table). Explicit counts are used as given. On ERA5 the starting
-  counts are kept; on GEOS 3 km HIRDLS and SABER go to (97, 13, 31) and
-  (97, 17, 31), within the tolerance.
+  (weight table). Explicit counts are used as given. On GEOS 3 km HIRDLS and
+  SABER are refined to (97, 13, 31) and (97, 17, 31). Verified counts are then
+  reduced while the result stays within half the tolerance of the verified
+  one (`coarsen_margin`); on ERA5 the counts fall several-fold (HIRDLS to
+  (9, 5, 23) and (11, 5, 13) on two days), every true error still within the
+  tolerance, though for MLS
+  the true rms was 1.6 times the subsample's estimate.
 - [Claude] Changed (behaviour change): the provisional default vertical node
   count is 61, was 13. With 13 nodes the default route differed from a converged
   calculation by 0.19 K rms (up to 3.2 K) for MLS on ERA5; 0.007 K rms for HIRDLS

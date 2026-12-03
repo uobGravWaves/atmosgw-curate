@@ -8,9 +8,11 @@ time="nearest", fixed_mask=None, memory_budget=DEFAULT_MEMORY_BUDGET,
 batch_points=None, node_tolerance=(0.01, 0.1))`` -> ``WeightTable``
 (``nodes``, ``extent_sigma``, ``node_tolerance``: as ``engine``; the counts
 used are in ``settings["nodes"]`` and, if chosen automatically,
-``settings["node_choice"]``). ``field``: a ``GriddedField`` (only its
-grid, times, vertical coordinate and, for ``fixed_mask``, nothing else is read:
-the model values are not read to build a table). ``fixed_mask``: None, or a
+``settings["node_choice"]``). ``field``: a ``GriddedField``. With given
+``nodes`` only its grid, times and vertical coordinate are read (the model
+values are not read to build a table); with automatic counts (``nodes=None``)
+the check samples the field's values on a small subsample, seen through the
+``fixed_mask`` if one is given. ``fixed_mask``: None, or a
 bool array (level, column) of the cells known to hold valid values at build
 time, levels ascending in pressure and columns the flattened (latitude
 ascending, longitude) grid (the layout of ``GriddedField.values``);
@@ -249,12 +251,6 @@ def build_weights(plan, field, *, nodes=None, extent_sigma=None,
     """Build the weight table of a plan on a grid (see the module docstring)."""
     check_time(time)
     require_gridded(field, "the weight table")
-    nodes, extent_sigma, node_choice = resolve_nodes(
-        plan, field, nodes, extent_sigma, time, node_tolerance, memory_budget,
-        batch_points)
-    flat, shape = prepare_plan(plan)
-    index = np.flatnonzero(flat["valid"])
-    require_vertical_view(flat, index)
     n_cols = field.longitude.size * field.latitude.size
     n_levs = field.vertical.n_levels
     if fixed_mask is not None:
@@ -262,6 +258,14 @@ def build_weights(plan, field, *, nodes=None, extent_sigma=None,
         if fixed_mask.shape != (n_levs, n_cols):
             raise ValueError(f"fixed_mask has shape {fixed_mask.shape}; expected "
                              f"{(n_levs, n_cols)} (level, column).")
+    # the counts are checked on the field as the table will see it (masked)
+    seen = field if fixed_mask is None else _MaskedField(field, fixed_mask)
+    nodes, extent_sigma, node_choice = resolve_nodes(
+        plan, seen, nodes, extent_sigma, time, node_tolerance, memory_budget,
+        batch_points)
+    flat, shape = prepare_plan(plan)
+    index = np.flatnonzero(flat["valid"])
+    require_vertical_view(flat, index)
     obs_time = flat["time"][index]
     before, after, fraction = time_steps(field, obs_time, time)
     shares = Shares(memory_budget)

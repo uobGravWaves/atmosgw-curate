@@ -5,9 +5,11 @@ Inputs and outputs
 ------------------
 ``choose_nodes(plan, field, *, start=None, extent_sigma=None, time="nearest",
 tolerance=DEFAULT_TOLERANCE, memory_budget=DEFAULT_MEMORY_BUDGET,
-batch_points=None, subsample=None)`` -> ``(nodes, report)``. ``nodes``: the
-three counts (along, across, vertical) to use for this plan and field.
-``report``: a dict with ``start``, ``nodes``, ``extent_sigma``, ``tolerance``
+batch_points=None, subsample=None, coarsen_margin=0.5)`` -> ``(nodes,
+report)``. ``nodes``: the three counts (along, across, vertical) to use for
+this plan and field. ``report``: a dict with ``start``, ``nodes``,
+``verified_nodes`` (before any reduction), ``coarsen_margin``, ``coarsened``
+(the reduction tests), ``extent_sigma``, ``tolerance``
 (rms, largest; K), ``estimated_error`` (rms and largest, K, of the chosen
 counts on the subsample), ``rounds`` (one entry per round: counts, per-axis
 and combined estimates), ``subsample`` (measurements checked),
@@ -50,8 +52,22 @@ all-axes refinement is within the tolerance (rms and largest), the counts are
 accepted; otherwise every axis whose own estimate exceeds half the tolerance
 is refined (or, if none does, the axis with the largest rms/tol_rms +
 max/tol_max), and the round is repeated. An axis at ``MAX_NODES`` is neither
-checked nor refined further. Counts are never reduced below ``start``. The
-check uses the factored route on a ``GriddedField`` (the same
+checked nor refined further.
+
+Reduction (``coarsen_margin``, default 0.5; 0 or None turns it off): once
+counts are verified within the tolerance, each axis in turn (along, across,
+vertical) is reduced to the smallest odd count, down to ``MIN_NODES`` (3),
+found by bisection, whose result differs from the VERIFIED result on the same
+subsample by d with rms(d) + verified rms and max|d| + verified largest both
+within ``coarsen_margin`` times the tolerance. By the triangle inequality
+that bounds the error of the reduced counts, and it does not rely on the
+reduced counts converging regularly (a coarse node spacing can beat against
+the model's grid, so a refinement test at low counts can mislead; a direct
+comparison with verified counts cannot). The margin leaves room for what the
+subsample does not see. Every count kept was tested directly. The estimate
+reported for reduced counts is that bound.
+
+The check uses the factored route on a ``GriddedField`` (the same
 discrete sum as the direct route, cheaper), else the direct route, so every
 route gets the same counts.
 
@@ -83,6 +99,7 @@ Usage
 Change log
 ----------
 2026/12/03 [Claude] first version
+2026/12/03 [Claude] reduction below the verified counts (coarsen_margin)
 """
 
 import warnings
@@ -96,13 +113,16 @@ DEFAULT_TOLERANCE = (0.01, 0.1)  # K: rms, largest
 MAX_NODES = 513
 FULL = 1.0 - 1e-6  # valid_weight_fraction of a fully supported blob
 MIN_USED = 30  # fully supported measurements needed for an estimate
+MIN_NODES = 3  # floor of the reduction
+DEFAULT_COARSEN_MARGIN = 0.5  # reduced counts must stay within half the tolerance
 SEED = 20261203  # the subsample's profiles
 _AXES = ("along", "across", "vertical")
 
 
 def choose_nodes(plan, field, *, start=None, extent_sigma=None, time="nearest",
                  tolerance=DEFAULT_TOLERANCE, memory_budget=DEFAULT_MEMORY_BUDGET,
-                 batch_points=None, subsample=None):
+                 batch_points=None, subsample=None,
+                 coarsen_margin=DEFAULT_COARSEN_MARGIN):
     """Node counts for ``plan`` on ``field`` within ``tolerance`` (see the module
     docstring): ``(nodes, report)``."""
     from atmosgw.sample.engine import _run  # here: engine imports this module
@@ -181,9 +201,15 @@ def choose_nodes(plan, field, *, start=None, extent_sigma=None, time="nearest",
         nodes = tuple(min(n, MAX_NODES) for n in _refine(nodes, over))
     if estimate is None:
         estimate = {"rms": float("nan"), "max": float("nan"), "n": 0, "partial": 0}
+    verified, coarsened = tuple(nodes), []
+    if converged and coarsen_margin:
+        nodes, estimate, coarsened = _coarsen(
+            sample, base, verified, estimate, coarsen_margin * tol_rms,
+            coarsen_margin * tol_max)
     report = {"start": list(start), "nodes": list(nodes),
-              "extent_sigma": extent_sigma, "tolerance": [tol_rms, tol_max],
-              "estimated_error": estimate, "rounds": rounds,
+              "verified_nodes": list(verified), "extent_sigma": extent_sigma,
+              "tolerance": [tol_rms, tol_max], "coarsen_margin": coarsen_margin,
+              "estimated_error": estimate, "rounds": rounds, "coarsened": coarsened,
               "subsample": n_checked, "check_route": route, "converged": converged}
     return tuple(nodes), report
 
@@ -206,11 +232,14 @@ def resolve_nodes(plan, field, nodes, extent_sigma, time, tolerance, memory_budg
 
 def summary(report):
     """The short form of a ``choose_nodes`` report kept in outputs: ``start``,
-    ``tolerance``, ``estimated_error`` (rms, largest), ``subsample``,
+    ``verified`` (the counts verified before any reduction), ``tolerance``,
+    ``coarsen_margin``, ``estimated_error`` (rms, largest), ``subsample``,
     ``measurements_used`` (fully supported; 0 means the estimate had nothing to
     go on and the start counts were kept), ``partial_left_out``, ``rounds``
     (number) and ``converged``."""
-    return {"start": report["start"], "tolerance": report["tolerance"],
+    return {"start": report["start"], "verified": report["verified_nodes"],
+            "tolerance": report["tolerance"],
+            "coarsen_margin": report["coarsen_margin"],
             "estimated_error": [report["estimated_error"]["rms"],
                                 report["estimated_error"]["max"]],
             "subsample": report["subsample"],
@@ -221,6 +250,73 @@ def summary(report):
 
 
 # supporting functions
+
+
+def _coarsen(sample, base, verified, verified_error, limit_rms, limit_max):
+    """Reduce the verified counts axis by axis (along, across, vertical): for
+    each axis the smallest odd count, down to ``MIN_NODES``, found by bisection,
+    whose result differs from the verified result (on the same subsample, fully
+    supported measurements) by d with rms(d) + verified rms <= ``limit_rms`` and
+    max|d| + verified largest <= ``limit_max`` (the triangle inequality: the
+    error of the reduced counts is at most d plus the error of the verified
+    ones). Every count returned was tested directly against the verified
+    result. Returns ``(nodes, estimate, tests)``: the estimate is that bound."""
+    tests = []
+    best = {"rms": verified_error["rms"], "max": verified_error["max"],
+            "n": verified_error["n"], "partial": verified_error["partial"]}
+    if (verified_error["rms"] >= limit_rms or verified_error["max"] >= limit_max
+            or verified_error["n"] == 0):
+        return verified, best, tests
+    current = list(verified)
+    for axis in range(3):
+        low, high = MIN_NODES, current[axis]  # high passes (it is the current count)
+        floor_tested = False
+        while high - low > 2:
+            middle = (low + high) // 2
+            middle -= 1 - middle % 2  # odd
+            middle = min(max(middle, low), high - 2)
+            trial = list(current)
+            trial[axis] = middle
+            diff = _difference(sample(tuple(trial)), base)
+            bound = {"rms": diff["rms"] + verified_error["rms"],
+                     "max": diff["max"] + verified_error["max"],
+                     "n": diff["n"], "partial": diff["partial"]}
+            ok = (diff["n"] > 0 and bound["rms"] <= limit_rms
+                  and bound["max"] <= limit_max)
+            tests.append({"nodes": trial, "difference": diff, "accepted": ok})
+            floor_tested |= middle == MIN_NODES
+            if ok:
+                high, best = middle, bound
+                current = trial
+            else:
+                low = middle
+        if low == MIN_NODES and high > MIN_NODES and not floor_tested:  # the floor
+            trial = list(current)
+            trial[axis] = MIN_NODES
+            diff = _difference(sample(tuple(trial)), base)
+            bound = {"rms": diff["rms"] + verified_error["rms"],
+                     "max": diff["max"] + verified_error["max"],
+                     "n": diff["n"], "partial": diff["partial"]}
+            ok = (diff["n"] > 0 and bound["rms"] <= limit_rms
+                  and bound["max"] <= limit_max)
+            tests.append({"nodes": trial, "difference": diff, "accepted": ok})
+            if ok:
+                best, current = bound, trial
+    return tuple(current), best, tests
+
+
+def _difference(trial, base):
+    """|trial - base| (K), rms and largest, over measurements fully supported in
+    both (no factor: ``base`` is the verified result, not an estimate)."""
+    (t0, v0), (t1, v1) = trial, base
+    has = np.isfinite(t0) & np.isfinite(t1)
+    full = has & (v0 >= FULL) & (v1 >= FULL)
+    partial = int((has & ~full).sum())
+    if not full.any():
+        return {"rms": float("inf"), "max": float("inf"), "n": 0, "partial": partial}
+    d = np.abs(t0[full] - t1[full])
+    return {"rms": float(np.sqrt(np.mean(d * d))), "max": float(d.max()),
+            "n": int(full.sum()), "partial": partial}
 
 
 def _refine(nodes, axes):

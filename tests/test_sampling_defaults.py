@@ -17,6 +17,7 @@ from atmosgw.sample import (
     PlaneWave,
     apply_weights,
     build_weights,
+    choose_nodes,
     make_plan,
     read_characterisation,
     sample_direct,
@@ -81,19 +82,26 @@ def test_every_route_uses_the_plan_defaults():
     lat = np.arange(30.0, 60.01, 0.5)
     grid = field_on_grid(analytic, lon, lat, np.geomspace(100.0, 0.1, 60))
     plan = make_plan(obs, with_sampling())
-    explicit = {"nodes": (9, 3, 7), "extent_sigma": 3.5}
-    pairs = [(sample_direct(plan, analytic), sample_direct(plan, analytic, **explicit)),
-             (sample_factored(plan, grid), sample_factored(plan, grid, **explicit)),
+    # the default (automatic) counts start from the plan's and use its extent
+    on_analytic, report_a = choose_nodes(plan, analytic)
+    on_grid, report_g = choose_nodes(plan, grid)
+    for report in (report_a, report_g):
+        assert report["start"] == [9, 3, 7] and report["extent_sigma"] == 3.5
+    given_a = {"nodes": on_analytic, "extent_sigma": 3.5}
+    given_g = {"nodes": on_grid, "extent_sigma": 3.5}
+    pairs = [(sample_direct(plan, analytic), sample_direct(plan, analytic, **given_a)),
+             (sample_factored(plan, grid), sample_factored(plan, grid, **given_g)),
              (apply_weights(build_weights(plan, grid), grid),
-              apply_weights(build_weights(plan, grid, **explicit), grid))]
+              apply_weights(build_weights(plan, grid, **given_g), grid))]
     for default, given in pairs:
         np.testing.assert_array_equal(default["temperature"], given["temperature"])
-    # and the defaults matter: the package defaults give a different answer
-    other = sample_direct(plan, analytic, nodes=DEFAULT_NODES, extent_sigma=4.0)
+    # and the plan's extent matters: the package extent gives a different answer
+    other = sample_direct(plan, analytic, nodes=on_analytic, extent_sigma=4.0)
     assert np.nanmax(np.abs(other["temperature"] - pairs[0][0]["temperature"])) > 1e-6
     table = build_weights(plan, grid)
-    assert table.settings["nodes"] == [9, 3, 7]
+    assert table.settings["nodes"] == list(on_grid)
     assert table.settings["extent_sigma"] == 3.5
+    assert table.settings["node_choice"]["start"] == [9, 3, 7]
 
 
 def test_defaults_in_every_sample_model_route_linear_time_and_the_table_fallback():
@@ -110,7 +118,8 @@ def test_defaults_in_every_sample_model_route_linear_time_and_the_table_fallback
     lon = np.arange(-40.0, 0.01, 0.5)
     lat = np.arange(30.0, 60.01, 0.5)
     grid = field_on_grid(analytic, lon, lat, np.geomspace(100.0, 0.1, 60), times)
-    explicit = {"nodes": (9, 3, 7), "extent_sigma": 3.5}
+    chosen, _ = choose_nodes(make_plan(obs, with_sampling()), grid)
+    explicit = {"nodes": chosen, "extent_sigma": 3.5}
     for route in ("direct", "factored", "table", "auto"):
         for time in ("nearest", "linear"):
             a = sample_model(obs, grid, with_sampling(), route=route, time=time)
@@ -128,6 +137,7 @@ def test_defaults_in_every_sample_model_route_linear_time_and_the_table_fallback
     plan = make_plan(obs, with_sampling())
     table = build_weights(plan, holed)
     applied = apply_weights(table, holed)
+    explicit = {"nodes": tuple(table.settings["nodes"]), "extent_sigma": 3.5}
     direct = sample_direct(plan, holed, **explicit)
     np.testing.assert_allclose(applied["temperature"], direct["temperature"],
                                rtol=0, atol=1e-10, equal_nan=True)
@@ -143,6 +153,8 @@ def test_sample_model_uses_and_records_the_instrument_defaults():
     model = synthetic_field([], background=lambda z: 250.0 - 0.5 * z)
     out = sample_model(obs, model, with_sampling())
     options = json.loads(out.attrs["options"])
-    assert options["nodes"] == [9, 3, 7] and options["extent_sigma"] == 3.5
+    chosen, _ = choose_nodes(make_plan(obs, with_sampling()), model)
+    assert options["nodes"] == list(chosen) and options["extent_sigma"] == 3.5
+    assert options["node_choice"]["start"] == [9, 3, 7]
     out = sample_model(obs, model, with_sampling(), nodes=(5, 3, 5))
     assert json.loads(out.attrs["options"])["nodes"] == [5, 3, 5]

@@ -54,8 +54,9 @@ def test_counts_are_refined_until_the_true_error_is_within_the_tolerance():
     print("chosen", nodes, "report", {k: report[k] for k in
                                        ("start", "estimated_error", "subsample")})
     assert report["converged"] and report["check_route"] == "direct"
-    assert all(n >= s for n, s in zip(nodes, report["start"]))  # never coarser
-    assert nodes != tuple(report["start"])  # the start was too small
+    verified = tuple(report["verified_nodes"])
+    assert all(n >= s for n, s in zip(verified, report["start"]))
+    assert verified != tuple(report["start"])  # the start was too small
     # the true error of the chosen counts at the reference measurement
     got = sample_direct(plan, field, nodes=nodes)
     sigmas = [float(plan[f"sigma_{n}"].values[6, 4]) for n in
@@ -67,6 +68,36 @@ def test_counts_are_refined_until_the_true_error_is_within_the_tolerance():
     d = got["temperature"] - fine["temperature"]
     assert np.sqrt(np.nanmean(d * d)) < TOLERANCE[0]
     assert np.nanmax(np.abs(d)) < TOLERANCE[1]
+
+
+def test_generous_start_counts_are_reduced_within_the_margin():
+    """A long, smooth wave on an analytic field from large start counts: the
+    counts come down, every count kept was tested, and the TRUE error of the
+    reduced counts (against counts far beyond) is within the margin times the
+    tolerance; coarsen_margin=0 keeps the verified counts."""
+    obs, char, _, azimuth = wave_case(start=(65, 17, 61))
+    a = np.deg2rad(azimuth + 30.0)
+    k, m = 2 * np.pi / 2000.0, 2 * np.pi / 30.0
+    wave = PlaneWave(5.0, k * np.sin(a), k * np.cos(a), m, 0.2,
+                     float(obs["latitude"].values[6, 0]),
+                     float(obs["longitude"].values[6, 0]), 35.0)
+    field = synthetic_field([wave], background=250.0)
+    plan = make_plan(obs, char)
+    nodes, report = choose_nodes(plan, field)
+    print("reduced", report["verified_nodes"], "->", nodes, report["estimated_error"])
+    assert report["converged"] and tuple(report["verified_nodes"]) == (65, 17, 61)
+    assert all(n <= v for n, v in zip(nodes, report["verified_nodes"]))
+    assert np.prod(nodes) < np.prod(report["verified_nodes"]) / 4
+    tested = [tuple(t["nodes"]) for t in report["coarsened"] if t["accepted"]]
+    assert nodes in tested
+    got = sample_direct(plan, field, nodes=nodes)["temperature"]
+    fine = sample_direct(plan, field, nodes=(129, 33, 121))["temperature"]
+    d = got - fine
+    margin = report["coarsen_margin"]
+    assert np.sqrt(np.nanmean(d * d)) <= margin * TOLERANCE[0]
+    assert np.nanmax(np.abs(d)) <= margin * TOLERANCE[1]
+    kept, report = choose_nodes(plan, field, coarsen_margin=0)
+    assert kept == (65, 17, 61) and report["coarsened"] == []
 
 
 def test_every_route_gets_the_same_counts_and_agrees():
@@ -99,7 +130,8 @@ def test_given_counts_skip_the_check_and_are_recorded_as_given():
     out = sample_model(obs, field, char)
     options = json.loads(out.attrs["options"])
     assert options["node_choice"]["start"] == [9, 3, 5]
-    assert options["nodes"] != [9, 3, 5] and options["node_choice"]["converged"]
+    assert options["node_choice"]["verified"] != [9, 3, 5]
+    assert options["node_choice"]["converged"]
     with pytest.raises(ValueError, match="nodes is 'fine'"):
         sample_direct(make_plan(obs, char), field, nodes="fine")
     with pytest.raises(ValueError, match="tolerance"):
