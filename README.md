@@ -18,7 +18,8 @@ approximation. See [docs/usage.md](docs/usage.md) for the mapping.
 `atmosgw.sample` is a sibling of `atmosgw.curate` in the shared `atmosgw`
 namespace.
 
-Status: pre-alpha, version 0.1.0, not yet released. Interfaces may change.
+Status: pre-alpha; version 0.1.0, released 2026-12-03 (limb sounders only).
+Interfaces may change.
 
 - Instruments: limb sounders (HIRDLS, SABER, MLS), with their constants in
   hand-editable TOML files in `characterisations/`.
@@ -31,9 +32,14 @@ Status: pre-alpha, version 0.1.0, not yet released. Interfaces may change.
 
 ## Install
 
-Not yet released, so there is nothing to install from PyPI or a tag. To work on
-the development version (Python 3.11 or newer; the repository's `.python-version`
-selects 3.12 with `uv`):
+Released on GitHub only (not PyPI). Python 3.11 or newer; the repository's
+`.python-version` selects 3.12 with `uv`. To install release 0.1.0:
+
+```bash
+pip install "atmosgw-sample @ git+https://github.com/uobGravWaves/atmosgw-sample@v0.1.0"
+```
+
+To work on the development version:
 
 ```bash
 git clone https://github.com/uobGravWaves/atmosgw-sample.git
