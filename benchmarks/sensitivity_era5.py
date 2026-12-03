@@ -142,9 +142,9 @@ parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
 parser.add_argument("--worker", nargs=3, metavar=("INSTRUMENT", "DAY", "OUT"))
 parser.add_argument("--check", action="store_true")
 parser.add_argument("--out", default="sensitivity_era5")
-parser.add_argument("--parallel", type=int, default=6)
+parser.add_argument("--parallel", type=int, default=1)  # 6 for the stage 4 run
 parser.add_argument("--threads", type=int, default=4)
-parser.add_argument("--cap-gib", type=float, default=24.0)
+parser.add_argument("--cap-gib", type=float, default=8.0)  # 24 for the stage 4 run
 parser.add_argument("--target", type=int, default=10000)
 args = parser.parse_args()
 if args.worker:

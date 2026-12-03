@@ -89,7 +89,9 @@ the package stays at 0.x until the first stage is complete and checked.
   `extent_sigma` now default to None in `sample_direct`, `sample_factored`,
   `build_weights` and `sample_model`; an explicit value still wins;
   `DEFAULT_NODES` is the fallback for files without the table. MLS added to the
-  real-data tests; a `limb_pairs` test on sampled waves.
+  real-data tests; a `limb_pairs` test on sampled waves. On GEOS 3 km the SABER
+  default exceeds the ERA5 target (0.015 K rms) and HIRDLS is at it: km-scale
+  models need about twice the horizontal counts (`benchmarks/sensitivity_geos.py`).
 - [Claude] Changed (behaviour change): the provisional default vertical node
   count is 61, was 13. With 13 nodes the default route differed from a converged
   calculation by 0.19 K rms (up to 3.2 K) for MLS on ERA5; 0.007 K rms for HIRDLS

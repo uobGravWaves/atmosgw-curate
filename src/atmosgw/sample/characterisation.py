@@ -266,9 +266,10 @@ def _check_sampling(sampling):
         return []
     if not isinstance(sampling, dict):
         return ["[sampling] must be a table"]
-    out = []
+    out = [f"[sampling] has an unknown key {key!r}" for key in sampling
+           if key not in ("nodes", "extent_sigma", "source")]
     nodes = sampling.get("nodes")
-    if (not isinstance(nodes, list) or len(nodes) != 3
+    if (not isinstance(nodes, (list, tuple)) or len(nodes) != 3
             or not all(isinstance(n, int) and not isinstance(n, bool) and n > 0
                        and n % 2 == 1 for n in nodes)):
         out.append("sampling.nodes must be three positive odd integers "

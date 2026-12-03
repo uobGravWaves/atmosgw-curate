@@ -43,6 +43,7 @@ def main_timing(n_profiles):
     plan = make_plan(obs, CHARACTERISATION)
     n = int(plan["valid"].values.sum())
     start = time.perf_counter()
+    # the package fallback; instruments carry their own counts ([sampling])
     sample_direct(plan, field, nodes=DEFAULT_NODES)
     seconds = time.perf_counter() - start
     print(f"{n} measurements, nodes {DEFAULT_NODES} ({int(np.prod(DEFAULT_NODES))} "

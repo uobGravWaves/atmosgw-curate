@@ -36,10 +36,15 @@ def with_sampling(nodes=(9, 3, 7), extent=3.5):
 
 def test_the_sampling_table_is_checked():
     read_characterisation(with_sampling())
+    char = with_sampling()
+    char["sampling"]["nodes"] = (9, 3, 7)  # a tuple from Python is accepted
+    read_characterisation(char)
     for bad in ({"nodes": [9, 3], "extent_sigma": 4.0, "source": "x"},
                 {"nodes": [9, 4, 7], "extent_sigma": 4.0, "source": "x"},
                 {"nodes": [9, 3, 7], "extent_sigma": 0.0, "source": "x"},
-                {"nodes": [9, 3, 7], "extent_sigma": 4.0}):
+                {"nodes": [9, 3, 7], "extent_sigma": 4.0},
+                {"nodes": [9, 3, 7], "extent_sigma": 4.0, "source": "x", "nodez": 1},
+                {"nodes": [9, True, 7], "extent_sigma": 4.0, "source": "x"}):
         char = characterisation()
         char["sampling"] = bad
         with pytest.raises(ValueError, match="sampling"):
@@ -89,6 +94,48 @@ def test_every_route_uses_the_plan_defaults():
     table = build_weights(plan, grid)
     assert table.settings["nodes"] == [9, 3, 7]
     assert table.settings["extent_sigma"] == 3.5
+
+
+def test_defaults_in_every_sample_model_route_linear_time_and_the_table_fallback():
+    """The values computed (not only the record) follow the defaults: every
+    route of sample_model, linear time, and apply_weights' direct-route
+    fallback for a NaN cell all equal the same call with explicit nodes."""
+    obs = make_obs(n_profiles=3, heights=np.array([30.0, 40.0]))
+    wave = PlaneWave(2.0, 0.004, 0.003, 2 * np.pi / 8.0, 0.4,
+                     float(obs["latitude"].values[1, 0]),
+                     float(obs["longitude"].values[1, 0]), 35.0)
+    analytic = synthetic_field([wave], background=250.0)
+    t0 = obs["time"].values.min().astype("datetime64[us]")
+    times = np.array([t0 - np.timedelta64(1, "h"), t0 + np.timedelta64(2, "h")])
+    lon = np.arange(-40.0, 0.01, 0.5)
+    lat = np.arange(30.0, 60.01, 0.5)
+    grid = field_on_grid(analytic, lon, lat, np.geomspace(100.0, 0.1, 60), times)
+    explicit = {"nodes": (9, 3, 7), "extent_sigma": 3.5}
+    for route in ("direct", "factored", "table", "auto"):
+        for time in ("nearest", "linear"):
+            a = sample_model(obs, grid, with_sampling(), route=route, time=time)
+            b = sample_model(obs, grid, with_sampling(), route=route, time=time,
+                             **explicit)
+            np.testing.assert_array_equal(a["temperature"].values,
+                                          b["temperature"].values, err_msg=route)
+    # a NaN cell under the blob sends rows to the direct route at apply time
+    values = np.asarray(grid._values).copy()
+    j = int(np.argmin(np.abs(lat - obs["latitude"].values[1, 0])))
+    i = int(np.argmin(np.abs(lon - obs["longitude"].values[1, 0])))
+    values[:, :, j, i] = np.nan
+    holed = type(grid)(lon, lat, np.geomspace(100.0, 0.1, 60)[::-1], values[:, ::-1],
+                       times)
+    plan = make_plan(obs, with_sampling())
+    table = build_weights(plan, holed)
+    applied = apply_weights(table, holed)
+    direct = sample_direct(plan, holed, **explicit)
+    np.testing.assert_allclose(applied["temperature"], direct["temperature"],
+                               rtol=0, atol=1e-10, equal_nan=True)
+    assert np.isfinite(direct["temperature"]).any()
+    # the hole is under a blob (else the fallback would not have run)
+    clean = sample_direct(plan, grid, **explicit)
+    cut = direct["valid_weight_fraction"] < clean["valid_weight_fraction"] - 1e-9
+    assert cut.any()
 
 
 def test_sample_model_uses_and_records_the_instrument_defaults():

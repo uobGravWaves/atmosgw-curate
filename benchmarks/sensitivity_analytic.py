@@ -28,9 +28,9 @@ import tomllib
 from pathlib import Path
 
 for _name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
-    os.environ[_name] = "8"
+    os.environ[_name] = "4"
 resource.setrlimit(resource.RLIMIT_AS,
-                   (32 << 30, resource.getrlimit(resource.RLIMIT_AS)[1]))
+                   (8 << 30, resource.getrlimit(resource.RLIMIT_AS)[1]))
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
 
