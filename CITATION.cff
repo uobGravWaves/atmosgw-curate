@@ -9,6 +9,7 @@ authors:
 repository-code: "https://github.com/uobGravWaves/atmosgw-sample"
 license: BSD-3-Clause
 version: 0.1.0
+date-released: "2026-12-03"
 keywords:
   - atmospheric gravity waves
   - model sampling

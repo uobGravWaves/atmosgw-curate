@@ -4,6 +4,8 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-03
 - Repository created.
 - [Claude] First stage: limb-sounder sampling with Gaussian weighting volumes.
   Instrument files for HIRDLS, SABER and MLS in `characterisations/`; sampling
