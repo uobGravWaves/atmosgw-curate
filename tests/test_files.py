@@ -77,7 +77,7 @@ def test_nanosecond_times_strings_and_a_file_dimension_round_trip(tmp_path):
     obs = make_obs(n_profiles=3, heights=np.array([30.0, 40.0, 50.0]))
     obs["time"] = obs["time"].astype("datetime64[ns]")
     obs["original_files"] = (("file",), np.array(["a_2007d001.he5", "b.he5"]))
-    hirdls = "HIRDLS-TEMPERATURE-gaussian/1"
+    hirdls = "HIRDLS-TEMPERATURE-gaussian/2"
     plan = make_plan(obs, hirdls)
     path = tmp_path / "plan.nc"
     save_plan(plan, path)
@@ -120,7 +120,7 @@ def test_sample_model_from_a_saved_plan_equals_sampling_the_observations(tmp_pat
     from_plan = sample_model(plan, model, char, fine_grid=(9, 5, 7))
     assert_same_dtypes(from_obs, from_plan)
     # the characterisation may be left to the plan (found by its id: a file)
-    hirdls = "HIRDLS-TEMPERATURE-gaussian/1"
+    hirdls = "HIRDLS-TEMPERATURE-gaussian/2"
     save_plan(make_plan(obs, hirdls), path)
     xr.testing.assert_identical(
         sample_model(obs, model, hirdls, fine_grid=(9, 5, 7)),

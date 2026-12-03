@@ -28,10 +28,9 @@ from atmosgw.sample import (
     sample_factored,
 )
 from atmosgw.sample import engine as eng
+from atmosgw.sample.blob import make_template, place_nodes
 from atmosgw.sample.budget import Shares, direct_bytes, factored_bytes
 from atmosgw.sample.fields.blocks import Hyperslab, cyclic_range
-from atmosgw.sample.geometry import place_nodes
-from atmosgw.sample.templates import make_template
 
 BUDGET_TEST = 200 << 20
 

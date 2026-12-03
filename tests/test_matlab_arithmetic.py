@@ -437,7 +437,7 @@ def test_plan_to_track_reproduces_the_fixtures_weights():
     import xarray as xr
     from atmosgw.curate.matlab_time import datenum_to_datetime
 
-    from atmosgw.sample.geometry import FWHM_PER_SIGMA
+    from atmosgw.sample.blob import FWHM_PER_SIGMA
     from atmosgw.sample.plan import plan_valid
 
     ref = mc.load(Path(__file__).parent / "data" / "matlab_sampler_fixture.mat")

@@ -26,8 +26,7 @@ from atmosgw.sample import (
     sample_direct,
     synthetic_field,
 )
-from atmosgw.sample.geometry import place_nodes
-from atmosgw.sample.templates import make_template
+from atmosgw.sample.blob import make_template, place_nodes
 
 CONST_TOL = 1e-12
 INTERP_TOL = 1e-9

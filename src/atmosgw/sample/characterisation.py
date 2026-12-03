@@ -14,7 +14,7 @@ in order: (1) ``name`` as an explicit path to a file; (2) ``folder``, if given;
 else the top-level ``characterisations/`` folder of a source checkout (found
 relative to this file, if it exists); (3) the copies packaged at
 ``atmosgw/sample/characterisations/``. In a folder a file is matched by its
-name (``name`` or ``name.toml``; an id such as ``HIRDLS-TEMPERATURE-gaussian/1``
+name (``name`` or ``name.toml``; an id such as ``HIRDLS-TEMPERATURE-gaussian/2``
 also as ``HIRDLS-TEMPERATURE-gaussian-1.toml`` or
 ``HIRDLS-TEMPERATURE-gaussian.toml``) and then by the ``id`` inside each file.
 
@@ -24,7 +24,7 @@ is interpolated linearly in altitude with its end values held outside.
 
 The schema (every key is required unless marked)::
 
-    id = "HIRDLS-TEMPERATURE-gaussian/1"   # ^[A-Za-z0-9_.-]+/\\d+$
+    id = "HIRDLS-TEMPERATURE-gaussian/2"   # ^[A-Za-z0-9_.-]+/\\d+$
     instrument = "HIRDLS"
     product = "temperature"
     kernel = "gaussian"

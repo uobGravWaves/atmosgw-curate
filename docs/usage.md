@@ -101,7 +101,7 @@ field = field_on_grid(analytic, np.arange(0.0, 360.0, 2.5),
 
 # 3. Sample it as HIRDLS would see it ("auto" uses the factored route for a
 #    gridded field), then analyse it like real data.
-sampled = sample_model(ds, field, "HIRDLS-TEMPERATURE-gaussian/1", route="auto")
+sampled = sample_model(ds, field, "HIRDLS-TEMPERATURE-gaussian/2", route="auto")
 validate(sampled, "profile")
 waves = analyse_waves(detrend(sampled, fill_nan="zero", fill_ends=True), "limb_1d")
 control = sampled.assign(temperature=sampled["temperature_simple"])
@@ -114,7 +114,7 @@ print(f"amplitude kept by the 1 km blob: {ratio.mean():.3f} "
       f"(Gaussian prediction {np.exp(-0.5 * (2 * np.pi / 10 * 1 / 2.3548) ** 2):.3f})")
 
 # 4. Reusing the weights: build a table once for a grid, apply to many fields.
-plan = make_plan(ds, "HIRDLS-TEMPERATURE-gaussian/1")
+plan = make_plan(ds, "HIRDLS-TEMPERATURE-gaussian/2")
 table = build_weights(plan, field)
 again = apply_weights(table, field)  # a second model on the same grid works too
 print(table.counts, f"{table.nbytes / 1e6:.1f} MB")
@@ -136,7 +136,7 @@ The 0.957 is below the Gaussian prediction because the model's 1 km levels are i
 To compare with the MATLAB sampler (Model-Sampling, commit 9e2c32b) rather than to get the package's own answer, ask for the matching mode. It reproduces the MATLAB calculation node by node (see `docs/quirks.md`, "MATLAB-matching mode"), one measurement at a time (about 16 measurements per second on the (10, 0.5, 1/80) grid in the reference comparison, 14,190 measurements in 15 minutes; faster with fewer nodes, see `docs/validation.md`), and needs a `GriddedField` and limb geometry:
 
 ```python
-sampled = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/1", mode="matlab")
+sampled = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/2", mode="matlab")
 ```
 
 `fine_spacing` is (km along, km across, decades of pressure); the default is the instrument's own entry of `atmosgw.sample.matlab.FINE_SPACINGS` (HIRDLS, SABER), and an instrument that is not listed must give it. That entry is MATLAB's for a track NAMED HIRDLS or SABER: (10, 2, 1/80). The merged-limb generator (`oif_mergedlimb.m`) and both large references use the entry for `limb_regions`, (10, 0.5, 1/80), which is not the default for HIRDLS or SABER here: give `fine_spacing="limb_regions"` to compare with them. `blob_scale` (3) and `min_signal` (0.97) are MATLAB's `BlobScale` and `MinSignal`. `route`, `fine_grid`, `extent_sigma` and `time` are ignored and not recorded; `options` records `mode`, `route_used` ("matlab"), `fine_spacing`, `blob_scale` and `min_signal`. `matlab.blob`, `matlab.sample_measurement` and `matlab.sample_track` take `vertical_measure="height"` to weight each vertical node by the height it covers (not MATLAB's; the default `"log_pressure"` is), and `sample_track(..., keep_nodes=True)` stores at most 2e7 values in total (about nine of the largest blobs; `keep_full_weights=True` adds the weights of the whole blob). The widths are FWHM / 2.355 and the `track_offset` line of sight uses MATLAB's arithmetic longitude mean (`make_plan(obs, char, lon_mean="arithmetic")` gives the same plan by itself).
@@ -163,7 +163,7 @@ A `GriddedField` holds its values by reference and reads them in blocks, so the 
 
 ```python
 field = GriddedField.from_dataset(xr.open_dataset(path))  # nothing is read yet
-sampled = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/1", memory_budget=2 * 2**30)
+sampled = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/2", memory_budget=2 * 2**30)
 ```
 
 ## Reading model files
@@ -181,7 +181,7 @@ wind = open_era5(span, variable="u")          # same grid: a weight table can be
 jawara = open_jawara(span)                    # hPa levels, hourly; matlab_levels=True drops the end levels
 jra3q = open_jra3q(span)                      # Pa levels converted to hPa, 6-hourly
 merra2 = open_merra2(span)                    # 72 model levels with the file's own pressure PL
-sampled = sample_model(obs, era5, "HIRDLS-TEMPERATURE-gaussian/1")
+sampled = sample_model(obs, era5, "HIRDLS-TEMPERATURE-gaussian/2")
 ```
 
 - **ERA5** (`era5_YYYYdDDD.nc`): both layouts of the group's archive are read, old (`time`, `level`; packed shorts) and new (`valid_time`, `model_level`; floats), also in one range. Full-level pressure is the mean of the two half-level pressures A + B ps (coefficients in `fields/data/ecmwf_l137.txt`). A file without `lnsp` raises an error that suggests `surface_pressure="matlab"`. With `"matlab"` the levels are fixed, at the MATLAB loader's ln ps = 11.06059 (636 hPa), and `as_matlab_model(field)` returns the arrays in the loader's layout (`Lon` wrapped and padded, `Lat`, `Prs`, `Time` as datenum, `T` [time, lon, lat, prs]) for the matching mode: `matlab.prepare_model(m["Lon"], m["Lat"], m["Prs"], m["Time"], m["T"])`.
@@ -233,7 +233,7 @@ A plan (the geometry of the observations; a 16 MB file for a day of HIRDLS) and 
 from atmosgw.sample import (apply_weights, build_weights, load_plan, load_weights,
                             make_plan, sample_model, save_plan)
 
-plan = make_plan(obs, "HIRDLS-TEMPERATURE-gaussian/1")
+plan = make_plan(obs, "HIRDLS-TEMPERATURE-gaussian/2")
 save_plan(plan, "hirdls_20070101_plan.nc")
 
 # later, without the observation files:

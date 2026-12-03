@@ -61,7 +61,7 @@ def era5(folder):
                 obs = load_limb_sounders(day, instrument, **EXTRA[instrument])
             meta = json.loads(Path(folder, f"{instrument}_{day}.json").read_text())
             obs = obs.isel(profile=slice(None, None, meta["stride"]))
-            plan = make_plan(obs, f"{instrument}-TEMPERATURE-gaussian/1")
+            plan = make_plan(obs, instrument.lower())
             field = open_era5((obs["time"].values.min(), obs["time"].values.max()))
             got = sample_factored(plan, field, fine_grid=fine_grid,
                                   memory_budget=1 << 30)
@@ -95,7 +95,7 @@ def analytic():
                              40.0)
             fields.append(field_on_grid(synthetic_field([wave]), lon, lat, pressure))
         for instrument, options in CANDIDATES.items():
-            plan = make_plan(obs, f"{instrument}-TEMPERATURE-gaussian/1",
+            plan = make_plan(obs, instrument.lower(),
                              line_of_sight=[az] * 3)
             refs = [sample_factored(plan, f, fine_grid=(129, 33, 321))["temperature"]
                     for f in fields]

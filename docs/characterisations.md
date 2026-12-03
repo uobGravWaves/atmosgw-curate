@@ -5,7 +5,7 @@ A characterisation file describes the 3-D Gaussian weighting volume used to aver
 ## File format
 
 ```toml
-id = "HIRDLS-TEMPERATURE-gaussian/1"
+id = "HIRDLS-TEMPERATURE-gaussian/2"
 instrument = "HIRDLS"
 product = "temperature"
 kernel = "gaussian"
@@ -55,8 +55,8 @@ To edit a value: change it, update the matching `sources` entry (say what was ch
 |---|---|---|---|---|
 | Vertical FWHM | 1 km | (T) "a vertical resolution of 1 km throughout the stratosphere, falling to 2 km in the mesosphere" | Wright and Hindley (2018), Atmos. Chem. Phys. 18, 13703, Sect. 2.4, citing Gille et al. (2013). https://acp.copernicus.org/articles/18/13703/2018/ | agrees (stratosphere); FWHM versus other measure UNVERIFIED |
 | Vertical, product | 1 km | (T) "Vertical: 1 km, in the altitude range 10-100 km." | WMO OSCAR instrument page for HIRDLS. https://space.oscar.wmo.int/instruments/view/hirdls | agrees (not stated as FWHM) |
-| Along line of sight | 150 km | (T) "Horizontal resolution for individual measurements is ~200 km in the along-line-of-sight direction" | Wright and Hindley (2018), Sect. 2.4 (no citation given for this value) | differs: 200 km |
-| Along line of sight (other) | 150 km | (T) "Horizontal effective resolution: ~ 300 km (limb geometry)" | WMO OSCAR page, as above | differs: 300 km (definition not given) |
+| Along line of sight | 200 km (id /2; was 150 km, MATLAB's value, in id /1) | (T) "Horizontal resolution for individual measurements is ~200 km in the along-line-of-sight direction" | Wright and Hindley (2018), Sect. 2.4 (no citation given for this value) | agrees: taken from the paper, the reference for this package (maintainer, 2026-12-03); primary source UNVERIFIED |
+| Along line of sight (other) | 200 km | (T) "Horizontal effective resolution: ~ 300 km (limb geometry)" | WMO OSCAR page, as above | differs: 300 km (definition not given) |
 | Across line of sight | 20 km | (T) "~20 km in the across-line-of-sight direction." | Wright and Hindley (2018), Sect. 2.4 | agrees (secondary source) |
 | Detector field of view | 20 km (across) | (T) detector field of view "1 km vertical x 10 km horizontal" (listed in a search snippet of the NASA Aura HIRDLS page; page itself not read) | NASA Aura mission page https://aura.gsfc.nasa.gov/hirdls.html | UNVERIFIED (page not retrieved) |
 | Line of sight | file variable; alternative track bearing - 227 degrees | (T) "the instrument line of sight is directed 47 degrees off-track in the opposite direction to satellite travel" | Wright and Hindley (2018), Sect. 2.4 | differs in kind: no 227 or 222 stated |
@@ -95,9 +95,9 @@ NOT OBTAINED for MLS: the temperature resolution table (Table 3.22.1 or its v4.2
 
 ## Open questions for the maintainer
 
-1. HIRDLS along-line-of-sight width: the file has 150 km; Wright and Hindley (2018) state about 200 km and the OSCAR page about 300 km. Which, and from which primary document?
+1. HIRDLS along-line-of-sight width: settled 2026-12-03 as 200 km from Wright and Hindley (2018), the package's reference (id /2; MATLAB used 150 km). The paper gives no primary source for it; the OSCAR page says about 300 km.
 2. Vertical widths: where a source gives "vertical resolution", is it an averaging-kernel FWHM or another measure (grid spacing, Fresnel zone, IFOV)? The MLS NRT guide states FWHM explicitly; the HIRDLS and SABER sources read do not.
-3. MLS vertical table: the MATLAB table is labelled as table 3.22.1 of the v5-0 document, is indexed by altitude, and has values (for example 6.4 km at 64.45 km, 13 km at 102.51 km) that could not be compared with the document. Does it match v4.2x, v5.0x or v6? Is the pressure-to-altitude conversion documented?
+3. MLS vertical table: the MATLAB table is labelled as table 3.22.1 of the v5-0 document, is indexed by altitude, and has values (for example 6.4 km at 64.45 km, 13 km at 102.51 km) that could not be compared with the document. Does it match v4.2x, v5.0x or v6? Is the pressure-to-altitude conversion documented? (The maintainer believes it is from the v5 Data Quality Document, 2026-12-03; still not compared with that document.)
 4. MLS across-line-of-sight width (6 km, 12 km above 65 km): no source consulted states it. Which document gives it?
 5. HIRDLS line-of-sight offset: the file default is the file variable; the MATLAB rule uses track bearing minus 227 degrees (`offset_degrees = 227`; the code and `oif_mergedlimb.m` line 185 both subtract the offset), which differs from the file variable by about 5 degrees (222 would fit better) on 2007-01-01 data. The published geometry read here is "47 degrees off-track in the opposite direction to satellite travel". Which sign and reference convention should the alternative rule use?
 6. SABER line-of-sight axis: the track-plus-90 rule (`offset_degrees = -90`, bearing minus offset) is about 17 degrees from the axis along which the tangent point drifts with height (about 73 degrees from the track). Is the sensitivity volume's long axis the nominal line of sight (90 degrees) or the drift axis?

@@ -2,7 +2,7 @@
 
 Run from the repository root with the package's environment:
 
-    python benchmarks/compare_default_with_matlab.py REFERENCE.mat --case CASE \\
+    python validation/compare_default_with_matlab.py REFERENCE.mat --case CASE \\
         [--default-stride 3] [--variant-stride 24] [--out RESULT.json]
 
 ``REFERENCE.mat``: a MATLAB reference made by ``tests/matlab/make_sampler_reference.m``

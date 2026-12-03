@@ -128,6 +128,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from atmosgw.sample.auto_fine_grid import DEFAULT_TOLERANCE, resolve_fine_grid, summary
+from atmosgw.sample.blob import group_by_template, make_template
 from atmosgw.sample.budget import (
     C_BYTES,
     DEFAULT_MEMORY_BUDGET,
@@ -158,7 +159,6 @@ from atmosgw.sample.engine import (
 )
 from atmosgw.sample.fields.blocks import BlockCache
 from atmosgw.sample.fields.gridded import GriddedField
-from atmosgw.sample.templates import group_by_template, make_template
 
 NOT_SAMPLED, SEPARABLE, EXCEPTION, UNSUPPORTED = 0, 1, 2, 3
 KIND_NAMES = {NOT_SAMPLED: "not sampled", SEPARABLE: "separable",

@@ -116,6 +116,16 @@ the package stays at 0.x until the first stage is complete and checked.
   the plan (`observation_<name>`, `plan.OBSERVATION_KEEP`), and `sample_model`
   accepts a plan in place of the observations (characterisation `None` means the
   plan's own), giving the same output. README and `docs/usage.md` completed.
+- [Claude] Changed (behaviour change): HIRDLS is 200 km along the line of sight
+  (was 150 km, MATLAB's value), after Wright and Hindley (2018), Sect. 2.4; the
+  characterisation id is `HIRDLS-TEMPERATURE-gaussian/2`. The MATLAB-matching
+  mode is unaffected when fed MATLAB's tracks. Size of the change:
+  `docs/validation.md`, "Release 0.1.0".
+- [Claude] Tidy-up: `geometry.py`, `quadrature.py` and `templates.py` merged into
+  `blob.py` (same functions; imports from `atmosgw.sample` unchanged);
+  `benchmarks/` renamed `validation/`, and the one-off scripts
+  `stage1_milestone.py`, `stage3_benchmark.py` and `benchmark_direct.py` removed
+  (their results stay in `docs/validation.md`).
 - [Claude] Changed (renames, no change of values), after Wright and Hindley
   (2018), Appendix A: the counts `nodes` are `fine_grid` (also
   `choose_fine_grid`, `fine_grid_required`, `fine_grid_tolerance`,

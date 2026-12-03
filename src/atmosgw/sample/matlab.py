@@ -237,7 +237,7 @@ from atmosgw.sample._compat import (
     stable_descending_order,
     wrap_to_180,
 )
-from atmosgw.sample.geometry import FWHM_PER_SIGMA
+from atmosgw.sample.blob import FWHM_PER_SIGMA
 
 # common/instrument_settings.m lines 62-75: [along km, across km, decades of p]
 FINE_SPACINGS = {

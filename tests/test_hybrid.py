@@ -29,8 +29,7 @@ from atmosgw.sample import (
     sample_direct,
     sample_factored,
 )
-from atmosgw.sample.geometry import place_nodes
-from atmosgw.sample.templates import make_template
+from atmosgw.sample.blob import make_template, place_nodes
 from atmosgw.sample.weights import EXCEPTION, SEPARABLE
 
 A = np.array([0.05, 0.12, 0.3, 0.7, 1.4, 2.5, 4.0, 6.0, 9.0, 13.0, 18.0, 25.0,

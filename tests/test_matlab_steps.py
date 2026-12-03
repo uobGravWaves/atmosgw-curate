@@ -19,7 +19,7 @@ from scipy.io import savemat
 from scipy.stats import norm
 
 from atmosgw.sample._compat import colon
-from atmosgw.sample.geometry import offsets_to_east_north, place_nodes
+from atmosgw.sample.blob import offsets_to_east_north, place_nodes
 from atmosgw.sample.matlab import (
     blob,
     combine,

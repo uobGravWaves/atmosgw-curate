@@ -32,7 +32,7 @@ from pathlib import Path
 
 DAYS = ("2007-01-01", "2007-04-01", "2007-07-01", "2007-10-01")
 INSTRUMENTS = ("HIRDLS", "SABER", "MLS")
-CHAR = {"HIRDLS": "HIRDLS-TEMPERATURE-gaussian/1",
+CHAR = {"HIRDLS": "HIRDLS-TEMPERATURE-gaussian/2",
         "SABER": "SABER-TEMPERATURE-gaussian/1",
         "MLS": "MLS-TEMPERATURE-gaussian/1"}
 REFERENCE = (65, 17, 241)

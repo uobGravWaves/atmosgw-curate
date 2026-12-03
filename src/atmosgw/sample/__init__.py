@@ -8,6 +8,15 @@ a namespace package shared with ``atmosgw-curate``: there is no
 
 from atmosgw.sample import matlab
 from atmosgw.sample.auto_fine_grid import choose_fine_grid
+from atmosgw.sample.blob import (
+    DEFAULT_FINE_GRID,
+    fine_grid_required,
+    fwhm_to_sigma,
+    gaussian_axis,
+    group_by_template,
+    make_template,
+    place_nodes,
+)
 from atmosgw.sample.budget import DEFAULT_MEMORY_BUDGET, MemoryBudgetError
 from atmosgw.sample.characterisation import (
     find_characterisation,
@@ -37,15 +46,8 @@ from atmosgw.sample.fields import (
     synthetic_field,
 )
 from atmosgw.sample.files import load_plan, load_weights, save_plan, save_weights
-from atmosgw.sample.geometry import fwhm_to_sigma, place_nodes
 from atmosgw.sample.output import __version__, sample_model
 from atmosgw.sample.plan import check_plan, make_plan
-from atmosgw.sample.quadrature import (
-    DEFAULT_FINE_GRID,
-    fine_grid_required,
-    gaussian_axis,
-)
-from atmosgw.sample.templates import group_by_template, make_template
 from atmosgw.sample.weights import (
     WeightTable,
     apply_weights,

@@ -63,7 +63,7 @@ later one, -1 and NaN for a time outside the model's span (and for NaT).
 Science
 -------
 Per measurement: the blob template (``templates``) of its three sigmas; its
-nodes are placed by ``geometry.place_nodes`` from the line-of-sight azimuth;
+nodes are placed by ``blob.place_nodes`` from the line-of-sight azimuth;
 the centre altitude is z_c = ``pressure_to_height`` of the measurement
 pressure (US Standard Atmosphere, not the dataset's altitude), and a node at
 vertical offset dz has pressure ``height_to_pressure(z_c + dz)``: the
@@ -160,6 +160,7 @@ import scipy.sparse as sp
 from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 
 from atmosgw.sample.auto_fine_grid import DEFAULT_TOLERANCE, resolve_fine_grid
+from atmosgw.sample.blob import group_by_template, make_template, place_nodes
 from atmosgw.sample.budget import (
     DEFAULT_MEMORY_BUDGET,
     P_BYTES,
@@ -168,9 +169,7 @@ from atmosgw.sample.budget import (
     factored_bytes,
     too_big,
 )
-from atmosgw.sample.geometry import place_nodes
 from atmosgw.sample.plan import PLAN_DIMS, check_plan, plan_valid
-from atmosgw.sample.templates import group_by_template, make_template
 
 _FLAT_NAMES = ("latitude", "longitude", "pressure", "horizontal_viewing_angle",
                "vertical_viewing_angle", "sigma_x", "sigma_y", "sigma_z",

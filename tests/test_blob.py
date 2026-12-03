@@ -22,7 +22,7 @@ from atmosgw.sample import (
     make_template,
     place_nodes,
 )
-from atmosgw.sample.geometry import FWHM_PER_SIGMA, offsets_to_east_north
+from atmosgw.sample.blob import FWHM_PER_SIGMA, offsets_to_east_north
 
 SUM_TOL = 1e-14
 BEARING_TOL = 1e-6  # degrees

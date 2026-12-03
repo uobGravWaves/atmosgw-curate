@@ -86,7 +86,7 @@ New and preliminary. AI-written (Claude); not yet reviewed line by line.
 Usage
 -----
 >>> from atmosgw.sample.plan import make_plan  # doctest: +SKIP
->>> plan = make_plan(obs, "HIRDLS-TEMPERATURE-gaussian/1")  # doctest: +SKIP
+>>> plan = make_plan(obs, "HIRDLS-TEMPERATURE-gaussian/2")  # doctest: +SKIP
 
 Change log
 ----------
@@ -104,9 +104,8 @@ import numpy as np
 import xarray as xr
 from atmosgw.curate.geodesy import azimuth
 
+from atmosgw.sample.blob import DEFAULT_EXTENT_SIGMA, DEFAULT_FINE_GRID, fwhm_to_sigma
 from atmosgw.sample.characterisation import read_characterisation, widths_at
-from atmosgw.sample.geometry import fwhm_to_sigma
-from atmosgw.sample.quadrature import DEFAULT_EXTENT_SIGMA, DEFAULT_FINE_GRID
 
 PLAN_DIMS = ("profile", "level")
 LON_MEANS = ("circular", "arithmetic")

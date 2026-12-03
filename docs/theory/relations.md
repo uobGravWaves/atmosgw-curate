@@ -24,14 +24,14 @@ The weighted mean of exp(i k x) over n evenly spaced nodes with spacing h and we
 and n is the smallest odd number with h = 2 e s / (n - 1) not above this, for nodes spanning +/- e s (`quadrature.fine_grid_required`; at least 3). Truncating the nodes at +/- e s changes the response by up to about the Gaussian tail mass 2 Q(e): 6.3e-5 for e = 4, 3.8e-8 for e = 5.5, 2e-9 for e = 6 (the weights are renormalised over the nodes kept, so the effect is of that order, not exactly that).
 
 - Assumptions: one axis at a time; weights not renormalised after the alias is counted; the bound is for the amplitude of a single wave of wavenumber at most k.
-- Status: new derivation. Checked numerically by `tests/test_templates.py::test_nodes_required_follows_the_bound` and `test_discretised_response_is_close_to_gaussian_where_helper_says`, and indirectly by the plane-wave tests of R1, which use node counts from the rule with eps = 1e-7 and e = 6 and find errors of 2e-8 or less.
+- Status: new derivation. Checked numerically by `tests/test_blob.py::test_nodes_required_follows_the_bound` and `test_discretised_response_is_close_to_gaussian_where_helper_says`, and indirectly by the plane-wave tests of R1, which use node counts from the rule with eps = 1e-7 and e = 6 and find errors of 2e-8 or less.
 
 ## R3 FWHM to standard deviation
 
     sigma = FWHM / (2 sqrt(2 ln 2)) = FWHM / 2.35482...
 
 - Assumptions: the instrument's stated width is the full width at half maximum of a Gaussian weighting function (whether it is, for each instrument, is a question for `docs/characterisations.md`).
-- Status: standard identity. Checked numerically by `tests/test_templates.py::test_fwhm_sigma_relation`.
+- Status: standard identity. Checked numerically by `tests/test_blob.py::test_fwhm_sigma_relation`.
 
 ## R4 Blob frame, rotation and great-circle placement
 
@@ -42,7 +42,7 @@ The blob frame has X along the horizontal line of sight, Y across it (to the lef
 (for A = 0, +X is north and +Y is west), which is the matrix [cos(90-A) -sin(90-A); sin(90-A) cos(90-A)] applied to [X; Y]. A node is placed at great-circle distance hypot(east, north) and bearing atan2(east, north) from the measurement position. The centre altitude is the altitude of the measurement pressure in the US Standard Atmosphere and a node at vertical offset dz has the pressure of altitude z_c + dz.
 
 - Assumptions: spherical Earth; vertical distances are standard-atmosphere kilometres (the altitude of the pressure in the US Standard Atmosphere, as MATLAB's `p2h`), true kilometres only where the model's scale height matches the standard atmosphere's; the line-of-sight azimuth stored by each loader is the bearing of +X (UNVERIFIED for each instrument: see `docs/characterisations.md`).
-- Status: new derivation of the rotation; the matrix form is the MATLAB code's (`sampling_core_v3.m`, see `docs/quirks.md`). Checked numerically by `tests/test_templates.py::test_plus_x_is_at_bearing_a_and_plus_y_at_a_minus_90` (bearings to 1e-6 degree at 100 km) and `test_zero_offset_is_the_centre_and_matlab_matrix`.
+- Status: new derivation of the rotation; the matrix form is the MATLAB code's (`sampling_core_v3.m`, see `docs/quirks.md`). Checked numerically by `tests/test_blob.py::test_plus_x_is_at_bearing_a_and_plus_y_at_a_minus_90` (bearings to 1e-6 degree at 100 km) and `test_zero_offset_is_the_centre_and_matlab_matrix`.
 
 ## R5 The factored identity
 

@@ -22,7 +22,7 @@ for _name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 resource.setrlimit(resource.RLIMIT_AS,
                    (8 << 30, resource.getrlimit(resource.RLIMIT_AS)[1]))
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests"), str(ROOT / "benchmarks")]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests"), str(ROOT / "validation")]
 
 import netCDF4  # noqa: E402
 import numpy as np  # noqa: E402
@@ -73,7 +73,7 @@ def main(era5_folder, geos_file, geos_folder, out_file):
                 obs = load_limb_sounders(day, instrument, **EXTRA[instrument])
             meta = json.loads(Path(era5_folder, f"{instrument}_{day}.json").read_text())
             obs = obs.isel(profile=slice(None, None, meta["stride"]))
-            plan = make_plan(obs, f"{instrument}-TEMPERATURE-gaussian/1")
+            plan = make_plan(obs, instrument.lower())
             field = open_era5((obs["time"].values.min(), obs["time"].values.max()))
             stored = np.load(Path(era5_folder, f"{instrument}_{day}.npz"))
             out[f"ERA5 {instrument} {day}"] = run(plan, field,
@@ -93,7 +93,7 @@ def main(era5_folder, geos_file, geos_folder, out_file):
                            bearing=float(rng.uniform(0.0, 360.0)),
                            heights=np.arange(20.0, 60.01, 1.0)) for _ in range(25)]
         obs = xr.concat(tracks, dim="profile")
-        plan = make_plan(obs, f"{instrument}-TEMPERATURE-gaussian/1",
+        plan = make_plan(obs, instrument.lower(),
                          line_of_sight=obs["ViewDirectionAtNominalAltitude"].values)
         doubled = np.load(Path(geos_folder, f"geos_{instrument}.npz"))["doubled"]
         out[f"GEOS {instrument}"] = run(plan, geos, doubled, memory_budget=1 << 30)

@@ -57,7 +57,7 @@ def test_the_sampling_table_is_checked():
 def test_instrument_files_carry_their_defaults():
     for name, fine_grid in (("HIRDLS", [49, 7, 31]), ("SABER", [49, 9, 31]),
                         ("MLS", [49, 5, 121])):
-        char = read_characterisation(f"{name}-TEMPERATURE-gaussian/1")
+        char = read_characterisation(name.lower())
         assert char["sampling"]["fine_grid"] == fine_grid
         assert char["sampling"]["extent_sigma"] == 4.0
 
