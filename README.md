@@ -7,7 +7,7 @@ Wright and Hindley (2018). The output is an
 [`atmosgw-curate`](https://github.com/uobGravWaves/atmosgw-curate) "profile"
 dataset, so a model can be analysed exactly as the observations are.
 
-Version 0.1.0 (pre-alpha; interfaces may change). A Python port of the MATLAB
+Version 0.2.0 (pre-alpha; interfaces may change). A Python port of the MATLAB
 [Model-Sampling](https://github.com/corwin365/Model-Sampling) (commit 9e2c32b).
 
 ## Install
@@ -15,7 +15,7 @@ Version 0.1.0 (pre-alpha; interfaces may change). A Python port of the MATLAB
 GitHub only (not PyPI); Python 3.11 or newer:
 
 ```bash
-pip install "atmosgw-sample @ git+https://github.com/uobGravWaves/atmosgw-sample@v0.1.0"
+pip install "atmosgw-sample @ git+https://github.com/uobGravWaves/atmosgw-sample@v0.2.0"
 ```
 
 For development: `git clone` the repository, then `uv sync --extra dev`.

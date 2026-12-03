@@ -4,6 +4,8 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-03
 - [Claude] Documentation trimmed (about 44 % shorter); the README lists the
   differences from the MATLAB sampler.
 - [Claude] The model readers (`open_model`, `open_era5`, `open_jawara`,
