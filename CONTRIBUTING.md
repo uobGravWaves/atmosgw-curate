@@ -19,7 +19,7 @@ src/atmosgw/sample/     the package (new code goes here)
 characterisations/      instrument constants, hand-editable TOML files; shipped
                         in the wheel as atmosgw/sample/characterisations
 tests/                  tests, and scripts that make MATLAB reference outputs
-benchmarks/             timing comparisons of the numerical routes
+validation/             timing comparisons of the numerical routes
 docs/theory/            relations.md: the physical and numerical relations
 docs/validation.md      every check, and what was not covered
 docs/usage.md           common tasks

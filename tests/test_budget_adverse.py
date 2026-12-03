@@ -277,8 +277,8 @@ def test_node_level_bytes_cover_the_traced_peak_of_a_row():
     ``_node_level`` for m rows (the constant of budget.py)."""
     from atmosgw.sample import engine as eng
     from atmosgw.sample import weights as wt
+    from atmosgw.sample.blob import make_template
     from atmosgw.sample.budget import NODE_LEVEL_BYTES
-    from atmosgw.sample.templates import make_template
     field = fixed_field()
     obs, plan = plan_of([30.0, 36.0, 42.0], n_profiles=4)
     flat, _ = eng.prepare_plan(plan)

@@ -1,5 +1,5 @@
 """The helpers of ``matlab_compare`` that guard long comparisons, and the hygiene of
-the comparison script ``benchmarks/compare_default_with_matlab.py`` (which is not
+the comparison script ``validation/compare_default_with_matlab.py`` (which is not
 run here: it needs a large reference file).
 
 ``limit_memory`` changes the address-space limit of the process, so its cases run
@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 TESTS = Path(__file__).parent
-SCRIPT = TESTS.parent / "benchmarks" / "compare_default_with_matlab.py"
+SCRIPT = TESTS.parent / "validation" / "compare_default_with_matlab.py"
 GB = 1024 ** 3
 
 

@@ -110,7 +110,7 @@ def oblique_check(counts):
         if instrument == "extent_error":
             continue
         fine_grid = tuple(row[a]["fine_grid"] for a in AXES)
-        char = f"{instrument}-TEMPERATURE-gaussian/1"
+        char = instrument.lower()
         worst = 0.0
         for lam_h, lam_z, turn in ((100.0, 2.0, 30.0), (300.0, 6.0, 70.0),
                                    (1000.0, 20.0, 10.0), (150.0, 3.0, 50.0)):
@@ -149,7 +149,7 @@ def part_b():
         lon = np.arange(-38.0, -1.99, step)
         lat = np.arange(28.0, 52.01, step)
         for instrument in ("HIRDLS", "SABER", "MLS"):
-            plan = make_plan(obs, f"{instrument}-TEMPERATURE-gaussian/1",
+            plan = make_plan(obs, instrument.lower(),
                              line_of_sight=[az] * 3)
             errors = {a: {} for a in AXES}
             for lam_h, lam_z in ((300.0, 6.0), (1000.0, 20.0)):

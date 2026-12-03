@@ -119,7 +119,7 @@ def main(path, out_dir):
                            bearing=float(rng.uniform(0.0, 360.0)),
                            heights=np.arange(20.0, 60.01, 1.0)) for _ in range(25)]
         obs = xr.concat(tracks, dim="profile")
-        plan = make_plan(obs, f"{instrument}-TEMPERATURE-gaussian/1",
+        plan = make_plan(obs, instrument.lower(),
                          line_of_sight=obs["ViewDirectionAtNominalAltitude"].values)
         store = {}
         rows = {}

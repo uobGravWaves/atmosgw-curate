@@ -142,7 +142,7 @@ def test_lookup_ignores_case_and_checks_a_full_id(tmp_path):
     assert find_characterisation("HIRDLS", folder=repo).name == "hirdls.toml"
     assert find_characterisation("Hirdls.TOML", folder=repo).name == "hirdls.toml"
     # a full id is found by the id inside the file whatever the file is called
-    assert find_characterisation("HIRDLS-TEMPERATURE-gaussian/1",
+    assert find_characterisation("HIRDLS-TEMPERATURE-gaussian/2",
                                  folder=repo).name == "hirdls.toml"
     # a file whose name matches but whose id does not is an error naming both
     text = (DATA / "test-scalar.toml").read_text()

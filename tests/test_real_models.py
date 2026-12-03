@@ -44,7 +44,7 @@ from atmosgw.sample import make_plan, open_era5, open_model, sample_direct, samp
 from atmosgw.sample.fields import readers
 
 DAY = "2007-01-01"
-CHAR = {"HIRDLS": "HIRDLS-TEMPERATURE-gaussian/1",
+CHAR = {"HIRDLS": "HIRDLS-TEMPERATURE-gaussian/2",
         "SABER": "SABER-TEMPERATURE-gaussian/1",
         "MLS": "MLS-TEMPERATURE-gaussian/1"}
 MODELS = {"era5": {}, "era5 matlab": {"surface_pressure": "matlab"}, "jawara": {},

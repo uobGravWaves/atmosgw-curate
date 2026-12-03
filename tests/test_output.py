@@ -38,7 +38,7 @@ from atmosgw.sample import (
     sample_model,
     synthetic_field,
 )
-from atmosgw.sample.geometry import fwhm_to_sigma
+from atmosgw.sample.blob import fwhm_to_sigma
 
 
 def characterisation(along=150.0, across=20.0, vertical=4.0):

@@ -108,7 +108,7 @@ New and preliminary. AI-written (Claude); not yet reviewed line by line.
 Usage
 -----
 >>> from atmosgw.sample import sample_model  # doctest: +SKIP
->>> name = "HIRDLS-TEMPERATURE-gaussian/1"  # doctest: +SKIP
+>>> name = "HIRDLS-TEMPERATURE-gaussian/2"  # doctest: +SKIP
 >>> sampled = sample_model(obs, model_ds, name)  # doctest: +SKIP
 
 Change log

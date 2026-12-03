@@ -1,12 +1,12 @@
 # HIRDLS (Aura) temperature: Gaussian weighting-volume widths and line of sight.
 # See docs/characterisations.md. Bump the integer in `id` whenever a value changes.
-id = "HIRDLS-TEMPERATURE-gaussian/1"
+id = "HIRDLS-TEMPERATURE-gaussian/2"
 instrument = "HIRDLS"
 product = "temperature"
 kernel = "gaussian"
 
 [widths_fwhm_km]  # full width at half maximum, km
-along = 150.0     # along the horizontal line of sight
+along = 200.0     # along the horizontal line of sight
 across = 20.0     # across the line of sight
 vertical = 1.0
 
@@ -21,7 +21,7 @@ extent_sigma = 4.0
 source = "Stage 4 sensitivity study (docs/validation.md): ERA5 on 4 days of 2007 against a refined reference, and gridded analytic waves (0.1 % of the amplitude, grids 1.5 to 0.1 degree)"
 
 [sources]
-along = "From Params.HIRDLS.WeightDetails(1) in CreateTracks/oif_mergedlimb.m, github.com/corwin365/Model-Sampling commit 9e2c32b; checked against Wright and Hindley (2018, ACP 18, 13703), Sect. 2.4: differs, it states about 200 km along the line of sight; no primary HIRDLS document consulted states 150 km (HIRDLS V7 Data Quality Document and Gille et al. 2008 NOT OBTAINED)"
+along = "Wright and Hindley (2018, ACP 18, 13703), Sect. 2.4: 'Horizontal resolution for individual measurements is ~200 km in the along-line-of-sight direction' (no citation given there), chosen by the maintainer (2026-12-03) because the paper is the reference; until id /1 this was 150 km, Params.HIRDLS.WeightDetails(1) in CreateTracks/oif_mergedlimb.m, github.com/corwin365/Model-Sampling commit 9e2c32b, which the MATLAB-matching mode still uses through MATLAB's tracks; no primary HIRDLS document consulted (HIRDLS V7 Data Quality Document and Gille et al. 2008 NOT OBTAINED)"
 across = "From Params.HIRDLS.WeightDetails(2) in CreateTracks/oif_mergedlimb.m, commit 9e2c32b of github.com/corwin365/Model-Sampling; checked against Wright and Hindley (2018, ACP 18, 13703), Sect. 2.4: agrees, about 20 km across the line of sight (secondary source; primary HIRDLS documents NOT OBTAINED)"
 vertical = "From Params.HIRDLS.WeightDetails(3) in CreateTracks/oif_mergedlimb.m, commit 9e2c32b of github.com/corwin365/Model-Sampling; checked against Wright and Hindley (2018, ACP 18, 13703), Sect. 2.4: agrees for the stratosphere (1 km, rising to 2 km in the mesosphere, not represented here); whether 1 km is an averaging-kernel FWHM is UNVERIFIED"
 line_of_sight = "Default is the file variable ViewDirectionAtNominalAltitude (matches the spacecraft-to-tangent-point bearing to 0.2 degrees on 2007-01-01 data); the offset 227 degrees is Params.HIRDLS.ViewAngle in CreateTracks/oif_mergedlimb.m, commit 9e2c32b of github.com/corwin365/Model-Sampling, kept as the alternative; checked against Wright and Hindley (2018), Sect. 2.4: differs in kind, it states 47 degrees off-track opposite to satellite travel (the 227-degree rule is about 5 degrees from the file variable; UNVERIFIED which offset is correct)"

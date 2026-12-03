@@ -31,7 +31,7 @@ from atmosgw.sample import (
     sample_direct,
     synthetic_field,
 )
-from atmosgw.sample.geometry import fwhm_to_sigma
+from atmosgw.sample.blob import fwhm_to_sigma
 
 AMPLITUDE = 1.0  # K
 TOL = 1e-5  # K, quadrature error budget in the module docstring

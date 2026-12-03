@@ -53,7 +53,7 @@ from atmosgw.sample import open_era5, sample_model
 obs = load_limb_sounders("2007-01-01", "HIRDLS",
                          additional_vars=["ViewDirectionAtNominalAltitude"])
 era5 = open_era5((obs["time"].values.min(), obs["time"].values.max()))
-sampled = sample_model(obs, era5, "HIRDLS-TEMPERATURE-gaussian/1", route="auto")
+sampled = sample_model(obs, era5, "HIRDLS-TEMPERATURE-gaussian/2", route="auto")
 ```
 
 The full guide, with a worked example that runs as it stands, is
