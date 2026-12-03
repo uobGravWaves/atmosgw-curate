@@ -100,6 +100,108 @@ def test_generous_start_counts_are_reduced_within_the_margin():
     assert kept == (65, 17, 61) and report["coarsened"] == []
 
 
+def fake_sampler(error_of, n=100, value=250.0):
+    """A sampler for _coarsen: the result differs from the verified one by
+    error_of(counts) at every measurement (fully supported unless the error
+    function returns None for some of them)."""
+    calls = []
+
+    def sample(counts):
+        calls.append(tuple(counts))
+        e = error_of(counts)
+        t = np.full(n, value) + e
+        return t, np.ones(n)
+
+    return sample, calls
+
+
+def test_the_reduction_search_keeps_a_tested_boundary_and_respects_the_floor():
+    verified = (49, 9, 31)
+    est = {"rms": 0.001, "max": 0.002, "n": 100, "partial": 0}
+
+    def error(counts):  # an axis is fine down to (21, 5, 13), not below
+        bad = counts[0] < 21 or counts[1] < 5 or counts[2] < 13
+        return 0.1 if bad else 0.0
+
+    sample, calls = fake_sampler(error)
+    base = sample(verified)
+    nodes, bound, tests = autonodes._coarsen(sample, base, verified, est, 0.005, 0.05)
+    assert nodes == (21, 5, 13)
+    assert list(nodes) in [t["nodes"] for t in tests if t["accepted"]]
+    tried = [tuple(t["nodes"]) for t in tests]
+    assert len(tried) == len(set(tried)) and all(n % 2 for t in tried for n in t)
+    # the boundary: one below on each axis failed, tested with the axes before
+    # it already reduced and those after it still verified
+    assert (19, 9, 31) in tried and (21, 3, 31) in tried and (21, 5, 11) in tried
+    assert bound["rms"] == pytest.approx(0.001)
+    # everything passes: each axis stops at its floor, a quarter of the count
+    sample, _ = fake_sampler(lambda c: 0.0)
+    nodes, _, _ = autonodes._coarsen(sample, sample(verified), verified, est, 0.005,
+                                     0.05)
+    assert nodes == (13, 3, 9)  # ceil(49/4)=13, max(3, 3), ceil(31/4)=8 -> 9
+    # a trial that loses whole blobs (fewer than 90 % compared) is refused
+    def losing(counts):
+        t = np.full(100, 250.0)
+        v = np.ones(100)
+        if counts != verified:
+            v[:20] = 0.5  # 20 measurements no longer fully supported
+        return t, v
+
+    nodes, _, _ = autonodes._coarsen(losing, losing(verified), verified, est, 0.005,
+                                     0.05)
+    assert nodes == verified
+
+
+def test_a_reduction_that_fails_on_fresh_profiles_is_undone(monkeypatch):
+    """Force an aggressive reduction (3, 3, 3) on a wave it cannot resolve: the
+    confirmation on a second, disjoint subsample rejects it and the verified
+    counts are used."""
+    obs = make_obs(n_profiles=80, spacing_km=50.0, heights=np.arange(25.0, 45.1, 2.5))
+    _, char, wave, _ = wave_case(start=(33, 9, 31))
+    field = synthetic_field([wave], background=250.0)
+    plan = make_plan(obs, char)
+
+    def aggressive(sample, base, verified, verified_error, limit_rms, limit_max):
+        return (3, 3, 3), verified_error, [{"nodes": [3, 3, 3], "accepted": True}]
+
+    monkeypatch.setattr(autonodes, "_coarsen", aggressive)
+    nodes, report = choose_nodes(plan, field)
+    assert report["confirmation"]["subsample"] > 0
+    assert report["confirmation"]["accepted"] is False
+    assert nodes == tuple(report["verified_nodes"])
+
+
+def test_a_sound_reduction_is_confirmed_on_fresh_profiles():
+    obs = make_obs(n_profiles=80, spacing_km=50.0, heights=np.arange(25.0, 45.1, 2.5))
+    _, char, _, azimuth = wave_case(start=(65, 17, 61))
+    a = np.deg2rad(azimuth + 30.0)
+    k, m = 2 * np.pi / 2000.0, 2 * np.pi / 30.0
+    wave = PlaneWave(5.0, k * np.sin(a), k * np.cos(a), m, 0.2,
+                     float(obs["latitude"].values[40, 0]),
+                     float(obs["longitude"].values[40, 0]), 35.0)
+    plan = make_plan(obs, char)
+    nodes, report = choose_nodes(plan, synthetic_field([wave], background=250.0))
+    assert report["confirmation"]["accepted"] is True
+    assert report["confirmation"]["subsample"] > 0
+    assert nodes != tuple(report["verified_nodes"])
+    floors = [autonodes._floor(v) for v in report["verified_nodes"]]
+    assert all(n >= f for n, f in zip(nodes, floors))
+
+
+def test_build_weights_checks_the_counts_through_the_fixed_mask():
+    obs, char, wave, _ = wave_case(start=(33, 9, 31))
+    lon, lat = np.arange(-40.0, 0.01, 0.5), np.arange(30.0, 60.01, 0.5)
+    pressure = np.geomspace(100.0, 0.1, 81)
+    grid = field_on_grid(synthetic_field([wave], background=250.0), lon, lat, pressure)
+    mask = np.ones((pressure.size, lat.size * lon.size), dtype=bool)
+    mask.reshape(pressure.size, lat.size, lon.size)[:, 16:20, :] = False
+    plan = make_plan(obs, char)
+    clean = build_weights(plan, grid).settings["node_choice"]
+    masked = build_weights(plan, grid, fixed_mask=mask).settings["node_choice"]
+    assert clean["partial_left_out"] == 0
+    assert masked["partial_left_out"] > 0  # the check saw the mask
+
+
 def test_every_route_gets_the_same_counts_and_agrees():
     obs, char, wave, _ = wave_case()
     grid = field_on_grid(synthetic_field([wave], background=250.0),

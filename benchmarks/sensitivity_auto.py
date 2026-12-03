@@ -57,6 +57,7 @@ def run(plan, field, base, **kw):
     got = sample_factored(plan, field, nodes=nodes, **kw)["temperature"]
     return {"nodes": list(nodes), "verified": report["verified_nodes"],
             "reduction_tests": len(report["coarsened"]),
+            "confirmation": report["confirmation"],
             "rounds": [r["nodes"] for r in report["rounds"]],
             "estimated": report["estimated_error"], "true": true_error(got, base),
             "choose_seconds": choose, "run_seconds": time.time() - t0,

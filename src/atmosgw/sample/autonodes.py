@@ -9,7 +9,9 @@ batch_points=None, subsample=None, coarsen_margin=0.5)`` -> ``(nodes,
 report)``. ``nodes``: the three counts (along, across, vertical) to use for
 this plan and field. ``report``: a dict with ``start``, ``nodes``,
 ``verified_nodes`` (before any reduction), ``coarsen_margin``, ``coarsened``
-(the reduction tests), ``extent_sigma``, ``tolerance``
+(the reduction tests), ``confirmation`` (the out-of-sample check of reduced
+counts: subsample size, difference, partly supported difference, accepted),
+``extent_sigma``, ``tolerance``
 (rms, largest; K), ``estimated_error`` (rms and largest, K, of the chosen
 counts on the subsample), ``rounds`` (one entry per round: counts, per-axis
 and combined estimates), ``subsample`` (measurements checked),
@@ -54,18 +56,30 @@ is refined (or, if none does, the axis with the largest rms/tol_rms +
 max/tol_max), and the round is repeated. An axis at ``MAX_NODES`` is neither
 checked nor refined further.
 
-Reduction (``coarsen_margin``, default 0.5; 0 or None turns it off): once
-counts are verified within the tolerance, each axis in turn (along, across,
-vertical) is reduced to the smallest odd count, down to ``MIN_NODES`` (3),
-found by bisection, whose result differs from the VERIFIED result on the same
-subsample by d with rms(d) + verified rms and max|d| + verified largest both
-within ``coarsen_margin`` times the tolerance. By the triangle inequality
-that bounds the error of the reduced counts, and it does not rely on the
-reduced counts converging regularly (a coarse node spacing can beat against
-the model's grid, so a refinement test at low counts can mislead; a direct
-comparison with verified counts cannot). The margin leaves room for what the
-subsample does not see. Every count kept was tested directly. The estimate
-reported for reduced counts is that bound.
+Reduction (``coarsen_margin``, default 0.5, between 0 and 1; 0 or None turns
+it off; only ``choose_nodes`` takes it, the sampling functions use the
+default): once counts are verified within the tolerance, each axis in turn
+(along, then across, then vertical: a greedy order, so the first axis takes
+most of the error budget) is reduced by bisection over odd counts, to no less
+than a quarter of its verified count (``MAX_REDUCTION``) nor ``MIN_NODES``
+(3). A trial count is accepted if its result differs from the VERIFIED result
+on the same subsample by d with rms(d) + verified rms and max|d| + verified
+largest both within ``coarsen_margin`` times the tolerance, using at least
+90 % of the fully supported measurements the verified estimate used. By the
+triangle inequality that bounds the error of the reduced counts on the
+subsample without relying on the reduced counts converging regularly (a coarse
+node spacing can beat against the model's grid, which can mislead a
+refinement test at low counts). It does not remove sampling error: the search
+tests several counts on the same profiles and stops where the bound just
+passes, so the bound is biased low for the plan as a whole. The reduced counts
+are therefore CONFIRMED once on a second, disjoint subsample of twice the size
+(another seed): kept if their difference from the verified counts there,
+plus the verified estimate, is within the full tolerance; otherwise the
+verified counts are used (``confirmation`` in the report; none when the first
+subsample was the whole plan). The count kept on an axis passes where the
+next odd count below failed (or is the floor); with non-monotone convergence
+a smaller one might pass too. The estimate reported for reduced counts is the
+first subsample's bound.
 
 The check uses the factored route on a ``GriddedField`` (the same
 discrete sum as the direct route, cheaper), else the direct route, so every
@@ -73,8 +87,10 @@ route gets the same counts.
 
 Assumptions: the subsample (randomly chosen profiles) is representative of
 the plan, and its largest error may be below the plan's largest (the rms
-estimate is the reliable one); counts are not checked for measurements whose
-blobs are partly off the model, which converge more slowly; the estimate
+estimate is the more reliable one); counts are not checked for measurements
+whose blobs are partly off the model, which converge more slowly (with
+reduction they may be sampled at counts down to a quarter of the verified
+ones; their difference is recorded, unchecked, in ``confirmation``); the estimate
 holds once the counts are in the asymptotic range (a count
 that is far too small can give a small d by chance; the starting counts from
 the stage 4 study are in that range for the models tested).
@@ -114,6 +130,8 @@ MAX_NODES = 513
 FULL = 1.0 - 1e-6  # valid_weight_fraction of a fully supported blob
 MIN_USED = 30  # fully supported measurements needed for an estimate
 MIN_NODES = 3  # floor of the reduction
+MAX_REDUCTION = 4  # an axis is reduced to no less than a quarter of its count
+KEEP_USED = 0.9  # a reduced count must keep 90 % of the measurements compared
 DEFAULT_COARSEN_MARGIN = 0.5  # reduced counts must stay within half the tolerance
 SEED = 20261203  # the subsample's profiles
 _AXES = ("along", "across", "vertical")
@@ -135,8 +153,11 @@ def choose_nodes(plan, field, *, start=None, extent_sigma=None, time="nearest",
     if not (tol_rms > 0 and tol_max > 0):
         raise ValueError(f"tolerance must be two positive numbers (rms, largest) in "
                          f"K, not {tolerance!r}.")
+    if coarsen_margin is not None and not 0 <= float(coarsen_margin) <= 1:
+        raise ValueError(f"coarsen_margin must be between 0 and 1, not "
+                         f"{coarsen_margin!r}.")
     route = "factored" if isinstance(field, GriddedField) else "direct"
-    sub, n_checked = _subsample(plan, subsample)
+    sub, n_checked, chosen = _subsample(plan, subsample)
 
     def sample(nodes):
         out = _run(sub, field, route, nodes, extent_sigma, time, memory_budget,
@@ -201,16 +222,43 @@ def choose_nodes(plan, field, *, start=None, extent_sigma=None, time="nearest",
         nodes = tuple(min(n, MAX_NODES) for n in _refine(nodes, over))
     if estimate is None:
         estimate = {"rms": float("nan"), "max": float("nan"), "n": 0, "partial": 0}
-    verified, coarsened = tuple(nodes), []
+    verified, coarsened, confirmation = tuple(nodes), [], None
     if converged and coarsen_margin:
+        verified_error = estimate
         nodes, estimate, coarsened = _coarsen(
-            sample, base, verified, estimate, coarsen_margin * tol_rms,
+            sample, base, verified, verified_error, coarsen_margin * tol_rms,
             coarsen_margin * tol_max)
+        if tuple(nodes) != verified:
+            # out of sample: the reduced counts against the verified ones on
+            # other profiles (the search's own subsample favours what passed)
+            sub2, n2, _ = _subsample(plan, 2 * n_checked, seed=SEED + 1,
+                                     exclude=chosen)
+            confirmation = {"subsample": n2}
+            if n2:
+                def sample2(counts):
+                    out = _run(sub2, field, route, counts, extent_sigma, time,
+                               memory_budget, batch_points)
+                    return out["temperature"], out["valid_weight_fraction"]
+
+                ref2 = sample2(verified)
+                trial2 = sample2(tuple(nodes))
+                diff = _difference(trial2, ref2)
+                ok = (diff["n"] > 0
+                      and diff["rms"] + verified_error["rms"] <= tol_rms
+                      and diff["max"] + verified_error["max"] <= tol_max)
+                confirmation.update(difference=diff, accepted=ok,
+                                    partial_difference=_difference(
+                                        trial2, ref2, partial=True))
+                if not ok:
+                    nodes, estimate = verified, verified_error
+            else:  # the first subsample was the whole plan: nothing out of sample
+                confirmation["accepted"] = None
     report = {"start": list(start), "nodes": list(nodes),
               "verified_nodes": list(verified), "extent_sigma": extent_sigma,
               "tolerance": [tol_rms, tol_max], "coarsen_margin": coarsen_margin,
               "estimated_error": estimate, "rounds": rounds, "coarsened": coarsened,
-              "subsample": n_checked, "check_route": route, "converged": converged}
+              "confirmation": confirmation, "subsample": n_checked,
+              "check_route": route, "converged": converged}
     return tuple(nodes), report
 
 
@@ -236,7 +284,9 @@ def summary(report):
     ``coarsen_margin``, ``estimated_error`` (rms, largest), ``subsample``,
     ``measurements_used`` (fully supported; 0 means the estimate had nothing to
     go on and the start counts were kept), ``partial_left_out``, ``rounds``
-    (number) and ``converged``."""
+    (number), ``reduction_tests`` (number), ``reduction_confirmed`` (True,
+    False: the verified counts were used, or None: no reduction or nothing to
+    confirm on) and ``converged``."""
     return {"start": report["start"], "verified": report["verified_nodes"],
             "tolerance": report["tolerance"],
             "coarsen_margin": report["coarsen_margin"],
@@ -246,6 +296,9 @@ def summary(report):
             "measurements_used": report["estimated_error"]["n"],
             "partial_left_out": report["estimated_error"]["partial"],
             "rounds": len(report["rounds"]),
+            "reduction_tests": len(report["coarsened"]),
+            "reduction_confirmed": (None if report["confirmation"] is None
+                                    else report["confirmation"].get("accepted")),
             "converged": report["converged"]}
 
 
@@ -253,70 +306,86 @@ def summary(report):
 
 
 def _coarsen(sample, base, verified, verified_error, limit_rms, limit_max):
-    """Reduce the verified counts axis by axis (along, across, vertical): for
-    each axis the smallest odd count, down to ``MIN_NODES``, found by bisection,
-    whose result differs from the verified result (on the same subsample, fully
-    supported measurements) by d with rms(d) + verified rms <= ``limit_rms`` and
+    """Reduce the verified counts axis by axis (along, across, vertical) by
+    bisection over odd counts, down to the axis's floor (``_floor``: a quarter
+    of the verified count, at least ``MIN_NODES``). A trial count is accepted
+    if its result differs from the verified result (same subsample, fully
+    supported measurements, at least ``KEEP_USED`` of those the verified
+    estimate used) by d with rms(d) + verified rms <= ``limit_rms`` and
     max|d| + verified largest <= ``limit_max`` (the triangle inequality: the
     error of the reduced counts is at most d plus the error of the verified
-    ones). Every count returned was tested directly against the verified
-    result. Returns ``(nodes, estimate, tests)``: the estimate is that bound."""
+    ones). The count kept on an axis passes where the next odd count below it
+    failed (or is the floor); with non-monotone convergence a smaller count
+    might also pass. The combination returned is always one that was tested.
+    Returns ``(nodes, estimate, tests)``: the estimate is that bound."""
     tests = []
     best = {"rms": verified_error["rms"], "max": verified_error["max"],
             "n": verified_error["n"], "partial": verified_error["partial"]}
     if (verified_error["rms"] >= limit_rms or verified_error["max"] >= limit_max
             or verified_error["n"] == 0):
         return verified, best, tests
+    need = KEEP_USED * verified_error["n"]
+
+    def test(trial):
+        diff = _difference(sample(tuple(trial)), base)
+        bound = {"rms": diff["rms"] + verified_error["rms"],
+                 "max": diff["max"] + verified_error["max"],
+                 "n": diff["n"], "partial": diff["partial"]}
+        ok = (diff["n"] >= need and bound["rms"] <= limit_rms
+              and bound["max"] <= limit_max)
+        tests.append({"nodes": list(trial), "difference": diff, "accepted": ok})
+        return ok, bound
+
     current = list(verified)
     for axis in range(3):
-        low, high = MIN_NODES, current[axis]  # high passes (it is the current count)
-        floor_tested = False
+        floor = _floor(verified[axis])
+        low, high = floor, current[axis]  # high passes; low untested or failed
+        low_tested = False
         while high - low > 2:
             middle = (low + high) // 2
             middle -= 1 - middle % 2  # odd
-            middle = min(max(middle, low), high - 2)
+            middle = min(max(middle, low + 2), high - 2)
             trial = list(current)
             trial[axis] = middle
-            diff = _difference(sample(tuple(trial)), base)
-            bound = {"rms": diff["rms"] + verified_error["rms"],
-                     "max": diff["max"] + verified_error["max"],
-                     "n": diff["n"], "partial": diff["partial"]}
-            ok = (diff["n"] > 0 and bound["rms"] <= limit_rms
-                  and bound["max"] <= limit_max)
-            tests.append({"nodes": trial, "difference": diff, "accepted": ok})
-            floor_tested |= middle == MIN_NODES
+            ok, bound = test(trial)
             if ok:
-                high, best = middle, bound
-                current = trial
+                high, best, current = middle, bound, trial
             else:
-                low = middle
-        if low == MIN_NODES and high > MIN_NODES and not floor_tested:  # the floor
+                low, low_tested = middle, True
+        if not low_tested and low < high:  # the floor itself, once
             trial = list(current)
-            trial[axis] = MIN_NODES
-            diff = _difference(sample(tuple(trial)), base)
-            bound = {"rms": diff["rms"] + verified_error["rms"],
-                     "max": diff["max"] + verified_error["max"],
-                     "n": diff["n"], "partial": diff["partial"]}
-            ok = (diff["n"] > 0 and bound["rms"] <= limit_rms
-                  and bound["max"] <= limit_max)
-            tests.append({"nodes": trial, "difference": diff, "accepted": ok})
+            trial[axis] = low
+            ok, bound = test(trial)
             if ok:
                 best, current = bound, trial
     return tuple(current), best, tests
 
 
-def _difference(trial, base):
+def _floor(n):
+    """The lowest count an axis may be reduced to: odd, at least a quarter of
+    the verified count ``n`` and at least ``MIN_NODES`` (keeps the counts in
+    the range the stage 4 study examined)."""
+    low = max(MIN_NODES, int(np.ceil(n / MAX_REDUCTION)))
+    return min(low + (1 - low % 2), n)
+
+
+def _difference(trial, base, partial=False):
     """|trial - base| (K), rms and largest, over measurements fully supported in
-    both (no factor: ``base`` is the verified result, not an estimate)."""
+    both (no factor: ``base`` is the verified result, not an estimate); with
+    ``partial``, over the others with a value in both instead (for
+    information: their error is not checked)."""
     (t0, v0), (t1, v1) = trial, base
     has = np.isfinite(t0) & np.isfinite(t1)
     full = has & (v0 >= FULL) & (v1 >= FULL)
-    partial = int((has & ~full).sum())
-    if not full.any():
-        return {"rms": float("inf"), "max": float("inf"), "n": 0, "partial": partial}
-    d = np.abs(t0[full] - t1[full])
+    use = (has & ~full) if partial else full
+    left = int((has & full).sum()) if partial else int((has & ~full).sum())
+    if not use.any():
+        return {"rms": float("inf") if not partial else 0.0,
+                "max": float("inf") if not partial else 0.0, "n": 0,
+                "partial": left}
+    d = np.abs(t0[use] - t1[use])
     return {"rms": float(np.sqrt(np.mean(d * d))), "max": float(d.max()),
-            "n": int(full.sum()), "partial": partial}
+            "n": int(use.sum()), "partial": left}
 
 
 def _refine(nodes, axes):
@@ -341,16 +410,21 @@ def _estimate(base, refined):
             "n": int(full.sum()), "partial": partial}
 
 
-def _subsample(plan, subsample):
+def _subsample(plan, subsample, seed=SEED, exclude=None):
     """Whole profiles with valid measurements, chosen at random with a fixed
-    seed (the same for every call, so every route gets the same counts; random
-    rather than every k-th, which can fall in step with an orbit): about
+    ``seed`` (the same for every call, so every route gets the same counts;
+    random rather than every k-th, which can fall in step with an orbit): about
     ``subsample`` valid measurements (default 2 % of them, at least 300 and at
-    most 2000)."""
+    most 2000). ``exclude``: profile positions not to use; if nothing is left,
+    the result is empty (0). Returns ``(subplan, valid measurements,
+    positions)``."""
     valid = np.asarray(plan["valid"].transpose(*PLAN_DIMS).values)
     per_profile = valid.sum(axis=1)
-    candidates = np.flatnonzero(per_profile > 0)
-    total = int(per_profile.sum())
+    usable = per_profile > 0
+    if exclude is not None:
+        usable[np.asarray(exclude, dtype=np.int64)] = False
+    candidates = np.flatnonzero(usable)
+    total = int(per_profile[candidates].sum())
     if subsample is None:
         subsample = int(np.clip(0.02 * total, 300, 2000))
     if total <= subsample or candidates.size <= 1:
@@ -358,9 +432,11 @@ def _subsample(plan, subsample):
     else:
         mean = total / candidates.size
         count = int(np.clip(round(subsample / mean), 1, candidates.size))
-        chosen = np.sort(np.random.default_rng(SEED).choice(
+        chosen = np.sort(np.random.default_rng(seed).choice(
             candidates, size=count, replace=False))
     if chosen.size == 0:
+        if exclude is not None:
+            return plan.isel(profile=chosen), 0, chosen
         chosen = np.arange(min(1, valid.shape[0]))
     sub = plan.isel(profile=chosen)
-    return sub, int(np.asarray(sub["valid"].values).sum())
+    return sub, int(np.asarray(sub["valid"].values).sum()), chosen
