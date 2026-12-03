@@ -13,6 +13,7 @@ overhead, as in test_lazy.py), and the results to equal the direct route's
 (1e-9 K: the same sums in a different order).
 """
 
+import json
 import tracemalloc
 
 import numpy as np
@@ -23,6 +24,7 @@ from test_hybrid import A, B
 from test_routes import characterisation
 
 from atmosgw.sample import (
+    DEFAULT_NODES,
     GriddedField,
     HybridLevels,
     MemoryBudgetError,
@@ -141,7 +143,8 @@ def test_nan_laden_fields_stay_in_budget_in_every_route(kind, time):
     heights = {"fixed": [30.0, 36.0, 42.0], "hybrid_low": [19.0, 21.0, 23.0]}.get(
         kind, [20.0, 23.0, 26.0])  # hybrid_low: most blobs partly below the surface
     obs, plan = plan_of(heights)
-    kw = {"time": time, "memory_budget": BUDGET}
+    # fixed counts: the automatic choice is tested separately below
+    kw = {"time": time, "memory_budget": BUDGET, "nodes": DEFAULT_NODES}
     reference, peak = traced(lambda: sample_direct(plan, field, **kw))
     check(f"{kind} {time} direct", peak)
     assert np.isfinite(reference["temperature"]).mean() > 0.5
@@ -159,11 +162,27 @@ def test_nan_laden_fields_stay_in_budget_in_every_route(kind, time):
     # sample_model "auto" (the factored route) from observations
     model, peak = traced(lambda: sample_model(
         obs, field, characterisation(), route="auto", time=time,
-        memory_budget=BUDGET))
+        memory_budget=BUDGET, nodes=DEFAULT_NODES))
     check(f"{kind} {time} auto", peak)
     np.testing.assert_allclose(model["temperature"].values.astype(np.float64),
                                reference["temperature"], rtol=0, atol=5e-5,
                                equal_nan=True)
+
+
+def test_the_automatic_node_choice_stays_in_budget():
+    """nodes=None: the check (subsample, refined counts) is budgeted too; on a
+    NaN-laden field the cut blobs do not drive the counts up."""
+    field = fixed_field(holes=True)
+    obs, plan = plan_of([30.0, 36.0, 42.0])
+    with pytest.warns(UserWarning, match="could not be estimated"):
+        model, peak = traced(lambda: sample_model(obs, field, characterisation(),
+                                                  route="auto", memory_budget=BUDGET))
+    check("automatic nodes", peak)
+    choice = json.loads(model.attrs["options"])["node_choice"]
+    print("node choice:", choice)
+    # the holes cut every blob: nothing to estimate from, said so, start kept
+    assert not choice["converged"] and choice["rounds"] == 1
+    assert choice["partial_left_out"] > 0 and choice["measurements_used"] == 0
 
 
 @pytest.mark.parametrize("kind", ["fixed", "hybrid"])

@@ -92,6 +92,22 @@ the package stays at 0.x until the first stage is complete and checked.
   real-data tests; a `limb_pairs` test on sampled waves. On GEOS 3 km the SABER
   default exceeds the ERA5 target (0.015 K rms) and HIRDLS is at it: km-scale
   models need about twice the horizontal counts (`benchmarks/sensitivity_geos.py`).
+- [Claude] Changed (behaviour change): node counts are chosen automatically by
+  default (`nodes=None` or `"auto"`; `autonodes.choose_nodes`, exported): a 2 %
+  subsample (300 to 2000 measurements) is sampled at the instrument's starting
+  counts and with each axis refined to 2n - 1, and axes are refined until the
+  estimated error is within `node_tolerance` (default 0.01 K rms, 0.1 K
+  largest). Every route gets the same counts. Recorded in
+  `options["node_choice"]` (`sample_model`) and `settings["node_choice"]`
+  (weight table). Explicit counts are used as given. On GEOS 3 km HIRDLS and
+  SABER are refined to (97, 13, 31) and (97, 17, 31). Verified counts are then
+  reduced while the result stays within half the tolerance of the verified
+  one (`coarsen_margin`), each axis to no less than a quarter of its count,
+  and the reduction is confirmed on a second, disjoint subsample against the
+  full tolerance (else the verified counts are used); on ERA5 the counts fall
+  several-fold (HIRDLS to (13, 3, 21) and (13, 3, 11) on two days), every
+  true error within the tolerance (the first subsample's bound was exceeded
+  by up to 1.4 times, for MLS).
 - [Claude] Changed (behaviour change): the provisional default vertical node
   count is 61, was 13. With 13 nodes the default route differed from a converged
   calculation by 0.19 K rms (up to 3.2 K) for MLS on ERA5; 0.007 K rms for HIRDLS

@@ -19,9 +19,13 @@ goes into ``detrend`` and ``analyse_waves`` unchanged.
 - ``route``: "direct", "factored" (gridded model, limb geometry), "table"
   (builds a weight table and applies it once) or "auto" (factored where it
   is valid, else direct). The result is the same to rounding; ``options``
-  records ``route`` (asked for) and ``route_used``. ``nodes`` and
-  ``extent_sigma`` (None: the characterisation's ``[sampling]`` values, else
-  the package defaults; ``options`` records those used), ``time`` ("nearest",
+  records ``route`` (asked for) and ``route_used``. ``nodes`` (None or "auto",
+  the default: chosen within ``node_tolerance`` by ``autonodes.choose_nodes``,
+  starting from the characterisation's ``[sampling]`` counts; or three counts,
+  used as given) and ``extent_sigma`` (None: the characterisation's, else 4);
+  ``options`` records the counts used and, as ``node_choice``, how they were
+  chosen (start, tolerance, estimated error, subsample, rounds, converged; or
+  "given"), ``time`` ("nearest",
   or "linear" in time), ``memory_budget``
   (bytes, default 1 GiB) and ``batch_points``: see ``engine`` and ``budget``.
   With ``time="linear"`` the output also has ``model_time_before``,
@@ -105,6 +109,7 @@ Change log
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] mode="matlab" (MATLAB-matching mode)
 2026/12/02 [Claude] nodes and extent_sigma default to the instrument's [sampling]
+2026/12/03 [Claude] nodes=None chooses counts within node_tolerance; recorded
 """
 
 import json
@@ -117,12 +122,13 @@ from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import FORMATS
 
 from atmosgw.sample import matlab
+from atmosgw.sample.autonodes import DEFAULT_TOLERANCE, resolve_nodes, summary
 from atmosgw.sample.budget import DEFAULT_MEMORY_BUDGET
 from atmosgw.sample.characterisation import read_characterisation
 from atmosgw.sample.engine import sample_direct, sample_factored
 from atmosgw.sample.fields.base import Field
 from atmosgw.sample.fields.gridded import GriddedField
-from atmosgw.sample.plan import PLAN_DIMS, check_plan, make_plan, sampling_settings
+from atmosgw.sample.plan import PLAN_DIMS, check_plan, make_plan
 from atmosgw.sample.weights import apply_weights, build_weights
 
 # attributes of the observations' loading, which do not describe the sampled data
@@ -146,7 +152,7 @@ def sample_model(obs, model, characterisation, *, route="direct",
                  nodes=None, extent_sigma=None, time="nearest",
                  instrument=None, mode="default", fine_grid=None, blob_scale=3.0,
                  min_signal=0.97, memory_budget=DEFAULT_MEMORY_BUDGET,
-                 batch_points=None):
+                 batch_points=None, node_tolerance=DEFAULT_TOLERANCE):
     """Sample a model as the instrument would (see the module docstring).
 
     ``mode="matlab"``: the default ``fine_grid`` for an instrument named HIRDLS or
@@ -181,7 +187,9 @@ def sample_model(obs, model, characterisation, *, route="direct",
                           "blob_scale": float(blob_scale),
                           "min_signal": float(min_signal)}
     else:
-        nodes, extent_sigma = sampling_settings(plan, nodes, extent_sigma)
+        nodes, extent_sigma, node_choice = resolve_nodes(
+            plan, field, nodes, extent_sigma, time, node_tolerance, memory_budget,
+            batch_points)
         if route == "auto":
             route_used = "factored" if _factored_possible(plan, field) else "direct"
         kwargs = {"nodes": nodes, "extent_sigma": extent_sigma, "time": time,
@@ -200,7 +208,9 @@ def sample_model(obs, model, characterisation, *, route="direct",
         used = {"mode": mode, "route": route, "route_used": route_used,
                 "nodes": [int(n) for n in nodes],
                 "extent_sigma": float(extent_sigma), "time": time,
-                "memory_budget": int(memory_budget)}
+                "memory_budget": int(memory_budget),
+                "node_choice": (summary(node_choice) if node_choice is not None
+                                else "given")}
     options = {**used,
                "line_of_sight_rule": plan.attrs["line_of_sight_rule"],
                "measurements": int(plan["valid"].size),

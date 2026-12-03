@@ -5,9 +5,14 @@ Inputs and outputs
 ------------------
 ``build_weights(plan, field, *, nodes=None, extent_sigma=None,
 time="nearest", fixed_mask=None, memory_budget=DEFAULT_MEMORY_BUDGET,
-batch_points=None)`` -> ``WeightTable``. ``field``: a ``GriddedField`` (only its
-grid, times, vertical coordinate and, for ``fixed_mask``, nothing else is read:
-the model values are not read to build a table). ``fixed_mask``: None, or a
+batch_points=None, node_tolerance=(0.01, 0.1))`` -> ``WeightTable``
+(``nodes``, ``extent_sigma``, ``node_tolerance``: as ``engine``; the counts
+used are in ``settings["nodes"]`` and, if chosen automatically,
+``settings["node_choice"]``). ``field``: a ``GriddedField``. With given
+``nodes`` only its grid, times and vertical coordinate are read (the model
+values are not read to build a table); with automatic counts (``nodes=None``)
+the check samples the field's values on a small subsample, seen through the
+``fixed_mask`` if one is given. ``fixed_mask``: None, or a
 bool array (level, column) of the cells known to hold valid values at build
 time, levels ascending in pressure and columns the flattened (latitude
 ascending, longitude) grid (the layout of ``GriddedField.values``);
@@ -110,6 +115,7 @@ Change log
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] memory budget; column-dependent levels; linear time
 2026/12/02 [Claude] fixed-mask build within the budget; weights tested with != 0
+2026/12/03 [Claude] automatic node counts; settings["node_choice"]
 """
 
 import hashlib
@@ -119,6 +125,7 @@ from dataclasses import field as dataclass_field
 import numpy as np
 import scipy.sparse as sp
 
+from atmosgw.sample.autonodes import DEFAULT_TOLERANCE, resolve_nodes, summary
 from atmosgw.sample.budget import (
     C_BYTES,
     DEFAULT_MEMORY_BUDGET,
@@ -149,7 +156,6 @@ from atmosgw.sample.engine import (
 )
 from atmosgw.sample.fields.blocks import BlockCache
 from atmosgw.sample.fields.gridded import GriddedField
-from atmosgw.sample.plan import sampling_settings
 from atmosgw.sample.templates import group_by_template, make_template
 
 NOT_SAMPLED, SEPARABLE, EXCEPTION, UNSUPPORTED = 0, 1, 2, 3
@@ -240,14 +246,11 @@ def grid_hash(field):
 
 def build_weights(plan, field, *, nodes=None, extent_sigma=None,
                   time="nearest", fixed_mask=None,
-                  memory_budget=DEFAULT_MEMORY_BUDGET, batch_points=None):
+                  memory_budget=DEFAULT_MEMORY_BUDGET, batch_points=None,
+                  node_tolerance=DEFAULT_TOLERANCE):
     """Build the weight table of a plan on a grid (see the module docstring)."""
     check_time(time)
     require_gridded(field, "the weight table")
-    nodes, extent_sigma = sampling_settings(plan, nodes, extent_sigma)
-    flat, shape = prepare_plan(plan)
-    index = np.flatnonzero(flat["valid"])
-    require_vertical_view(flat, index)
     n_cols = field.longitude.size * field.latitude.size
     n_levs = field.vertical.n_levels
     if fixed_mask is not None:
@@ -255,6 +258,14 @@ def build_weights(plan, field, *, nodes=None, extent_sigma=None,
         if fixed_mask.shape != (n_levs, n_cols):
             raise ValueError(f"fixed_mask has shape {fixed_mask.shape}; expected "
                              f"{(n_levs, n_cols)} (level, column).")
+    # the counts are checked on the field as the table will see it (masked)
+    seen = field if fixed_mask is None else _MaskedField(field, fixed_mask)
+    nodes, extent_sigma, node_choice = resolve_nodes(
+        plan, seen, nodes, extent_sigma, time, node_tolerance, memory_budget,
+        batch_points)
+    flat, shape = prepare_plan(plan)
+    index = np.flatnonzero(flat["valid"])
+    require_vertical_view(flat, index)
     obs_time = flat["time"][index]
     before, after, fraction = time_steps(field, obs_time, time)
     shares = Shares(memory_budget)
@@ -279,6 +290,10 @@ def build_weights(plan, field, *, nodes=None, extent_sigma=None,
         table.time_before[index[used]] = field.times[before[used]]
         table.time_after[index[used]] = field.times[after[used]]
         table.time_fraction[index] = fraction
+    if node_choice is not None:
+        for part in (table, getattr(table, "after", None)):
+            if part is not None:
+                part.settings["node_choice"] = summary(node_choice)
     return table
 
 

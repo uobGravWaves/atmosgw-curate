@@ -7,6 +7,7 @@ a namespace package shared with ``atmosgw-curate``: there is no
 """
 
 from atmosgw.sample import matlab
+from atmosgw.sample.autonodes import choose_nodes
 from atmosgw.sample.budget import DEFAULT_MEMORY_BUDGET, MemoryBudgetError
 from atmosgw.sample.characterisation import (
     find_characterisation,
@@ -50,7 +51,7 @@ from atmosgw.sample.weights import (
 __all__ = [
     "DEFAULT_MEMORY_BUDGET", "DEFAULT_NODES", "GriddedField", "HybridLevels",
     "MemoryBudgetError", "PlaneWave", "StoredPressure", "WeightTable", "__version__",
-    "apply_weights", "as_matlab_model", "build_weights", "check_plan",
+    "apply_weights", "as_matlab_model", "build_weights", "check_plan", "choose_nodes",
     "field_on_grid", "find_characterisation", "from_dataset", "fwhm_to_sigma",
     "gaussian_axis", "gaussian_response", "group_by_template", "linear_time_index",
     "make_plan", "make_template", "mask_from_field", "matlab", "nearest_time_index",
