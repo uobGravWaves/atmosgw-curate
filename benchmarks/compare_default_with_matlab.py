@@ -122,7 +122,7 @@ def compare(reference, case, default_stride, variant_stride):
         "latitude": (DIMS, grid(track["Lat"])), "longitude": (DIMS, grid(track["Lon"])),
         "pressure": (DIMS, pressure), "altitude": (DIMS, pressure_to_height(pressure)),
         "horizontal_viewing_angle": (DIMS, grid(track["ViewAngleH"])),
-        "view_zenith_angle": (DIMS, np.zeros((n_profile, n_level))),
+        "vertical_viewing_angle": (DIMS, np.full((n_profile, n_level), 90.0)),
         # the sigmas MATLAB used (FWHM / 2.355), not the package's FWHM / 2.3548
         "sigma_x": (DIMS, grid(weight["X"])),
         "sigma_y": (DIMS, grid(weight["Y"])),

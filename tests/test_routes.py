@@ -207,17 +207,17 @@ def test_factored_refuses_non_gridded_fields():
         sample_factored(plan, analytic(), fine_grid=NODES)
 
 
-def test_every_route_refuses_a_non_zero_view_zenith_angle(monkeypatch):
+def test_every_route_refuses_a_non_limb_vertical_viewing_angle(monkeypatch):
     plan = plan_for((45.0, -10.0))
     tilted = plan.copy()
-    tilted["view_zenith_angle"] = tilted["view_zenith_angle"] + 10.0
+    tilted["vertical_viewing_angle"] = tilted["vertical_viewing_angle"] + 10.0
     field = global_field()
     table = build_weights(plan, field, fine_grid=NODES)
     for call in (lambda: sample_direct(tilted, field, fine_grid=NODES),
                  lambda: sample_direct(tilted, analytic(), fine_grid=NODES),
                  lambda: sample_factored(tilted, field, fine_grid=NODES),
                  lambda: build_weights(tilted, field, fine_grid=NODES)):
-        with pytest.raises(NotImplementedError, match="view_zenith_angle"):
+        with pytest.raises(NotImplementedError, match="vertical_viewing_angle"):
             call()
     # sample_model too, whichever route: the plan it builds is given an angle
     import atmosgw.sample.output as output
@@ -225,13 +225,13 @@ def test_every_route_refuses_a_non_zero_view_zenith_angle(monkeypatch):
 
     def tilted_plan(*args, **kwargs):
         p = real_make_plan(*args, **kwargs)
-        p["view_zenith_angle"] = p["view_zenith_angle"] + 10.0
+        p["vertical_viewing_angle"] = p["vertical_viewing_angle"] + 10.0
         return p
 
     monkeypatch.setattr(output, "make_plan", tilted_plan)
     obs = make_obs(n_profiles=2, heights=np.array([30.0, 40.0]), start=(45.0, -10.0))
     for route in ("direct", "factored", "table", "auto"):
-        with pytest.raises(NotImplementedError, match="view_zenith_angle"):
+        with pytest.raises(NotImplementedError, match="vertical_viewing_angle"):
             sample_model(obs, field, characterisation(), route=route, fine_grid=NODES)
     assert table.counts["separable"] > 0  # the untilted plan still works
 

@@ -18,8 +18,9 @@ that straddles +/-180 degrees (``docs/quirks.md``, Q6).
 Variables, all (profile, level): float64 ``latitude`` (degrees_north),
 ``longitude`` (degrees_east), ``pressure`` (hPa), ``altitude`` (km, copied
 from ``obs`` for information; it also selects the width from a table),
-``horizontal_viewing_angle`` (degree), ``view_zenith_angle`` (degree, 0 for limb
-sounders), ``sigma_x``, ``sigma_y``, ``sigma_z`` (km);
+``horizontal_viewing_angle`` (degree; WH2018's alpha, clockwise from north),
+``vertical_viewing_angle`` (degree; WH2018's beta, anticlockwise from nadir:
+90 for limb sounders), ``sigma_x``, ``sigma_y``, ``sigma_z`` (km);
 ``time`` datetime64[us]; ``valid`` (bool); ``source_profile`` and
 ``source_file`` if ``obs`` has them (1-based, untouched).
 
@@ -94,6 +95,7 @@ Change log
 2026/12/02 [Claude] per-instrument nodes and extent from [sampling]; sampling_settings
 2026/12/03 [Claude] the plan carries the observation variables the output keeps
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
+2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
 """
 
 import json
@@ -109,11 +111,11 @@ from atmosgw.sample.quadrature import DEFAULT_EXTENT_SIGMA, DEFAULT_FINE_GRID
 PLAN_DIMS = ("profile", "level")
 LON_MEANS = ("circular", "arithmetic")
 _PLAN_FLOATS = ("latitude", "longitude", "pressure", "altitude",
-                "horizontal_viewing_angle", "view_zenith_angle", "sigma_x",
+                "horizontal_viewing_angle", "vertical_viewing_angle", "sigma_x",
                 "sigma_y", "sigma_z")
 _UNITS = {"latitude": "degrees_north", "longitude": "degrees_east",
           "pressure": "hPa", "altitude": "km", "horizontal_viewing_angle": "degree",
-          "view_zenith_angle": "degree", "sigma_x": "km", "sigma_y": "km",
+          "vertical_viewing_angle": "degree", "sigma_x": "km", "sigma_y": "km",
           "sigma_z": "km"}
 _PLAN_ATTRS = ("format", "plan_version", "instrument", "characterisation",
                "characterisation_sha256", "line_of_sight_rule", "built_from")
@@ -155,7 +157,7 @@ def make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular")
         if rule == "track_offset" and lon_mean == "arithmetic":
             rule_used = f"{rule} (arithmetic longitude mean, as MATLAB)"
     out["horizontal_viewing_angle"] = azimuth_values
-    out["view_zenith_angle"] = np.zeros(shape)
+    out["vertical_viewing_angle"] = np.full(shape, 90.0)  # beta: limb sounders
     along, across, vertical = widths_at(char, out["altitude"])
     out["sigma_x"] = fwhm_to_sigma(along)
     out["sigma_y"] = fwhm_to_sigma(across)

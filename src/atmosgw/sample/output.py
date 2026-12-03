@@ -120,6 +120,7 @@ Change log
 2026/12/03 [Claude] a sampling plan accepted in place of the observations
 2026/12/03 [Claude] from a plan: the plan's characterisation hash recorded
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
+2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
 """
 
 import json
@@ -313,11 +314,11 @@ def _sample_matlab(plan, field, fine_spacing, blob_scale, min_signal):
 
 
 def _factored_possible(plan, field):
-    """True for a gridded field and limb geometry (view_zenith_angle == 0)."""
+    """True for a gridded field and limb geometry (vertical_viewing_angle == 90)."""
     if not isinstance(field, GriddedField):
         return False
     sampled = plan["valid"].values
-    return not np.any(plan["view_zenith_angle"].values[sampled] != 0)
+    return not np.any(plan["vertical_viewing_angle"].values[sampled] != 90)
 
 
 def _field_from(model):

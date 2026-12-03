@@ -195,7 +195,7 @@ A full day of HIRDLS (2007-01-01) on ERA5 at nodes (49, 7, 31), one run, 8 threa
 - The `track_offset` line-of-sight rule on real data (HIRDLS, SABER and MLS use their file variables or `saber_los`).
 - The choice of R7 (interpolate within each column, then horizontally) against what a pressure-level product of the same model would give.
 - The instrument values themselves (widths, line-of-sight rules): see `docs/characterisations.md` for their sources and what is UNVERIFIED.
-- Non-limb geometry: `view_zenith_angle` is carried in the plan, but oblique viewing is not implemented (MATLAB shifts each node across the line of sight by altitude x tan(angle), `sampling_core_v3.m` lines 664-671). Every route raises `NotImplementedError` for a non-zero angle (`tests/test_routes.py::test_every_route_refuses_a_non_zero_view_zenith_angle`).
+- Non-limb geometry: `vertical_viewing_angle` is carried in the plan, but oblique viewing is not implemented (MATLAB shifts each node across the line of sight by altitude x tan(angle), `sampling_core_v3.m` lines 664-671). Every route raises `NotImplementedError` for an angle other than 90 degrees, the limb value of WH2018's beta (`tests/test_routes.py::test_every_route_refuses_a_non_limb_vertical_viewing_angle`).
 - The relations in `docs/theory/relations.md` are new derivations, checked numerically as stated, not yet reviewed by a second person.
 
 ## Limitations

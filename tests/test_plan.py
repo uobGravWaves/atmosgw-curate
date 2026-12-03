@@ -31,7 +31,7 @@ def test_file_variable_rule_and_widths():
     assert plan.attrs["instrument"] == "TESTSCALAR"
     assert json.loads(plan.attrs["built_from"])["options"] == '{"synthetic": true}'
     assert np.all(plan["horizontal_viewing_angle"] == 123.0)
-    assert np.all(plan["view_zenith_angle"] == 0.0)
+    assert np.all(plan["vertical_viewing_angle"] == 90.0)  # beta of a limb sounder
     np.testing.assert_allclose(plan["sigma_x"], 150.0 / FWHM_PER_SIGMA,
                                rtol=0, atol=TOL)
     np.testing.assert_allclose(plan["sigma_y"], 20.0 / FWHM_PER_SIGMA,

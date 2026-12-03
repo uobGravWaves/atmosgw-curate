@@ -208,6 +208,7 @@ Change log
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] arithmetic follows the arithmetic fixture; keep_nodes capped by
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
+2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
 MAX_KEPT_VALUES, no Wfull unless asked; vertical_measure; weight_rule; _round_1e4
 and the file classes corrected
 """
@@ -739,8 +740,9 @@ def plan_to_track(plan, *, track_dtype=np.float64, weight_dtype=np.float64,
     say which, so give ``weight_rule`` as one string or a dict for ``"X"``,
     ``"Y"``, ``"Z"``. The committed fixture shows both: MLS along-track single,
     across-track and vertical double; HIRDLS and SABER all single.
-    ``ViewAngleH`` is the plan's line-of-sight
-    azimuth, ``ViewAngleZ`` its view zenith angle. As the track generator
+    ``ViewAngleH`` is the plan's horizontal viewing angle; ``ViewAngleZ``, the
+    tilt of the blob from the vertical, is 90 minus its vertical viewing angle
+    (0 for limb sounders, as ``oif_mergedlimb.m`` 197). As the track generator
     (``oif_mergedlimb.m`` 238-246), measurements with latitude outside [-90, 90],
     longitude outside [-180, 180] (longitudes are first wrapped to
     [-180, 180], as MATLAB's loaders return them) or pressure outside
@@ -758,7 +760,8 @@ def plan_to_track(plan, *, track_dtype=np.float64, weight_dtype=np.float64,
             | (pressure < 1e-5) | (pressure > 1200)
     track = {"Lat": lat, "Lon": lon, "Prs": pressure,
              "ViewAngleH": flat("horizontal_viewing_angle").astype(np.float64),
-             "ViewAngleZ": flat("view_zenith_angle").astype(np.float64)}
+             # limb: MATLAB's tilt is 90 - beta (nadir sounders not implemented)
+             "ViewAngleZ": 90.0 - flat("vertical_viewing_angle").astype(np.float64)}
     for name in track:
         track[name] = np.where(bad, np.nan, track[name]).astype(track_dtype)
     track["Time"] = np.where(bad, np.nan, datetime_to_datenum(

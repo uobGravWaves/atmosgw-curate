@@ -36,7 +36,7 @@ later; NaN likewise).
 
 ``plan``: from ``make_plan`` (checked). ``field``: any ``fields.base.Field``
 for the direct route; a ``GriddedField`` for the factored route (TypeError
-otherwise). Every route needs ``view_zenith_angle`` == 0 at every sampled
+otherwise). Every route needs ``vertical_viewing_angle`` == 90 at every sampled
 measurement (limb geometry): oblique viewing is not implemented and raises
 NotImplementedError rather than being ignored. ``fine_grid``: (along, across,
 vertical) odd node counts, used as given; None or "auto" (default): chosen for
@@ -152,6 +152,7 @@ Change log
 2026/12/02 [Claude] budgeted direct fallback and pair sums; linear time at f = 0, 1
 2026/12/03 [Claude] fine_grid=None/"auto": counts chosen from fine_grid_tolerance
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
+2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
 """
 
 import numpy as np
@@ -172,7 +173,7 @@ from atmosgw.sample.plan import PLAN_DIMS, check_plan, plan_valid
 from atmosgw.sample.templates import group_by_template, make_template
 
 _FLAT_NAMES = ("latitude", "longitude", "pressure", "horizontal_viewing_angle",
-               "view_zenith_angle", "sigma_x", "sigma_y", "sigma_z",
+               "vertical_viewing_angle", "sigma_x", "sigma_y", "sigma_z",
                "time")
 _STEP_NAMES = ("temperature", "temperature_simple", "on_grid_fraction",
                "valid_weight_fraction")
@@ -256,13 +257,14 @@ def prepare_plan(plan):
 
 
 def require_vertical_view(flat, index):
-    """Raise NotImplementedError if a sampled measurement has a non-zero view
-    zenith angle: oblique viewing (nadir sounders) is not implemented in any
-    route, and would otherwise be silently ignored."""
-    if np.any(flat["view_zenith_angle"][index] != 0):
+    """Raise NotImplementedError if a sampled measurement is not limb geometry
+    (vertical viewing angle beta != 90 degrees from nadir): other viewing
+    (nadir sounders) is not implemented in any route, and would otherwise be
+    silently ignored."""
+    if np.any(flat["vertical_viewing_angle"][index] != 90):
         raise NotImplementedError(
-            "view_zenith_angle != 0 (oblique viewing, nadir sounders) is not "
-            "implemented: every route supports limb geometry (angle 0) only.")
+            "vertical_viewing_angle != 90 (not limb viewing: nadir sounders) is not "
+            "implemented: every route supports limb geometry (beta = 90) only.")
 
 
 def require_gridded(field, what):

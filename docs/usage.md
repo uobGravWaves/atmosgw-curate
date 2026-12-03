@@ -20,7 +20,7 @@ The names follow Wright and Hindley (2018, ACP 18, 13703; "WH2018"), Appendix A 
 | WH2018 (Fig. A1) | Here |
 |---|---|
 | OIF, A.i: load original data | `atmosgw.curate.obs.load_limb_sounders` (not part of this package) |
-| OIF, A.ii: θ, φ, p, α of each point | `make_plan`: `longitude`, `latitude`, `pressure`, `horizontal_viewing_angle` (α, clockwise from north) |
+| OIF, A.ii: θ, φ, p, α, β of each point | `make_plan`: `longitude`, `latitude`, `pressure`, `horizontal_viewing_angle` (α, clockwise from north), `vertical_viewing_angle` (β, anticlockwise from nadir: 90 for limb sounders) |
 | OIF, A.iii: weighting parameters in x, y, p | `make_plan`: `sigma_x`, `sigma_y`, `sigma_z` (km) from the characterisation file's `along`, `across`, `vertical` FWHM |
 | MIF, B.i-B.ii: load model output, interpolant | `open_model`, `open_era5`, ..., `from_dataset`: a `GriddedField`, read in blocks and interpolated where needed |
 | Core, C.i-C.ii: fine grid in x, y, p around the measurement | the blob template: `fine_grid` points (counts in x, y, z) within `extent_sigma` (4) standard deviations |

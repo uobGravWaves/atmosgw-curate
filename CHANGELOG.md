@@ -124,7 +124,10 @@ the package stays at 0.x until the first stage is complete and checked.
   mode's `fine_grid` (spacings) is `fine_spacing` (`FINE_SPACINGS`);
   `sigma_along`/`sigma_across`/`sigma_vertical` are `sigma_x`/`sigma_y`/`sigma_z`
   and the per-axis keys of the automatic choice are x, y, z;
-  `line_of_sight_azimuth` is `horizontal_viewing_angle`; `temperature_point` is
+  `line_of_sight_azimuth` is `horizontal_viewing_angle` (alpha);
+  `view_zenith_angle` is `vertical_viewing_angle`, now the paper's beta from
+  nadir (90 for limb sounders, was 0; the MATLAB mode converts it to MATLAB's
+  `ViewAngleZ` = 90 - beta); `temperature_point` is
   `temperature_simple` (the single-point approximation). The characterisation
   files keep `along`, `across`, `vertical`. `docs/usage.md` maps the package onto
   the paper's OIF, MIF and core; `docs/quirks.md` records three places where the

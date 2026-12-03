@@ -46,11 +46,11 @@ Wright and Hindley (2018, ACP 18, 13703; "WH2018"), Appendix A, describes the sa
 
 **P2. Weight cut.** WH2018 Sect. A3.2 and Fig. A1 (step C.v) keep the points needed to reach a cumulative 99 % of the weight. The code's `MinSignal` default is 0.97 (Q1). The MATLAB-matching mode uses 0.97 (`min_signal`); the default mode keeps every point.
 
-**P3. Vertical viewing angle.** WH2018 Sect. A1 defines β "anticlockwise from instrument nadir", 90 degrees for COSMIC, HIRDLS and SABER. The code's `ViewAngleZ` is 0 for every limb track (`oif_mergedlimb.m` line 197) and, for AIRS, the local zenith angle of the footprint (`oif_airs.m` line 134); it sets the shear of the weighting volume (`sampling_core_v3.m` lines 667-671), so it is the tilt of the volume from the vertical, not β. The plan's `view_zenith_angle` is the code's quantity (0 for limb sounders) and keeps that name until the vertical rotation is implemented for nadir sounders.
+**P3. Vertical viewing angle.** WH2018 Sect. A1 defines β "anticlockwise from instrument nadir", 90 degrees for COSMIC, HIRDLS and SABER. The code's `ViewAngleZ` is 0 for every limb track (`oif_mergedlimb.m` line 197) and, for AIRS, the local zenith angle of the footprint (`oif_airs.m` line 134); it sets the shear of the weighting volume (`sampling_core_v3.m` lines 667-671), so it is the tilt of the volume from the vertical, not β. The plan's `vertical_viewing_angle` is the paper's β (90 for limb sounders). For limb sounders, the only geometry implemented, the code's tilt is 90 - β (0), and the MATLAB-matching mode converts it so. For nadir sounders the code's tilt is about β itself (the zenith angle at the footprint); that mapping is to be settled when they are implemented (N1).
 
 ## Not implemented
 
-**N1. Oblique viewing (nadir sounders).** MATLAB slides each node across the line of sight by altitude x tan(`AngleZ`) (`sampling_core_v3.m` lines 664-671). The plan carries `view_zenith_angle`, but no route implements the shift: the direct and factored routes, `build_weights` and `sample_model` all raise `NotImplementedError` if any sampled measurement has a non-zero angle, rather than ignoring it. Only limb sounders (angle 0) are supported.
+**N1. Oblique viewing (nadir sounders).** MATLAB slides each node across the line of sight by altitude x tan(`AngleZ`) (`sampling_core_v3.m` lines 664-671). The plan carries `vertical_viewing_angle`, but no route implements the shift: the direct and factored routes, `build_weights` and `sample_model` all raise `NotImplementedError` if any sampled measurement is not limb viewing (β other than 90), rather than ignoring it. Only limb sounders are supported.
 
 ## Not yet compared
 

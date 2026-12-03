@@ -476,7 +476,7 @@ def test_plan_to_track_reproduces_the_fixtures_weights():
             "pressure": (dims, grid(track["Prs"])),
             "altitude": (dims, grid(track["Alt"])),
             "horizontal_viewing_angle": (dims, grid(track["ViewAngleH"])),
-            "view_zenith_angle": (dims, np.zeros(shape)),
+            "vertical_viewing_angle": (dims, np.full(shape, 90.0)),
             **{key: (dims, value) for key, value in sigma.items()},
             "time": (dims, datenum_to_datetime(grid(track["Time"]), "us")),
         })
