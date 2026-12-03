@@ -4,6 +4,8 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+- [Claude] Documentation trimmed (about 44 % shorter); the README lists the
+  differences from the MATLAB sampler.
 - [Claude] The model readers (`open_model`, `open_era5`, `open_jawara`,
   `open_jra3q`, `open_merra2`) accept the observations or a plan as
   `time_range`: the span of their valid times (`open_era5(obs)`).
