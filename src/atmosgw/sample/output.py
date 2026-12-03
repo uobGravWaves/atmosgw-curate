@@ -117,6 +117,7 @@ Change log
 2026/12/02 [Claude] nodes and extent_sigma default to the instrument's [sampling]
 2026/12/03 [Claude] nodes=None chooses counts within node_tolerance; recorded
 2026/12/03 [Claude] a sampling plan accepted in place of the observations
+2026/12/03 [Claude] from a plan: the plan's characterisation hash recorded
 """
 
 import json
@@ -197,6 +198,8 @@ def sample_model(obs, model, characterisation, *, route="direct",
     else:
         plan = given_plan
         _check_given_plan(plan, char, mode)
+        # the widths are the plan's: record the file the plan was made from
+        char = {**char, "sha256": plan.attrs.get("characterisation_sha256", "")}
     check_plan(plan)
     route_used = route
     matlab_options = {}
@@ -256,8 +259,9 @@ def _check_given_plan(plan, char, mode):
         raise ValueError(f"the characterisation file {char['id']!r} has changed since "
                          "the plan was made (SHA-256 differs): make the plan again.")
     rule = str(plan.attrs.get("line_of_sight_rule", ""))
-    arithmetic = "arithmetic" in rule
-    if mode == "matlab" and rule.startswith("track_offset") and not arithmetic:
+    # the longitude mean matters only where the track_offset rule set the azimuth
+    exempt = "arithmetic" in rule or "replaced" in rule
+    if mode == "matlab" and rule.startswith("track_offset") and not exempt:
         raise ValueError("mode='matlab' needs a plan made with "
                          "make_plan(..., lon_mean='arithmetic') for the track_offset "
                          "line-of-sight rule.")

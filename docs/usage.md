@@ -206,7 +206,7 @@ field = GriddedField(lon, lat, None, temperature, times,
 
 ## Saving plans and weight tables
 
-A plan (the geometry of the observations, about 16 MB for a day of HIRDLS) and a weight table (the weights for one plan on one grid) can be saved to netCDF-4 and loaded back exactly: every array of the loaded object equals the original bit for bit, so results computed from it are identical.
+A plan (the geometry of the observations; a 16 MB file for a day of HIRDLS) and a weight table (the weights for one plan on one grid; 151 MB for that day on ERA5 at (49, 7, 31)) can be saved to netCDF-4 and loaded back exactly: every array of the loaded object equals the original bit for bit and has its dtype, so results computed from it are identical. Attribute values come back equal but as netCDF stores them (a list as a NumPy array).
 
 ```python
 from atmosgw.sample import (apply_weights, build_weights, load_plan, load_weights,
@@ -225,7 +225,7 @@ table = load_weights("hirdls_20070101_era5_weights.nc")
 wind = apply_weights(table, open_era5(span, variable="u"))
 ```
 
-- A plan made by `make_plan` carries the observation variables the output keeps (geolocation, time, altitude, pressure and its flag and uncertainty, source indices, `dx`, as `observation_<name>`) and the observations' attributes, so `sample_model(plan, ...)` returns the same dataset as `sample_model(obs, ...)` with the observations that made it. The observations' other variables (the observed temperature, its flag) are not in the plan and not in the output. A plan without them (made by an older version, or with the `observation_` variables dropped) is refused.
+- A plan made by `make_plan` carries the observation variables the output keeps (geolocation, time, altitude, pressure and its flag and uncertainty, source indices, `dx`, as `observation_<name>`) and the observations' attributes, so `sample_model(plan, ...)` returns the same variables and values as `sample_model(obs, ...)` with the observations that made it. The observations' other variables (the observed temperature, its flag) and coordinates of other dimensions (e.g. `mode`) are not in the plan and not in the output, and the variables come in the plan's order; the attributes are rebuilt from JSON (a tuple becomes a list). The output records the characterisation hash the plan was made with. A plan without them (made by an older version, or with the `observation_` variables dropped) is refused.
 - With a plan, `characterisation` may be `None` (the plan's id is looked up, so it must be a file in `characterisations/` or a path); a characterisation that is given must have the plan's id and, when both are known, the same SHA-256. `mode="matlab"` needs a plan made with `lon_mean="arithmetic"` when the line of sight is `track_offset`.
 - A table file holds the table, a copy of its plan (checked against the table's recorded plan hash on load) and, for `time="linear"`, the second step's table. The checks of `apply_weights` are kept: the grid hash, the surface pressure for dependent rows on hybrid levels, and `plan=` if given.
 - The files have the attributes `file_format` (`sampling_plan_file` or `weight_table_file`) and `file_version`; a file of the other kind or another version is refused. Times are stored as int64 microseconds, booleans as uint8, sparse matrices as their CSR arrays, settings as JSON attributes; arrays are compressed (zlib, level 4). They are meant for reloading with this package, not as an exchange format.

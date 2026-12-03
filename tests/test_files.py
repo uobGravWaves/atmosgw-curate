@@ -29,6 +29,7 @@ from atmosgw.sample import (
     load_plan,
     load_weights,
     make_plan,
+    read_characterisation,
     sample_direct,
     sample_model,
     save_plan,
@@ -59,6 +60,39 @@ def assert_tables_equal(a, b):
     xr.testing.assert_identical(a.plan, b.plan)
 
 
+def assert_same_dtypes(a, b):
+    """Identical (xarray) and every variable of the same dtype, which
+    assert_identical does not check."""
+    xr.testing.assert_identical(a, b)
+    for name in a.variables:
+        assert a[name].dtype == b[name].dtype, name
+
+
+def test_nanosecond_times_strings_and_a_file_dimension_round_trip(tmp_path):
+    """Observations read back from a file have datetime64[ns] times; the list
+    of original files is a fixed-width string array on its own dimension.
+    The plan keeps both dtypes, and the output from the plan equals the output
+    from the observations; the recorded characterisation hash is the plan's."""
+    obs = make_obs(n_profiles=3, heights=np.array([30.0, 40.0, 50.0]))
+    obs["time"] = obs["time"].astype("datetime64[ns]")
+    obs["original_files"] = (("file",), np.array(["a_2007d001.he5", "b.he5"]))
+    hirdls = "HIRDLS-TEMPERATURE-gaussian/1"
+    plan = make_plan(obs, hirdls)
+    path = tmp_path / "plan.nc"
+    save_plan(plan, path)
+    loaded = load_plan(path)
+    assert_same_dtypes(plan, loaded)
+    assert loaded["observation_time"].dtype == np.dtype("datetime64[ns]")
+    model = synthetic_field([], background=lambda z: 250.0 - 0.5 * z)
+    from_obs = sample_model(obs, model, hirdls, nodes=(9, 5, 7))
+    assert_same_dtypes(from_obs, sample_model(loaded, model, None, nodes=(9, 5, 7)))
+    # a mapping with the same id (no file hash): the plan's hash is recorded
+    mapping = dict(read_characterisation(hirdls), sha256="")
+    out = sample_model(loaded, model, mapping, nodes=(9, 5, 7))
+    assert out.attrs["characterisation_sha256"] == plan.attrs["characterisation_sha256"]
+    assert out.attrs["characterisation_sha256"] != ""
+
+
 def test_a_plan_round_trips_exactly(tmp_path):
     obs = make_obs(n_profiles=5)
     obs["time"][2, 3] = np.datetime64("NaT", "us")  # an invalid measurement survives
@@ -66,9 +100,8 @@ def test_a_plan_round_trips_exactly(tmp_path):
     path = tmp_path / "plan.nc"
     save_plan(plan, path)
     loaded = load_plan(path)
-    xr.testing.assert_identical(plan, loaded)
-    assert loaded["time"].dtype == np.dtype("datetime64[us]")
-    assert loaded["valid"].dtype == bool and not loaded["valid"].values[2, 3]
+    assert_same_dtypes(plan, loaded)
+    assert not loaded["valid"].values[2, 3]
     field = global_field()
     a = sample_direct(plan, field, nodes=NODES)["temperature"]
     b = sample_direct(loaded, field, nodes=NODES)["temperature"]
@@ -84,7 +117,7 @@ def test_sample_model_from_a_saved_plan_equals_sampling_the_observations(tmp_pat
     plan = load_plan(path)
     from_obs = sample_model(obs, model, char, nodes=(9, 5, 7))
     from_plan = sample_model(plan, model, char, nodes=(9, 5, 7))
-    xr.testing.assert_identical(from_obs, from_plan)
+    assert_same_dtypes(from_obs, from_plan)
     # the characterisation may be left to the plan (found by its id: a file)
     hirdls = "HIRDLS-TEMPERATURE-gaussian/1"
     save_plan(make_plan(obs, hirdls), path)

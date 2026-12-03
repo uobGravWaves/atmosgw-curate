@@ -10,14 +10,16 @@ table, its plan and, for linear time, its second step; ``load_weights(path)``
 returns the table. A loaded table applies exactly as the original:
 ``apply_weights`` still checks the grid, the plan and the surface pressure.
 
-Every array round-trips bit for bit: floats and integers as stored, times as
-int64 microseconds (``datetime64[us]``; NaT kept), booleans as bytes, sparse
-matrices as their CSR arrays, a ``fixed_mask`` bit-packed. Dictionaries
-(settings, the node choice, the surface-pressure dependence hashes) are JSON.
-Files carry ``format`` ("sampling_plan_file" or "weight_table_file") and a
-version (``FILE_VERSION``); a file of another format or version is refused
-(ValueError), and a table whose stored plan no longer matches its recorded
-hash is refused. Numeric variables are zlib-compressed.
+Every array round-trips bit for bit and with its dtype: floats and integers as
+stored, times as int64 counts in their own unit (NaT kept), booleans as bytes,
+fixed-width strings as strings, sparse matrices as their CSR arrays, a
+``fixed_mask`` bit-packed. Dictionaries (settings, the node choice, the
+surface-pressure dependence hashes) are JSON. Attribute values come back as
+netCDF stores them (equal, but a list as a NumPy array and numbers as NumPy
+scalars). Files carry ``file_format`` ("sampling_plan_file" or
+"weight_table_file") and a version (``FILE_VERSION``); a file of another
+format or version is refused (ValueError), and so is a table whose stored plan
+no longer matches its recorded hash. Numeric variables are zlib-compressed.
 
 A plan made by ``make_plan`` carries the observation variables the sampled
 output keeps (``observation_*``), so ``sample_model`` can run from a loaded
@@ -48,6 +50,7 @@ Usage
 Change log
 ----------
 2026/12/03 [Claude] first version
+2026/12/03 [Claude] review: dtypes of times and strings kept; second step checked
 """
 
 import json
@@ -112,7 +115,12 @@ def load_weights(path):
                          "match the table's recorded plan hash (the file is damaged "
                          "or was edited).")
     if ds.attrs.get("has_after"):
-        table.after = _table_from(_read(path, "after"), plan)
+        after = _read(path, "after")
+        _check_file(after, "weight_table_part", path)
+        table.after = _table_from(after, plan)
+        if table.after.plan_hash != table.plan_hash:
+            raise ValueError(f"{path}: the second time step's table was built for "
+                             "another plan (the file is damaged or was edited).")
     return table
 
 
@@ -146,20 +154,22 @@ def _check_file(ds, kind, path):
 
 
 def _encode(ds):
-    """A copy of ``ds`` in types netCDF stores exactly (times as int64
-    microseconds, booleans as uint8), marked for ``_decode``."""
+    """A copy of ``ds`` in types netCDF stores exactly (times as int64 counts in
+    their own unit, booleans as uint8, fixed-width strings as strings), marked
+    with the original dtype for ``_decode``."""
     out = ds.copy()
     for name in list(out.variables):
         var = out[name]
         attrs = dict(var.attrs)
         if var.dtype.kind == "M":
-            values = np.asarray(var.values).astype("datetime64[us]").view(np.int64)
-            attrs[_DTYPE] = "datetime64[us]"
+            values = np.asarray(var.values).view(np.int64)
         elif var.dtype.kind == "b":
             values = np.asarray(var.values).astype(np.uint8)
-            attrs[_DTYPE] = "bool"
+        elif var.dtype.kind in "US":
+            values = np.asarray(var.values).astype(object)
         else:
             continue
+        attrs[_DTYPE] = str(var.dtype)
         out[name] = (var.dims, values, attrs)
     return out
 
@@ -173,10 +183,10 @@ def _decode(ds):
         if kind is None:
             continue
         attrs = {k: v for k, v in var.attrs.items() if k != _DTYPE}
-        if kind == "datetime64[us]":
-            values = np.asarray(var.values).astype(np.int64).view("datetime64[us]")
-        else:
-            values = np.asarray(var.values).astype(bool)
+        if kind.startswith("datetime64"):
+            values = np.asarray(var.values).astype(np.int64).view(kind)
+        else:  # bool, or fixed-width strings
+            values = np.asarray(var.values).astype(kind)
         out[name] = (var.dims, values, attrs)
     for key in ("file_format", "file_version"):
         out.attrs.pop(key, None)
