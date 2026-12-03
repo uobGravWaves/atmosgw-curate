@@ -151,4 +151,5 @@ def main(path, out_dir):
     (out_dir / "geos_summary.json").write_text(json.dumps(summary, indent=1))
 
 
-main(sys.argv[1], Path(sys.argv[2]))
+if __name__ == "__main__":
+    main(sys.argv[1], Path(sys.argv[2]))

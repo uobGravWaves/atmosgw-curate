@@ -45,7 +45,7 @@ source = "..."
 | `line_of_sight.rule` | `file_variable` (read the direction from the loader variable named in `variable`), `saber_los` (the pipeline computes the direction; no `variable`), or `track_offset` (bearing of the ground track minus `offset_degrees`, wrapped to [-180, 180]). |
 | `line_of_sight.offset_degrees` | Used only by `track_offset`; kept so the earlier rule can be selected. |
 | `sources` | One line per value: where it came from, and whether it was checked against a document or is UNVERIFIED. |
-| `sampling` (optional) | The sampler's default integration for this instrument: `nodes` (three odd counts: along, across, vertical), `extent_sigma` (the blob is cut at this many sigma) and `source`. Used when `nodes` / `extent_sigma` are not given; without the table the package defaults apply. The values in the files come from the stage 4 study (`docs/validation.md`). |
+| `sampling` (optional) | The sampler's default integration for this instrument: `nodes` (three odd counts: along, across, vertical; the starting counts of the automatic choice, which may refine them for a given model), `extent_sigma` (the blob is cut at this many sigma) and `source`. Used when `nodes` / `extent_sigma` are not given; without the table the package defaults apply. The values in the files come from the stage 4 study (`docs/validation.md`). |
 
 To edit a value: change it, update the matching `sources` entry (say what was checked and where), and bump the integer in `id`. Quotes below are copied from the documents named; where a quote was returned by a web-fetch summary rather than read directly from the PDF it is marked (T) and should be re-checked against the paper.
 

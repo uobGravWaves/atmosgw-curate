@@ -17,7 +17,9 @@ up to ``k_max`` is about ``eps`` (relative to the amplitude; at least 3).
 ``DEFAULT_EXTENT_SIGMA = 4.0``: the fallback for a characterisation without a
 ``[sampling]`` table. The instrument files carry their own defaults, chosen by
 the stage 4 sensitivity study (``docs/validation.md``): HIRDLS (49, 7, 31),
-SABER (49, 9, 31), MLS (49, 5, 121), all at 4 sigma.
+SABER (49, 9, 31), MLS (49, 5, 121), all at 4 sigma. These are the STARTING
+counts of the automatic choice (``autonodes``), which refines them for each
+call until the estimated error is within the tolerance.
 
 Science
 -------

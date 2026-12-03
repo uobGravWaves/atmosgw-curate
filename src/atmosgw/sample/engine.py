@@ -38,10 +38,13 @@ for the direct route; a ``GriddedField`` for the factored route (TypeError
 otherwise). Every route needs ``view_zenith_angle`` == 0 at every sampled
 measurement (limb geometry): oblique viewing is not implemented and raises
 NotImplementedError rather than being ignored. ``nodes``: (along, across,
-vertical) odd node counts; ``extent_sigma``: the blob is cut at +/- this many
-sigma. None (default): the instrument's values from its characterisation
-(``[sampling]``, carried by the plan), else ``DEFAULT_NODES`` and 4.0
-(``plan.sampling_settings``). ``time``: "nearest" or "linear".
+vertical) odd node counts, used as given; None or "auto" (default): chosen for
+this plan and field by ``autonodes.choose_nodes`` so that the estimated
+quadrature error is within ``node_tolerance`` ((rms, largest) in K, default
+(0.01, 0.1)), starting from the instrument's counts (characterisation
+``[sampling]``, carried by the plan; else ``DEFAULT_NODES``). ``extent_sigma``:
+the blob is cut at +/- this many sigma (None: the instrument's, else 4.0).
+``time``: "nearest" or "linear".
 
 ``memory_budget`` (bytes, default 1 GiB) bounds the incremental working memory
 (``budget``: what is counted, the shares, the constants). Batches of
@@ -146,12 +149,14 @@ Change log
 2026/12/02 [Claude] memory budget and block reads; column-dependent levels;
     linear time
 2026/12/02 [Claude] budgeted direct fallback and pair sums; linear time at f = 0, 1
+2026/12/03 [Claude] nodes=None/"auto": counts chosen from node_tolerance
 """
 
 import numpy as np
 import scipy.sparse as sp
 from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 
+from atmosgw.sample.autonodes import DEFAULT_TOLERANCE, resolve_nodes
 from atmosgw.sample.budget import (
     DEFAULT_MEMORY_BUDGET,
     P_BYTES,
@@ -161,7 +166,7 @@ from atmosgw.sample.budget import (
     too_big,
 )
 from atmosgw.sample.geometry import place_nodes
-from atmosgw.sample.plan import PLAN_DIMS, check_plan, plan_valid, sampling_settings
+from atmosgw.sample.plan import PLAN_DIMS, check_plan, plan_valid
 from atmosgw.sample.templates import group_by_template, make_template
 
 _FLAT_NAMES = ("latitude", "longitude", "pressure", "line_of_sight_azimuth",
@@ -182,18 +187,18 @@ class _TooBigError(Exception):
 
 def sample_direct(plan, field, *, nodes=None, extent_sigma=None,
                   time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET,
-                  batch_points=None):
+                  batch_points=None, node_tolerance=DEFAULT_TOLERANCE):
     """Sample a field over the blobs of a plan (see the module docstring)."""
     return _run(plan, field, "direct", nodes, extent_sigma, time, memory_budget,
-                batch_points)
+                batch_points, node_tolerance)
 
 
 def sample_factored(plan, field, *, nodes=None, extent_sigma=None,
                     time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET,
-                    batch_points=None):
+                    batch_points=None, node_tolerance=DEFAULT_TOLERANCE):
     """The factored route (see the module docstring)."""
     return _run(plan, field, "factored", nodes, extent_sigma, time, memory_budget,
-                batch_points)
+                batch_points, node_tolerance)
 
 
 def nearest_time_index(model_times, times):
@@ -404,13 +409,15 @@ def sample_steps(flat, index, step, field, route, nodes, extent_sigma,
 
 
 def _run(plan, field, route, nodes, extent_sigma, time, memory_budget,
-         batch_points):
+         batch_points, node_tolerance=DEFAULT_TOLERANCE):
     check_time(time)
-    nodes, extent_sigma = sampling_settings(plan, nodes, extent_sigma)
-    flat, shape = prepare_plan(plan)
-    index = np.flatnonzero(flat["valid"])
     if route == "factored":
         require_gridded(field, "the factored route")
+    nodes, extent_sigma, _ = resolve_nodes(plan, field, nodes, extent_sigma, time,
+                                           node_tolerance, memory_budget,
+                                           batch_points)
+    flat, shape = prepare_plan(plan)
+    index = np.flatnonzero(flat["valid"])
     result = run_flat(flat, index, field, route, nodes, extent_sigma, time,
                       memory_budget, batch_points)
     return {name: values.reshape(shape) for name, values in result.items()}

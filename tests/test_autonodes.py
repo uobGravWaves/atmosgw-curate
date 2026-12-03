@@ -1,0 +1,132 @@
+"""Automatic node counts (``autonodes.choose_nodes``, the default nodes=None).
+
+Known answer: a plane wave on an analytic field, whose exact blob response is
+the Gaussian one (``gaussian_response``; the 4 sigma truncation changes it by
+at most 1.1e-4 of the amplitude, ``docs/validation.md``). Starting from counts
+that are too small, the choice must refine them, and the TRUE error of the
+counts chosen (sampled minus exact) must be within the tolerance asked for.
+"""
+
+import json
+import warnings
+
+import numpy as np
+import pytest
+from builders import make_obs
+from test_routes import characterisation
+
+from atmosgw.sample import (
+    PlaneWave,
+    apply_weights,
+    autonodes,
+    build_weights,
+    choose_nodes,
+    gaussian_response,
+    make_plan,
+    sample_direct,
+    sample_factored,
+    sample_model,
+    synthetic_field,
+)
+from atmosgw.sample.fields.analytic import field_on_grid
+
+TOLERANCE = (0.01, 0.1)
+
+
+def wave_case(start=(9, 3, 5)):
+    obs = make_obs(n_profiles=12, heights=np.arange(25.0, 45.1, 2.5))
+    char = characterisation(vertical=3.0)
+    char["sampling"] = {"nodes": list(start), "extent_sigma": 4.0, "source": "test"}
+    lat0 = float(obs["latitude"].values[6, 0])
+    lon0 = float(obs["longitude"].values[6, 0])
+    azimuth = float(obs["ViewDirectionAtNominalAltitude"].values[0, 0])
+    a = np.deg2rad(azimuth + 30.0)
+    k, m = 2 * np.pi / 400.0, 2 * np.pi / 6.0
+    wave = PlaneWave(5.0, k * np.sin(a), k * np.cos(a), m, 0.2, lat0, lon0, 35.0)
+    return obs, char, wave, azimuth
+
+
+def test_counts_are_refined_until_the_true_error_is_within_the_tolerance():
+    obs, char, wave, azimuth = wave_case()
+    field = synthetic_field([wave], background=250.0)
+    plan = make_plan(obs, char)
+    nodes, report = choose_nodes(plan, field, tolerance=TOLERANCE)
+    print("chosen", nodes, "report", {k: report[k] for k in
+                                       ("start", "estimated_error", "subsample")})
+    assert report["converged"] and report["check_route"] == "direct"
+    assert all(n >= s for n, s in zip(nodes, report["start"]))  # never coarser
+    assert nodes != tuple(report["start"])  # the start was too small
+    # the true error of the chosen counts at the reference measurement
+    got = sample_direct(plan, field, nodes=nodes)
+    sigmas = [float(plan[f"sigma_{n}"].values[6, 4]) for n in
+              ("along", "across", "vertical")]
+    exact = 250.0 + gaussian_response(wave, *sigmas, azimuth) * 5.0 * np.cos(0.2)
+    assert abs(float(got["temperature"][6, 4]) - exact) < TOLERANCE[1] / 2
+    # and over the whole plan, against counts refined far beyond
+    fine = sample_direct(plan, field, nodes=tuple(4 * n - 3 for n in nodes))
+    d = got["temperature"] - fine["temperature"]
+    assert np.sqrt(np.nanmean(d * d)) < TOLERANCE[0]
+    assert np.nanmax(np.abs(d)) < TOLERANCE[1]
+
+
+def test_every_route_gets_the_same_counts_and_agrees():
+    obs, char, wave, _ = wave_case()
+    grid = field_on_grid(synthetic_field([wave], background=250.0),
+                         np.arange(-40.0, 0.01, 0.5), np.arange(30.0, 60.01, 0.5),
+                         np.geomspace(100.0, 0.1, 81))
+    plan = make_plan(obs, char)
+    nodes, report = choose_nodes(plan, grid)
+    assert report["check_route"] == "factored"
+    direct = sample_direct(plan, grid)  # automatic
+    factored = sample_factored(plan, grid)
+    table = build_weights(plan, grid)
+    assert table.settings["nodes"] == list(nodes)
+    assert table.settings["node_choice"]["converged"]
+    applied = apply_weights(table, grid)
+    explicit = sample_direct(plan, grid, nodes=nodes)
+    np.testing.assert_array_equal(direct["temperature"], explicit["temperature"])
+    for other in (factored, applied):
+        np.testing.assert_allclose(other["temperature"], direct["temperature"],
+                                   rtol=0, atol=1e-10)
+
+
+def test_given_counts_skip_the_check_and_are_recorded_as_given():
+    obs, char, wave, _ = wave_case()
+    field = synthetic_field([wave], background=250.0)
+    out = sample_model(obs, field, char, nodes=(9, 3, 5))
+    options = json.loads(out.attrs["options"])
+    assert options["nodes"] == [9, 3, 5] and options["node_choice"] == "given"
+    out = sample_model(obs, field, char)
+    options = json.loads(out.attrs["options"])
+    assert options["node_choice"]["start"] == [9, 3, 5]
+    assert options["nodes"] != [9, 3, 5] and options["node_choice"]["converged"]
+    with pytest.raises(ValueError, match="nodes is 'fine'"):
+        sample_direct(make_plan(obs, char), field, nodes="fine")
+    with pytest.raises(ValueError, match="tolerance"):
+        choose_nodes(make_plan(obs, char), field, tolerance=(0.0, 0.1))
+
+
+def test_the_cap_and_the_budget_stop_the_refinement_with_a_warning(monkeypatch):
+    obs, char, wave, _ = wave_case()
+    field = synthetic_field([wave], background=250.0)
+    plan = make_plan(obs, char)
+    monkeypatch.setattr(autonodes, "MAX_NODES", 9)
+    with pytest.warns(UserWarning, match="reached 9"):
+        nodes, report = choose_nodes(plan, field, tolerance=(1e-6, 1e-5))
+    assert not report["converged"] and max(nodes) <= 9
+
+
+def test_partly_supported_blobs_are_counted_but_do_not_choose_the_counts():
+    obs, char, wave, _ = wave_case(start=(33, 9, 31))
+    lon, lat = np.arange(-40.0, 0.01, 0.5), np.arange(30.0, 60.01, 0.5)
+    pressure = np.geomspace(100.0, 0.1, 81)
+    grid = field_on_grid(synthetic_field([wave], background=250.0), lon, lat, pressure)
+    values = np.asarray(grid._values).copy()
+    values[..., ::3, ::4] = np.nan  # holes under many blobs
+    holed = type(grid)(lon, lat, pressure, values)  # values in the order given
+    plan = make_plan(obs, char)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # no cap or budget warning
+        nodes, report = choose_nodes(plan, holed)
+    assert report["converged"]
+    assert report["estimated_error"]["partial"] > 0
