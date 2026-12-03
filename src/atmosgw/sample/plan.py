@@ -27,7 +27,12 @@ Attributes: ``format`` "sampling_plan", ``plan_version`` 1, ``instrument``,
 ``characterisation`` (the id), ``characterisation_sha256``,
 ``line_of_sight_rule``, ``built_from`` (JSON of the attributes of ``obs``) and,
 if the characterisation has a ``[sampling]`` table, ``nodes`` (three ints) and
-``extent_sigma``: the instrument's default integration.
+``extent_sigma``: the instrument's default integration. The plan also carries
+copies of the observation variables the sampled output keeps
+(``OBSERVATION_KEEP``, as ``observation_<name>``, unchanged) and the names of
+the observations' data variables (``observation_data_vars``, JSON), so that
+``sample_model`` can be run from a saved plan (``files.save_plan``) without
+the observations; ``observations_from_plan(plan)`` rebuilds them.
 
 ``sampling_settings(plan, nodes=None, extent_sigma=None)`` -> ``(nodes,
 extent_sigma)``: an argument that is given wins, then the plan's ``nodes`` and
@@ -87,6 +92,7 @@ Change log
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] lon_mean option (MATLAB's arithmetic longitude mean)
 2026/12/02 [Claude] per-instrument nodes and extent from [sampling]; sampling_settings
+2026/12/03 [Claude] the plan carries the observation variables the output keeps
 """
 
 import json
@@ -110,6 +116,11 @@ _UNITS = {"latitude": "degrees_north", "longitude": "degrees_east",
           "sigma_vertical": "km"}
 _PLAN_ATTRS = ("format", "plan_version", "instrument", "characterisation",
                "characterisation_sha256", "line_of_sight_rule", "built_from")
+# variables of the observations that stay true of the sampled data (the output
+# keeps them); the plan carries copies so that it can be sampled without them
+OBSERVATION_KEEP = ("latitude", "longitude", "time", "altitude", "pressure",
+                    "pressure_flag", "pressure_uncertainty", "source_profile",
+                    "source_file", "original_files", "dx")
 
 
 def make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular"):
@@ -169,7 +180,29 @@ def make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular")
     if "sampling" in char:
         plan.attrs["nodes"] = [int(n) for n in char["sampling"]["nodes"]]
         plan.attrs["extent_sigma"] = float(char["sampling"]["extent_sigma"])
+    for name in OBSERVATION_KEEP:
+        if name in obs.variables:
+            plan[f"observation_{name}"] = obs[name].copy(deep=True)
+    plan.attrs["observation_data_vars"] = json.dumps(list(obs.data_vars))
     return plan
+
+
+def observations_from_plan(plan):
+    """``(obs, dropped)``: the observations' variables a plan carries
+    (``observation_*``) as a "profile" Dataset with the observations'
+    attributes, and the names of the observations' other data variables (which
+    the sampled output lists as no longer present). ValueError for a plan made
+    without them."""
+    carried = [n for n in OBSERVATION_KEEP if f"observation_{n}" in plan.variables]
+    if "observation_data_vars" not in plan.attrs or not carried:
+        raise ValueError("this plan does not carry the observations' variables "
+                         "(made by an earlier version, or edited): sample it with "
+                         "the observations, or make the plan again.")
+    obs = xr.Dataset({n: plan[f"observation_{n}"].copy(deep=True) for n in carried},
+                     coords={d: plan[d] for d in PLAN_DIMS if d in plan.coords})
+    obs.attrs = json.loads(plan.attrs["built_from"])
+    names = json.loads(plan.attrs["observation_data_vars"])
+    return obs, [n for n in names if n not in carried]
 
 
 def sampling_settings(plan, nodes=None, extent_sigma=None):

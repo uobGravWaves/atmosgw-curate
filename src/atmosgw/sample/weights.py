@@ -116,6 +116,7 @@ Change log
 2026/12/02 [Claude] memory budget; column-dependent levels; linear time
 2026/12/02 [Claude] fixed-mask build within the budget; weights tested with != 0
 2026/12/03 [Claude] automatic node counts; settings["node_choice"]
+2026/12/03 [Claude] WeightTable.save (files.save_weights)
 """
 
 import hashlib
@@ -192,6 +193,12 @@ class WeightTable:
     time_before: object = dataclass_field(default=None, repr=False)
     time_after: object = dataclass_field(default=None, repr=False)
     time_fraction: object = dataclass_field(default=None, repr=False)
+
+    def save(self, path):
+        """Write the table to a netCDF4 file (``files.save_weights``; read it
+        back with ``load_weights``)."""
+        from atmosgw.sample.files import save_weights
+        save_weights(self, path)
 
     @property
     def counts(self):

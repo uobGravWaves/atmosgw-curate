@@ -11,6 +11,12 @@ goes into ``detrend`` and ``analyse_waves`` unchanged.
 
 - ``obs``: the observations' "profile" Dataset (``load_limb_sounders``): its
   geolocation, times and pressures say where and when to sample. Not altered.
+  Or a sampling plan (``make_plan``, or ``files.load_plan``), which carries the
+  observation variables the output keeps: the output is then the same as from
+  the observations. ``characterisation`` may be None for a plan (the plan's
+  own); if given it must be the one the plan was made with (same id and file).
+  The MATLAB mode with a track_offset rule needs a plan made with
+  ``lon_mean="arithmetic"``.
 - ``model``: a ``fields.base.Field`` (e.g. ``GriddedField``,
   ``synthetic_field``) or an ``xarray.Dataset`` with coordinates
   ``longitude``, ``latitude``, ``pressure`` (hPa), ``time`` and variable
@@ -110,6 +116,8 @@ Change log
 2026/12/02 [Claude] mode="matlab" (MATLAB-matching mode)
 2026/12/02 [Claude] nodes and extent_sigma default to the instrument's [sampling]
 2026/12/03 [Claude] nodes=None chooses counts within node_tolerance; recorded
+2026/12/03 [Claude] a sampling plan accepted in place of the observations
+2026/12/03 [Claude] from a plan: the plan's characterisation hash recorded
 """
 
 import json
@@ -128,7 +136,13 @@ from atmosgw.sample.characterisation import read_characterisation
 from atmosgw.sample.engine import sample_direct, sample_factored
 from atmosgw.sample.fields.base import Field
 from atmosgw.sample.fields.gridded import GriddedField
-from atmosgw.sample.plan import PLAN_DIMS, check_plan, make_plan
+from atmosgw.sample.plan import (
+    OBSERVATION_KEEP,
+    PLAN_DIMS,
+    check_plan,
+    make_plan,
+    observations_from_plan,
+)
 from atmosgw.sample.weights import apply_weights, build_weights
 
 # attributes of the observations' loading, which do not describe the sampled data
@@ -137,10 +151,8 @@ _OBSERVATION_ATTRS = ("source", "files_read", "files_not_found", "multiple_match
                       "files_without_data")
 ROUTES = ("direct", "factored", "table", "auto")
 MODES = ("default", "matlab")
-# variables of obs that stay true of the sampled data
-_KEEP = ("latitude", "longitude", "time", "altitude", "pressure", "pressure_flag",
-         "pressure_uncertainty", "source_profile", "source_file", "original_files",
-         "dx")
+# variables of obs that stay true of the sampled data (one list, in plan.py)
+_KEEP = OBSERVATION_KEEP
 
 try:
     __version__ = version("atmosgw-sample")
@@ -166,16 +178,28 @@ def sample_model(obs, model, characterisation, *, route="direct",
         raise ValueError(f"route is {route!r}; available: {', '.join(ROUTES)}.")
     if mode not in MODES:
         raise ValueError(f"mode is {mode!r}; available: {', '.join(MODES)}.")
+    given_plan = obs if obs.attrs.get("format") == "sampling_plan" else None
+    dropped = None
+    if given_plan is not None:
+        obs, dropped = observations_from_plan(given_plan)
     if str(obs.attrs.get("product", "")).lower() == "hlos_wind":
         raise ValueError("sample_model samples temperature; the observations are "
                          "an HLOS wind product.")
+    if characterisation is None and given_plan is not None:
+        characterisation = given_plan.attrs["characterisation"]
     char = read_characterisation(characterisation)
     field = model if isinstance(model, Field) else _field_from(model)
     if mode == "matlab" and not isinstance(field, GriddedField):
         raise TypeError("mode='matlab' needs a GriddedField (fixed pressure "
                         f"levels), not {type(field).__name__}.")
-    plan = make_plan(obs, char, lon_mean="arithmetic" if mode == "matlab"
-                     else "circular")
+    if given_plan is None:
+        plan = make_plan(obs, char, lon_mean="arithmetic" if mode == "matlab"
+                         else "circular")
+    else:
+        plan = given_plan
+        _check_given_plan(plan, char, mode)
+        # the widths are the plan's: record the file the plan was made from
+        char = {**char, "sha256": plan.attrs.get("characterisation_sha256", "")}
     check_plan(plan)
     route_used = route
     matlab_options = {}
@@ -217,10 +241,30 @@ def sample_model(obs, model, characterisation, *, route="direct",
                "measurements_sampled": int(plan["valid"].values.sum()),
                "observation_options": str(obs.attrs.get("options", ""))}
     return _assemble(obs, plan, sampled, field, char, options,
-                     instrument or char["instrument"])
+                     instrument or char["instrument"], dropped)
 
 
 # supporting functions
+
+
+def _check_given_plan(plan, char, mode):
+    """A plan given in place of the observations must have been made with this
+    characterisation (same id; same file, where both hashes are known) and, for
+    the MATLAB mode with the track_offset rule, MATLAB's longitude mean."""
+    if plan.attrs.get("characterisation") != char["id"]:
+        raise ValueError(f"the plan was made with characterisation "
+                         f"{plan.attrs.get('characterisation')!r}, not {char['id']!r}.")
+    stored = plan.attrs.get("characterisation_sha256", "")
+    if stored and char.get("sha256") and stored != char["sha256"]:
+        raise ValueError(f"the characterisation file {char['id']!r} has changed since "
+                         "the plan was made (SHA-256 differs): make the plan again.")
+    rule = str(plan.attrs.get("line_of_sight_rule", ""))
+    # the longitude mean matters only where the track_offset rule set the azimuth
+    exempt = "arithmetic" in rule or "replaced" in rule
+    if mode == "matlab" and rule.startswith("track_offset") and not exempt:
+        raise ValueError("mode='matlab' needs a plan made with "
+                         "make_plan(..., lon_mean='arithmetic') for the track_offset "
+                         "line-of-sight rule.")
 
 
 def _matlab_fine_grid(fine_grid, char):
@@ -279,10 +323,11 @@ def _field_from(model):
                     f"{type(model).__name__}.")
 
 
-def _assemble(obs, plan, sampled, field, char, options, instrument):
+def _assemble(obs, plan, sampled, field, char, options, instrument, dropped=None):
     keep = [n for n in obs.variables if n in _KEEP or n in obs.dims]
     out = obs.drop_vars([n for n in obs.variables if n not in keep])
-    dropped = [n for n in obs.data_vars if n not in keep]
+    if dropped is None:  # the observations' other data variables
+        dropped = [n for n in obs.data_vars if n not in keep]
     flags = {}
 
     def add(name, values, attrs, flagged=True):

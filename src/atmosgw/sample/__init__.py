@@ -36,6 +36,7 @@ from atmosgw.sample.fields import (
     open_model,
     synthetic_field,
 )
+from atmosgw.sample.files import load_plan, load_weights, save_plan, save_weights
 from atmosgw.sample.geometry import fwhm_to_sigma, place_nodes
 from atmosgw.sample.output import __version__, sample_model
 from atmosgw.sample.plan import check_plan, make_plan
@@ -54,7 +55,8 @@ __all__ = [
     "apply_weights", "as_matlab_model", "build_weights", "check_plan", "choose_nodes",
     "field_on_grid", "find_characterisation", "from_dataset", "fwhm_to_sigma",
     "gaussian_axis", "gaussian_response", "group_by_template", "linear_time_index",
-    "make_plan", "make_template", "mask_from_field", "matlab", "nearest_time_index",
+    "load_plan", "load_weights", "make_plan", "make_template", "mask_from_field",
+    "matlab", "nearest_time_index", "save_plan", "save_weights",
     "nodes_required", "open_era5", "open_jawara", "open_jra3q", "open_merra2",
     "open_model", "place_nodes", "read_characterisation", "sample_direct",
     "sample_factored", "sample_model", "synthetic_field", "widths_at",
