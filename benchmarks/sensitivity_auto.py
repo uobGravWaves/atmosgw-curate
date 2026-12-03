@@ -32,7 +32,7 @@ from builders import make_obs  # noqa: E402
 
 from atmosgw.sample import (  # noqa: E402
     GriddedField,
-    choose_nodes,
+    choose_fine_grid,
     make_plan,
     open_era5,
     sample_factored,
@@ -51,14 +51,14 @@ def true_error(got, base):
 
 def run(plan, field, base, **kw):
     t0 = time.time()
-    nodes, report = choose_nodes(plan, field, **kw)
+    fine_grid, report = choose_fine_grid(plan, field, **kw)
     choose = time.time() - t0
     t0 = time.time()
-    got = sample_factored(plan, field, nodes=nodes, **kw)["temperature"]
-    return {"nodes": list(nodes), "verified": report["verified_nodes"],
+    got = sample_factored(plan, field, fine_grid=fine_grid, **kw)["temperature"]
+    return {"fine_grid": list(fine_grid), "verified": report["verified_fine_grid"],
             "reduction_tests": len(report["coarsened"]),
             "confirmation": report["confirmation"],
-            "rounds": [r["nodes"] for r in report["rounds"]],
+            "rounds": [r["fine_grid"] for r in report["rounds"]],
             "estimated": report["estimated_error"], "true": true_error(got, base),
             "choose_seconds": choose, "run_seconds": time.time() - t0,
             "subsample": report["subsample"]}

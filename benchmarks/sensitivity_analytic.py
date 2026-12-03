@@ -89,10 +89,10 @@ def part_a():
                 worst = max(axis_error(s, n, k).max() for s in sig[axis])
                 if worst < TARGET / 3:
                     break
-            row[axis] = {"nodes": n, "worst_error": float(worst),
+            row[axis] = {"fine_grid": n, "worst_error": float(worst),
                          "sigma_km": [float(sig[axis].min()), float(sig[axis].max())]}
         result[instrument] = row
-        print(instrument, {a: row[a]["nodes"] for a in AXES},
+        print(instrument, {a: row[a]["fine_grid"] for a in AXES},
               {a: [round(v, 2) for v in row[a]["sigma_km"]] for a in AXES})
     # the extent alone: the truncation error at k = 0 is 0 (weights renormalised);
     # the largest over k of the error with a very fine spacing
@@ -109,7 +109,7 @@ def oblique_check(counts):
     for instrument, row in counts.items():
         if instrument == "extent_error":
             continue
-        nodes = tuple(row[a]["nodes"] for a in AXES)
+        fine_grid = tuple(row[a]["fine_grid"] for a in AXES)
         char = f"{instrument}-TEMPERATURE-gaussian/1"
         worst = 0.0
         for lam_h, lam_z, turn in ((100.0, 2.0, 30.0), (300.0, 6.0, 70.0),
@@ -123,13 +123,14 @@ def oblique_check(counts):
                 wave = PlaneWave(1.0, k * np.sin(a), k * np.cos(a), m, 0.3, 40.0,
                                  -20.0, z0)
                 plan = make_plan(obs, char, line_of_sight=[az])
-                got = sample_direct(plan, synthetic_field([wave]), nodes=nodes)
+                got = sample_direct(plan, synthetic_field([wave]), fine_grid=fine_grid)
                 level = [25.0, 40.0, 55.0].index(z0)
-                s = [float(plan[f"sigma_{n}"].values[0, level]) for n in AXES]
+                s = [float(plan[f"sigma_{n}"].values[0, level]) for n in "xyz"]
                 exact = gaussian_response(wave, *s, az) * np.cos(0.3)
                 worst = max(worst, abs(float(got["temperature"][0, level]) - exact))
-        out[instrument] = {"nodes": list(nodes), "worst_error": worst}
-        print(f"{instrument} {nodes}: worst |sampled - exact| / amplitude {worst:.2e}")
+        out[instrument] = {"fine_grid": list(fine_grid), "worst_error": worst}
+        print(f"{instrument} {fine_grid}: "
+              f"worst |sampled - exact| / amplitude {worst:.2e}")
     return out
 
 
@@ -157,13 +158,13 @@ def part_b():
                 wave = PlaneWave(1.0, k * np.sin(a), k * np.cos(a), m, 0.3, 40.0,
                                  -20.0, 40.0)
                 field = field_on_grid(synthetic_field([wave]), lon, lat, pressure)
-                ref = sample_factored(plan, field, nodes=reference)["temperature"]
+                ref = sample_factored(plan, field, fine_grid=reference)["temperature"]
                 for axis, counts in sweep.items():
                     for n in counts:
-                        nodes = list(reference)
-                        nodes[AXES.index(axis)] = n
+                        fine_grid = list(reference)
+                        fine_grid[AXES.index(axis)] = n
                         t = sample_factored(plan, field,
-                                            nodes=tuple(nodes))["temperature"]
+                                            fine_grid=tuple(fine_grid))["temperature"]
                         e = float(np.nanmax(np.abs(t - ref)))
                         errors[axis][n] = max(errors[axis].get(n, 0.0), e)
             result[f"{step} {instrument}"] = errors

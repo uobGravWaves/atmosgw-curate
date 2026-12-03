@@ -3,9 +3,9 @@ The direct and factored routes: sum the model over the nodes of every blob.
 
 Inputs and outputs
 ------------------
-``sample_direct(plan, field, *, nodes=None, extent_sigma=None,
+``sample_direct(plan, field, *, fine_grid=None, extent_sigma=None,
 time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET, batch_points=None,
-node_tolerance=(0.01, 0.1))`` and
+fine_grid_tolerance=(0.01, 0.1))`` and
 ``sample_factored`` (same arguments) return a dict of NumPy arrays on (profile,
 level):
 
@@ -14,7 +14,7 @@ level):
                                where the measurement is not sampled, has no
                                node with a value, or its centre has no
                                vertical support (see Science)
-``temperature_point``          float64; the field at the measurement centre,
+``temperature_simple``          float64; the field at the measurement centre,
                                NaN if unavailable
 ``on_grid_fraction``           float64; sum of weights of nodes geometrically
                                on the grid (NaN if not sampled)
@@ -38,12 +38,12 @@ later; NaN likewise).
 for the direct route; a ``GriddedField`` for the factored route (TypeError
 otherwise). Every route needs ``view_zenith_angle`` == 0 at every sampled
 measurement (limb geometry): oblique viewing is not implemented and raises
-NotImplementedError rather than being ignored. ``nodes``: (along, across,
+NotImplementedError rather than being ignored. ``fine_grid``: (along, across,
 vertical) odd node counts, used as given; None or "auto" (default): chosen for
-this plan and field by ``autonodes.choose_nodes`` so that the estimated
-quadrature error is within ``node_tolerance`` ((rms, largest) in K, default
+this plan and field by ``auto_fine_grid.choose_fine_grid`` so that the estimated
+quadrature error is within ``fine_grid_tolerance`` ((rms, largest) in K, default
 (0.01, 0.1)), starting from the instrument's counts (characterisation
-``[sampling]``, carried by the plan; else ``DEFAULT_NODES``). ``extent_sigma``:
+``[sampling]``, carried by the plan; else ``DEFAULT_FINE_GRID``). ``extent_sigma``:
 the blob is cut at +/- this many sigma (None: the instrument's, else 4.0).
 ``time``: "nearest" or "linear".
 
@@ -141,7 +141,7 @@ New and preliminary. AI-written (Claude); not yet reviewed line by line.
 Usage
 -----
 >>> from atmosgw.sample.engine import sample_direct  # doctest: +SKIP
->>> result = sample_direct(plan, field, nodes=(33, 9, 13))  # doctest: +SKIP
+>>> result = sample_direct(plan, field, fine_grid=(33, 9, 13))  # doctest: +SKIP
 
 Change log
 ----------
@@ -150,14 +150,15 @@ Change log
 2026/12/02 [Claude] memory budget and block reads; column-dependent levels;
     linear time
 2026/12/02 [Claude] budgeted direct fallback and pair sums; linear time at f = 0, 1
-2026/12/03 [Claude] nodes=None/"auto": counts chosen from node_tolerance
+2026/12/03 [Claude] fine_grid=None/"auto": counts chosen from fine_grid_tolerance
+2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 """
 
 import numpy as np
 import scipy.sparse as sp
 from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 
-from atmosgw.sample.autonodes import DEFAULT_TOLERANCE, resolve_nodes
+from atmosgw.sample.auto_fine_grid import DEFAULT_TOLERANCE, resolve_fine_grid
 from atmosgw.sample.budget import (
     DEFAULT_MEMORY_BUDGET,
     P_BYTES,
@@ -170,10 +171,10 @@ from atmosgw.sample.geometry import place_nodes
 from atmosgw.sample.plan import PLAN_DIMS, check_plan, plan_valid
 from atmosgw.sample.templates import group_by_template, make_template
 
-_FLAT_NAMES = ("latitude", "longitude", "pressure", "line_of_sight_azimuth",
-               "view_zenith_angle", "sigma_along", "sigma_across", "sigma_vertical",
+_FLAT_NAMES = ("latitude", "longitude", "pressure", "horizontal_viewing_angle",
+               "view_zenith_angle", "sigma_x", "sigma_y", "sigma_z",
                "time")
-_STEP_NAMES = ("temperature", "temperature_point", "on_grid_fraction",
+_STEP_NAMES = ("temperature", "temperature_simple", "on_grid_fraction",
                "valid_weight_fraction")
 TIMES = ("nearest", "linear")
 
@@ -186,20 +187,20 @@ class _TooBigError(Exception):
         self.what, self.size, self.share = what, size, share
 
 
-def sample_direct(plan, field, *, nodes=None, extent_sigma=None,
+def sample_direct(plan, field, *, fine_grid=None, extent_sigma=None,
                   time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET,
-                  batch_points=None, node_tolerance=DEFAULT_TOLERANCE):
+                  batch_points=None, fine_grid_tolerance=DEFAULT_TOLERANCE):
     """Sample a field over the blobs of a plan (see the module docstring)."""
-    return _run(plan, field, "direct", nodes, extent_sigma, time, memory_budget,
-                batch_points, node_tolerance)
+    return _run(plan, field, "direct", fine_grid, extent_sigma, time, memory_budget,
+                batch_points, fine_grid_tolerance)
 
 
-def sample_factored(plan, field, *, nodes=None, extent_sigma=None,
+def sample_factored(plan, field, *, fine_grid=None, extent_sigma=None,
                     time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET,
-                    batch_points=None, node_tolerance=DEFAULT_TOLERANCE):
+                    batch_points=None, fine_grid_tolerance=DEFAULT_TOLERANCE):
     """The factored route (see the module docstring)."""
-    return _run(plan, field, "factored", nodes, extent_sigma, time, memory_budget,
-                batch_points, node_tolerance)
+    return _run(plan, field, "factored", fine_grid, extent_sigma, time, memory_budget,
+                batch_points, fine_grid_tolerance)
 
 
 def nearest_time_index(model_times, times):
@@ -299,7 +300,7 @@ def blend_linear(first, second, fraction):
     only_first, only_second = fraction == 0, fraction == 1
     out = {}
     for name in _STEP_NAMES:
-        if name in ("temperature", "temperature_point"):
+        if name in ("temperature", "temperature_simple"):
             both = (1.0 - fraction) * first[name] + fraction * second[name]
         else:
             both = np.minimum(first[name], second[name])
@@ -308,7 +309,7 @@ def blend_linear(first, second, fraction):
     return out
 
 
-def run_flat(flat, index, field, route, nodes, extent_sigma, time,
+def run_flat(flat, index, field, route, fine_grid, extent_sigma, time,
              memory_budget, batch_points):
     """Sample the measurements ``index`` (flat positions) of a prepared plan;
     returns full-length 1-D result arrays (NaN elsewhere): the four of
@@ -319,7 +320,7 @@ def run_flat(flat, index, field, route, nodes, extent_sigma, time,
     obs_time = flat["time"][index]
     before, after, fraction = time_steps(field, obs_time, time)
     nat = np.datetime64("NaT", "us")
-    args = (field, route, nodes, extent_sigma, memory_budget, batch_points)
+    args = (field, route, fine_grid, extent_sigma, memory_budget, batch_points)
     first = sample_steps(flat, index, before, *args)
     result = {"model_time": np.full(n_all, nat, dtype="datetime64[us]"),
               "model_time_offset_seconds": np.full(n_all, np.nan)}
@@ -354,23 +355,23 @@ def linear_time_outputs(field, n_all, index, before, after, fraction):
             "model_time_fraction": f_all}
 
 
-def sample_steps(flat, index, step, field, route, nodes, extent_sigma,
+def sample_steps(flat, index, step, field, route, fine_grid, extent_sigma,
                  memory_budget, batch_points):
     """Sample the measurements ``index`` at the model time step ``step`` (an
     int array aligned with ``index``; -1: not sampled). Returns the four
     ``_STEP_NAMES`` arrays, full length, NaN where not sampled."""
     require_vertical_view(flat, index)
-    nodes = tuple(int(n) for n in nodes)
+    fine_grid = tuple(int(n) for n in fine_grid)
     shares = Shares(memory_budget)
     n_all = flat["valid"].size
     out = {name: np.full(n_all, np.nan) for name in _STEP_NAMES}
     lat0, lon0, p0, az = (flat[n][index] for n in
                           ("latitude", "longitude", "pressure",
-                           "line_of_sight_azimuth"))
+                           "horizontal_viewing_angle"))
     sigmas = np.stack([flat[n][index] for n in
-                       ("sigma_along", "sigma_across", "sigma_vertical")], axis=1)
+                       ("sigma_x", "sigma_y", "sigma_z")], axis=1)
     unique_sigmas, group = group_by_template(sigmas)
-    nx, ny, nz = nodes
+    nx, ny, nz = fine_grid
     nh = nx * ny
     column = bool(field.column_dependent)
     if route == "direct":
@@ -392,7 +393,7 @@ def sample_steps(flat, index, step, field, route, nodes, extent_sigma,
             in_step = step == t
             for g in np.unique(group[in_step]):
                 members = np.flatnonzero(in_step & (group == g))
-                template = make_template(*unique_sigmas[g], nodes=nodes,
+                template = make_template(*unique_sigmas[g], fine_grid=fine_grid,
                                          extent_sigma=extent_sigma)
 
                 def process(sel, template=template, time_index=time_index):
@@ -409,17 +410,18 @@ def sample_steps(flat, index, step, field, route, nodes, extent_sigma,
 # supporting functions: the routes
 
 
-def _run(plan, field, route, nodes, extent_sigma, time, memory_budget,
-         batch_points, node_tolerance=DEFAULT_TOLERANCE):
+def _run(plan, field, route, fine_grid, extent_sigma, time, memory_budget,
+         batch_points, fine_grid_tolerance=DEFAULT_TOLERANCE):
     check_time(time)
     if route == "factored":
         require_gridded(field, "the factored route")
-    nodes, extent_sigma, _ = resolve_nodes(plan, field, nodes, extent_sigma, time,
-                                           node_tolerance, memory_budget,
+    fine_grid, extent_sigma, _ = resolve_fine_grid(plan, field, fine_grid,
+                                           extent_sigma, time,
+                                           fine_grid_tolerance, memory_budget,
                                            batch_points)
     flat, shape = prepare_plan(plan)
     index = np.flatnonzero(flat["valid"])
-    result = run_flat(flat, index, field, route, nodes, extent_sigma, time,
+    result = run_flat(flat, index, field, route, fine_grid, extent_sigma, time,
                       memory_budget, batch_points)
     return {name: values.reshape(shape) for name, values in result.items()}
 
@@ -472,7 +474,7 @@ def _read(field, request, shares):
 def _nodes(template, lat0, lon0, p0, az):
     """Horizontal node positions (m, nh) and vertical node pressures (m, nz)."""
     m = lat0.size
-    nx, ny, nz = template.nodes
+    nx, ny, nz = template.fine_grid
     lat, lon = place_nodes(lat0[:, None, None], lon0[:, None, None],
                            az[:, None, None], template.x[None, :, None],
                            template.y[None, None, :])
@@ -488,7 +490,7 @@ def _direct_chunk(field, template, lat0, lon0, p0, az, time_index, shares):
     """One chunk of measurements that share a template: temperature, point
     value, on-grid and valid weight fractions (all (m,))."""
     m = lat0.size
-    nx, ny, nz = template.nodes
+    nx, ny, nz = template.fine_grid
     nh = nx * ny
     _check_work(direct_bytes(m, nh, nz), shares)
     lat, lon, pressure = _nodes(template, lat0, lon0, p0, az)
@@ -528,7 +530,7 @@ def _centre_rule(field, lon0, lat0, p0, time_index, block, temperature, on_fract
 
 def _factored_chunk(field, template, lat0, lon0, p0, az, time_index, shares):
     m = lat0.size
-    nx, ny, nz = template.nodes
+    nx, ny, nz = template.fine_grid
     used = factored_bytes(m, nx * ny, nz)
     _check_work(used, shares)
     stencils = node_stencils(field, template, lat0, lon0, p0, az)
@@ -575,7 +577,7 @@ def _factored_chunk_columns(field, template, lat0, lon0, p0, az, time_index, sha
     vertical node and no value under a weight is NaN; other measurements go to
     the direct route."""
     m = lat0.size
-    nx, ny, nz = template.nodes
+    nx, ny, nz = template.fine_grid
     nh = nx * ny
     _check_work(factored_bytes(m, nh, nz), shares)
     lat, lon, pressure = _nodes(template, lat0, lon0, p0, az)
@@ -627,7 +629,7 @@ def _direct_subset(field, template, lat0, lon0, p0, az, time_index, block, share
     like any batch: the factored batch was sized for the cheaper route. A run is
     halved on ``_TooBigError``; one measurement that does not fit raises it for
     the caller (which halves its own batch or names the budget)."""
-    nx, ny, nz = template.nodes
+    nx, ny, nz = template.fine_grid
     m = lat0.size
     temperature, valid = np.empty(m), np.empty(m)
     chunk = max(1, shares.work // direct_bytes(
@@ -653,7 +655,7 @@ def _direct_with_block(field, template, lat0, lon0, p0, az, time_index, block,
                        shares):
     """The direct route for a subset, using a block that covers it."""
     m = lat0.size
-    nx, ny, nz = template.nodes
+    nx, ny, nz = template.fine_grid
     _check_work(direct_bytes(m, nx * ny, nz), shares)
     lat, lon, pressure = _nodes(template, lat0, lon0, p0, az)
     if field.column_dependent:

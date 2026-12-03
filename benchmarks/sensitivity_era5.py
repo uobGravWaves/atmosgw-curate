@@ -51,13 +51,13 @@ def settings(check):
     out = [("reference", REFERENCE, EXTENT), ("default", (33, 9, 61), EXTENT)]
     for axis, counts in SWEEP.items():
         for n in counts:
-            nodes = list(REFERENCE)
-            nodes[("along", "across", "vertical").index(axis)] = n
-            out.append((f"{axis} {n}", tuple(nodes), EXTENT))
+            fine_grid = list(REFERENCE)
+            fine_grid[("along", "across", "vertical").index(axis)] = n
+            out.append((f"{axis} {n}", tuple(fine_grid), EXTENT))
     for extent in EXTENTS:  # the reference spacing, scaled counts (odd)
-        nodes = tuple(int(round((n - 1) * extent / EXTENT / 2)) * 2 + 1
+        fine_grid = tuple(int(round((n - 1) * extent / EXTENT / 2)) * 2 + 1
                       for n in REFERENCE)
-        out.append((f"extent {extent}", nodes, extent))
+        out.append((f"extent {extent}", fine_grid, extent))
     return out
 
 
@@ -82,23 +82,23 @@ def worker(instrument, day, out, check, target, budget_gib):
     field = open_era5(span)
     store = {"altitude": obs["altitude"].values, "pressure": plan["pressure"].values,
              "latitude": plan["latitude"].values, "valid": plan["valid"].values}
-    for name in ("sigma_along", "sigma_across", "sigma_vertical"):
+    for name in ("sigma_x", "sigma_y", "sigma_z"):
         store[name] = plan[name].values
     meta = {"instrument": instrument, "day": day, "stride": stride,
             "profiles": int(obs.sizes["profile"]),
             "measurements": int(plan["valid"].values.sum()), "runs": []}
     print(f"{instrument} {day}: stride {stride}, {meta['measurements']} measurements",
           flush=True)
-    for label, nodes, extent in settings(check):
+    for label, fine_grid, extent in settings(check):
         start = time.time()
-        result = sample_factored(plan, field, nodes=nodes, extent_sigma=extent,
+        result = sample_factored(plan, field, fine_grid=fine_grid, extent_sigma=extent,
                                  memory_budget=int(budget_gib * 2**30))
         seconds = time.time() - start
         for name in ("temperature", "valid_weight_fraction", "on_grid_fraction"):
             store[f"{label}/{name}"] = result[name]
-        meta["runs"].append({"label": label, "nodes": list(nodes), "extent": extent,
-                             "seconds": seconds})
-        print(f"  {instrument} {day} {label} {nodes} {extent}: {seconds:.0f} s",
+        meta["runs"].append({"label": label, "fine_grid": list(fine_grid),
+                             "extent": extent, "seconds": seconds})
+        print(f"  {instrument} {day} {label} {fine_grid} {extent}: {seconds:.0f} s",
               flush=True)
     meta["resident_peak_MB"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
     np.savez(out, **store)

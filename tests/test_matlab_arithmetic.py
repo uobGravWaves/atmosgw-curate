@@ -460,8 +460,8 @@ def test_plan_to_track_reproduces_the_fixtures_weights():
             return g
 
         want, sigma = {}, {}
-        for name, key in (("X", "sigma_along"), ("Y", "sigma_across"),
-                          ("Z", "sigma_vertical")):
+        for name, key in (("X", "sigma_x"), ("Y", "sigma_y"),
+                          ("Z", "sigma_z")):
             w = np.asarray(weight[name])
             want[name] = w
             valid = w[sel][~np.isnan(w[sel])]
@@ -475,7 +475,7 @@ def test_plan_to_track_reproduces_the_fixtures_weights():
             "longitude": (dims, grid(track["Lon"])),
             "pressure": (dims, grid(track["Prs"])),
             "altitude": (dims, grid(track["Alt"])),
-            "line_of_sight_azimuth": (dims, grid(track["ViewAngleH"])),
+            "horizontal_viewing_angle": (dims, grid(track["ViewAngleH"])),
             "view_zenith_angle": (dims, np.zeros(shape)),
             **{key: (dims, value) for key, value in sigma.items()},
             "time": (dims, datenum_to_datetime(grid(track["Time"]), "us")),

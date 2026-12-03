@@ -50,11 +50,11 @@ def plan_at(lat, lon, height, azimuth=30.0, **widths):
     return make_plan(obs, characterisation(**widths), line_of_sight=[azimuth])
 
 
-def template_of(plan, nodes):
+def template_of(plan, fine_grid):
     """The blob template of the plan's first measurement (extent 4 sigma)."""
-    sigmas = [float(plan[n][0, 0]) for n in ("sigma_along", "sigma_across",
-                                             "sigma_vertical")]
-    return make_template(*sigmas, nodes, 4.0)
+    sigmas = [float(plan[n][0, 0]) for n in ("sigma_x", "sigma_y",
+                                             "sigma_z")]
+    return make_template(*sigmas, fine_grid, 4.0)
 
 
 def linear_in_lon_field(lon, lat, pressure):
@@ -108,9 +108,9 @@ def test_constant_field_returns_the_constant_through_the_engine():
     lon, lat, p, values = small_grid(constant=250.0)
     field = GriddedField(lon, lat, p, values)
     plan = plan_at(52.0, 13.0, 40.0)
-    out = sample_direct(plan, field, nodes=(9, 5, 7))
+    out = sample_direct(plan, field, fine_grid=(9, 5, 7))
     assert abs(out["temperature"][0, 0] - 250.0) < CONST_TOL
-    assert abs(out["temperature_point"][0, 0] - 250.0) < CONST_TOL
+    assert abs(out["temperature_simple"][0, 0] - 250.0) < CONST_TOL
     assert abs(out["on_grid_fraction"][0, 0] - 1.0) < SUM_TOL
     assert abs(out["valid_weight_fraction"][0, 0] - 1.0) < SUM_TOL
 
@@ -147,7 +147,7 @@ def test_dateline_blob_is_sampled_all_round():
     field = GriddedField(lon, lat, p, values)
     for lon0 in (179.99, -179.99, 180.0):
         out = sample_direct(plan_at(30.0, lon0, 40.0, azimuth=90.0), field,
-                            nodes=(9, 5, 5))
+                            fine_grid=(9, 5, 5))
         assert abs(out["on_grid_fraction"][0, 0] - 1.0) < SUM_TOL
         assert abs(out["temperature"][0, 0] - 250.0) < CONST_TOL
 
@@ -158,15 +158,15 @@ def test_regional_grid_edge_gives_partial_support_and_renormalised_value():
     p = np.array([100.0, 1.0, 0.1])
     field = linear_in_lon_field(lon, lat, p)
     assert not field.periodic
-    nodes = (21, 9, 5)
+    fine_grid = (21, 9, 5)
     plan = plan_at(50.0, 19.0, 40.0, azimuth=90.0)  # long axis due east
-    out = sample_direct(plan, field, nodes=nodes, extent_sigma=4.0)
+    out = sample_direct(plan, field, fine_grid=fine_grid, extent_sigma=4.0)
     on_fraction = out["on_grid_fraction"][0, 0]
     assert 0.0 < on_fraction < 1.0
     assert abs(out["valid_weight_fraction"][0, 0] - on_fraction) < SUM_TOL
     # independent expectation: place the nodes, keep those on the grid, and
     # average the (exactly bilinear) field 200 + longitude with the weights
-    t = template_of(plan, nodes)
+    t = template_of(plan, fine_grid)
     lat_n, lon_n = place_nodes(50.0, 19.0, 90.0, t.x[:, None], t.y[None, :])
     on = (lon_n >= 0) & (lon_n <= 20) & (lat_n >= 40) & (lat_n <= 60)
     w = t.wx[:, None] * t.wy[None, :]  # (the vertical axis is wholly on the grid)
@@ -191,13 +191,13 @@ def test_nan_cell_drops_the_nodes_that_use_it():
     v, on = holed.evaluate(21.0, 50.0, 10.0)
     assert abs(v - 221.0) < 1e-12
     plan = plan_at(50.0, 20.0, 40.0, azimuth=90.0)
-    nodes = (9, 5, 5)
-    out = sample_direct(plan, holed, nodes=nodes)
+    fine_grid = (9, 5, 5)
+    out = sample_direct(plan, holed, fine_grid=fine_grid)
     assert out["valid_weight_fraction"][0, 0] < out["on_grid_fraction"][0, 0] - 1e-6
     assert np.isfinite(out["temperature"][0, 0])
     # the same nodes against scipy: its NaN propagation matches the rule for
     # nodes with non-zero weight on the NaN point
-    t = template_of(plan, nodes)
+    t = template_of(plan, fine_grid)
     lat_n, lon_n = place_nodes(50.0, 20.0, 90.0, t.x[:, None], t.y[None, :])
     z_c = float(pressure_to_height(plan["pressure"].values[0, 0]))
     p_n = height_to_pressure(z_c + t.z)
@@ -218,9 +218,9 @@ def test_zero_support_gives_nan_and_zero_fractions():
     lat = np.arange(40.0, 60.0 + 0.1, 1.0)
     p = np.array([100.0, 1.0, 0.1])
     field = linear_in_lon_field(lon, lat, p)
-    out = sample_direct(plan_at(50.0, 100.0, 40.0), field, nodes=(9, 5, 5))
+    out = sample_direct(plan_at(50.0, 100.0, 40.0), field, fine_grid=(9, 5, 5))
     assert np.isnan(out["temperature"][0, 0])
-    assert np.isnan(out["temperature_point"][0, 0])
+    assert np.isnan(out["temperature_simple"][0, 0])
     assert out["on_grid_fraction"][0, 0] == 0.0
     assert out["valid_weight_fraction"][0, 0] == 0.0
 
@@ -233,14 +233,14 @@ def test_centre_outside_the_vertical_range_has_no_value_though_blob_is_inside():
     # FWHM vertical blob (sigma 5 km), nodes below the centre are inside
     plan = plan_at(30.0, 10.0, float(pressure_to_height(0.9)), vertical=12.0)
     assert abs(plan["pressure"].values[0, 0] - 0.9) < 1e-9
-    out = sample_direct(plan, field, nodes=(5, 3, 9))
+    out = sample_direct(plan, field, fine_grid=(5, 3, 9))
     assert out["on_grid_fraction"][0, 0] > 0.3  # part of the blob is inside
     assert np.isnan(out["temperature"][0, 0])
-    assert np.isnan(out["temperature_point"][0, 0])
+    assert np.isnan(out["temperature_simple"][0, 0])
     assert out["valid_weight_fraction"][0, 0] == 0.0
     # the same blob centred inside the range has a value
     inside = plan_at(30.0, 10.0, float(pressure_to_height(1.5)), vertical=12.0)
-    assert abs(sample_direct(inside, field, nodes=(5, 3, 9))["temperature"][0, 0]
+    assert abs(sample_direct(inside, field, fine_grid=(5, 3, 9))["temperature"][0, 0]
                - 250.0) < CONST_TOL
 
 
@@ -267,7 +267,7 @@ def test_model_time_outputs():
     obs = make_obs(n_profiles=2, heights=np.array([40.0]))
     # profile 0 at t0 exactly half way (tie -> earlier, 250 K); profile 1 15 s later
     plan = make_plan(obs, characterisation(), line_of_sight=[0.0, 0.0])
-    out = sample_direct(plan, field, nodes=(5, 3, 3))
+    out = sample_direct(plan, field, fine_grid=(5, 3, 3))
     assert out["temperature"][0, 0] == pytest.approx(250.0, abs=CONST_TOL)
     assert out["temperature"][1, 0] == pytest.approx(260.0, abs=CONST_TOL)
     assert out["model_time"][0, 0] == times[0] and out["model_time"][1, 0] == times[1]
@@ -313,6 +313,6 @@ def test_analytic_field_on_a_fine_grid_is_close_to_the_analytic_sample():
     p = height_to_pressure(np.arange(25.0, 56.0, 1.0))
     grid = field_on_grid(exact, lon, lat, p)
     plan = plan_at(50.0, 10.0, 40.0, azimuth=75.0, vertical=3.0)
-    a = sample_direct(plan, exact, nodes=(15, 7, 9))["temperature"][0, 0]
-    b = sample_direct(plan, grid, nodes=(15, 7, 9))["temperature"][0, 0]
+    a = sample_direct(plan, exact, fine_grid=(15, 7, 9))["temperature"][0, 0]
+    b = sample_direct(plan, grid, fine_grid=(15, 7, 9))["temperature"][0, 0]
     assert abs(a - b) < 0.03

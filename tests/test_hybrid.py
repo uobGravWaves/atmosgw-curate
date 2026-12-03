@@ -117,14 +117,14 @@ def alternative(lon, lat, p, ps=PS):
     return float(np.interp(np.log(p), np.log(q), t))
 
 
-def blob_expected(plan, nodes, ps=PS):
+def blob_expected(plan, fine_grid, ps=PS):
     """Independent blob value of measurement (0, level 0): node loop with the
     closed form; returns (value, on_grid weight, valid weight)."""
-    sig = [float(plan[n][0, 0]) for n in ("sigma_along", "sigma_across",
-                                          "sigma_vertical")]
-    t = make_template(*sig, nodes, 4.0)
+    sig = [float(plan[n][0, 0]) for n in ("sigma_x", "sigma_y",
+                                          "sigma_z")]
+    t = make_template(*sig, fine_grid, 4.0)
     lat0, lon0 = (float(plan[n][0, 0]) for n in ("latitude", "longitude"))
-    az = float(plan["line_of_sight_azimuth"][0, 0])
+    az = float(plan["horizontal_viewing_angle"][0, 0])
     p0 = float(plan["pressure"][0, 0])
     z = pressure_to_height(p0) + t.z
     pn = height_to_pressure(z)
@@ -142,7 +142,7 @@ def blob_expected(plan, nodes, ps=PS):
 
 
 def routes(plan, field, **kw):
-    kw = {"nodes": NODES, **kw}
+    kw = {"fine_grid": NODES, **kw}
     direct = sample_direct(plan, field, **kw)
     factored = sample_factored(plan, field, **kw)
     table = build_weights(plan, field, **kw)
@@ -184,7 +184,7 @@ def test_blob_value_matches_the_closed_form_in_every_route():
     centre = closed_form(plan["longitude"].values[0, 0], plan["latitude"].values[0, 0],
                          float(plan["pressure"].values[0, 0]))
     for result in (direct, factored, applied):
-        assert abs(result["temperature_point"][0, 0] - centre) < 1e-9
+        assert abs(result["temperature_simple"][0, 0] - centre) < 1e-9
     assert table.counts["exception"] == 1  # b != 0 levels: a sparse, flagged row
     assert table.dependent[0]
 
@@ -237,7 +237,7 @@ def test_centre_supported_by_only_some_columns_has_no_value_in_every_route():
     direct, factored, applied, table = routes(plan, field)
     for result in (direct, factored, applied):
         assert np.isnan(result["temperature"]).all()
-        assert np.isnan(result["temperature_point"]).all()
+        assert np.isnan(result["temperature_simple"]).all()
         assert (result["valid_weight_fraction"] == 0).all()
         assert result["on_grid_fraction"][0, 0] > 0.9
     assert table.counts["unsupported"] == 1
@@ -271,23 +271,24 @@ def test_rows_on_fixed_levels_are_reusable_and_the_others_refuse_a_new_ps():
     # the same temperatures on other level pressures (the closed-form field
     # would give the same answer for any surface pressure, hiding the change)
     other = hybrid_field(other_ps, values=linear_values(PS))
-    table = build_weights(plan, field, nodes=NODES)
+    table = build_weights(plan, field, fine_grid=NODES)
     assert table.kind[0] == SEPARABLE and not table.dependent[0]
     assert table.kind[1] == EXCEPTION and table.dependent[1]
     # a table applied whole is refused on a different surface pressure ...
     with pytest.raises(ValueError, match="surface pressure"):
         apply_weights(table, other)
     # ... and accepted on the same one
-    assert_same(sample_direct(plan, field, nodes=NODES), apply_weights(table, field))
+    assert_same(sample_direct(plan, field, fine_grid=NODES),
+                apply_weights(table, field))
     # the separable row alone is reusable: it equals the direct route on another
     # surface pressure, which differs for the dependent measurement
     only_high = plan.isel(level=[0])
-    table_high = build_weights(only_high, field, nodes=NODES)
+    table_high = build_weights(only_high, field, fine_grid=NODES)
     assert not table_high.dependent.any()
-    assert_same(sample_direct(only_high, other, nodes=NODES),
+    assert_same(sample_direct(only_high, other, fine_grid=NODES),
                 apply_weights(table_high, other))
-    differ = abs(sample_direct(plan, field, nodes=NODES)["temperature"][0, 1]
-                 - sample_direct(plan, other, nodes=NODES)["temperature"][0, 1])
+    differ = abs(sample_direct(plan, field, fine_grid=NODES)["temperature"][0, 1]
+                 - sample_direct(plan, other, fine_grid=NODES)["temperature"][0, 1])
     print(f"the dependent measurement changes by {differ:.3f} K with the surface "
           "pressure")
     assert differ > 0.05  # so refusing it matters
@@ -305,10 +306,10 @@ def test_a_reused_row_on_another_time_step_with_different_surface_pressure():
                        vertical=HybridLevels(A, B, ps_a))
     two = GriddedField(LON, LAT, None, values, times,
                        vertical=HybridLevels(A, B, ps_b))
-    table = build_weights(plan, one, nodes=NODES)
+    table = build_weights(plan, one, fine_grid=NODES)
     assert not table.dependent.any() and table.counts["separable"] == 2
     assert table.step.tolist() == [0, 1]
-    assert_same(sample_direct(plan, two, nodes=NODES), apply_weights(table, two))
+    assert_same(sample_direct(plan, two, fine_grid=NODES), apply_weights(table, two))
 
 
 @pytest.mark.parametrize("where", ["everywhere", "under_the_blob"])
@@ -329,7 +330,7 @@ def test_a_missing_surface_pressure_leaves_the_b0_levels_in_every_route(where):
         ps[near] = np.nan
     values = linear_values(PS)  # the temperatures do not depend on ps
     field = hybrid_field(ps, values=values)
-    present = sample_direct(plan, hybrid_field(values=values), nodes=NODES)
+    present = sample_direct(plan, hybrid_field(values=values), fine_grid=NODES)
     direct, factored, applied, table = routes(plan, field)
     for result in (direct, factored, applied):
         assert_same(direct, result)
@@ -352,7 +353,7 @@ def test_a_missing_surface_pressure_leaves_the_b0_levels_in_every_route(where):
 def test_stored_pressure_and_storage_orders_give_the_hybrid_answers(make):
     reference = hybrid_field()
     plan = plan_at([28.0, 36.0, 22.0, 46.0], n=4, spacing=100.0)
-    expected = sample_direct(plan, reference, nodes=NODES)
+    expected = sample_direct(plan, reference, fine_grid=NODES)
     values, pres = linear_values(PS), column_pressure(PS)
     if make == "hybrid_reversed":  # levels stored from the surface upwards
         field = GriddedField(LON, LAT, None, values[::-1],
@@ -371,8 +372,9 @@ def test_stored_pressure_and_storage_orders_give_the_hybrid_answers(make):
                                                            "latitude")))
     for result in routes(plan, field)[:3]:
         assert_same(expected, result)
-    np.testing.assert_allclose(sample_direct(plan, field, nodes=NODES)["temperature"],
-                               expected["temperature"], rtol=0, atol=T_TOL)
+    np.testing.assert_allclose(
+        sample_direct(plan, field, fine_grid=NODES)["temperature"],
+        expected["temperature"], rtol=0, atol=T_TOL)
 
 
 def test_unsorted_level_pressures_in_a_column_are_refused():
@@ -414,7 +416,7 @@ def test_fixed_mask_and_nan_values_on_hybrid_levels_follow_the_node_level_rule()
     values = linear_values(PS)
     plan = plan_at([28.0, 33.0, 40.0], n=1)
     clean = hybrid_field(values=values)
-    base = sample_direct(plan, clean, nodes=NODES)
+    base = sample_direct(plan, clean, fine_grid=NODES)
     # a NaN in the column and level nearest the middle measurement's centre
     lat0, lon0 = (float(plan[n][0, 1]) for n in ("latitude", "longitude"))
     j, i = max(stencil_of(lon0, lat0), key=lambda s: s[2])[:2]
@@ -424,15 +426,15 @@ def test_fixed_mask_and_nan_values_on_hybrid_levels_follow_the_node_level_rule()
     holed_values[k, j, i] = np.nan
     holed = hybrid_field(values=holed_values)
     mask = ~np.isnan(holed_values.reshape(A.size, -1))
-    direct = sample_direct(plan, holed, nodes=NODES)
+    direct = sample_direct(plan, holed, fine_grid=NODES)
     assert direct["valid_weight_fraction"][0, 1] < 1.0 - 1e-6  # the cell cuts nodes
     assert abs(direct["temperature"][0, 1] - base["temperature"][0, 1]) > 1e-3
-    table = build_weights(plan, clean, nodes=NODES, fixed_mask=mask)
+    table = build_weights(plan, clean, fine_grid=NODES, fixed_mask=mask)
     # the mask wins over the finite field; a NaN not in the mask goes to the
     # direct route; both equal the direct route on the holed field
     assert_same(direct, apply_weights(table, clean))
     assert_same(direct, apply_weights(table, holed))
-    assert_same(direct, sample_factored(plan, holed, nodes=NODES))
+    assert_same(direct, sample_factored(plan, holed, fine_grid=NODES))
     assert (table.kind > 0).all() and table.counts["exception"] == 3
 
 
@@ -480,4 +482,4 @@ def test_lazy_reads_of_surface_pressure_and_pressure_count_in_the_budget(kind):
     # pressure or pressure counts in it)
     from atmosgw.sample import MemoryBudgetError
     with pytest.raises(MemoryBudgetError, match="memory_budget=3,000"):
-        sample_direct(plan, field, nodes=(3, 3, 3), memory_budget=3000)
+        sample_direct(plan, field, fine_grid=(3, 3, 3), memory_budget=3000)

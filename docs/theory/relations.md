@@ -21,7 +21,7 @@ The weighted mean of exp(i k x) over n evenly spaced nodes with spacing h and we
 
     h <= 2 pi / ( k + c / s ),    c = sqrt( 2 ln(1 / eps) ),
 
-and n is the smallest odd number with h = 2 e s / (n - 1) not above this, for nodes spanning +/- e s (`quadrature.nodes_required`; at least 3). Truncating the nodes at +/- e s changes the response by up to about the Gaussian tail mass 2 Q(e): 6.3e-5 for e = 4, 3.8e-8 for e = 5.5, 2e-9 for e = 6 (the weights are renormalised over the nodes kept, so the effect is of that order, not exactly that).
+and n is the smallest odd number with h = 2 e s / (n - 1) not above this, for nodes spanning +/- e s (`quadrature.fine_grid_required`; at least 3). Truncating the nodes at +/- e s changes the response by up to about the Gaussian tail mass 2 Q(e): 6.3e-5 for e = 4, 3.8e-8 for e = 5.5, 2e-9 for e = 6 (the weights are renormalised over the nodes kept, so the effect is of that order, not exactly that).
 
 - Assumptions: one axis at a time; weights not renormalised after the alias is counted; the bound is for the amplitude of a single wave of wavenumber at most k.
 - Status: new derivation. Checked numerically by `tests/test_templates.py::test_nodes_required_follows_the_bound` and `test_discretised_response_is_close_to_gaussian_where_helper_says`, and indirectly by the plane-wave tests of R1, which use node counts from the rule with eps = 1e-7 and e = 6 and find errors of 2e-8 or less.

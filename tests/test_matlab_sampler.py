@@ -50,7 +50,7 @@ def _measure(model, **kwargs):
                 angle_h=F32(37.0), angle_z=F32(0.0), weight_x=F32(63.7),
                 weight_y=F32(8.5), weight_z=F32(1.5))
     args.update(kwargs)
-    return sample_measurement(*args.values(), model, fine_grid=FINE)
+    return sample_measurement(*args.values(), model, fine_spacing=FINE)
 
 
 def _wave_field(wave, top_km=70.0):
@@ -93,7 +93,7 @@ def test_nan_handling_when_the_blob_leaves_the_model():
     assert 0.2 < float(inside["valid_weight"]) < 0.8
     out = sample_measurement(F32(30.0), F32(10.0), F32(-2.0), 730000.0, F32(37.0),
                              F32(0.0), F32(63.7), F32(8.5), F32(3.0), model,
-                             fine_grid=FINE, include_nans=False)
+                             fine_spacing=FINE, include_nans=False)
     assert np.isnan(out["T"]) and not np.isnan(out["TSimple"])  # NaN propagates
 
 
@@ -112,7 +112,7 @@ def test_kept_nodes_are_consistent_with_the_blob_and_the_cut():
     assert "nodes" not in nodes
     out = sample_measurement(F32(30.0), F32(10.0), F32(0.0), 730000.0, F32(37.0),
                              F32(0.0), F32(63.7), F32(8.5), F32(1.5),
-                             _constant_model(), fine_grid=FINE, keep_nodes=True)
+                             _constant_model(), fine_spacing=FINE, keep_nodes=True)
     n = out["nodes"]
     assert "Wfull" not in n  # the weights of the whole blob only if asked for
     assert out["n_nodes"] == n["kept"].size == n["W"].size == n["Lat"].size
@@ -120,7 +120,7 @@ def test_kept_nodes_are_consistent_with_the_blob_and_the_cut():
     assert abs(float(n["W"].astype(np.float64).sum()) - 1) < 1e-5
     n = sample_measurement(F32(30.0), F32(10.0), F32(0.0), 730000.0, F32(37.0),
                            F32(0.0), F32(63.7), F32(8.5), F32(1.5), _constant_model(),
-                           fine_grid=FINE, keep_nodes=True,
+                           fine_spacing=FINE, keep_nodes=True,
                            keep_full_weights=True)["nodes"]
     flat = n["Wfull"].reshape(-1, order="F")
     assert np.all(np.diff(flat[n["kept"]]) <= 0)  # ranked
@@ -138,17 +138,18 @@ def test_kept_node_storage_is_limited_by_the_total_number_of_values(monkeypatch)
     obs, plan, field = _plan_and_field()
     track, weight, _ = plan_to_track(plan)
     model = model_from_field(field)
-    one = sample_track(track, weight, model, fine_grid=FINE, indices=[3],
+    one = sample_track(track, weight, model, fine_spacing=FINE, indices=[3],
                        keep_nodes=True)
     stored = sum(np.size(v) for v in one["nodes"][3].values())
     assert stored > 1000
     monkeypatch.setattr(ml, "MAX_KEPT_VALUES", int(2.5 * stored))
-    sample_track(track, weight, model, fine_grid=FINE, indices=[3, 4], keep_nodes=True)
+    sample_track(track, weight, model, fine_spacing=FINE, indices=[3, 4],
+                 keep_nodes=True)
     with pytest.raises(ValueError, match="stored .* values after"):
-        sample_track(track, weight, model, fine_grid=FINE, indices=[3, 4, 5, 6],
+        sample_track(track, weight, model, fine_spacing=FINE, indices=[3, 4, 5, 6],
                      keep_nodes=True)
     # without keep_nodes there is no limit on the number of measurements
-    sample_track(track, weight, model, fine_grid=FINE, indices=[3, 4, 5, 6])
+    sample_track(track, weight, model, fine_spacing=FINE, indices=[3, 4, 5, 6])
     assert not hasattr(ml, "MAX_KEEP_NODES")
 
 
@@ -179,7 +180,7 @@ def test_height_measure_weights_the_nodes_by_the_height_they_cover():
     model = _constant_model()
     a = sample_measurement(F32(30.0), F32(10.0), F32(0.0), 730000.0, F32(37.0),
                            F32(0.0), F32(63.7), F32(8.5), F32(1.5), model,
-                           fine_grid=FINE, vertical_measure="height")
+                           fine_spacing=FINE, vertical_measure="height")
     assert abs(float(a["T"]) - 250.0) < 1e-3  # a constant field is still a constant
 
 
@@ -219,7 +220,7 @@ def test_plan_to_track_follows_the_matlab_track_conventions():
     assert set(weight["Format"]) == {"gaussian"}
     np.testing.assert_array_equal(track["ViewAngleZ"], 0)
     np.testing.assert_allclose(track["ViewAngleH"][:nlev],
-                               plan["line_of_sight_azimuth"].values[0], atol=1e-5)
+                               plan["horizontal_viewing_angle"].values[0], atol=1e-5)
 
 
 def test_plan_to_track_wraps_longitude_and_screens_bad_values_like_the_generator():
@@ -239,7 +240,7 @@ def test_sample_track_reshapes_like_the_reconstructor_and_restricts_to_indices()
     obs, plan, field = _plan_and_field()
     track, weight, recon = plan_to_track(plan)
     model = model_from_field(field)
-    full = sample_track(track, weight, model, fine_grid=FINE, recon=recon)
+    full = sample_track(track, weight, model, fine_spacing=FINE, recon=recon)
     nprof, nlev = plan.sizes["profile"], plan.sizes["level"]
     assert full["status"].dtype == np.int8 and np.all(full["status"] == 0)
     assert full["T"].dtype == np.float64 and full["elapsed_seconds"] > 0
@@ -248,12 +249,12 @@ def test_sample_track_reshapes_like_the_reconstructor_and_restricts_to_indices()
     np.testing.assert_array_equal(grid, full["T"].reshape(nprof, nlev).T)
     assert "ViewAngleH" not in full["reconstructed"]
     assert full["reconstructed"]["Time"].dtype == np.float64
-    subset = sample_track(track, weight, model, fine_grid=FINE, indices=[3, 7])
+    subset = sample_track(track, weight, model, fine_spacing=FINE, indices=[3, 7])
     assert np.isnan(subset["T"][0]) and subset["status"][0] == 1
     np.testing.assert_array_equal(subset["T"][[3, 7]], full["T"][[3, 7]])
     # the whole read_track-style dict can be passed as the track
     both = sample_track({"Track": track, "Weight": weight, "Recon": recon}, None,
-                        model, fine_grid="HIRDLS", indices=[3])
+                        model, fine_spacing="HIRDLS", indices=[3])
     assert both["T"][3] == full["T"][3]
 
 
@@ -263,44 +264,44 @@ def test_sample_track_refuses_oblique_views_and_other_weight_formats():
     model = model_from_field(field)
     oblique = dict(track, ViewAngleZ=np.full_like(track["ViewAngleZ"], 5.0))
     with pytest.raises(NotImplementedError, match="ViewAngleZ"):
-        sample_track(oblique, weight, model, fine_grid=FINE)
+        sample_track(oblique, weight, model, fine_spacing=FINE)
     other = dict(weight, Format=np.array(["specified_2d_x"] * weight["X"].size))
     with pytest.raises(NotImplementedError, match="gaussian"):
-        sample_track(track, other, model, fine_grid=FINE)
-    with pytest.raises(ValueError, match="fine_grid"):
-        sample_track(track, weight, model, fine_grid="nonsense")
+        sample_track(track, other, model, fine_spacing=FINE)
+    with pytest.raises(ValueError, match="fine_spacing"):
+        sample_track(track, weight, model, fine_spacing="nonsense")
     with pytest.raises(TypeError):
-        sample_track(track, weight, None, fine_grid=FINE)
+        sample_track(track, weight, None, fine_spacing=FINE)
 
 
 # sample_model
 
 
 def test_default_fine_grid_of_hirdls_and_saber_is_the_two_km_entry():
-    from atmosgw.sample.output import _matlab_fine_grid
+    from atmosgw.sample.output import _matlab_fine_spacing
 
     # MATLAB's entry for tracks NAMED HIRDLS or SABER; the merged-limb generator and
     # both large references use limb_regions, (10, 0.5, 1/80), which must be asked for
     for name in ("HIRDLS", "SABER"):
-        assert _matlab_fine_grid(None, {"instrument": name}) == (10.0, 2.0, 1 / 80)
-    assert _matlab_fine_grid("limb_regions", {"instrument": "HIRDLS"}) == (
+        assert _matlab_fine_spacing(None, {"instrument": name}) == (10.0, 2.0, 1 / 80)
+    assert _matlab_fine_spacing("limb_regions", {"instrument": "HIRDLS"}) == (
         10.0, 0.5, 1 / 80)
-    with pytest.raises(ValueError, match="fine_grid"):
-        _matlab_fine_grid(None, {"instrument": "MLS"})
+    with pytest.raises(ValueError, match="fine_spacing"):
+        _matlab_fine_spacing(None, {"instrument": "MLS"})
 
 
 def test_sample_model_matlab_mode_output_and_options():
     obs, plan, field = _plan_and_field()
-    out = sample_model(obs, field, SCALAR, mode="matlab", fine_grid=FINE)
+    out = sample_model(obs, field, SCALAR, mode="matlab", fine_spacing=FINE)
     validate(out, "profile")
     options = json.loads(out.attrs["options"])
     assert options["mode"] == "matlab" and options["route_used"] == "matlab"
-    assert options["fine_grid"] == list(FINE) and options["blob_scale"] == 3.0
+    assert options["fine_spacing"] == list(FINE) and options["blob_scale"] == 3.0
     # only the settings this mode used (not the default mode's nodes, extent, ...)
-    assert not {"nodes", "extent_sigma", "time", "route"} & set(options)
+    assert not {"fine_grid", "extent_sigma", "time", "route"} & set(options)
     assert options["min_signal"] == 0.97
     default = json.loads(sample_model(obs, field, SCALAR).attrs["options"])
-    assert {"nodes", "extent_sigma", "time", "route"} <= set(default)
+    assert {"fine_grid", "extent_sigma", "time", "route"} <= set(default)
     assert "arithmetic longitude mean" in options["line_of_sight_rule"] or (
         "file_variable" in options["line_of_sight_rule"])
     assert out["temperature"].dtype == np.float32
@@ -315,8 +316,8 @@ def test_sample_model_matlab_mode_needs_a_gridded_field_and_a_fine_grid():
     analytic = synthetic_field([PlaneWave(1.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 40.0)],
                                background=250.0)
     with pytest.raises(TypeError, match="GriddedField"):
-        sample_model(obs, analytic, SCALAR, mode="matlab", fine_grid=FINE)
-    with pytest.raises(ValueError, match="fine_grid"):
+        sample_model(obs, analytic, SCALAR, mode="matlab", fine_spacing=FINE)
+    with pytest.raises(ValueError, match="fine_spacing"):
         sample_model(obs, field, SCALAR, mode="matlab")  # TESTSCALAR is not listed
     with pytest.raises(ValueError, match="mode"):
         sample_model(obs, field, SCALAR, mode="other")
@@ -335,7 +336,7 @@ def test_model_time_step_choice_matches_the_default_route():
     values = values.reshape(3, base.pressure.size, base.latitude.size,
                             base.longitude.size)
     field = type(base)(base.longitude, base.latitude, base.pressure, values, times)
-    matlab = sample_model(obs, field, SCALAR, mode="matlab", fine_grid=FINE)
+    matlab = sample_model(obs, field, SCALAR, mode="matlab", fine_spacing=FINE)
     default = sample_model(obs, field, SCALAR)
     np.testing.assert_array_equal(matlab["model_time"].values,
                                   default["model_time"].values)
@@ -370,15 +371,15 @@ def test_matching_mode_agrees_with_the_default_route():
         for los in (0.0, 37.0, 120.0):
             obs = make_obs(n_profiles=5, heights=np.arange(25.0, 56.0, 5.0),
                            los_value=los)
-            matlab = sample_model(obs, field, SCALAR, mode="matlab", fine_grid=FINE)
+            matlab = sample_model(obs, field, SCALAR, mode="matlab", fine_spacing=FINE)
             default = sample_model(obs, field, SCALAR)
             got = matlab["temperature"].values.astype(float)
             want = default["temperature"].values.astype(float)
             assert np.array_equal(np.isnan(got), np.isnan(want))
             assert np.all(np.abs(got - want) <= 0.02 * wave.amplitude + 3e-3)
             # the point values differ only by float32 interpolation (1e-3 K)
-            np.testing.assert_allclose(matlab["temperature_point"].values,
-                                       default["temperature_point"].values,
+            np.testing.assert_allclose(matlab["temperature_simple"].values,
+                                       default["temperature_simple"].values,
                                        rtol=0, atol=1e-3)
 
 
@@ -401,11 +402,11 @@ def test_arithmetic_longitude_mean_reproduces_the_matlab_fault():
     expected[1:] = azimuth(lat[:-1], mean_lon[:-1], lat[1:], mean_lon[1:])
     expected[:2] = expected[2]
     expected = (expected - 90.0 + 180) % 360 - 180
-    got = arithmetic["line_of_sight_azimuth"].values[:, 0]
+    got = arithmetic["horizontal_viewing_angle"].values[:, 0]
     # the wrapped values are compared as angles (tolerance 1e-6 degree: the
     # same formulas)
     assert np.all(np.abs((got - expected + 180) % 360 - 180) < 1e-6)
-    assert np.abs(circular["line_of_sight_azimuth"].values[2, 0]) < 1.0
+    assert np.abs(circular["horizontal_viewing_angle"].values[2, 0]) < 1.0
     assert abs(got[2]) > 20.0  # the fault: tens of degrees off
     with pytest.raises(ValueError, match="lon_mean"):
         make_plan(obs, DATA / "test-track.toml", lon_mean="median")

@@ -9,7 +9,7 @@ and not the other. Real files are read lazily; threads are capped at 4 and the
 address space at 8 GiB before numpy is imported.
 
     python era5_surface_pressure_difference.py [--day 2007-01-01] [--stride 20]
-        [--heights 5:0.5:60] [--nodes 33,9,61]
+        [--heights 5:0.5:60] [--fine-grid 33,9,61]
 """
 
 import argparse
@@ -40,9 +40,9 @@ def main():
     parser.add_argument("--day", default="2007-01-01")
     parser.add_argument("--stride", type=int, default=20)
     parser.add_argument("--heights", default=None, help="start:step:stop in km")
-    parser.add_argument("--nodes", default="33,9,61")
+    parser.add_argument("--fine-grid", default="33,9,61")
     args = parser.parse_args()
-    nodes = tuple(int(n) for n in args.nodes.split(","))
+    fine_grid = tuple(int(n) for n in args.fine_grid.split(","))
     kwargs = {"additional_vars": ["ViewDirectionAtNominalAltitude"]}
     if args.heights:
         a, s, b = (float(x) for x in args.heights.split(":"))
@@ -56,12 +56,12 @@ def main():
     for label, option in (("real", "file"), ("fixed", "matlab")):
         field = open_era5(span, surface_pressure=option)
         out = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/1", route="auto",
-                           nodes=nodes)
+                           fine_grid=fine_grid)
         result[label] = out["temperature"].values.astype(np.float64)
     alt = obs["altitude"].values
     real, fixed = result["real"], result["fixed"]
     report = {"day": args.day, "profiles": int(obs.sizes["profile"]),
-              "levels": int(obs.sizes["level"]), "nodes": list(nodes),
+              "levels": int(obs.sizes["level"]), "fine_grid": list(fine_grid),
               "altitude_range_km": [float(np.nanmin(alt)), float(np.nanmax(alt))],
               "bands": {}}
     for low, high in BANDS:

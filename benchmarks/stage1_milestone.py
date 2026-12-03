@@ -272,8 +272,8 @@ def oblique_wave(plan, report, n_sample=2000, seed=7):
         wave = PlaneWave(1.0, kx, ky, m, phase, lat0, lon0, z0)
         sampled[n] = sample_direct(mini, synthetic_field([wave]))["temperature"][0, 0]
         sx, sy, sz = (float(mini[s].values[0, 0]) for s in
-                      ("sigma_along", "sigma_across", "sigma_vertical"))
-        az = float(mini["line_of_sight_azimuth"].values[0, 0])
+                      ("sigma_x", "sigma_y", "sigma_z"))
+        az = float(mini["horizontal_viewing_angle"].values[0, 0])
         c = np.cos(phase)
         predicted[n] = gaussian_response(wave, sx, sy, sz, az) * c
         mirrored[n] = gaussian_response(wave, sx, sy, sz, -az) * c
@@ -332,7 +332,7 @@ def pipeline(obs, char, longitude, report, every=10):
     validate(sampled, "profile")
     control = sampled.copy()
     control["temperature"] = (control["temperature"].dims,
-                              control["temperature_point"].values,
+                              control["temperature_simple"].values,
                               control["temperature"].attrs)
     start = time.perf_counter()
     with warnings.catch_warnings():

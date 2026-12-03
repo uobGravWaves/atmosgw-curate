@@ -81,7 +81,7 @@ def test_time_indices():
 def test_linear_time_is_the_blend_of_two_single_step_samplings_in_every_route():
     field, values, p = stepped_field()
     plan = plan_for((45.0, -10.0), n=4, bearing=50.0)
-    kw = {"nodes": NODES, "time": "linear"}
+    kw = {"fine_grid": NODES, "time": "linear"}
     direct = sample_direct(plan, field, **kw)
     factored = sample_factored(plan, field, **kw)
     table = build_weights(plan, field, **kw)
@@ -92,10 +92,11 @@ def test_linear_time_is_the_blend_of_two_single_step_samplings_in_every_route():
     b, a, f = linear_time_index(TIMES, obs)
     assert b.tolist() == [0, 0, 1, 1] and a.tolist() == [1, 1, 2, 2]
     np.testing.assert_allclose(f, [60 / 90, 75 / 90, 0.0, 15 / 70], rtol=1e-15)
-    ref0, ref1, ref2 = (sample_direct(plan, single_step(values, p, step), nodes=NODES)
-                        for step in range(3))
+    ref0, ref1, ref2 = (
+        sample_direct(plan, single_step(values, p, step), fine_grid=NODES)
+        for step in range(3))
     for result in (direct, factored, applied):
-        for name in ("temperature", "temperature_point"):
+        for name in ("temperature", "temperature_simple"):
             for profile in range(4):
                 lo, hi = (ref0, ref1) if b[profile] == 0 else (ref1, ref2)
                 expected = blend(lo[name][profile], hi[name][profile], f[profile])
@@ -120,7 +121,7 @@ def test_linear_time_is_the_blend_of_two_single_step_samplings_in_every_route():
 
 
 def assert_same_linear(a, b):
-    for key in ("temperature", "temperature_point"):
+    for key in ("temperature", "temperature_simple"):
         np.testing.assert_allclose(a[key], b[key], rtol=0, atol=1e-10, equal_nan=True)
     for key in ("model_time_before", "model_time_after"):
         assert np.array_equal(a[key].astype(np.int64), b[key].astype(np.int64))
@@ -139,10 +140,10 @@ def test_outside_the_model_span_linear_has_no_value_and_nearest_keeps_the_step()
     from atmosgw.sample import make_plan
     plan = make_plan(obs, characterisation(), line_of_sight=[0.0, 37.0, 90.0, 227.0])
     # observation times: T0 - 120 s, T0 (inside), T0 + 160 s, T0 + 200 s
-    lin = sample_direct(plan, field, nodes=NODES, time="linear")
-    near = sample_direct(plan, field, nodes=NODES, time="nearest")
+    lin = sample_direct(plan, field, fine_grid=NODES, time="linear")
+    near = sample_direct(plan, field, fine_grid=NODES, time="nearest")
     assert np.isnan(lin["temperature"][[0, 2, 3]]).all()
-    assert np.isnan(lin["temperature_point"][[0, 2, 3]]).all()
+    assert np.isnan(lin["temperature_simple"][[0, 2, 3]]).all()
     assert np.isnan(lin["on_grid_fraction"][[0, 2, 3]]).all()
     assert np.isfinite(lin["temperature"][1]).all()
     assert np.isnat(lin["model_time_before"][[0, 2, 3]]).all()
@@ -154,8 +155,8 @@ def test_outside_the_model_span_linear_has_no_value_and_nearest_keeps_the_step()
     assert near["model_time_offset_seconds"][0, 0] == -60 + 120.0
     assert "model_time_before" not in near
     # every route agrees about the outside
-    for result in (sample_factored(plan, field, nodes=NODES, time="linear"),
-                   apply_weights(build_weights(plan, field, nodes=NODES,
+    for result in (sample_factored(plan, field, fine_grid=NODES, time="linear"),
+                   apply_weights(build_weights(plan, field, fine_grid=NODES,
                                                time="linear"), field)):
         assert np.isnan(result["temperature"][[0, 2, 3]]).all()
         assert_same_linear(lin, result)
@@ -167,13 +168,13 @@ def test_either_step_without_a_value_leaves_no_value():
     holed[0] = np.nan  # the earlier step of profiles 0 and 1 has no data
     other = GriddedField(field.longitude, field.latitude, p, holed, TIMES)
     plan = plan_for((45.0, -10.0), n=2, bearing=50.0)
-    lin = sample_direct(plan, other, nodes=NODES, time="linear")
+    lin = sample_direct(plan, other, fine_grid=NODES, time="linear")
     assert np.isnan(lin["temperature"]).all()
     assert (lin["valid_weight_fraction"] == 0).all()
     # nearest: both profiles are nearer step 1 (30 s away, against 60 s)
-    near = sample_direct(plan, other, nodes=NODES)
+    near = sample_direct(plan, other, fine_grid=NODES)
     assert np.isfinite(near["temperature"][0]).all()
-    table = build_weights(plan, other, nodes=NODES, time="linear")
+    table = build_weights(plan, other, fine_grid=NODES, time="linear")
     assert np.isnan(apply_weights(table, other)["temperature"]).all()
 
 
@@ -183,12 +184,12 @@ def test_at_a_model_step_exactly_the_other_step_does_not_matter():
     holed[2] = np.nan  # the later step of the bracket (1, 2) has no data
     other = GriddedField(field.longitude, field.latitude, p, holed, TIMES)
     plan = plan_for((45.0, -10.0), n=4, bearing=50.0)  # profile 2: step 1, f = 0
-    ref1 = sample_direct(plan, single_step(values, p, 1), nodes=NODES)
-    kw = {"nodes": NODES, "time": "linear"}
+    ref1 = sample_direct(plan, single_step(values, p, 1), fine_grid=NODES)
+    kw = {"fine_grid": NODES, "time": "linear"}
     for result in (sample_direct(plan, other, **kw), sample_factored(plan, other, **kw),
                    apply_weights(build_weights(plan, other, **kw), other)):
         assert result["model_time_fraction"][2, 0] == 0.0
-        for name in ("temperature", "temperature_point", "valid_weight_fraction",
+        for name in ("temperature", "temperature_simple", "valid_weight_fraction",
                      "on_grid_fraction"):
             np.testing.assert_allclose(result[name][2], ref1[name][2], rtol=REL, atol=0)
         assert np.isfinite(result["temperature"][2]).all()
@@ -202,7 +203,7 @@ def test_linear_time_with_hybrid_levels_uses_each_steps_own_surface_pressure():
     field = GriddedField(LON, LAT, None, values, times, vertical=HybridLevels(A, B, ps))
     # steps with the same temperatures but different level pressures
     plan = plan_at([30.0, 36.0, 44.0], n=2, spacing=100.0, vertical=2.0)
-    kw = {"nodes": NODES, "time": "linear"}
+    kw = {"fine_grid": NODES, "time": "linear"}
     direct = sample_direct(plan, field, **kw)
     factored = sample_factored(plan, field, **kw)
     applied = apply_weights(build_weights(plan, field, **kw), field)
@@ -210,7 +211,7 @@ def test_linear_time_with_hybrid_levels_uses_each_steps_own_surface_pressure():
     assert_same_linear(direct, applied)
     one = [sample_direct(plan, GriddedField(LON, LAT, None, values[s],
                                             vertical=HybridLevels(A, B, ps[s])),
-                         nodes=NODES) for s in range(2)]
+                         fine_grid=NODES) for s in range(2)]
     f = np.array([0.5, 0.5 + 15 / 120])[:, None]
     expected = blend(one[0]["temperature"], one[1]["temperature"], f)
     np.testing.assert_allclose(direct["temperature"], expected, rtol=REL, atol=0)
@@ -220,7 +221,7 @@ def test_linear_time_with_hybrid_levels_uses_each_steps_own_surface_pressure():
     wrong = hybrid_field(PS, values=values[0])
     print(f"the two steps' samplings differ by up to {gap:.3f} K")
     assert gap > 0.01
-    only_first = sample_direct(plan, wrong, nodes=NODES)
+    only_first = sample_direct(plan, wrong, fine_grid=NODES)
     assert np.abs(only_first["temperature"] - expected).max() > 0.001
 
 
@@ -229,7 +230,7 @@ def test_sample_model_linear_time_outputs_and_options():
     obs = make_obs(n_profiles=3, heights=np.array([30.0, 40.0]), start=(45.0, -10.0))
     obs["ViewDirectionAtNominalAltitude"] = (("profile",), np.array([0.0, 37.0, 90.0]))
     results = {route: sample_model(obs, field, characterisation(), route=route,
-                                   nodes=NODES, time="linear")
+                                   fine_grid=NODES, time="linear")
                for route in ("direct", "factored", "table")}
     for name in ("model_time_before", "model_time_after", "model_time_fraction"):
         assert name in results["direct"].variables
@@ -238,10 +239,10 @@ def test_sample_model_linear_time_outputs_and_options():
     np.testing.assert_allclose(results["direct"]["temperature"].values,
                                results["table"]["temperature"].values, atol=4e-5,
                                equal_nan=True)
-    near = sample_model(obs, field, characterisation(), nodes=NODES)
+    near = sample_model(obs, field, characterisation(), fine_grid=NODES)
     assert "model_time_before" not in near.variables
     with pytest.raises(ValueError, match="time"):
         sample_model(obs, field, characterisation(), time="cubic")
     with pytest.raises(ValueError, match="needs a field with times"):
-        sample_model(obs, global_field(), characterisation(), nodes=NODES,
+        sample_model(obs, global_field(), characterisation(), fine_grid=NODES,
                      time="linear")

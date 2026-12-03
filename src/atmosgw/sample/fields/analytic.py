@@ -20,7 +20,7 @@ no time dependence: ``times`` is None and ``evaluate`` works directly. A point
 whose pressure is outside the range of the standard atmosphere
 (``atmosphere.pressure_to_height`` is NaN) has no value and is off the grid.
 
-``gaussian_response(wave, sigma_along, sigma_across, sigma_vertical,
+``gaussian_response(wave, sigma_x, sigma_y, sigma_z,
 azimuth)`` -> float: the factor by which a Gaussian blob centred at the
 wave's reference point reduces the amplitude (the response is real there).
 
@@ -38,8 +38,8 @@ z = ``pressure_to_height(p)`` (US Standard Atmosphere). Then
     T' = amplitude cos(kx east + ky north + m (z - z0) + phase).
 
 The exact response of an infinite Gaussian blob centred at the reference point
-is exp(-((k_along sigma_along)^2 + (k_across sigma_across)^2
-+ (m sigma_vertical)^2) / 2) times the wave's value at the centre with the
+is exp(-((k_along sigma_x)^2 + (k_across sigma_y)^2
++ (m sigma_z)^2) / 2) times the wave's value at the centre with the
 phase unchanged (a Gaussian is even, so only the cosine part survives), with
 k_along = kx sin(A) + ky cos(A) and k_across = -kx cos(A) + ky sin(A), where
 A is the line-of-sight azimuth (k_along is the wavenumber component along +X
@@ -68,6 +68,7 @@ Usage
 Change log
 ----------
 2026/12/02 [Claude] first version
+2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 """
 
 from dataclasses import dataclass
@@ -138,14 +139,14 @@ def synthetic_field(waves, background=None, description=None):
     return SyntheticField(waves, background, description)
 
 
-def gaussian_response(wave, sigma_along, sigma_across, sigma_vertical, azimuth_deg):
+def gaussian_response(wave, sigma_x, sigma_y, sigma_z, azimuth_deg):
     """Exact Gaussian response of the wave (see the module docstring)."""
     a = np.deg2rad(azimuth_deg)
     k_along = wave.kx * np.sin(a) + wave.ky * np.cos(a)
     k_across = -wave.kx * np.cos(a) + wave.ky * np.sin(a)
-    return float(np.exp(-0.5 * ((k_along * sigma_along) ** 2
-                                + (k_across * sigma_across) ** 2
-                                + (wave.m * sigma_vertical) ** 2)))
+    return float(np.exp(-0.5 * ((k_along * sigma_x) ** 2
+                                + (k_across * sigma_y) ** 2
+                                + (wave.m * sigma_z) ** 2)))
 
 
 def field_on_grid(field, longitude, latitude, pressure, times=None):

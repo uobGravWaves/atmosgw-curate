@@ -116,6 +116,19 @@ the package stays at 0.x until the first stage is complete and checked.
   the plan (`observation_<name>`, `plan.OBSERVATION_KEEP`), and `sample_model`
   accepts a plan in place of the observations (characterisation `None` means the
   plan's own), giving the same output. README and `docs/usage.md` completed.
+- [Claude] Changed (renames, no change of values), after Wright and Hindley
+  (2018), Appendix A: the counts `nodes` are `fine_grid` (also
+  `choose_fine_grid`, `fine_grid_required`, `fine_grid_tolerance`,
+  `fine_grid_choice`, `DEFAULT_FINE_GRID`, module `auto_fine_grid`, the
+  `[sampling]` key `fine_grid`, report key `verified_fine_grid`); the MATLAB
+  mode's `fine_grid` (spacings) is `fine_spacing` (`FINE_SPACINGS`);
+  `sigma_along`/`sigma_across`/`sigma_vertical` are `sigma_x`/`sigma_y`/`sigma_z`
+  and the per-axis keys of the automatic choice are x, y, z;
+  `line_of_sight_azimuth` is `horizontal_viewing_angle`; `temperature_point` is
+  `temperature_simple` (the single-point approximation). The characterisation
+  files keep `along`, `across`, `vertical`. `docs/usage.md` maps the package onto
+  the paper's OIF, MIF and core; `docs/quirks.md` records three places where the
+  paper and the MATLAB code differ (time, weight cut, vertical viewing angle).
 - [Claude] Changed (behaviour change): the provisional default vertical node
   count is 61, was 13. With 13 nodes the default route differed from a converged
   calculation by 0.19 K rms (up to 3.2 K) for MLS on ERA5; 0.007 K rms for HIRDLS

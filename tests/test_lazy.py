@@ -142,7 +142,7 @@ def test_blocks_are_snapshots_and_clear_cache_sees_an_in_place_change():
     field = GriddedField(np.arange(40) * 9.0, np.linspace(-80, 80, 20),
                          np.geomspace(100, 0.1, 6)[::-1], arr)
     plan = plan_for((10.0, 40.0), n=2, bearing=50.0)
-    before = sample_direct(plan, field, nodes=NODES)
+    before = sample_direct(plan, field, fine_grid=NODES)
     # contiguous runs (would be views) and a picked range (a copy) alike
     blocks = [field.read_block(None, (0, 6), (2, 12), (0, 20)),
               field.read_block(None, (0, 6), (2, 12), (35, 10))]
@@ -151,9 +151,9 @@ def test_blocks_are_snapshots_and_clear_cache_sees_an_in_place_change():
     for block, values in zip(blocks, kept):
         assert np.array_equal(block.values, values)  # a block is a snapshot
     # the cache outlives a call: the change is seen only after clear_cache
-    assert_same(before, sample_direct(plan, field, nodes=NODES))
+    assert_same(before, sample_direct(plan, field, fine_grid=NODES))
     field.clear_cache()
-    after = sample_direct(plan, field, nodes=NODES)
+    after = sample_direct(plan, field, fine_grid=NODES)
     np.testing.assert_allclose(after["temperature"], before["temperature"] + 7.0,
                                rtol=0, atol=1e-9)
 
@@ -177,11 +177,11 @@ def test_small_budgets_give_the_same_answers_in_every_route(budget, min_reads):
     stored_pressure = height_to_pressure(np.arange(15.0, 65.1, 2.5))  # as stored
     field = GriddedField(base.longitude, base.latitude, stored_pressure, backing)
     plan = plan_for((45.0, -10.0), n=4, bearing=50.0)
-    reference = [sample_direct(plan, base, nodes=NODES),
-                 sample_factored(plan, base, nodes=NODES)]
-    table_big = build_weights(plan, base, nodes=NODES)
+    reference = [sample_direct(plan, base, fine_grid=NODES),
+                 sample_factored(plan, base, fine_grid=NODES)]
+    table_big = build_weights(plan, base, fine_grid=NODES)
     reference.append(apply_weights(table_big, base))
-    kw = {"nodes": NODES, "memory_budget": budget}
+    kw = {"fine_grid": NODES, "memory_budget": budget}
     backing.reads.clear()
     small = [sample_direct(plan, field, **kw), sample_factored(plan, field, **kw)]
     table = build_weights(plan, field, **kw)
@@ -203,9 +203,10 @@ def test_a_plan_that_needs_a_block_above_the_budget_raises_a_clear_error():
     from test_routes import characterisation
     plan = make_plan(obs, characterisation(), line_of_sight=[30.0])
     tiny = 16 * 1024  # blocks 2 KiB, working arrays 8 KiB; a blob needs ~3.5 KiB
-    nodes = (3, 3, 3)  # 9 horizontal nodes: the working arrays fit
-    for call in (lambda: sample_direct(plan, field, nodes=nodes, memory_budget=tiny),
-                 lambda: sample_factored(plan, field, nodes=nodes,
+    fine_grid = (3, 3, 3)  # 9 horizontal nodes: the working arrays fit
+    for call in (lambda: sample_direct(plan, field, fine_grid=fine_grid,
+                                       memory_budget=tiny),
+                 lambda: sample_factored(plan, field, fine_grid=fine_grid,
                                          memory_budget=tiny)):
         with pytest.raises(MemoryBudgetError, match="memory_budget=16,384") as info:
             call()
@@ -213,13 +214,13 @@ def test_a_plan_that_needs_a_block_above_the_budget_raises_a_clear_error():
             info.value)
     # a table is built without reading the model (fixed levels), and its apply
     # needs the values: it raises in the same way
-    table = build_weights(plan, field, nodes=nodes, memory_budget=tiny)
+    table = build_weights(plan, field, fine_grid=fine_grid, memory_budget=tiny)
     with pytest.raises(MemoryBudgetError, match="model block"):
         apply_weights(table, field, memory_budget=tiny)
     with pytest.raises(MemoryBudgetError, match="working arrays"):
-        sample_direct(plan, field, nodes=(33, 9, 61), memory_budget=tiny)
+        sample_direct(plan, field, fine_grid=(33, 9, 61), memory_budget=tiny)
     # and the same plan runs when the budget is raised: the blocks are as stated
-    result = sample_direct(plan, field, nodes=nodes, memory_budget=64 << 20)
+    result = sample_direct(plan, field, fine_grid=fine_grid, memory_budget=64 << 20)
     assert np.isfinite(result["temperature"]).all()
     assert max(backing.reads) < 2 << 20
 
@@ -254,14 +255,14 @@ class OnTheFly:
         return out
 
 
-def expected_blob(plan, measurement, nodes):
+def expected_blob(plan, measurement, fine_grid):
     """Independent blob value for a field linear in (lat, lon, ln p)."""
     lat0, lon0, p0, az = (float(plan[n].values.reshape(-1)[measurement]) for n in
                           ("latitude", "longitude", "pressure",
-                           "line_of_sight_azimuth"))
+                           "horizontal_viewing_angle"))
     sig = [float(plan[n].values.reshape(-1)[measurement]) for n in
-           ("sigma_along", "sigma_across", "sigma_vertical")]
-    t = make_template(*sig, nodes, 4.0)
+           ("sigma_x", "sigma_y", "sigma_z")]
+    t = make_template(*sig, fine_grid, 4.0)
     lat, lon = place_nodes(lat0, lon0, az, t.x[:, None], t.y[None, :])
     pn = height_to_pressure(pressure_to_height(p0) + t.z)
     k = np.log(100.0 / pn) / OnTheFly.DLNP
@@ -281,7 +282,8 @@ def test_a_model_larger_than_the_budget_is_sampled_within_it():
                    heights=np.array([30.0, 40.0, 49.0]))
     from test_routes import characterisation
     plan = make_plan(obs, characterisation(), line_of_sight=np.full(100, 45.0))
-    nodes = (33, 9, 61)  # DEFAULT_NODES, the fallback without a [sampling] table
+    # DEFAULT_FINE_GRID, the fallback without a [sampling] table
+    fine_grid = (33, 9, 61)
     n_meas = int(plan["valid"].values.sum())
     assert n_meas == 300
     peaks = {}
@@ -291,7 +293,7 @@ def test_a_model_larger_than_the_budget_is_sampled_within_it():
         tracemalloc.start()
         before = tracemalloc.get_traced_memory()[0]
         tracemalloc.reset_peak()
-        kw = {"nodes": nodes, "memory_budget": BUDGET_TEST}
+        kw = {"fine_grid": fine_grid, "memory_budget": BUDGET_TEST}
         if route == "direct":
             result = sample_direct(plan, field, **kw)
         elif route == "factored":
@@ -310,7 +312,7 @@ def test_a_model_larger_than_the_budget_is_sampled_within_it():
         assert np.isfinite(result["temperature"]).all()
         # against the analytic expectation, on every 25th measurement
         for m in range(0, n_meas, 25):
-            exact = expected_blob(plan, m, nodes)
+            exact = expected_blob(plan, m, fine_grid)
             assert abs(result["temperature"].reshape(-1)[m] - exact) < 1e-9, (route, m)
         # and against the same field realised only on a window around the track
         crop = OnTheFly.make(np.arange(60), np.arange(1300, 1600), np.arange(50, 500))
@@ -318,11 +320,11 @@ def test_a_model_larger_than_the_budget_is_sampled_within_it():
                              np.arange(1300, 1600) * 0.1 - 90.0,
                              100.0 * np.exp(-OnTheFly.DLNP * np.arange(60)), crop)
         part = plan.isel(profile=slice(0, 100, 20))
-        ref = sample_direct(part, small, nodes=nodes)
+        ref = sample_direct(part, small, fine_grid=fine_grid)
         np.testing.assert_allclose(result["temperature"][0:100:20], ref["temperature"],
                                    rtol=0, atol=1e-9)
-        np.testing.assert_allclose(result["temperature_point"][0:100:20],
-                                   ref["temperature_point"], rtol=0, atol=1e-9)
+        np.testing.assert_allclose(result["temperature_simple"][0:100:20],
+                                   ref["temperature_simple"], rtol=0, atol=1e-9)
     for route, (peak, largest, total, reads) in peaks.items():
         print(f"{route}: budget {BUDGET_TEST / 2**20:.0f} MiB, traced peak "
               f"{peak / 2**20:.1f} MiB, largest read {largest / 2**20:.2f} MiB, "
@@ -338,16 +340,16 @@ def test_estimates_cover_the_traced_peak():
     cases = [("fixed", global_field(), plan_for((45.0, -10.0), n=4)),
              ("hybrid", hybrid_field(), plan_at([28.0, 33.0, 40.0, 46.0], n=4,
                                                 spacing=100.0))]
-    for nodes in ((33, 9, 13), (9, 3, 61)):
+    for fine_grid in ((33, 9, 13), (9, 3, 61)):
         for label, field, plan in cases:
             flat, _ = eng.prepare_plan(plan)
             index = np.flatnonzero(flat["valid"])
             lat0, lon0, p0, az = (flat[k][index] for k in (
-                "latitude", "longitude", "pressure", "line_of_sight_azimuth"))
-            sig = [float(flat[k][index[0]]) for k in ("sigma_along", "sigma_across",
-                                                      "sigma_vertical")]
-            template = make_template(*sig, nodes, 4.0)
-            nh, nz = nodes[0] * nodes[1], nodes[2]
+                "latitude", "longitude", "pressure", "horizontal_viewing_angle"))
+            sig = [float(flat[k][index[0]]) for k in ("sigma_x", "sigma_y",
+                                                      "sigma_z")]
+            template = make_template(*sig, fine_grid, 4.0)
+            nh, nz = fine_grid[0] * fine_grid[1], fine_grid[2]
             pairs = 0
             if field.column_dependent:
                 lat, lon, pr = eng._nodes(template, lat0, lon0, p0, az)
@@ -369,9 +371,9 @@ def test_estimates_cover_the_traced_peak():
                 fn(field, template, lat0, lon0, p0, az, None, shares)
                 peak = tracemalloc.get_traced_memory()[1] - before
                 tracemalloc.stop()
-                print(f"{label} {name} nodes {nodes}: peak {peak / 1e6:.2f} MB, "
+                print(f"{label} {name} nodes {fine_grid}: peak {peak / 1e6:.2f} MB, "
                       f"estimate {estimate / 1e6:.2f} MB")
-                assert peak <= estimate, (label, name, nodes)
+                assert peak <= estimate, (label, name, fine_grid)
 
 
 def test_apply_estimates_cover_the_traced_peak():
@@ -382,10 +384,10 @@ def test_apply_estimates_cover_the_traced_peak():
     shares = Shares(1 << 30)
     field = global_field()
     plan = plan_for((45.0, -10.0), n=40, spacing=60.0, los=[30.0] * 40)
-    table = build_weights(plan, field, nodes=(33, 9, 13))
+    table = build_weights(plan, field, fine_grid=(33, 9, 13))
     h, v = table.h, table.v
     pairs = int((np.diff(h.indptr) * np.diff(v.indptr)).sum())
-    cells = table.point_w
+    cells = table.simple_w
     for name, fn, size, unit in (
             ("separable", lambda: wt._separable_rows(h, v, field, None, shares,
                                                      pairs), pairs, P_BYTES),

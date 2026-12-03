@@ -111,7 +111,7 @@ def test_sampling_real_models(observations, model, instrument, record_property):
     start = time.time()
     name = model.split()[0]
     field = open_model(name, _span(obs), **MODELS[model])
-    kw = {"nodes": (17, 5, 31)}
+    kw = {"fine_grid": (17, 5, 31)}
     out = sample_model(obs, field, CHAR[instrument], route="auto", **kw)
     seconds = time.time() - start
     validate(out, "profile")
@@ -119,7 +119,7 @@ def test_sampling_real_models(observations, model, instrument, record_property):
     temperature = out["temperature"].values.astype(np.float64)
     assert np.isfinite(temperature[inner]).all(), "a measurement has no value"
     assert (out["on_grid_fraction"].values[inner] >= 1 - 1e-6).all()
-    diff = temperature - out["temperature_point"].values.astype(np.float64)
+    diff = temperature - out["temperature_simple"].values.astype(np.float64)
     rms = float(np.sqrt(np.nanmean(diff ** 2)))
     largest = float(np.nanmax(np.abs(diff)))
     # smoothness: lag-1 correlation of the difference along each profile
@@ -141,7 +141,7 @@ def test_routes_and_time_interpolation_on_real_models(observations, model):
     obs = _subset(observations["HIRDLS"], 20)
     few = obs.isel(profile=slice(0, 4))
     field = open_model(model, _span(obs))
-    kw = {"nodes": (17, 5, 31)}
+    kw = {"fine_grid": (17, 5, 31)}
     direct = sample_model(few, field, CHAR["HIRDLS"], route="direct", **kw)
     factored = sample_model(few, field, CHAR["HIRDLS"], route="factored", **kw)
     table = sample_model(few, field, CHAR["HIRDLS"], route="table", **kw)
@@ -173,7 +173,7 @@ def test_new_format_era5_on_a_synthetic_track(capped):
     plan = make_plan(obs, characterisation(), line_of_sight=np.full(6, 45.0))
     field = open_era5((when, when + np.timedelta64(100, "s")))
     assert field.times.size == 2 and "hybrid" in field.description
-    out = sample_direct(plan, field, nodes=(17, 5, 31))
+    out = sample_direct(plan, field, fine_grid=(17, 5, 31))
     t = out["temperature"]
     print(f"new format 2020-01-20: {field.description}; temperature "
           f"{np.nanmin(t):.1f} to {np.nanmax(t):.1f} K, on-grid min "
@@ -182,4 +182,4 @@ def test_new_format_era5_on_a_synthetic_track(capped):
     assert 150 < np.nanmin(t) and np.nanmax(t) < 320
     # temperature falls through the stratosphere at 45 N in January then rises
     # above the stratopause; the point value is within 3 K of the blob value
-    assert np.abs(t - out["temperature_point"]).max() < 3.0
+    assert np.abs(t - out["temperature_simple"]).max() < 3.0

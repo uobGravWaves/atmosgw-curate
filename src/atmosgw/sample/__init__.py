@@ -7,7 +7,7 @@ a namespace package shared with ``atmosgw-curate``: there is no
 """
 
 from atmosgw.sample import matlab
-from atmosgw.sample.autonodes import choose_nodes
+from atmosgw.sample.auto_fine_grid import choose_fine_grid
 from atmosgw.sample.budget import DEFAULT_MEMORY_BUDGET, MemoryBudgetError
 from atmosgw.sample.characterisation import (
     find_characterisation,
@@ -40,7 +40,11 @@ from atmosgw.sample.files import load_plan, load_weights, save_plan, save_weight
 from atmosgw.sample.geometry import fwhm_to_sigma, place_nodes
 from atmosgw.sample.output import __version__, sample_model
 from atmosgw.sample.plan import check_plan, make_plan
-from atmosgw.sample.quadrature import DEFAULT_NODES, gaussian_axis, nodes_required
+from atmosgw.sample.quadrature import (
+    DEFAULT_FINE_GRID,
+    fine_grid_required,
+    gaussian_axis,
+)
 from atmosgw.sample.templates import group_by_template, make_template
 from atmosgw.sample.weights import (
     WeightTable,
@@ -50,14 +54,15 @@ from atmosgw.sample.weights import (
 )
 
 __all__ = [
-    "DEFAULT_MEMORY_BUDGET", "DEFAULT_NODES", "GriddedField", "HybridLevels",
+    "DEFAULT_MEMORY_BUDGET", "DEFAULT_FINE_GRID", "GriddedField", "HybridLevels",
     "MemoryBudgetError", "PlaneWave", "StoredPressure", "WeightTable", "__version__",
-    "apply_weights", "as_matlab_model", "build_weights", "check_plan", "choose_nodes",
+    "apply_weights", "as_matlab_model", "build_weights", "check_plan",
+    "choose_fine_grid",
     "field_on_grid", "find_characterisation", "from_dataset", "fwhm_to_sigma",
     "gaussian_axis", "gaussian_response", "group_by_template", "linear_time_index",
     "load_plan", "load_weights", "make_plan", "make_template", "mask_from_field",
     "matlab", "nearest_time_index", "save_plan", "save_weights",
-    "nodes_required", "open_era5", "open_jawara", "open_jra3q", "open_merra2",
+    "fine_grid_required", "open_era5", "open_jawara", "open_jra3q", "open_merra2",
     "open_model", "place_nodes", "read_characterisation", "sample_direct",
     "sample_factored", "sample_model", "synthetic_field", "widths_at",
 ]

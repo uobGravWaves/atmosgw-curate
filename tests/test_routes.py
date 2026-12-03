@@ -2,7 +2,7 @@
 
 They evaluate the same discrete sum, so they agree to rounding. Tolerances:
 
-- temperature and temperature_point: 1e-10 K. The values are about 250 K and
+- temperature and temperature_simple: 1e-10 K. The values are about 250 K and
   each result is a sum of a few thousand products of weights (summing to 1)
   and values, accumulated in different orders by the routes; float64 rounding
   of such a sum is about 1e-13 K, so 1e-10 K is 1000 times rounding and far
@@ -77,7 +77,7 @@ def plan_for(start, bearing=60.0, heights=(25.0, 32.0, 40.0, 47.0), n=4,
 
 
 def assert_same(a, b):
-    for key in ("temperature", "temperature_point"):
+    for key in ("temperature", "temperature_simple"):
         np.testing.assert_allclose(a[key], b[key], rtol=0, atol=T_TOL, equal_nan=True,
                                    err_msg=key)
     for key in ("on_grid_fraction", "valid_weight_fraction",
@@ -89,7 +89,7 @@ def assert_same(a, b):
 
 
 def all_routes(plan, field, **kw):
-    kw = {"nodes": NODES, **kw}
+    kw = {"fine_grid": NODES, **kw}
     direct = sample_direct(plan, field, **kw)
     factored = sample_factored(plan, field, **kw)
     table = build_weights(plan, field, **kw)
@@ -110,7 +110,7 @@ def test_routes_agree_on_a_non_constant_field(make_field, start):
     # every measurement has a value
     assert np.isfinite(direct["temperature"]).all()
     assert np.ptp(direct["temperature"]) > 5.0
-    assert (np.abs(direct["temperature"] - direct["temperature_point"]) > 1e-3).any()
+    assert (np.abs(direct["temperature"] - direct["temperature_simple"]) > 1e-3).any()
     assert table.counts["separable"] == plan["valid"].values.sum()
 
 
@@ -158,7 +158,7 @@ def test_zero_support_and_the_centre_rule_in_every_route():
     direct, factored, applied, table = all_routes(plan, field)
     for result in (direct, factored, applied):
         assert np.isnan(result["temperature"]).all()
-        assert np.isnan(result["temperature_point"]).all()
+        assert np.isnan(result["temperature_simple"]).all()
         assert np.all(result["on_grid_fraction"] == 0)
         assert np.all(result["valid_weight_fraction"] == 0)
     assert table.counts["unsupported"] == 8
@@ -177,7 +177,7 @@ def test_table_rows_sum_to_one_and_are_non_negative():
     field = regional_field(top_km=50.0)
     plan = plan_for((31.0, 8.5), bearing=45.0, heights=(30.0, 44.0, 48.0), n=4,
                     spacing=100.0)
-    table = build_weights(plan, field, nodes=NODES)
+    table = build_weights(plan, field, fine_grid=NODES)
     assert table.counts["separable"] > 0
     for matrix in (table.h, table.v):
         assert np.abs(np.asarray(matrix.sum(axis=1)).ravel() - 1).max() < 1e-12
@@ -189,7 +189,7 @@ def test_table_rows_sum_to_one_and_are_non_negative():
 def test_table_refuses_a_different_grid():
     plan = plan_for((45.0, -10.0))
     field = global_field()
-    table = build_weights(plan, field, nodes=NODES)
+    table = build_weights(plan, field, fine_grid=NODES)
     other = grid_field(np.arange(0.0, 360.0, 5.0), np.arange(-90.0, 90.1, 5.0))
     with pytest.raises(ValueError, match="grid"):
         apply_weights(table, other)
@@ -204,7 +204,7 @@ def test_table_refuses_a_different_grid():
 def test_factored_refuses_non_gridded_fields():
     plan = plan_for((45.0, -10.0))
     with pytest.raises(TypeError, match="GriddedField"):
-        sample_factored(plan, analytic(), nodes=NODES)
+        sample_factored(plan, analytic(), fine_grid=NODES)
 
 
 def test_every_route_refuses_a_non_zero_view_zenith_angle(monkeypatch):
@@ -212,11 +212,11 @@ def test_every_route_refuses_a_non_zero_view_zenith_angle(monkeypatch):
     tilted = plan.copy()
     tilted["view_zenith_angle"] = tilted["view_zenith_angle"] + 10.0
     field = global_field()
-    table = build_weights(plan, field, nodes=NODES)
-    for call in (lambda: sample_direct(tilted, field, nodes=NODES),
-                 lambda: sample_direct(tilted, analytic(), nodes=NODES),
-                 lambda: sample_factored(tilted, field, nodes=NODES),
-                 lambda: build_weights(tilted, field, nodes=NODES)):
+    table = build_weights(plan, field, fine_grid=NODES)
+    for call in (lambda: sample_direct(tilted, field, fine_grid=NODES),
+                 lambda: sample_direct(tilted, analytic(), fine_grid=NODES),
+                 lambda: sample_factored(tilted, field, fine_grid=NODES),
+                 lambda: build_weights(tilted, field, fine_grid=NODES)):
         with pytest.raises(NotImplementedError, match="view_zenith_angle"):
             call()
     # sample_model too, whichever route: the plan it builds is given an angle
@@ -232,7 +232,7 @@ def test_every_route_refuses_a_non_zero_view_zenith_angle(monkeypatch):
     obs = make_obs(n_profiles=2, heights=np.array([30.0, 40.0]), start=(45.0, -10.0))
     for route in ("direct", "factored", "table", "auto"):
         with pytest.raises(NotImplementedError, match="view_zenith_angle"):
-            sample_model(obs, field, characterisation(), route=route, nodes=NODES)
+            sample_model(obs, field, characterisation(), route=route, fine_grid=NODES)
     assert table.counts["separable"] > 0  # the untilted plan still works
 
 
@@ -249,8 +249,8 @@ def test_nan_field_value_makes_factored_use_the_node_level_rule():
     holed = type(field)(field.longitude, field.latitude, field.pressure,
                         values.reshape(field.pressure.size, field.latitude.size,
                                        field.longitude.size))
-    direct = sample_direct(plan, holed, nodes=NODES)
-    factored = sample_factored(plan, holed, nodes=NODES)
+    direct = sample_direct(plan, holed, fine_grid=NODES)
+    factored = sample_factored(plan, holed, fine_grid=NODES)
     assert_same(direct, factored)
     on_grid, valid = direct["on_grid_fraction"], direct["valid_weight_fraction"]
     assert valid[1, 1] < on_grid[1, 1] - 1e-6
@@ -263,7 +263,7 @@ def test_sample_model_routes_give_the_same_dataset():
     obs["ViewDirectionAtNominalAltitude"] = (("profile",), np.array([0.0, 37.0, 90.0]))
     field = global_field()
     results = {route: sample_model(obs, field, characterisation(), route=route,
-                                   nodes=NODES)
+                                   fine_grid=NODES)
                for route in ("direct", "factored", "table", "auto")}
     reference = results["direct"]
     for route, ds in results.items():
