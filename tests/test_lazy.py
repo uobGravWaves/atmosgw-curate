@@ -281,7 +281,7 @@ def test_a_model_larger_than_the_budget_is_sampled_within_it():
                    heights=np.array([30.0, 40.0, 49.0]))
     from test_routes import characterisation
     plan = make_plan(obs, characterisation(), line_of_sight=np.full(100, 45.0))
-    nodes = (33, 9, 61)  # the default
+    nodes = (33, 9, 61)  # DEFAULT_NODES, the fallback without a [sampling] table
     n_meas = int(plan["valid"].values.sum())
     assert n_meas == 300
     peaks = {}

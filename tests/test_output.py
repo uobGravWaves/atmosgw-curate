@@ -21,6 +21,7 @@ quadrature error (1e-6, nodes from the helper).
 """
 
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -173,3 +174,80 @@ def test_vertical_wave_through_detrend_and_the_stockwell_analysis():
     np.testing.assert_allclose(middle_sampled - background,
                                response * (middle_point - background),
                                rtol=0, atol=2e-4)
+
+
+def test_oblique_wave_through_detrend_and_limb_pairs():
+    """The pair analysis of a sampled oblique wave: the blob scales each member
+    by its own real response R_i and leaves the phase alone, so the covarying
+    amplitude sqrt(|S_a S_b|) of a pair is sqrt(R_a R_b) times that of the
+    point-value control and the phase difference, hence ``wavenumber_link``,
+    is unchanged. R_i varies along the track (by about 1 % here: each profile's
+    line of sight follows the great circle and this wave's response depends on
+    the angle to it), so R_i is measured from the profile itself (least squares
+    of sampled against point perturbation, 30-48 km). Tolerances: pair ratio
+    against sqrt(R_a R_b) 1e-3 (the dominant voice of a pair need not be exactly
+    the profiles' own; observed 2e-7); wavenumber 1e-5 /km between sampled
+    and control (float32 output); the link wavenumber recovers the wave's own
+    phase difference over the separation to 5 % (observed up to 4 %, varying
+    with altitude: the S-transform's phase on a finite, detrended profile, the
+    same for the point-value control, so not a property of the sampling)."""
+    obs = make_obs(n_profiles=9)  # 100 km apart, bearing 60 degrees
+    char = characterisation()
+    wavelength_z, wavelength_h = 10.0, 800.0
+    m, k = 2 * np.pi / wavelength_z, 2 * np.pi / wavelength_h
+    azimuth = float(obs["ViewDirectionAtNominalAltitude"].values[0, 0])
+    a = np.deg2rad(azimuth + 30.0)  # 30 degrees from the track
+    wave = PlaneWave(3.0, k * np.sin(a), k * np.cos(a), m, 0.7,
+                     float(obs["latitude"].values[4, 0]),
+                     float(obs["longitude"].values[4, 0]), 40.0)
+    model = synthetic_field([wave], background=lambda z: 250.0 - 0.5 * z)
+    sigmas = [float(fwhm_to_sigma(char["widths_fwhm_km"][n]))
+              for n in ("along", "across", "vertical")]
+    response = gaussian_response(wave, *sigmas, azimuth)
+    nodes = tuple(nodes_required(s, kk, 1e-6, 5.0) for s, kk in zip(sigmas, (k, k, m)))
+    sampled = sample_model(obs, model, char, nodes=nodes, extent_sigma=5.0)
+    control = sampled.copy()
+    control["temperature"] = (control["temperature"].dims,
+                              control["temperature_point"].values,
+                              control["temperature"].attrs)
+
+    def pairs(ds):
+        return analyse_waves(detrend(ds, fill_nan="zero", fill_ends=True),
+                             "limb_pairs")
+
+    w_sampled, w_control = pairs(sampled), pairs(control)
+    # each profile's response, from its own sampled and point perturbations
+    z = pressure_to_height(sampled["pressure"].values)
+    band = (z >= 30.0) & (z <= 48.0)
+    s = np.where(band, sampled["temperature"].values - (250.0 - 0.5 * z), 0.0)
+    p = np.where(band, sampled["temperature_point"].values - (250.0 - 0.5 * z), 0.0)
+    r = (s * p).sum(axis=1) / (p * p).sum(axis=1)
+    assert abs(r[4] - response) < 1e-3  # the middle profile, as the test above
+    altitude = w_sampled["altitude"].values
+    inner = (altitude >= 30.0) & (altitude <= 48.0)
+    ratio = (w_sampled["amplitude_covarying"].values
+             / w_control["amplitude_covarying"].values)
+    expected_ratio = np.sqrt(r[:-1] * r[1:])[:, None] * np.ones_like(ratio)
+    error = np.abs(ratio - expected_ratio)[inner]
+    print(f"predicted response {response:.5f}; profile responses {r.min():.5f} to "
+          f"{r.max():.5f}; pair ratio error {error.max():.2e}")
+    assert 0.3 < response < 0.95
+    assert error.max() < 1e-3
+    link_s = w_sampled["wavenumber_link"].values[inner]
+    link_c = w_control["wavenumber_link"].values[inner]
+    np.testing.assert_allclose(link_s, link_c, rtol=0, atol=1e-5)
+    # the wave's own phase difference between the members, over 2 pi times the
+    # separation (the angle between wave and link changes along the track)
+    lon, lat = obs["longitude"].values, obs["latitude"].values
+    height = obs["altitude"].values
+
+    def phase_at(i):
+        cos = wave.perturbation(lon[i], lat[i], height[i])
+        sin = replace(wave, phase=wave.phase - np.pi / 2).perturbation(
+            lon[i], lat[i], height[i])
+        return np.arctan2(sin, cos)
+
+    phase = np.stack([phase_at(i) for i in range(lon.shape[0])])
+    jump = np.angle(np.exp(1j * (phase[1:] - phase[:-1])))
+    expected = np.abs(jump) / (2 * np.pi * w_control["separation"].values)
+    np.testing.assert_allclose(np.abs(link_c), expected[inner], rtol=0.05)

@@ -25,7 +25,14 @@ sounders), ``sigma_along``, ``sigma_across``, ``sigma_vertical`` (km);
 
 Attributes: ``format`` "sampling_plan", ``plan_version`` 1, ``instrument``,
 ``characterisation`` (the id), ``characterisation_sha256``,
-``line_of_sight_rule``, ``built_from`` (JSON of the attributes of ``obs``).
+``line_of_sight_rule``, ``built_from`` (JSON of the attributes of ``obs``) and,
+if the characterisation has a ``[sampling]`` table, ``nodes`` (three ints) and
+``extent_sigma``: the instrument's default integration.
+
+``sampling_settings(plan, nodes=None, extent_sigma=None)`` -> ``(nodes,
+extent_sigma)``: an argument that is given wins, then the plan's ``nodes`` and
+``extent_sigma`` attributes, then ``DEFAULT_NODES`` and 4.0. Every sampling
+function resolves its settings this way.
 
 A measurement is sampled only where ``valid``: latitude, longitude, pressure
 (positive), time, azimuth and the three sigmas are finite (sigmas positive).
@@ -79,6 +86,7 @@ Change log
 ----------
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] lon_mean option (MATLAB's arithmetic longitude mean)
+2026/12/02 [Claude] per-instrument nodes and extent from [sampling]; sampling_settings
 """
 
 import json
@@ -89,6 +97,7 @@ from atmosgw.curate.geodesy import azimuth
 
 from atmosgw.sample.characterisation import read_characterisation, widths_at
 from atmosgw.sample.geometry import fwhm_to_sigma
+from atmosgw.sample.quadrature import DEFAULT_EXTENT_SIGMA, DEFAULT_NODES
 
 PLAN_DIMS = ("profile", "level")
 LON_MEANS = ("circular", "arithmetic")
@@ -157,7 +166,21 @@ def make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular")
         "characterisation_sha256": char["sha256"], "line_of_sight_rule": rule_used,
         "built_from": json.dumps(dict(obs.attrs), default=_json_default),
     }
+    if "sampling" in char:
+        plan.attrs["nodes"] = [int(n) for n in char["sampling"]["nodes"]]
+        plan.attrs["extent_sigma"] = float(char["sampling"]["extent_sigma"])
     return plan
+
+
+def sampling_settings(plan, nodes=None, extent_sigma=None):
+    """``(nodes, extent_sigma)``: the arguments if given, else the plan's
+    attributes (from the characterisation's [sampling] table), else
+    ``DEFAULT_NODES`` and 4.0."""
+    if nodes is None:
+        nodes = plan.attrs.get("nodes", DEFAULT_NODES)
+    if extent_sigma is None:
+        extent_sigma = plan.attrs.get("extent_sigma", DEFAULT_EXTENT_SIGMA)
+    return tuple(int(n) for n in nodes), float(extent_sigma)
 
 
 def plan_valid(plan):
