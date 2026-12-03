@@ -3,7 +3,7 @@ Sample a model as an instrument would observe it, and return a profile Dataset.
 
 Inputs and outputs
 ------------------
-``sample_model(obs, model, characterisation, *, route="direct",
+``sample_model(obs, model, characterisation, *, route="auto",
 fine_grid=None, extent_sigma=None, time="nearest", instrument=None,
 mode="default", fine_spacing=None, blob_scale=3.0, min_signal=0.97)`` -> a
 "profile" ``xarray.Dataset`` that passes ``atmosgw.curate.data.validate`` and
@@ -23,8 +23,9 @@ goes into ``detrend`` and ``analyse_waves`` unchanged.
   ``temperature`` (made into a ``GriddedField``).
 - ``characterisation``: mapping, path or name (see ``characterisation``).
 - ``route``: "direct", "factored" (gridded model, limb geometry), "table"
-  (builds a weight table and applies it once) or "auto" (factored where it
-  is valid, else direct). The result is the same to rounding; ``options``
+  (builds a weight table and applies it once) or "auto" (the default:
+  factored where it is valid, else direct). The result is the same to
+  rounding; ``options``
   records ``route`` (asked for) and ``route_used``. ``fine_grid`` (None or "auto",
   the default: chosen within ``fine_grid_tolerance`` by
   ``auto_fine_grid.choose_fine_grid``,
@@ -121,6 +122,7 @@ Change log
 2026/12/03 [Claude] from a plan: the plan's characterisation hash recorded
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
+2026/12/03 [Claude] route defaults to "auto" (was "direct"; same result to rounding)
 """
 
 import json
@@ -163,7 +165,7 @@ except PackageNotFoundError:
     __version__ = "0+unknown"
 
 
-def sample_model(obs, model, characterisation, *, route="direct",
+def sample_model(obs, model, characterisation, *, route="auto",
                  fine_grid=None, extent_sigma=None, time="nearest",
                  instrument=None, mode="default", fine_spacing=None, blob_scale=3.0,
                  min_signal=0.97, memory_budget=DEFAULT_MEMORY_BUDGET,

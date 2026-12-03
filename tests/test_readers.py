@@ -145,6 +145,14 @@ def test_new_format_and_mixed_days(tmp_path):
     assert both.times.size == 7  # 09:00 ... 21:00 (5), 00:00, 03:00
     assert both.times[0] == np.datetime64("2007-01-01T09:00", "us")
     assert both.times[-1] == np.datetime64("2007-01-02T03:00", "us")
+    # the observations themselves give the same span; NaT times are ignored
+    times = np.array(["2007-01-01T10:00", "NaT", "2007-01-02T01:00", "NaT"],
+                     dtype="datetime64[us]").reshape(2, 2)
+    obs = xr.Dataset({"time": (("profile", "level"), times)})
+    from_obs = open_era5(obs, path=root)
+    np.testing.assert_array_equal(from_obs.times, both.times)
+    with pytest.raises(ValueError, match="no valid times"):
+        open_era5(obs.assign(time=obs["time"].where(False)), path=root)
 
 
 def test_a_missing_day_and_a_missing_lnsp_are_clear_errors(tmp_path):

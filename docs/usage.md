@@ -4,7 +4,7 @@
 
 Main calls:
 
-- `sample_model(obs, model, characterisation, route="auto")`: the whole job. `obs` is the instrument's observations (`load_limb_sounders`; HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`), `model` a `GriddedField` (or an `xarray.Dataset` with `longitude`, `latitude`, `pressure` in hPa, `time` and `temperature`), `characterisation` an id, name or path. `route` is `"direct"`, `"factored"` (a gridded model and limb geometry), `"table"` or `"auto"` (factored where valid, else direct); the results agree to rounding.
+- `sample_model(obs, model, characterisation)`: the whole job. `obs` is the instrument's observations (`load_limb_sounders`; HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`), `model` a `GriddedField` (or an `xarray.Dataset` with `longitude`, `latitude`, `pressure` in hPa, `time` and `temperature`), `characterisation` an id, name or path. `route` is `"direct"`, `"factored"` (a gridded model and limb geometry), `"table"` or `"auto"` (the default: factored where valid, else direct); the results agree to rounding. From cold, for SABER on ERA5: `sample_model(obs, open_era5(obs), "saber")`.
 - `make_plan`, `sample_direct`, `sample_factored`: the steps behind it.
 - `build_weights(plan, field)` and `apply_weights(table, field)`: compute the weights once for a grid and apply them to many fields on that grid (a model run's time steps, ensemble members). `fixed_mask=mask_from_field(field)` marks cells known to be missing at build time.
 - `save_plan`, `load_plan`, `WeightTable.save` (or `save_weights`) and `load_weights`: keep a plan or a table in a netCDF file (below, "Saving plans and weight tables"); `sample_model` also accepts a loaded plan in place of the observations.
@@ -168,19 +168,17 @@ sampled = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/2", memory_budge
 
 ## Reading model files
 
-`open_model(name, time_range, *, path=None, **options)` (or `open_era5`, `open_jawara`, `open_jra3q`, `open_merra2`) opens daily model files lazily as a `GriddedField`. `time_range` is `(first, last)` (datetime64) of the observations: the field has the model steps that bracket them, across the daily files (the first step of the following day, and the last of the previous day when it exists, are included). A missing day raises `FileNotFoundError` listing the paths looked for. The folder is `path`, else the dataset's folder in the `atmosgw-curate` settings (`atmosgw.curate.paths.dataset_dir(name)`, if you added one under `[datasets.<name>]`), else the data root `data_dir` of those settings plus `ERA5`, `JAWARA/regular`, `JRA-3Q/regular` or `MERRA2`. Nothing is read when a file is opened but its coordinates and times (and, for JAWARA and JRA-3Q, one step of each level to find levels that are entirely missing); values come in blocks within `memory_budget`.
+`open_model(name, time_range, *, path=None, **options)` (or `open_era5`, `open_jawara`, `open_jra3q`, `open_merra2`) opens daily model files lazily as a `GriddedField`. `time_range` is `(first, last)` (datetime64) of the observations, or the observations (or a plan) themselves, whose valid times give the span: the field has the model steps that bracket them, across the daily files (the first step of the following day, and the last of the previous day when it exists, are included). A missing day raises `FileNotFoundError` listing the paths looked for. The folder is `path`, else the dataset's folder in the `atmosgw-curate` settings (`atmosgw.curate.paths.dataset_dir(name)`, if you added one under `[datasets.<name>]`), else the data root `data_dir` of those settings plus `ERA5`, `JAWARA/regular`, `JRA-3Q/regular` or `MERRA2`. Nothing is read when a file is opened but its coordinates and times (and, for JAWARA and JRA-3Q, one step of each level to find levels that are entirely missing); values come in blocks within `memory_budget`.
 
 ```python
-import numpy as np
 from atmosgw.sample import open_era5, open_jawara, open_jra3q, open_merra2, sample_model
 
-span = (obs["time"].values.min(), obs["time"].values.max())
-era5 = open_era5(span)                        # 137 model levels, real surface pressure (lnsp)
-era5_matlab = open_era5(span, surface_pressure="matlab")  # the MATLAB loader's fixed axis
-wind = open_era5(span, variable="u")          # same grid: a weight table can be reused
-jawara = open_jawara(span)                    # hPa levels, hourly; matlab_levels=True drops the end levels
-jra3q = open_jra3q(span)                      # Pa levels converted to hPa, 6-hourly
-merra2 = open_merra2(span)                    # 72 model levels with the file's own pressure PL
+era5 = open_era5(obs)                         # 137 model levels, real surface pressure (lnsp)
+era5_matlab = open_era5(obs, surface_pressure="matlab")  # the MATLAB loader's fixed axis
+wind = open_era5(obs, variable="u")           # same grid: a weight table can be reused
+jawara = open_jawara(obs)                     # hPa levels, hourly; matlab_levels=True drops the end levels
+jra3q = open_jra3q(obs)                       # Pa levels converted to hPa, 6-hourly
+merra2 = open_merra2(obs)                     # 72 model levels with the file's own pressure PL
 sampled = sample_model(obs, era5, "HIRDLS-TEMPERATURE-gaussian/2")
 ```
 
@@ -243,7 +241,7 @@ sampled = sample_model(plan, era5, None)   # None: the plan's own characterisati
 table = build_weights(plan, era5)
 table.save("hirdls_20070101_era5_weights.nc")   # or save_weights(table, path)
 table = load_weights("hirdls_20070101_era5_weights.nc")
-wind = apply_weights(table, open_era5(span, variable="u"))
+wind = apply_weights(table, open_era5(plan, variable="u"))
 ```
 
 - A plan made by `make_plan` carries the observation variables the output keeps (geolocation, time, altitude, pressure and its flag and uncertainty, source indices, `dx`, as `observation_<name>`) and the observations' attributes, so `sample_model(plan, ...)` returns the same variables and values as `sample_model(obs, ...)` with the observations that made it. The observations' other variables (the observed temperature, its flag) and coordinates of other dimensions (e.g. `mode`) are not in the plan and not in the output, and the variables come in the plan's order; the attributes are rebuilt from JSON (a tuple becomes a list). The output records the characterisation hash the plan was made with. A plan without them (made by an older version, or with the `observation_` variables dropped) is refused.

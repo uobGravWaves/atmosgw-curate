@@ -82,7 +82,9 @@ def test_sample_model_output_is_a_valid_profile_dataset():
     assert "analytic" in attrs["sampled_from"]
     assert attrs["atmosgw_sample_version"]
     options = json.loads(attrs["options"])
-    assert options["route"] == "direct" and options["fine_grid"] == [9, 5, 7]
+    # the default route is "auto": direct for an analytic (not gridded) model
+    assert options["route"] == "auto" and options["route_used"] == "direct"
+    assert options["fine_grid"] == [9, 5, 7]
     assert options["extent_sigma"] == 4.0 and options["time"] == "nearest"
     assert json.loads(options["observation_options"]) == {"synthetic": True}
     # attributes describing how the OBSERVATIONS were loaded do not describe the
