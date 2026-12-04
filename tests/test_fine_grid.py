@@ -14,7 +14,7 @@ import warnings
 import numpy as np
 import pytest
 from builders import make_obs
-from test_routes import characterisation
+from test_methods import characterisation
 
 from atmosgw.sample import (
     PlaneWave,
@@ -54,7 +54,7 @@ def test_counts_are_refined_until_the_true_error_is_within_the_tolerance():
     fine_grid, report = choose_fine_grid(plan, field, tolerance=TOLERANCE)
     print("chosen", fine_grid, "report", {k: report[k] for k in
                                        ("start", "estimated_error", "subsample")})
-    assert report["converged"] and report["check_route"] == "direct"
+    assert report["converged"] and report["check_method"] == "direct"
     verified = tuple(report["verified_fine_grid"])
     assert all(n >= s for n, s in zip(verified, report["start"]))
     assert verified != tuple(report["start"])  # the start was too small
@@ -212,7 +212,7 @@ def test_every_route_gets_the_same_counts_and_agrees():
                          np.geomspace(100.0, 0.1, 81))
     plan = make_plan(obs, char)
     fine_grid, report = choose_fine_grid(plan, grid)
-    assert report["check_route"] == "factored"
+    assert report["check_method"] == "factored"
     direct = sample_direct(plan, grid)  # automatic
     factored = sample_factored(plan, grid)
     table = build_weights(plan, grid)
@@ -257,7 +257,7 @@ def test_the_cap_and_the_budget_stop_the_refinement_with_a_warning(monkeypatch):
 
 def test_a_check_that_does_not_fit_keeps_the_counts_that_do():
     """The start counts fit in the budget but their all-axes check does not
-    (direct route on an analytic field: (9, 3, 5) about 15 kB a measurement,
+    (direct method on an analytic field: (9, 3, 5) about 15 kB a measurement,
     (17, 5, 9) about 66 kB, work share 30 kB): the start is kept, with a
     warning, not an error."""
     obs, char, wave, _ = wave_case()
@@ -277,10 +277,10 @@ def test_linear_time_uses_the_same_choice_and_records_it():
     grid = field_on_grid(synthetic_field([wave], background=250.0),
                          np.arange(-40.0, 0.01, 0.5), np.arange(30.0, 60.01, 0.5),
                          np.geomspace(100.0, 0.1, 81), times)
-    out = sample_model(obs, grid, char, route="auto", time="linear")
+    out = sample_model(obs, grid, char, method="auto", time="linear")
     options = json.loads(out.attrs["options"])
     assert options["fine_grid_choice"]["converged"] and options["time"] == "linear"
-    again = sample_model(obs, grid, char, route="auto", time="linear",
+    again = sample_model(obs, grid, char, method="auto", time="linear",
                          fine_grid=tuple(options["fine_grid"]))
     np.testing.assert_array_equal(out["temperature"].values,
                                   again["temperature"].values)

@@ -16,7 +16,7 @@ this file says "as atmosgw-curate" and that file applies.
 src/atmosgw/sample/     the package
 characterisations/      instrument constants (TOML); shipped in the wheel
 tests/                  tests, and scripts that make MATLAB reference outputs
-validation/             timing comparisons of the numerical routes
+validation/             timing comparisons of the numerical methods
 docs/theory/            relations.md: physical and numerical relations
 docs/validation.md      every check, and what was not covered
 docs/usage.md           common tasks
@@ -41,7 +41,7 @@ docs/quirks.md          MATLAB behaviour found wrong and changed
 As atmosgw-curate: match the MATLAB reference outputs (pinned commit 9e2c32b of
 Model-Sampling) before changing behaviour; keep the MATLAB order of operations;
 give a MATLAB-to-Python name map in the docstring; list each science fix, with
-before/after tests, in `docs/quirks.md`. Each numerical route (direct, factored,
+before/after tests, in `docs/quirks.md`. Each numerical method (direct, factored,
 weight table) must agree with the MATLAB reference and with each other, with the
 tolerance stated. Record the code's origin in the docstring's Origin section.
 

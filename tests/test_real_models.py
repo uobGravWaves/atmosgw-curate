@@ -22,7 +22,7 @@ What is asserted, and why the bounds are what they are (the numbers observed on
   and smooth in height (lag-1 correlation of the difference along the profile
   above 0.3; observed 0.49 to 0.8: levels are 0.5 km apart and the blob's
   vertical width 1 to 4 km);
-- the direct, factored and table routes agree on 4 profiles to 1e-4 K, which
+- the direct, factored and table methods agree on 4 profiles to 1e-4 K, which
   is the float32 resolution of the stored temperature (observed: identical);
 - nearest and linear time: rms difference below 1.5 K and largest below 12 K
   (waves moving between model steps 1 to 6 hours apart; the same models have
@@ -38,7 +38,7 @@ import pytest
 from atmosgw.curate.data import validate
 from atmosgw.curate.obs import load_limb_sounders
 from builders import make_obs
-from test_routes import characterisation
+from test_methods import characterisation
 
 from atmosgw.sample import make_plan, open_era5, open_model, sample_direct, sample_model
 from atmosgw.sample.fields import readers
@@ -112,7 +112,7 @@ def test_sampling_real_models(observations, model, instrument, record_property):
     name = model.split()[0]
     field = open_model(name, _span(obs), **MODELS[model])
     kw = {"fine_grid": (17, 5, 31)}
-    out = sample_model(obs, field, CHAR[instrument], route="auto", **kw)
+    out = sample_model(obs, field, CHAR[instrument], method="auto", **kw)
     seconds = time.time() - start
     validate(out, "profile")
     inner = (out["altitude"].values >= 18.0) & (out["altitude"].values <= 60.0)
@@ -142,16 +142,16 @@ def test_routes_and_time_interpolation_on_real_models(observations, model):
     few = obs.isel(profile=slice(0, 4))
     field = open_model(model, _span(obs))
     kw = {"fine_grid": (17, 5, 31)}
-    direct = sample_model(few, field, CHAR["HIRDLS"], route="direct", **kw)
-    factored = sample_model(few, field, CHAR["HIRDLS"], route="factored", **kw)
-    table = sample_model(few, field, CHAR["HIRDLS"], route="table", **kw)
+    direct = sample_model(few, field, CHAR["HIRDLS"], method="direct", **kw)
+    factored = sample_model(few, field, CHAR["HIRDLS"], method="factored", **kw)
+    table = sample_model(few, field, CHAR["HIRDLS"], method="table", **kw)
     diff_f = np.nanmax(np.abs(direct["temperature"].values.astype(np.float64)
                               - factored["temperature"].values))
     diff_t = np.nanmax(np.abs(direct["temperature"].values.astype(np.float64)
                               - table["temperature"].values))
     # the stored values are float32: compare at its resolution (3e-5 K at 250 K)
-    near = sample_model(obs, field, CHAR["HIRDLS"], route="auto", **kw)
-    lin = sample_model(obs, field, CHAR["HIRDLS"], route="auto", time="linear", **kw)
+    near = sample_model(obs, field, CHAR["HIRDLS"], method="auto", **kw)
+    lin = sample_model(obs, field, CHAR["HIRDLS"], method="auto", time="linear", **kw)
     d = lin["temperature"].values.astype(np.float64) - near["temperature"].values
     inside = np.isfinite(d)
     rms = float(np.sqrt(np.mean(d[inside] ** 2)))

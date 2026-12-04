@@ -48,9 +48,9 @@ table apply, per pair     P_BYTES per (horizontal, vertical) entry pair
 node level (fixed mask)   NODE_LEVEL_BYTES nh nz per row decided node by node
 ========================  ===================================================
 
-The entry-pair sums of the factored route and the table build use what is
+The entry-pair sums of the factored method and the table build use what is
 left of ``work`` after the batch's own estimate (at least one row, which must
-fit); a factored measurement that falls back to the direct route is redone in
+fit); a factored measurement that falls back to the direct method is redone in
 runs sized by the direct estimate.
 
 Origin
@@ -83,9 +83,9 @@ H_BYTES = 250  # per horizontal node: placement, stencil and temporaries
 N_BYTES = 56  # per (horizontal, vertical) node: values, flags, sums
 Z_BYTES = 200  # per vertical node
 U_BYTES = 120  # per (pair, vertical node) on a column-dependent field
-S_BYTES = 300  # per horizontal node of the factored route (stencils, CSR)
+S_BYTES = 300  # per horizontal node of the factored method (stencils, CSR)
 P_BYTES = 200  # per entry pair in the table apply
-Z_FACTORED_BYTES = 400  # per vertical node of the factored route
+Z_FACTORED_BYTES = 400  # per vertical node of the factored method
 NODE_LEVEL_BYTES = 150  # per node of a row decided node by node (fixed mask)
 C_BYTES = 120  # per stored cell of an exception or centre row in the table apply
 
@@ -106,13 +106,13 @@ class Shares:
 
 
 def direct_bytes(m, nh, nz, pairs=0):
-    """Estimated working bytes of a direct-route batch of m measurements."""
+    """Estimated working bytes of a direct-method batch of m measurements."""
     return int(m * (H_BYTES * nh + N_BYTES * nh * nz + Z_BYTES * nz)
                + U_BYTES * pairs * nz)
 
 
 def factored_bytes(m, nh, nz, pairs=0, column=False):
-    """Estimated working bytes of a factored-route batch."""
+    """Estimated working bytes of a factored-method batch."""
     if column:
         return int(m * S_BYTES * nh + U_BYTES * pairs * nz)
     return int(m * (S_BYTES * nh + Z_FACTORED_BYTES * nz))

@@ -1,10 +1,10 @@
-"""The three routes (direct, factored, weight table) against each other.
+"""The three methods (direct, factored, weight table) against each other.
 
 They evaluate the same discrete sum, so they agree to rounding. Tolerances:
 
 - temperature and temperature_simple: 1e-10 K. The values are about 250 K and
   each result is a sum of a few thousand products of weights (summing to 1)
-  and values, accumulated in different orders by the routes; float64 rounding
+  and values, accumulated in different orders by the methods; float64 rounding
   of such a sum is about 1e-13 K, so 1e-10 K is 1000 times rounding and far
   below any real error (a wrong node or weight changes results by 1e-3 K or
   more on these fields);
@@ -40,7 +40,7 @@ LOS = [0.0, 37.0, 90.0, 227.0]
 
 
 def characterisation(vertical=3.0):
-    return {"id": "ROUTES-test/1", "instrument": "ROUTES", "product": "temperature",
+    return {"id": "METHODS-test/1", "instrument": "METHODS", "product": "temperature",
             "kernel": "gaussian", "sha256": "",
             "widths_fwhm_km": {"along": 150.0, "across": 20.0, "vertical": vertical},
             "line_of_sight": {"rule": "file_variable",
@@ -219,7 +219,7 @@ def test_every_route_refuses_a_non_limb_vertical_viewing_angle(monkeypatch):
                  lambda: build_weights(tilted, field, fine_grid=NODES)):
         with pytest.raises(NotImplementedError, match="vertical_viewing_angle"):
             call()
-    # sample_model too, whichever route: the plan it builds is given an angle
+    # sample_model too, whichever method: the plan it builds is given an angle
     import atmosgw.sample.output as output
     real_make_plan = output.make_plan
 
@@ -230,9 +230,9 @@ def test_every_route_refuses_a_non_limb_vertical_viewing_angle(monkeypatch):
 
     monkeypatch.setattr(output, "make_plan", tilted_plan)
     obs = make_obs(n_profiles=2, heights=np.array([30.0, 40.0]), start=(45.0, -10.0))
-    for route in ("direct", "factored", "table", "auto"):
+    for method in ("direct", "factored", "table", "auto"):
         with pytest.raises(NotImplementedError, match="vertical_viewing_angle"):
-            sample_model(obs, field, characterisation(), route=route, fine_grid=NODES)
+            sample_model(obs, field, characterisation(), method=method, fine_grid=NODES)
     assert table.counts["separable"] > 0  # the untilted plan still works
 
 
@@ -262,19 +262,19 @@ def test_sample_model_routes_give_the_same_dataset():
                    start=(45.0, -10.0))
     obs["ViewDirectionAtNominalAltitude"] = (("profile",), np.array([0.0, 37.0, 90.0]))
     field = global_field()
-    results = {route: sample_model(obs, field, characterisation(), route=route,
+    results = {method: sample_model(obs, field, characterisation(), method=method,
                                    fine_grid=NODES)
-               for route in ("direct", "factored", "table", "auto")}
+               for method in ("direct", "factored", "table", "auto")}
     reference = results["direct"]
-    for route, ds in results.items():
+    for method, ds in results.items():
         options = json.loads(ds.attrs["options"])
-        assert options["route"] == route
-        assert options["route_used"] == ("factored" if route == "auto" else route)
+        assert options["method"] == method
+        assert options["method_used"] == ("factored" if method == "auto" else method)
         assert set(ds.variables) == set(reference.variables)
         for name in reference.variables:
             a, b = reference[name].values, ds[name].values
             if a.dtype == np.float32:
-                # one float32 ulp at 250 K is 3.05e-5 K: routes differing by 1e-12 K
+                # one float32 ulp at 250 K is 3.05e-5 K: methods differing by 1e-12 K
                 # can round differently in rare cases
                 np.testing.assert_allclose(a, b, rtol=0, atol=4e-5, equal_nan=True,
                                            err_msg=name)
@@ -289,5 +289,5 @@ def test_sample_model_routes_give_the_same_dataset():
             if key != "options":
                 assert reference.attrs[key] == ds.attrs[key], key
     assert isinstance(results["auto"], xr.Dataset)
-    with pytest.raises(ValueError, match="route"):
-        sample_model(obs, field, characterisation(), route="weights")
+    with pytest.raises(ValueError, match="method"):
+        sample_model(obs, field, characterisation(), method="weights")

@@ -1,7 +1,7 @@
 """
 MATLAB-matching mode: reproduce what the MATLAB sampler computes for a track.
 
-The default route of this package deliberately differs from the MATLAB
+The default method of this package deliberately differs from the MATLAB
 sampler (``docs/quirks.md``). This module reproduces the MATLAB calculation
 step by step, so that Python can be compared with MATLAB reference outputs:
 the same nodes, weights, ranked cut, single-precision arithmetic where MATLAB
@@ -183,7 +183,7 @@ Validation
 ----------
 ``tests/test_compat.py``, ``tests/test_matlab_steps.py``,
 ``tests/test_matlab_sampler.py``: known answers for every step and the agreement
-with the default route on a smooth field. Against MATLAB:
+with the default method on a smooth field. Against MATLAB:
 ``tests/test_matlab_fixture.py`` (committed reference),
 ``tests/test_matlab_arithmetic.py`` (the arithmetic fixture: every function, in
 single and double) and ``tests/test_matlab_reference.py`` (larger local

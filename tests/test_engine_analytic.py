@@ -1,4 +1,4 @@
-"""The direct route against exact answers: plane waves.
+"""The direct method against exact answers: plane waves.
 
 A plane wave T' = A cos(kx E + ky N + m (z - z0) + phi) in local Cartesian
 coordinates about a reference point, sampled by a Gaussian blob centred at that

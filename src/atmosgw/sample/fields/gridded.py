@@ -55,7 +55,7 @@ longitude) grid; ``vertical_stencil(pressure)`` -> ``(levels [..., 2], weights
 time_index=None, block=None)`` -> ``(value, on_grid)``; ``centre(...)`` ->
 ``(value, supported)``; ``evaluate_blobs(lon [m, nh], lat, pressure [m, nz],
 time_index, block)`` -> ``(value [m, nh, nz], on_grid)``; ``column_blobs`` (the
-per-column brackets the factored route and the weight table use);
+per-column brackets the factored method and the weight table use);
 ``vertical_identity(time_index, columns)`` (hash of the vertical description at
 the columns). Attributes: ``longitude``, ``latitude`` (ascending), ``pressure``
 (ascending; the nominal pressures of a hybrid field; None for a stored

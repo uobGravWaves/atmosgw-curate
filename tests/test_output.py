@@ -82,8 +82,8 @@ def test_sample_model_output_is_a_valid_profile_dataset():
     assert "analytic" in attrs["sampled_from"]
     assert attrs["atmosgw_sample_version"]
     options = json.loads(attrs["options"])
-    # the default route is "auto": direct for an analytic (not gridded) model
-    assert options["route"] == "auto" and options["route_used"] == "direct"
+    # the default method is "auto": direct for an analytic (not gridded) model
+    assert options["method"] == "auto" and options["method_used"] == "direct"
     assert options["fine_grid"] == [9, 5, 7]
     assert options["extent_sigma"] == 4.0 and options["time"] == "nearest"
     assert json.loads(options["observation_options"]) == {"synthetic": True}
@@ -114,8 +114,8 @@ def test_nan_values_get_not_computed_and_still_validate():
 
 def test_unknown_route_and_model_type_are_refused():
     obs = make_obs(n_profiles=2)
-    with pytest.raises(ValueError, match="route"):
-        sample_model(obs, synthetic_field([]), characterisation(), route="weights")
+    with pytest.raises(ValueError, match="method"):
+        sample_model(obs, synthetic_field([]), characterisation(), method="weights")
     with pytest.raises(TypeError):
         sample_model(obs, "a file name", characterisation())
 

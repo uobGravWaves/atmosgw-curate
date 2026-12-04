@@ -4,6 +4,11 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+- [Claude] Changed (breaking rename): `sample_model(route=...)` is
+  `sample_model(method=...)` ("auto", "direct", "factored", "table"); `options`
+  records `method` and `method_used` (were `route`, `route_used`); the automatic
+  fine-grid report's `check_route` is `check_method`. A method is how the same
+  value is computed; `mode` ("default", "matlab") remains what is computed.
 
 ## [0.2.0] - 2026-12-03
 - [Claude] Documentation trimmed (about 44 % shorter); the README lists the

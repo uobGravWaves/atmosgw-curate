@@ -1,8 +1,8 @@
 """Lazy block reads and the memory budget.
 
 Tolerances: results of the same field sampled with different budgets (so
-different batches and blocks) agree to 1e-10 K, as the routes do among
-themselves (test_routes.py: only the order of summation differs); the
+different batches and blocks) agree to 1e-10 K, as the methods do among
+themselves (test_methods.py: only the order of summation differs); the
 analytic comparisons of the acceptance test use 1e-9 K (the field is exactly
 linear in latitude, longitude and log pressure, so the bilinear and log-linear
 interpolation is exact up to rounding of sums of a few thousand products of
@@ -16,7 +16,7 @@ import pytest
 from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from builders import make_obs
 from test_hybrid import hybrid_field, plan_at
-from test_routes import NODES, assert_same, global_field, plan_for
+from test_methods import NODES, assert_same, global_field, plan_for
 
 from atmosgw.sample import (
     GriddedField,
@@ -199,7 +199,7 @@ def test_a_plan_that_needs_a_block_above_the_budget_raises_a_clear_error():
     backing = Recorder(np.zeros((8, lat.size, lon.size), dtype=np.float32))
     field = GriddedField(lon, lat, p, backing)
     obs = make_obs(n_profiles=1, heights=np.array([40.0]), start=(45.0, 10.0))
-    from test_routes import characterisation
+    from test_methods import characterisation
     plan = make_plan(obs, characterisation(), line_of_sight=[30.0])
     tiny = 16 * 1024  # blocks 2 KiB, working arrays 8 KiB; a blob needs ~3.5 KiB
     fine_grid = (3, 3, 3)  # 9 horizontal nodes: the working arrays fit
@@ -279,23 +279,23 @@ def test_a_model_larger_than_the_budget_is_sampled_within_it():
     assert model_bytes > 3_000_000_000
     obs = make_obs(n_profiles=100, spacing_km=10.0, start=(45.0, 10.0), bearing=45.0,
                    heights=np.array([30.0, 40.0, 49.0]))
-    from test_routes import characterisation
+    from test_methods import characterisation
     plan = make_plan(obs, characterisation(), line_of_sight=np.full(100, 45.0))
     # DEFAULT_FINE_GRID, the fallback without a [sampling] table
     fine_grid = (33, 9, 61)
     n_meas = int(plan["valid"].values.sum())
     assert n_meas == 300
     peaks = {}
-    for route in ("direct", "factored", "table"):
+    for method in ("direct", "factored", "table"):
         field.clear_cache()
         backing.reads.clear()
         tracemalloc.start()
         before = tracemalloc.get_traced_memory()[0]
         tracemalloc.reset_peak()
         kw = {"fine_grid": fine_grid, "memory_budget": BUDGET_TEST}
-        if route == "direct":
+        if method == "direct":
             result = sample_direct(plan, field, **kw)
-        elif route == "factored":
+        elif method == "factored":
             result = sample_factored(plan, field, **kw)
         else:
             table = build_weights(plan, field, **kw)
@@ -303,16 +303,16 @@ def test_a_model_larger_than_the_budget_is_sampled_within_it():
         peak = tracemalloc.get_traced_memory()[1] - before
         tracemalloc.stop()
         total_read = sum(backing.reads)
-        peaks[route] = (peak, max(backing.reads), total_read, len(backing.reads))
+        peaks[method] = (peak, max(backing.reads), total_read, len(backing.reads))
         margin = 40 << 20  # results, plan arrays and library overhead
-        assert peak < BUDGET_TEST + margin, route
-        assert max(backing.reads) < Shares(BUDGET_TEST).block, route
-        assert total_read < 0.05 * model_bytes, route
+        assert peak < BUDGET_TEST + margin, method
+        assert max(backing.reads) < Shares(BUDGET_TEST).block, method
+        assert total_read < 0.05 * model_bytes, method
         assert np.isfinite(result["temperature"]).all()
         # against the analytic expectation, on every 25th measurement
         for m in range(0, n_meas, 25):
             exact = expected_blob(plan, m, fine_grid)
-            assert abs(result["temperature"].reshape(-1)[m] - exact) < 1e-9, (route, m)
+            assert abs(result["temperature"].reshape(-1)[m] - exact) < 1e-9, (method, m)
         # and against the same field realised only on a window around the track
         crop = OnTheFly.make(np.arange(60), np.arange(1300, 1600), np.arange(50, 500))
         small = GriddedField(np.arange(50, 500) * 0.1,
@@ -324,8 +324,8 @@ def test_a_model_larger_than_the_budget_is_sampled_within_it():
                                    rtol=0, atol=1e-9)
         np.testing.assert_allclose(result["temperature_simple"][0:100:20],
                                    ref["temperature_simple"], rtol=0, atol=1e-9)
-    for route, (peak, largest, total, reads) in peaks.items():
-        print(f"{route}: budget {BUDGET_TEST / 2**20:.0f} MiB, traced peak "
+    for method, (peak, largest, total, reads) in peaks.items():
+        print(f"{method}: budget {BUDGET_TEST / 2**20:.0f} MiB, traced peak "
               f"{peak / 2**20:.1f} MiB, largest read {largest / 2**20:.2f} MiB, "
               f"{reads} reads, {total / 2**20:.0f} MiB read = "
               f"{100 * total / model_bytes:.2f} % of the {model_bytes / 2**30:.1f} "

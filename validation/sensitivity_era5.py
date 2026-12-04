@@ -2,7 +2,7 @@
 
 For each instrument (HIRDLS, SABER, MLS) and day, every n-th profile (about
 ``--target`` measurements) is sampled from ERA5 (``open_era5``, real surface
-pressure, nearest time, factored route) with a refined REFERENCE setting and
+pressure, nearest time, factored method) with a refined REFERENCE setting and
 with settings that change one thing at a time:
 
 - along-track, across-track or vertical node count, the other two at the

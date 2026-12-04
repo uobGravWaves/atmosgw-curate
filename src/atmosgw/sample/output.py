@@ -3,7 +3,7 @@ Sample a model as an instrument would observe it, and return a profile Dataset.
 
 Inputs and outputs
 ------------------
-``sample_model(obs, model, characterisation, *, route="auto",
+``sample_model(obs, model, characterisation, *, method="auto",
 fine_grid=None, extent_sigma=None, time="nearest", instrument=None,
 mode="default", fine_spacing=None, blob_scale=3.0, min_signal=0.97)`` -> a
 "profile" ``xarray.Dataset`` that passes ``atmosgw.curate.data.validate`` and
@@ -22,11 +22,11 @@ goes into ``detrend`` and ``analyse_waves`` unchanged.
   ``longitude``, ``latitude``, ``pressure`` (hPa), ``time`` and variable
   ``temperature`` (made into a ``GriddedField``).
 - ``characterisation``: mapping, path or name (see ``characterisation``).
-- ``route``: "direct", "factored" (gridded model, limb geometry), "table"
+- ``method``: "direct", "factored" (gridded model, limb geometry), "table"
   (builds a weight table and applies it once) or "auto" (the default:
   factored where it is valid, else direct). The result is the same to
   rounding; ``options``
-  records ``route`` (asked for) and ``route_used``. ``fine_grid`` (None or "auto",
+  records ``method`` (asked for) and ``method_used``. ``fine_grid`` (None or "auto",
   the default: chosen within ``fine_grid_tolerance`` by
   ``auto_fine_grid.choose_fine_grid``,
   starting from the characterisation's ``[sampling]`` counts; or three counts,
@@ -40,9 +40,9 @@ goes into ``detrend`` and ``analyse_waves`` unchanged.
   ``model_time_after`` and ``model_time_fraction``, and ``model_time`` and
   ``model_time_offset_seconds`` are NaT and NaN.
 - ``instrument``: the instrument imitated; default the characterisation's.
-- ``mode``: "default" (the routes above) or "matlab": reproduce what the MATLAB
+- ``mode``: "default" (the methods above) or "matlab": reproduce what the MATLAB
   sampler computes (``matlab``), one measurement at a time. It needs a
-  ``GriddedField``; ``route``, ``fine_grid``, ``extent_sigma`` and ``time`` are
+  ``GriddedField``; ``method``, ``fine_grid``, ``extent_sigma`` and ``time`` are
   ignored; the line of sight uses MATLAB's arithmetic longitude mean
   (``make_plan(..., lon_mean="arithmetic")``) and the widths MATLAB's
   sigma = FWHM / 2.355; ``fine_spacing`` (km along, km across, decades of
@@ -57,9 +57,9 @@ goes into ``detrend`` and ``analyse_waves`` unchanged.
   with them give ``fine_spacing="limb_regions"`` (or ``(10, 0.5, 1/80)``).
   ``on_grid_fraction`` is NaN (MATLAB has no counterpart) and
   ``valid_weight_fraction`` is the weight of the kept nodes that had a model
-  value. ``options`` records ``mode``, ``route_used`` ("matlab"),
+  value. ``options`` records ``mode``, ``method_used`` ("matlab"),
   ``fine_spacing``, ``blob_scale`` and ``min_signal`` (and the usual
-  ``line_of_sight_rule`` and counts), not ``route``, ``fine_grid``, ``extent_sigma``
+  ``line_of_sight_rule`` and counts), not ``method``, ``fine_grid``, ``extent_sigma``
   or ``time``, which this mode does not use.
 
 The output keeps ``obs``'s profile order, ``latitude``, ``longitude``,
@@ -83,7 +83,7 @@ over: the sampled value does not depend on whether the observation was good).
 Attributes: those of ``obs``, with ``instrument`` (imitated), ``data``
 "sampled", ``sampled_from`` (the model's description),
 ``characterisation`` (the id), ``characterisation_sha256``,
-``atmosgw_sample_version``, ``options`` (JSON: route, nodes, extent_sigma,
+``atmosgw_sample_version``, ``options`` (JSON: method, nodes, extent_sigma,
 time, counts and, as ``observation_options``, the observations' own
 ``options``), ``availability`` and ``state_counts`` as the format requires.
 
@@ -122,7 +122,7 @@ Change log
 2026/12/03 [Claude] from a plan: the plan's characterisation hash recorded
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
-2026/12/03 [Claude] route defaults to "auto" (was "direct"; same result to rounding)
+2026/12/03 [Claude] method defaults to "auto" (was "direct"; same result to rounding)
 """
 
 import json
@@ -154,7 +154,7 @@ from atmosgw.sample.weights import apply_weights, build_weights
 _OBSERVATION_ATTRS = ("source", "files_read", "files_not_found", "multiple_matches",
                       "atmosgw_curate_version", "source_versions",
                       "files_without_data")
-ROUTES = ("direct", "factored", "table", "auto")
+METHODS = ("direct", "factored", "table", "auto")
 MODES = ("default", "matlab")
 # variables of obs that stay true of the sampled data (one list, in plan.py)
 _KEEP = OBSERVATION_KEEP
@@ -165,7 +165,7 @@ except PackageNotFoundError:
     __version__ = "0+unknown"
 
 
-def sample_model(obs, model, characterisation, *, route="auto",
+def sample_model(obs, model, characterisation, *, method="auto",
                  fine_grid=None, extent_sigma=None, time="nearest",
                  instrument=None, mode="default", fine_spacing=None, blob_scale=3.0,
                  min_signal=0.97, memory_budget=DEFAULT_MEMORY_BUDGET,
@@ -176,11 +176,11 @@ def sample_model(obs, model, characterisation, *, route="auto",
     SABER is (10, 2, 1/80), MATLAB's entry for tracks of that name; the merged-limb
     generator and the two large references use ``limb_regions``, (10, 0.5, 1/80):
     give ``fine_spacing="limb_regions"`` to match them. ``options`` then records only
-    the settings that mode uses (``mode``, ``route_used``, ``fine_spacing``,
-    ``blob_scale``, ``min_signal``), not ``route``, ``fine_grid``, ``extent_sigma`` or
+    the settings that mode uses (``mode``, ``method_used``, ``fine_spacing``,
+    ``blob_scale``, ``min_signal``), not ``method``, ``fine_grid``, ``extent_sigma`` or
     ``time``."""
-    if route not in ROUTES:
-        raise ValueError(f"route is {route!r}; available: {', '.join(ROUTES)}.")
+    if method not in METHODS:
+        raise ValueError(f"method is {method!r}; available: {', '.join(METHODS)}.")
     if mode not in MODES:
         raise ValueError(f"mode is {mode!r}; available: {', '.join(MODES)}.")
     given_plan = obs if obs.attrs.get("format") == "sampling_plan" else None
@@ -206,10 +206,10 @@ def sample_model(obs, model, characterisation, *, route="auto",
         # the widths are the plan's: record the file the plan was made from
         char = {**char, "sha256": plan.attrs.get("characterisation_sha256", "")}
     check_plan(plan)
-    route_used = route
+    method_used = method
     matlab_options = {}
     if mode == "matlab":
-        route_used = "matlab"
+        method_used = "matlab"
         grid = _matlab_fine_spacing(fine_spacing, char)
         sampled = _sample_matlab(plan, field, grid, blob_scale, min_signal)
         matlab_options = {"fine_spacing": [float(v) for v in grid],
@@ -219,22 +219,22 @@ def sample_model(obs, model, characterisation, *, route="auto",
         fine_grid, extent_sigma, fine_grid_choice = resolve_fine_grid(
             plan, field, fine_grid, extent_sigma, time, fine_grid_tolerance,
             memory_budget, batch_points)
-        if route == "auto":
-            route_used = "factored" if _factored_possible(plan, field) else "direct"
+        if method == "auto":
+            method_used = "factored" if _factored_possible(plan, field) else "direct"
         kwargs = {"fine_grid": fine_grid, "extent_sigma": extent_sigma, "time": time,
                   "memory_budget": memory_budget, "batch_points": batch_points}
-        if route_used == "direct":
+        if method_used == "direct":
             sampled = sample_direct(plan, field, **kwargs)
-        elif route_used == "factored":
+        elif method_used == "factored":
             sampled = sample_factored(plan, field, **kwargs)
         else:
             sampled = apply_weights(build_weights(plan, field, **kwargs), field)
     if mode == "matlab":
-        # only the settings this mode used: the route, node counts, extent and time
+        # only the settings this mode used: the method, node counts, extent and time
         # rule belong to the default mode and are not recorded
-        used = {"mode": mode, "route_used": route_used, **matlab_options}
+        used = {"mode": mode, "method_used": method_used, **matlab_options}
     else:
-        used = {"mode": mode, "route": route, "route_used": route_used,
+        used = {"mode": mode, "method": method, "method_used": method_used,
                 "fine_grid": [int(n) for n in fine_grid],
                 "extent_sigma": float(extent_sigma), "time": time,
                 "memory_budget": int(memory_budget),

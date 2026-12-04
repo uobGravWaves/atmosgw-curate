@@ -1,5 +1,5 @@
 """
-The direct and factored routes: sum the model over the nodes of every blob.
+The direct and factored methods: sum the model over the nodes of every blob.
 
 Inputs and outputs
 ------------------
@@ -35,8 +35,8 @@ NaN) and ``model_time_fraction`` (float64: 0 at the earlier step, 1 at the
 later; NaN likewise).
 
 ``plan``: from ``make_plan`` (checked). ``field``: any ``fields.base.Field``
-for the direct route; a ``GriddedField`` for the factored route (TypeError
-otherwise). Every route needs ``vertical_viewing_angle`` == 90 at every sampled
+for the direct method; a ``GriddedField`` for the factored method (TypeError
+otherwise). Every method needs ``vertical_viewing_angle`` == 90 at every sampled
 measurement (limb geometry): oblique viewing is not implemented and raises
 NotImplementedError rather than being ignored. ``fine_grid``: (along, across,
 vertical) odd node counts, used as given; None or "auto" (default): chosen for
@@ -97,26 +97,26 @@ column-dependent levels the centre needs vertical support: every column of its
 horizontal stencil that carries weight must support the centre pressure
 (``fields.gridded``, R7). Nothing similar applies horizontally.
 
-Factored route. On a grid with fixed pressure levels the horizontal nodes are
+Factored method. On a grid with fixed pressure levels the horizontal nodes are
 the same at every height and trilinear interpolation is a product of a
 horizontal and a vertical stencil, so the sum over all nx ny nz nodes equals
 sum over columns c and levels k of H[c] V[k] T[k, c], where H adds (horizontal
 node weight x bilinear weight) over the nx ny horizontal nodes and V adds
 (vertical node weight x level weight) over the nz vertical nodes (relation R5
 in ``docs/theory/relations.md``). It is the same discrete sum as the direct
-route, not an approximation. Whether a node is on the grid is separable (its
+method, not an approximation. Whether a node is on the grid is separable (its
 horizontal position is on the grid and its pressure is in range), so H and V
 are summed over on-grid nodes and normalised by those sums: ``on_grid
 _fraction`` is the product of the two sums, and with no missing values
 ``valid_weight_fraction`` equals it. A measurement for which any field value
-with non-zero weight is NaN is recomputed with the direct route (the
+with non-zero weight is NaN is recomputed with the direct method (the
 node-level rule: nodes using a NaN value are dropped, the others kept).
 Column-dependent levels (R8): the horizontal weights H[c] are summed over the
 columns c the blob touches and the vertical weights V[c, k] separately for each
 such column, and the value is sum over c of H[c] sum over k of V[c, k] T[k, c].
-That equals the direct route when every column supports every vertical node;
+That equals the direct method when every column supports every vertical node;
 a measurement for which some column does not (near the surface or the model
-top), or with a NaN value under a weight, is computed with the direct route.
+top), or with a NaN value under a weight, is computed with the direct method.
 
 Origin
 ------
@@ -125,12 +125,12 @@ Port of ``innercore`` (``sampling_core_v3.m``, Model-Sampling commit
 measurements; nodes on a regular quadrature in (x, y, altitude) rather than
 (x, y, log pressure); no pruning of small weights; the stencils are computed
 once per horizontal position and once per vertical position. The factored
-route, block reading, column-dependent levels and linear time are new.
+method, block reading, column-dependent levels and linear time are new.
 
 Validation
 ----------
 ``tests/test_engine_analytic.py`` (exact plane-wave responses),
-``tests/test_gridded.py``, ``tests/test_routes.py`` (factored against direct),
+``tests/test_gridded.py``, ``tests/test_methods.py`` (factored against direct),
 ``tests/test_lazy.py`` (memory budget), ``tests/test_hybrid.py``,
 ``tests/test_time_linear.py``.
 
@@ -198,7 +198,7 @@ def sample_direct(plan, field, *, fine_grid=None, extent_sigma=None,
 def sample_factored(plan, field, *, fine_grid=None, extent_sigma=None,
                     time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET,
                     batch_points=None, fine_grid_tolerance=DEFAULT_TOLERANCE):
-    """The factored route (see the module docstring)."""
+    """The factored method (see the module docstring)."""
     return _run(plan, field, "factored", fine_grid, extent_sigma, time, memory_budget,
                 batch_points, fine_grid_tolerance)
 
@@ -246,7 +246,7 @@ def linear_time_index(model_times, times):
 
 def prepare_plan(plan):
     """Check a plan; return ``(flat, shape)``: 1-D arrays of every plan
-    variable the routes use (all measurements, profile-major) with ``valid``."""
+    variable the methods use (all measurements, profile-major) with ``valid``."""
     check_plan(plan)
     shape = tuple(plan.sizes[d] for d in PLAN_DIMS)
     flat = {n: np.asarray(plan[n].transpose(*PLAN_DIMS).values).reshape(-1)
@@ -258,19 +258,19 @@ def prepare_plan(plan):
 def require_vertical_view(flat, index):
     """Raise NotImplementedError if a sampled measurement is not limb geometry
     (vertical viewing angle beta != 90 degrees from nadir): other viewing
-    (nadir sounders) is not implemented in any route, and would otherwise be
+    (nadir sounders) is not implemented in any method, and would otherwise be
     silently ignored."""
     if np.any(flat["vertical_viewing_angle"][index] != 90):
         raise NotImplementedError(
             "vertical_viewing_angle != 90 (not limb viewing: nadir sounders) is not "
-            "implemented: every route supports limb geometry (beta = 90) only.")
+            "implemented: every method supports limb geometry (beta = 90) only.")
 
 
 def require_gridded(field, what):
     if not (hasattr(field, "horizontal_stencil")
             and hasattr(field, "read_block")):
         raise TypeError(f"{what} needs a GriddedField, not "
-                        f"{type(field).__name__}; use the direct route.")
+                        f"{type(field).__name__}; use the direct method.")
 
 
 def check_time(time):
@@ -310,7 +310,7 @@ def blend_linear(first, second, fraction):
     return out
 
 
-def run_flat(flat, index, field, route, fine_grid, extent_sigma, time,
+def run_flat(flat, index, field, method, fine_grid, extent_sigma, time,
              memory_budget, batch_points):
     """Sample the measurements ``index`` (flat positions) of a prepared plan;
     returns full-length 1-D result arrays (NaN elsewhere): the four of
@@ -321,7 +321,7 @@ def run_flat(flat, index, field, route, fine_grid, extent_sigma, time,
     obs_time = flat["time"][index]
     before, after, fraction = time_steps(field, obs_time, time)
     nat = np.datetime64("NaT", "us")
-    args = (field, route, fine_grid, extent_sigma, memory_budget, batch_points)
+    args = (field, method, fine_grid, extent_sigma, memory_budget, batch_points)
     first = sample_steps(flat, index, before, *args)
     result = {"model_time": np.full(n_all, nat, dtype="datetime64[us]"),
               "model_time_offset_seconds": np.full(n_all, np.nan)}
@@ -356,7 +356,7 @@ def linear_time_outputs(field, n_all, index, before, after, fraction):
             "model_time_fraction": f_all}
 
 
-def sample_steps(flat, index, step, field, route, fine_grid, extent_sigma,
+def sample_steps(flat, index, step, field, method, fine_grid, extent_sigma,
                  memory_budget, batch_points):
     """Sample the measurements ``index`` at the model time step ``step`` (an
     int array aligned with ``index``; -1: not sampled). Returns the four
@@ -375,7 +375,7 @@ def sample_steps(flat, index, step, field, route, fine_grid, extent_sigma,
     nx, ny, nz = fine_grid
     nh = nx * ny
     column = bool(field.column_dependent)
-    if route == "direct":
+    if method == "direct":
         chunk_fn = _direct_chunk
         start = direct_bytes(1, nh, nz, pairs=nh if column else 0)
         points_per = nx * ny * nz
@@ -408,21 +408,21 @@ def sample_steps(flat, index, step, field, route, fine_grid, extent_sigma,
     return out
 
 
-# supporting functions: the routes
+# supporting functions: the methods
 
 
-def _run(plan, field, route, fine_grid, extent_sigma, time, memory_budget,
+def _run(plan, field, method, fine_grid, extent_sigma, time, memory_budget,
          batch_points, fine_grid_tolerance=DEFAULT_TOLERANCE):
     check_time(time)
-    if route == "factored":
-        require_gridded(field, "the factored route")
+    if method == "factored":
+        require_gridded(field, "the factored method")
     fine_grid, extent_sigma, _ = resolve_fine_grid(plan, field, fine_grid,
                                            extent_sigma, time,
                                            fine_grid_tolerance, memory_budget,
                                            batch_points)
     flat, shape = prepare_plan(plan)
     index = np.flatnonzero(flat["valid"])
-    result = run_flat(flat, index, field, route, fine_grid, extent_sigma, time,
+    result = run_flat(flat, index, field, method, fine_grid, extent_sigma, time,
                       memory_budget, batch_points)
     return {name: values.reshape(shape) for name, values in result.items()}
 
@@ -573,10 +573,10 @@ def pair_limit(h, v, used, shares):
 
 
 def _factored_chunk_columns(field, template, lat0, lon0, p0, az, time_index, shares):
-    """The factored route on column-dependent levels: value = sum over the
+    """The factored method on column-dependent levels: value = sum over the
     columns c of H[c] sum_k V[c, k] T[k, c], where every column supports every
     vertical node and no value under a weight is NaN; other measurements go to
-    the direct route."""
+    the direct method."""
     m = lat0.size
     nx, ny, nz = template.fine_grid
     nh = nx * ny
@@ -625,9 +625,9 @@ def _factored_chunk_columns(field, template, lat0, lon0, p0, az, time_index, sha
 
 
 def _direct_subset(field, template, lat0, lon0, p0, az, time_index, block, shares):
-    """The direct route (temperature, valid fraction) for a subset of a factored
+    """The direct method (temperature, valid fraction) for a subset of a factored
     batch, using the batch's block, in runs sized by the DIRECT cost and checked
-    like any batch: the factored batch was sized for the cheaper route. A run is
+    like any batch: the factored batch was sized for the cheaper method. A run is
     halved on ``_TooBigError``; one measurement that does not fit raises it for
     the caller (which halves its own batch or names the budget)."""
     nx, ny, nz = template.fine_grid
@@ -654,7 +654,7 @@ def _direct_subset(field, template, lat0, lon0, p0, az, time_index, block, share
 
 def _direct_with_block(field, template, lat0, lon0, p0, az, time_index, block,
                        shares):
-    """The direct route for a subset, using a block that covers it."""
+    """The direct method for a subset, using a block that covers it."""
     m = lat0.size
     nx, ny, nz = template.fine_grid
     _check_work(direct_bytes(m, nx * ny, nz), shares)
