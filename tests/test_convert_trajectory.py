@@ -20,6 +20,7 @@ import xarray as xr
 from test_data_formats import example_swath, example_time_height
 from test_new_loaders import write_sondes
 
+from atmosgw.curate.analysis import detrend
 from atmosgw.curate.data import FORMATS, states, to_profiles, validate
 from atmosgw.curate.obs import load_trajectories
 
@@ -295,6 +296,19 @@ def test_height_range_and_dz():
                 {"height_range": 5}):
         with pytest.raises(ValueError):
             to_profiles(ds, **bad)
+
+
+def test_gridding_recorded_so_detrend_takes_the_profiles():
+    z = ascent(top=12.0)
+    ds = trajectory(z, lapse(z) + np.sin(2 * np.pi * z / 2.0))
+    p = to_profiles(ds, dz_km=0.1)
+    record = json.loads(p.attrs["gridding"])
+    assert record["gridder"] == "to_profiles"
+    assert record["settings"] == {"dz_km": 0.1, "height_range": None}
+    assert record["native"]["shape"] == list(ds.latitude.shape)
+    out = detrend(p, mask_tropopause_kink=False)  # (the 5 km sonde default)
+    assert json.loads(out.temperature_perturbation.attrs["detrending"])[
+        "steps"][0]["length_km"] == 5.0
 
 
 def test_aircraft_refused():

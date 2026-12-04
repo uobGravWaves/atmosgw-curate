@@ -86,8 +86,8 @@ def test_regular_time_axis_linear_in_time_and_the_record():
 
 def test_time_step_and_max_gap_given():
     t = [0.0, 60.0, 120.0]
-    out = grid_time_height(series(t, Z, linear(t, Z)), time_step=np.timedelta64(30, "s"),
-                           max_gap=90)
+    out = grid_time_height(series(t, Z, linear(t, Z)),
+                           time_step=np.timedelta64(30, "s"), max_gap=90)
     np.testing.assert_array_equal(seconds_of(out), [0, 30, 60, 90, 120])
     np.testing.assert_allclose(out.temperature.values, linear(seconds_of(out), Z),
                                rtol=0, atol=LINEAR)

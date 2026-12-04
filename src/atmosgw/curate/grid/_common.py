@@ -53,7 +53,7 @@ Change log
 ----------
 2026/12/04 [Claude] initial version (gridding record, like=, native hash)
 2026/12/04 [Claude] used by grid_nadir_sounders too
-2026/12/04 [Claude] linear interpolation with states, increasing, distances (new gridders)
+2026/12/04 [Claude] linear interpolation with states, increasing, distances
 """
 
 import hashlib

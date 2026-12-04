@@ -90,7 +90,8 @@ import pandas as pd
 import pytest
 
 from atmosgw.curate.data import states
-from atmosgw.curate.grid.limb import _distance_to_previous, _grid_arrays, _resolve
+from atmosgw.curate.grid._common import distance_to_previous
+from atmosgw.curate.grid.limb import _grid_arrays, _resolve
 from atmosgw.curate.matlab_time import datenum
 from atmosgw.curate.obs._common import check_lon_range
 from atmosgw.curate.obs.limb import _load_limb_arrays
@@ -577,7 +578,7 @@ def _load(args, options):
                                check_lon_range(box.get("lon_range", (-180, 180))))
         got = select_profiles(got, np.flatnonzero(keep), skip)
     if grid.get("dx"):
-        got["dx"] = _distance_to_previous(got["Lat"], got["Lon"])
+        got["dx"] = distance_to_previous(got["Lat"], got["Lon"], 0)
     return got
 
 

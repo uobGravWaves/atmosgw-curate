@@ -88,9 +88,9 @@ Science
 3. Time: linear in time between the two neighbouring native rows, only if
    they are at most ``max_gap`` apart; not across a missing value (NaN if
    either row that carries weight is NaN); a grid time on a native time
-   takes its values (pressure to rounding: through log and exp). Uncertainties are interpolated as values (the same
-   assumption as in 1); ``additional_vars`` of whole numbers take the
-   nearer row's value.
+   takes its values (pressure to rounding: through log and exp).
+   Uncertainties are interpolated as values (the same assumption as in 1);
+   ``additional_vars`` of whole numbers take the nearer row's value.
 
 Origin
 ------
@@ -182,8 +182,8 @@ def _grid_arrays(times, altitude, data, flags, extra, settings):
     flags = {name: to_heights(flag, "flag") for name, flag in flags.items()}
 
     axis = _time_axis(times, settings["time_step"])
-    plan = linear_plan(_seconds_since(times, times[:1]), _seconds_since(axis, times[:1]),
-                       settings["max_gap"])
+    plan = linear_plan(_seconds_since(times, times[:1]),
+                       _seconds_since(axis, times[:1]), settings["max_gap"])
     data = {name: interpolate_values(value, plan, interpolation_kind(name, value,
                                                                      name in extra))
             for name, value in data.items()}
