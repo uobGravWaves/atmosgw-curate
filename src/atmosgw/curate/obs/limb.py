@@ -41,7 +41,8 @@ ALOMAR, a lidar at a fixed site, is also loaded by ``load_time_height`` as a
 
 Options (type, default):
 
-- ``keep_outliers`` (bool, False): do not remove outliers (see Science).
+- ``keep_outliers`` (bool, False): do not remove outliers (see Science);
+  positions out of range are NaN all the same.
 - ``height_range`` ((min, max), km, None): points outside it are NaN in
   every variable (``outside_requested_range``), then levels with no height
   inside it are dropped. None (default): every native level is kept,
@@ -224,7 +225,9 @@ and ``qc_incomplete`` (MLS files missing a quality field).
 File longitudes outside -180 to 360 are ``bad_geolocation`` before they are
 wrapped (Q13). As in MATLAB, a point removed for one variable is removed
 (and flagged) in all of them, except ``altitude`` (see Science). With
-``keep_outliers`` the values are kept and the states still set. Every other
+``keep_outliers`` the values are kept and the states still set, except
+``latitude`` and ``longitude``, which are NaN at ``bad_geolocation`` points
+either way (so that the output validates; 2026-12-04). Every other
 NaN is ``missing`` if it lies between the profile's first and last value of
 that variable (a gap in what was measured, e.g. a fill value), and
 ``no_observation`` otherwise (above or below the profile, or padding
@@ -403,6 +406,8 @@ Change log
   heights kept at removed points; heights attribute removed
 2026/12/04 [Claude] INSTRUMENTS: per_profile (SABER), default_grid_warning (Aeolus) for
   grid_limb_sounders
+2026/12/04 [Claude] positions NaN at bad_geolocation points with keep_outliers too;
+  longitudes wrapped with wrap_file_longitudes (output validates)
 
 """
 
@@ -454,6 +459,7 @@ from atmosgw.curate.obs._common import (
     warn_missing_files,
     warn_mixed_versions,
     warn_multiple_matches,
+    wrap_file_longitudes,
 )
 from atmosgw.curate.obs._limb_tools import ESTIMATED_PRES
 from atmosgw.curate.paths import dataset_dir
@@ -730,11 +736,17 @@ def _load_limb_arrays(time_range, instrument, **options):
     data = clip_to_height_range(data, data["Alt"], settings["height_range"], skip,
                                 copy=False)  # (in place: memory)
 
-    # longitudes into [-180, 180]
+    # positions out of range are no geolocation: latitude and longitude NaN
+    # there, with keep_outliers too (the state is kept; keep_outliers keeps
+    # the data values, not these positions)
+    bad_geo = masks["bad_geolocation"]
     lon = np.array(data["Lon"], dtype=float)
-    lon[lon > 180] = lon[lon > 180] - 360
-    lon[lon < -180] = lon[lon < -180] + 360
-    data["Lon"] = lon
+    if bad_geo.any():
+        data["Lat"] = np.where(bad_geo, np.nan, data["Lat"])
+        lon[bad_geo] = np.nan
+    # longitudes into [-180, 180]: the rest lie in -180..360, so only those
+    # in (180, 360] move (by -360; as the single +-360 wrap before, for them)
+    data["Lon"] = wrap_file_longitudes(lon)
 
     if verbose:
         print("--> Postprocessing")

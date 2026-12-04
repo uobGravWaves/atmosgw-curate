@@ -162,7 +162,11 @@ def test_outliers_nan_in_every_field(syn):
 
 def test_keep_outliers(syn):
     ds = misc(syn, "synbad", keep_outliers=True)
-    assert ds.latitude.values[2, 4] == 95 and ds.temperature.values[5, 6] == 50
+    # values kept, but a position out of range (latitude 95) is NaN all the
+    # same (2026-12-04: the output validates)
+    assert ds.temperature.values[5, 6] == 50
+    assert np.isfinite(ds.temperature.values[2, 4])
+    assert np.isnan(ds.latitude.values[2, 4]) and np.isnan(ds.longitude.values[2, 4])
 
 
 # native heights clipped to a height range

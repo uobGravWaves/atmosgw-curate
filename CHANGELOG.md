@@ -70,6 +70,13 @@ reference outputs.
   longitude of -999), also with `keep_outliers`; the state is kept and every
   other value is unchanged. Its output was refused by
   `validate(ds, "trajectory")` where a flight had such a position.
+- Fixed: `load_limb_sounders(..., keep_outliers=True)` kept file positions
+  out of range (e.g. a latitude of 95; a longitude of -999 came back as -639,
+  wrapped by 360 only once), so its output and the gridded output were
+  refused by `validate(ds, "profile")`. Latitude and longitude are now NaN at
+  points marked `bad_geolocation`, with `keep_outliers` too; the state and
+  every other value are unchanged. Valid longitudes are wrapped as before, so
+  outputs without positions out of range are unchanged.
 - All gridders: `like=` refuses a `gridding` record of an unknown version;
   native variables that are coordinates are gridded too; a gridded value of
   `grid_time_height` or `grid_trajectories` has at most one of `missing` and

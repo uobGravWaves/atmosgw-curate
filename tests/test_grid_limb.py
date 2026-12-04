@@ -205,6 +205,41 @@ def test_follows_the_loaders_keep_outliers(tmp_path):
 
 
 @pytest.mark.parametrize("keep_outliers", [True, False])
+def test_bad_positions_are_nan_and_both_outputs_validate(tmp_path, keep_outliers):
+    # positions out of range (latitude 95, longitudes -999 and 400 at 24 km):
+    # NaN with keep_outliers too, so native and gridded outputs validate
+    shape = (3, LEVELS.size)
+    lat, lon = np.full(shape, 10.0), np.full(shape, 20.0)
+    lat[0, 4], lon[1, 4], lon[2, 4] = 95.0, -999.0, 400.0
+    lon[:, 7] = 350.0  # (a valid 0-360 longitude: wrapped to -10)
+    alt = np.broadcast_to(LEVELS, shape).copy()
+    savemat(tmp_path / "mine_2007d001.mat", {
+        "Alt": alt, "Temp": 200 + 1.5 * alt, "Lat": lat, "Lon": lon,
+        "Time": np.full(shape, datenum(2007, 1, 1) + 0.5)})
+    native = load_limb_sounders("2007-01-01", "Misc", misc_path=tmp_path,
+                                misc_identifier="mine", keep_outliers=keep_outliers)
+    validate(native, "profile")
+    for k in range(3):
+        assert np.isnan(native.latitude.values[k, 4])
+        assert np.isnan(native.longitude.values[k, 4])
+        assert states.has_state(native.temperature_flag.values[k, 4],
+                                "bad_geolocation")
+    assert np.isfinite(native.temperature.values[:, 4]).all() == keep_outliers
+    np.testing.assert_array_equal(native.longitude.values[:, 7], -10.0)
+    good = np.ones(shape, bool)
+    good[:, 4] = False
+    np.testing.assert_array_equal(native.latitude.values[good], 10.0)
+    np.testing.assert_array_equal(native.temperature.values[good],
+                                  200 + 1.5 * alt[good])
+
+    gridded = grid_limb_sounders(native, height_scale=np.arange(18.0, 30.0, 1.0))
+    validate(gridded, "profile")
+    # (24 km is the bad level: no position there, kept temperature with keep_outliers)
+    assert np.isnan(gridded.latitude.values[:, 6]).all()
+    assert np.isfinite(gridded.temperature.values[:, 6]).all() == keep_outliers
+
+
+@pytest.mark.parametrize("keep_outliers", [True, False])
 def test_like_follows_like_keep_outliers_not_the_inputs_options(tmp_path,
                                                                keep_outliers):
     # a sampled model's options are the sampler's: with like= the gridder
