@@ -34,8 +34,7 @@ that does not exist is an error; days or files that are missing are listed
 in `ds.attrs["files_not_found"]`, with a warning.
 
 ```python
-from atmosgw.curate.obs import load_limb_sounders
-from atmosgw.curate.grid import grid_limb_sounders
+from atmosgw.curate import load_limb_sounders, grid_limb_sounders
 
 ds = load_limb_sounders("2007-01-01", "SABER")   # one day, on the instrument's own levels
 ds.temperature                                   # (profile, level), K

@@ -14,6 +14,8 @@ ALOMAR lidar) in the time_height format (new code).
 
 ``load_trajectories``: in-situ measurements along a path (DWD radiosondes,
 IAGOS and FAAM aircraft) in the trajectory format (new code).
+
+All four can also be imported from ``atmosgw.curate`` (the same functions).
 """
 
 from atmosgw.curate.obs.limb import load_limb_sounders
