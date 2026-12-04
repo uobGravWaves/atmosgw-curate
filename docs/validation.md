@@ -991,11 +991,18 @@ Checked 2026-12-04 (MATLAB R2024b Update 6), `options="legacy"`:
   relative, Mz and Mm of 2D+1 to 5.9e-8 relative (3-D: values near zero
   follow k and l); the same with T 250 K and P 3 hPa and with P from height
   (`height_to_pressure` against MATLAB `h2p`: 3.9e-8).
-- The default rotation differs from MATLAB's at the swath edges (Q24): on
+- The default rotation differed from MATLAB's at the swath edges (Q24): on
   these polar granules by 8.9 degrees at the median and up to 75.5 degrees in
   direction, by under 1 % in flux magnitude. On the middle column the two
   agree to 2.0 and 1.2 degrees, which confirms that the cross-track index runs
   90 degrees clockwise from the flight direction, as MATLAB assumes.
+- MATLAB fixed (corwin365/MatlabFunctions 3d00f4d, 2026-12-04, same two
+  granules, both routes, R2024b Update 6; scratch check, not in the suite): its
+  new k and l agree with the default rotation here to 1.0e-7 (3-D, MATLAB's
+  single-precision F) and 1.9e-14 (2D+1) of their largest value; A, F1-F3 and
+  m are bit-identical to the version before the fix. The pinned reference was
+  made before the fix, so `options="legacy"` and the tests reproduce MATLAB at
+  670f33c.
 - The native AIRS geolocation has edge scan lines that nearly coincide
   (along-track steps of about 28 km, then 1.4-3 km, then 27 km, where the
   median is 18 km). A plain centred bearing put the two grid directions at up

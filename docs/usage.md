@@ -1032,9 +1032,10 @@ p["momentum_flux_zonal"], p["momentum_flux_meridional"], p["direction"]
   global context will supply them. Every wave is treated on its own and as a
   point; no observational-filter or attenuation correction is applied.
 - The default rotation takes the along- and cross-track directions at each
-  point from the geolocation. `options="legacy"` uses MATLAB's single
-  centre-line bearing, which is wrong at the swath edges at high latitude (up
-  to 40 degrees at 81 N; Q24).
+  point from the geolocation, as MATLAB `gwanalyse_airs_3d` does since
+  2026-12-04. `options="legacy"` reproduces MATLAB before that fix: one
+  centre-line bearing, wrong at the swath edges at high latitude (up to 40
+  degrees at 81 N; Q24).
 
 ## Saving
 
