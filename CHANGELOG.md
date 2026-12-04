@@ -5,9 +5,9 @@ the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
 - [Claude] Changed (behaviour change): limb sampling now at native levels, then
-  gridded like the observations. With an `atmosgw-curate` whose
-  `load_limb_sounders` returns native levels (the release after 0.8.0; the
-  dependency pin must move to it), `sample_model` samples those levels and
+  gridded like the observations. With `atmosgw-curate` 0.9.0 (now the pinned
+  dependency), whose `load_limb_sounders` returns native levels,
+  `sample_model` samples those levels and
   returns them in the same native format, which
   `grid_limb_sounders(model, like=grid_limb_sounders(obs))` grids with the
   observations' settings (and refuses a model sampled elsewhere). Against

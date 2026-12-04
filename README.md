@@ -39,7 +39,7 @@ waves = analyse_waves(detrend(model_g), "limb_1d")
 `load_limb_sounders(..., additional_vars=["ViewDirectionAtNominalAltitude"])`.
 The model is sampled where the instrument measured, then gridded with exactly
 the observations' settings; `like=` refuses a model sampled anywhere else.
-Needs an `atmosgw-curate` with the gridders (after 0.8.0).
+Needs `atmosgw-curate` 0.9.0 or later (the gridders).
 Guide: [docs/usage.md](docs/usage.md).
 
 ## Differences from the MATLAB sampler
