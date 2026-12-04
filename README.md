@@ -66,6 +66,7 @@ Guide: [docs/usage.md](docs/usage.md).
 Details: [docs/quirks.md](docs/quirks.md). Checks and numbers:
 [docs/validation.md](docs/validation.md). Instrument values and their status
 (several UNVERIFIED): [docs/characterisations.md](docs/characterisations.md).
+Possible later upgrades: [docs/upgrade_options.md](docs/upgrade_options.md).
 
 ## Citation
 
