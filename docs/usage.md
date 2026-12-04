@@ -34,13 +34,20 @@ start" and "Where the data are"). The files each loader reads, their layout
 and their sources are in `docs/data_supply.md`. The examples below use:
 
 ```python
-from atmosgw.curate.obs import (load_limb_sounders, load_nadir_sounders,
-                                load_time_height, load_trajectories)
-from atmosgw.curate.grid import (grid_limb_sounders, grid_nadir_sounders,
-                                 grid_time_height, grid_trajectories)
-from atmosgw.curate.data import validate, availability, to_profiles
-from atmosgw.curate.data import states
+from atmosgw.curate import (load_limb_sounders, load_nadir_sounders,
+                            load_time_height, load_trajectories,
+                            grid_limb_sounders, grid_nadir_sounders,
+                            grid_time_height, grid_trajectories, to_profiles)
+from atmosgw.curate.data import validate, availability, states
 ```
+
+The pipeline functions (loaders, gridders, `to_profiles`, `to_netcdf`,
+`load_netcdf`, `detrend`, `analyse_waves`, `wave_parameters`) import from
+`atmosgw.curate` directly; each also lives in its subpackage
+(`atmosgw.curate.obs`, `.grid`, `.data`, `.analysis`, `.parameters`), which
+is where `help()` and error messages name it. Both are the same function.
+Other names (`validate`, `states`, warnings classes) import from their
+subpackage.
 
 # Part 1: Load
 
@@ -683,7 +690,8 @@ Every number is an option.
 
 ```python
 import json
-from atmosgw.curate.analysis import detrend, TropopauseKinkWarning
+from atmosgw.curate import detrend
+from atmosgw.curate.analysis import TropopauseKinkWarning
 
 ds = grid_limb_sounders(load_limb_sounders("2007-01-01", "HIRDLS"))
 out = detrend(ds)                              # Savitzky-Golay, 18 km, order 2
@@ -835,7 +843,7 @@ sign flip, and wavenumbers come back as measured, as 1/wavelength in km^-1.
 `help(atmosgw.curate.analysis.waves)` has the options, outputs and flags.
 
 ```python
-from atmosgw.curate.analysis import analyse_waves, detrend
+from atmosgw.curate import analyse_waves, detrend
 
 d = detrend(ds, fill_nan="zero", fill_ends=True)     # zeros where input is missing
 w1 = analyse_waves(d, "limb_1d")                     # (profile, level)
@@ -995,7 +1003,7 @@ quantities. Give it the records and the detrended Dataset they came from (for
 the smooth background temperature and, where present, pressure).
 
 ```python
-from atmosgw.curate.parameters import wave_parameters
+from atmosgw.curate import wave_parameters
 
 p = wave_parameters(w3, d)                          # unboosted amplitude, N = 0.02 s^-1
 p = wave_parameters(w3, d, amplitude="boosted")     # flux goes as amplitude squared
@@ -1031,7 +1039,7 @@ p["momentum_flux_zonal"], p["momentum_flux_meridional"], p["direction"]
 ## Saving
 
 ```python
-from atmosgw.curate.data import load_netcdf, to_netcdf
+from atmosgw.curate import load_netcdf, to_netcdf
 
 to_netcdf(ds, "/path/to/output.nc")              # checked first: invalid data are refused
 back = load_netcdf("/path/to/output.nc")         # the same Dataset, checked again

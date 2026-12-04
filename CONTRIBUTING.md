@@ -5,6 +5,10 @@
   members. Never add `src/atmosgw/__init__.py`: it would stop the packages
   being installed together, and a test checks for it. All code for this
   package lives under `src/atmosgw/curate/`.
+- Pipeline functions (loaders, gridders, `detrend`, `analyse_waves`,
+  `wave_parameters`, ...) are re-exported lazily from `atmosgw.curate`: add a
+  new one to `_EXPORTS` in `src/atmosgw/curate/__init__.py` and to
+  `tests/test_top_level.py`. Helpers stay in their modules.
 - Shared pieces (data formats, instrument characterisations, global-context
   interface) belong here. `atmosgw-fuse` depends on this package, not the
   other way round.

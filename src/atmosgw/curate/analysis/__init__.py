@@ -7,6 +7,9 @@ kinks (sharp reversals of the temperature gradient, most likely the
 tropopause) that ``detrend`` masks around; ``analyse_waves``
 (``analysis.waves``, new and preliminary) measures the dominant wave in
 detrended limb profiles and nadir swaths with the Stockwell transform.
+
+``detrend`` and ``analyse_waves`` can also be imported from ``atmosgw.curate``
+(the same functions).
 """
 
 from atmosgw.curate.analysis.detrend import (

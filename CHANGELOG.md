@@ -5,6 +5,12 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- Added: the pipeline functions can be imported from `atmosgw.curate`
+  directly (`from atmosgw.curate import load_limb_sounders, grid_limb_sounders,
+  detrend, analyse_waves, wave_parameters`, and the other loaders and
+  gridders, `to_profiles`, `to_netcdf`, `load_netcdf`). Imported on first use,
+  so `import atmosgw.curate` stays light; the subpackage paths still work and
+  name the same functions. The docs now use the short form.
 - Added (new and preliminary): the Parameter Engine,
   `atmosgw.curate.parameters.wave_parameters(records, background)`:
   wavelengths, east/north wavenumbers and direction, the upward-propagation
