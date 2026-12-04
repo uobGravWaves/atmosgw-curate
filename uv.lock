@@ -15,8 +15,8 @@ resolution-markers = [
 
 [[package]]
 name = "atmosgw-curate"
-version = "0.8.0"
-source = { git = "https://github.com/uobGravWaves/atmosgw-curate?rev=v0.8.0#7b2a8b3391454df64de999c6a9cb972eae033f6b" }
+version = "0.9.0"
+source = { git = "https://github.com/uobGravWaves/atmosgw-curate?rev=v0.9.0#2a7213841863c75194ca3e8f93c9b81ea40982ea" }
 dependencies = [
     { name = "h5py" },
     { name = "mat-io" },
@@ -52,7 +52,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "atmosgw-curate", git = "https://github.com/uobGravWaves/atmosgw-curate?rev=v0.8.0" },
+    { name = "atmosgw-curate", git = "https://github.com/uobGravWaves/atmosgw-curate?rev=v0.9.0" },
     { name = "netcdf4", specifier = ">=1.6" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "pytest", marker = "extra == 'dev'" },

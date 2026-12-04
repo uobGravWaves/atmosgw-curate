@@ -1,5 +1,7 @@
-"""sample_model: format validity, attributes, and a vertical wave through the
-pipeline (detrend, then analyse_waves "limb_1d").
+"""sample_model: format validity, attributes, native observations through the
+gridder (``grid_limb_sounders(..., like=)``), and a vertical wave through the
+pipeline (grid, detrend, then analyse_waves "limb_1d"; the synthetic levels are
+the gridder's default 18-60 km every 0.5 km, so gridding changes no value).
 
 Pipeline test. Field: a background (250 K minus 0.5 K/km) plus a plane wave of
 amplitude 3 K, vertical wavelength 10 km and horizontal wavelength 3000 km,
@@ -27,14 +29,16 @@ import numpy as np
 import pytest
 from atmosgw.curate import __version__ as curate_version
 from atmosgw.curate.analysis import analyse_waves, detrend
-from atmosgw.curate.atmosphere import pressure_to_height
+from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from atmosgw.curate.data import states, validate
+from atmosgw.curate.grid import grid_limb_sounders
 from builders import make_obs
 
 from atmosgw.sample import (
     PlaneWave,
     fine_grid_required,
     gaussian_response,
+    make_plan,
     sample_model,
     synthetic_field,
 )
@@ -112,6 +116,109 @@ def test_nan_values_get_not_computed_and_still_validate():
     validate(out, "profile")
 
 
+def _native_obs():
+    """Observations as load_limb_sounders returns them: each profile on its own
+    irregular levels (15-62 km, about 1.1 km apart), the second profile's last
+    4 levels NaN padding (no_observation), one point removed as bad (NaN in
+    every variable but altitude; outside_physical_range in every flag), one
+    point with a value but a_priori_dominated in every flag (a qualifier), and
+    one pressure estimated from height (derived in pressure_flag)."""
+    obs = make_obs(n_profiles=5, heights=np.arange(15.0, 62.0, 1.1))
+    shift = np.random.default_rng(1).uniform(-0.3, 0.3, obs["altitude"].shape)
+    altitude = obs["altitude"].values + shift
+    obs["altitude"].values[:] = altitude
+    obs["pressure"].values[:] = height_to_pressure(altitude)
+    pad = np.zeros(altitude.shape, dtype=bool)
+    pad[1, -4:] = True
+    removed = np.zeros(altitude.shape, dtype=bool)
+    removed[2, 10] = True
+    qualified = np.zeros(altitude.shape, dtype=bool)
+    qualified[3, 20] = True
+    for name in ("latitude", "longitude", "temperature", "pressure", "altitude"):
+        obs[name].values[pad] = np.nan
+    for name in ("latitude", "longitude", "temperature", "pressure"):
+        obs[name].values[removed] = np.nan
+    obs["time"].values[pad | removed] = np.datetime64("NaT", "us")
+    for flag in ("temperature_flag", "pressure_flag"):
+        states.set_state(obs[flag].values, pad, "no_observation")
+        states.set_state(obs[flag].values, removed, "outside_physical_range")
+        states.set_state(obs[flag].values, qualified, "a_priori_dominated")
+    estimated = np.zeros(altitude.shape, dtype=bool)
+    estimated[4, 5] = True
+    states.set_state(obs["pressure_flag"].values, estimated, "derived")
+    return obs, pad | removed
+
+
+def test_native_observations_through_the_gridder_like_the_observations():
+    """Native levels in, native levels out, then grid_limb_sounders(..., like=
+    obs_g). Known answer: the model is linear in height (250 - 0.5 z K), so the
+    blob mean and the point value are 250 - 0.5 z at each measurement (Gaussian
+    symmetric in height) and linear interpolation to the grid is exact; the
+    gridded model is compared with 250 - 0.5 z at the grid heights to 2e-4 K
+    (float32 storage, 1.5e-5 K near 250 K, and quadrature with (9, 5, 7) nodes
+    on a linear field: exact to rounding). NaN where obs_g is NaN (the removed
+    point), nowhere else. The observations' qualifier (a_priori_dominated) is
+    not carried to the model, by the observations or a plan; the "no value"
+    states and the derived (estimated) pressure are."""
+    obs, unsampled = _native_obs()
+    char = characterisation()
+    plan = make_plan(obs, char)
+    assert np.array_equal(plan["valid"].values, ~unsampled)
+    model = synthetic_field([], background=lambda z: 250.0 - 0.5 * z)
+    sampled = sample_model(obs, model, char, fine_grid=(9, 5, 7))
+    validate(sampled, "profile")
+    pressure_flag = sampled["pressure_flag"].values
+    assert not states.has_state(pressure_flag, "a_priori_dominated").any()
+    assert np.array_equal(states.no_value_mask(pressure_flag), unsampled)
+    assert np.array_equal(pressure_flag, obs["pressure_flag"].values
+                          & ~states.FLAG_DTYPE(states.state("a_priori_dominated").bit))
+    assert states.has_state(obs["pressure_flag"].values, "a_priori_dominated").any()
+    assert np.array_equal(states.has_state(pressure_flag, "derived"),
+                          states.has_state(obs["pressure_flag"].values, "derived"))
+    assert states.has_state(pressure_flag, "derived").sum() == 1
+    from_plan = sample_model(plan, model, char, fine_grid=(9, 5, 7))
+    assert np.array_equal(from_plan["pressure_flag"].values, pressure_flag)
+    t = sampled["temperature"].values
+    assert np.isnan(t[unsampled]).all() and np.isfinite(t[~unsampled]).all()
+    assert states.has_state(sampled["temperature_flag"].values[unsampled],
+                            "not_computed").all()
+    obs_g = grid_limb_sounders(obs)
+    model_g = grid_limb_sounders(sampled, like=obs_g)
+    validate(model_g, "profile")
+    assert model_g.attrs["gridding"] == obs_g.attrs["gridding"]
+    for name in ("latitude", "longitude", "time", "altitude", "pressure"):
+        assert np.array_equal(model_g[name].values, obs_g[name].values,
+                              equal_nan=True), name
+    nan = np.isnan(obs_g["pressure"].values)
+    assert nan.any() and not nan.all()  # the removed point reaches the grid
+    expected = 250.0 - 0.5 * obs_g["altitude"].values
+    for name in ("temperature", "temperature_simple"):
+        value = model_g[name].values
+        assert np.array_equal(np.isnan(value), nan), name
+        np.testing.assert_allclose(value[~nan], expected[~nan], rtol=0, atol=2e-4)
+        assert states.has_state(model_g[f"{name}_flag"].values[~nan], "derived").all()
+    # the qualifier reaches obs_g but no flag of the gridded model
+    assert states.has_state(obs_g["temperature_flag"].values,
+                            "a_priori_dominated").any()
+    for name in model_g.data_vars:
+        if name.endswith("_flag"):
+            assert not states.has_state(model_g[name].values,
+                                        "a_priori_dominated").any(), name
+
+
+def test_the_gridder_refuses_a_model_sampled_elsewhere():
+    """like= needs the observations' native positions exactly: a model sampled
+    at a latitude moved by 1e-6 degree at one point is refused."""
+    obs, _ = _native_obs()
+    obs_g = grid_limb_sounders(obs)
+    moved = obs.copy(deep=True)
+    moved["latitude"].values[0, 5] += 1e-6
+    model = synthetic_field([], background=250.0)
+    sampled = sample_model(moved, model, characterisation(), fine_grid=(5, 3, 3))
+    with pytest.raises(ValueError, match="exactly the positions"):
+        grid_limb_sounders(sampled, like=obs_g)
+
+
 def test_unknown_route_and_model_type_are_refused():
     obs = make_obs(n_profiles=2)
     with pytest.raises(ValueError, match="method"):
@@ -141,7 +248,9 @@ def test_vertical_wave_through_detrend_and_the_stockwell_analysis():
     assert 0.5 < response < 0.99  # the vertical blob matters (m sigma_z = 1.07)
     fine_grid = tuple(fine_grid_required(s, kk, 1e-6, 5.0) for s, kk in zip(
         sigmas, (np.hypot(kx, ky), np.hypot(kx, ky), m)))
-    sampled = sample_model(obs, model, char, fine_grid=fine_grid, extent_sigma=5.0)
+    sampled = grid_limb_sounders(
+        sample_model(obs, model, char, fine_grid=fine_grid, extent_sigma=5.0),
+        like=grid_limb_sounders(obs))
     control = sampled.copy()
     control["temperature"] = (control["temperature"].dims,
                               control["temperature_simple"].values,
@@ -208,7 +317,9 @@ def test_oblique_wave_through_detrend_and_limb_pairs():
     response = gaussian_response(wave, *sigmas, azimuth)
     fine_grid = tuple(fine_grid_required(s, kk, 1e-6, 5.0)
                       for s, kk in zip(sigmas, (k, k, m)))
-    sampled = sample_model(obs, model, char, fine_grid=fine_grid, extent_sigma=5.0)
+    sampled = grid_limb_sounders(
+        sample_model(obs, model, char, fine_grid=fine_grid, extent_sigma=5.0),
+        like=grid_limb_sounders(obs))
     control = sampled.copy()
     control["temperature"] = (control["temperature"].dims,
                               control["temperature_simple"].values,

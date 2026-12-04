@@ -27,6 +27,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests"), str(ROOT / "validation")
 import netCDF4  # noqa: E402
 import numpy as np  # noqa: E402
 import xarray as xr  # noqa: E402
+from atmosgw.curate.grid import grid_limb_sounders  # noqa: E402
 from atmosgw.curate.obs import load_limb_sounders  # noqa: E402
 from builders import make_obs  # noqa: E402
 
@@ -70,7 +71,9 @@ def main(era5_folder, geos_file, geos_folder, out_file):
         for day in ("2007-01-01", "2007-07-01"):
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                obs = load_limb_sounders(day, instrument, **EXTRA[instrument])
+                # on the 0.5 km grid, as the stored runs of sensitivity_era5.py
+                obs = grid_limb_sounders(
+                    load_limb_sounders(day, instrument, **EXTRA[instrument]))
             meta = json.loads(Path(era5_folder, f"{instrument}_{day}.json").read_text())
             obs = obs.isel(profile=slice(None, None, meta["stride"]))
             plan = make_plan(obs, instrument.lower())

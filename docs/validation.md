@@ -180,6 +180,23 @@ Targets: analytic waves 0.1 % of amplitude; ERA5 0.01 K rms and 0.1 K largest pe
 
 **Speed against MATLAB** (2026-12-03; ERA5 reference, HIRDLS, SABER, MLS, 300 profiles each, 00-06 UTC, MATLAB's (10, 0.5, 1/80) grid): MATLAB core 1570 s for 80,252 measurements (51 per second, including model loading). Default mode, direct method, automatic fine grid, 4 threads (`validation/compare_default_with_matlab.py --default-stride 1`): 43.3 s (1850 per second), about 36 times faster; default minus MATLAB 0.13 K rms. Factored method not timed on this track.
 
+## Native levels, then gridded (2026-12-04)
+
+With `atmosgw-curate` branch `gridding-split` (2199b8c, unreleased), `load_limb_sounders` returns native levels and `grid_limb_sounders` grids them. The model is now sampled at the native levels and gridded with `grid_limb_sounders(model, like=obs_g)`; until 0.2.0 it was sampled at the gridded positions (the loader gridded). New minus old on the 18-60 km, 0.5 km grid: HIRDLS, SABER, MLS, 2007-01-01, ERA5 (lnsp), every 50th profile, nearest time, factored method, both with each instrument's `[sampling]` counts; old = `sample_model(obs_g, ...)` with `obs_g = grid_limb_sounders(obs)`. Values: grid points with a value in both (none had a value in only one). K:
+
+| Instrument | values (native sampled) | mean | rms | max (at) | rms 18-30 / 30-45 / 45-60 km | `temperature_simple` rms (max) |
+|---|---|---|---|---|---|---|
+| HIRDLS | 9,520 (13,362) | -0.004 | 0.042 | 0.48 (18 km) | 0.051 / 0.044 / 0.030 | 0.068 (0.85) |
+| SABER | 2,465 (4,950) | -0.001 | 0.011 | 0.14 (18 km) | 0.017 / 0.009 / 0.006 | 0.034 (0.65) |
+| MLS | 5,950 (2,648) | -0.038 | 0.130 | 1.12 (48.5 km) | 0.082 / 0.075 / 0.188 | 0.29 (4.19) |
+
+- Native levels between 18 and 60 km are a median 0.7 km (HIRDLS), 0.4 km (SABER) and 1.4 km (MLS) apart, the same order as the change.
+- Largest 1 % of differences: HIRDLS 18-52 km (median 27 km), SABER 18-42 km (median 19 km), MLS 46-55 km, around the stratopause, where linear interpolation between MLS levels cuts the curvature (45-60 km mean -0.10 K). Cause of the HIRDLS and SABER maxima at 18 km not examined.
+- `temperature_simple` (no blob) changes more than `temperature`: the blob already smooths over the level spacing.
+- Above the 0.01 K rms quadrature target for HIRDLS and MLS: do not mix outputs of the two ways.
+- Real models (`tests/test_real_models.py`, native levels, 18-60 km): every measurement the plan can sample has a value; blob minus point 0.14-0.21 K rms (HIRDLS), 0.32-0.42 K (SABER), 1.27-1.52 K (MLS), largest 3.1, 4.5, 8.2 K; lag-1 correlation 0.41-0.86. Each output grids with `like=` and validates.
+- Synthetic (`tests/test_output.py`): irregular levels, NaN padding and a removed point are not sampled; the gridded model equals a field linear in height at the grid heights to 2e-4 K and is NaN exactly where `obs_g` is; `like=` refuses a model sampled 1e-6 degree away.
+
 ## Not yet checked
 
 - Real model files beyond those above (other days; MERRA-2 and JRA-3Q against any reference; `GriddedField.from_dataset` on a real file).

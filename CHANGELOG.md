@@ -4,6 +4,27 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+- [Claude] Changed (behaviour change): limb sampling now at native levels, then
+  gridded like the observations. With `atmosgw-curate` 0.9.0 (now the pinned
+  dependency), whose `load_limb_sounders` returns native levels,
+  `sample_model` samples those levels and
+  returns them in the same native format, which
+  `grid_limb_sounders(model, like=grid_limb_sounders(obs))` grids with the
+  observations' settings (and refuses a model sampled elsewhere). Against
+  sampling at the gridded positions, ERA5, 2007-01-01: 0.042 K rms (HIRDLS),
+  0.011 K (SABER), 0.13 K (MLS; largest 1.1 K near the stratopause)
+  (`docs/validation.md`, `docs/quirks.md` Q12). No code change in the sampler;
+  tests, validation scripts and documentation follow the new workflow (the
+  stage 4 scripts grid the observations, as their recorded runs). The
+  MATLAB-matching mode is unchanged.
+- [Claude] Fixed: the observation flags the sampled output keeps
+  (`pressure_flag`) now carry only the "no value" states (removed as bad,
+  missing, no_observation ...) and `derived` (a pressure estimated from height
+  stays flagged); other qualifiers such as `a_priori_dominated` or `filled`
+  are cleared, because the gridder spreads every point's
+  states to all variables and put them on the gridded model temperature (30
+  HIRDLS points, 2007-01-01). The gridded model is still NaN exactly where the
+  gridded observations are.
 - [Claude] Documentation trimmed again (about 13,500 to 10,300 words); the
   validation record is now tables and short bullets.
 - [Claude] Changed (breaking rename): `sample_model(route=...)` is

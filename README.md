@@ -24,21 +24,31 @@ For development: `git clone` the repository, then `uv sync --extra dev`.
 
 ```python
 from atmosgw.curate.analysis import analyse_waves, detrend
+from atmosgw.curate.grid import grid_limb_sounders
 from atmosgw.curate.obs import load_limb_sounders
 from atmosgw.sample import open_era5, sample_model
 
-obs = load_limb_sounders("2020-01-20", "SABER", saber_los=True)
-waves = analyse_waves(detrend(sample_model(obs, open_era5(obs), "saber")), "limb_1d")
+obs = load_limb_sounders("2020-01-20", "SABER", saber_los=True)  # native levels
+obs_g = grid_limb_sounders(obs)                                   # 18-60 km, 0.5 km
+model = sample_model(obs, open_era5(obs), "saber")                # at native levels
+model_g = grid_limb_sounders(model, like=obs_g)                   # gridded as obs_g
+waves = analyse_waves(detrend(model_g), "limb_1d")
 ```
 
 `"saber"` names the instrument's characterisation file. HIRDLS needs
 `load_limb_sounders(..., additional_vars=["ViewDirectionAtNominalAltitude"])`.
+The model is sampled where the instrument measured, then gridded with exactly
+the observations' settings; `like=` refuses a model sampled anywhere else.
+Needs `atmosgw-curate` 0.9.0 or later (the gridders).
 Guide: [docs/usage.md](docs/usage.md).
 
 ## Differences from the MATLAB sampler
 
 - One call on loaded observations; no track files. The single-point value
   (MATLAB's `TSimple`) is `temperature_simple`.
+- Sampled at the instrument's native levels, then gridded like the
+  observations (MATLAB's track generator grids the profiles first, 5-60 km
+  every 0.5 km).
 - About 36 times faster on an ERA5 test day (direct method); weight tables can be
   reused across fields on one grid.
 - Points per blob chosen automatically to 0.01 K rms, every point used (no 97 %
