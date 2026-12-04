@@ -33,9 +33,11 @@ at the end (`summarise.py` can also be run on a work folder at any time).
 2. `run_batch.m`: MATLAB runs one batch of `get_limbsounders` calls and
    saves each output (or its error).
 3. `compare_batch.py`: Python runs the same calls (through the private
-   `_load_limb_arrays`, whose output has the MATLAB names) and compares field
-   by field: field names, shapes, NaN patterns, values. One JSON line per
-   call goes to `results_batch_NNN.jsonl`.
+   layers, whose outputs have the MATLAB names: `_load_limb_arrays`, then,
+   unless `original_z`, `grid.limb._grid_arrays`, composed as in
+   `tests/test_limb_matlab.py`) and compares field by field: field names,
+   shapes, NaN patterns, values. One JSON line per call goes to
+   `results_batch_NNN.jsonl`.
 4. `summarise.py`: counts the results and explains each difference.
 
 ## Tolerances
@@ -46,6 +48,9 @@ As `tests/test_limb_matlab.py` (bit-identical unless stated):
 - pressure computed from height (ALOMAR, PW files), heights kept: 1e-15
   relative;
 - HIRDLS latitude and longitude: 1e-12 degrees (azimuth/reckon trig);
+- longitude when interpolated, all instruments: 1e-12 degrees (files in
+  0-360 are wrapped by the loader, then unwrapped by the gridder; since
+  2026-12-04);
 - `dx`, all instruments: 1e-12 relative (haversine trig).
 
 Differences beyond these that `summarise.py` accepts as last-bit rounding

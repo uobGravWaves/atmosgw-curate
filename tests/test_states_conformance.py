@@ -21,6 +21,11 @@ from test_nadir_known import D, seconds, write_granule
 from test_time_height_known import sessions_2007, write_year
 
 from atmosgw.curate.data import states, to_profiles, validate
+from atmosgw.curate.grid import (
+    grid_limb_sounders,
+    grid_nadir_sounders,
+    grid_time_height,
+)
 from atmosgw.curate.matlab_time import datenum
 from atmosgw.curate.obs import load_limb_sounders, load_nadir_sounders, load_time_height
 
@@ -80,7 +85,7 @@ def limb(folder, **options):
 
 def nadir(folder, **options):
     return load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=folder,
-                               original_grid=True, **options)
+                               **options)
 
 
 def has(ds, name, state):
@@ -96,14 +101,16 @@ def all_outputs(limb_files, nadir_files, th_files):
         (series, "temperature"),
         (th(th_files, keep_outliers=True), "temperature"),
         (to_profiles(series), "temperature"),
+        (grid_time_height(series), "temperature"),
+        (grid_limb_sounders(limb(limb_files)), "temperature"),
         (limb(limb_files), "temperature"),
-        (limb(limb_files, original_z=True), "temperature"),
-        (limb(limb_files, keep_outliers=True, extrapolate=True), "temperature"),
+        (grid_limb_sounders(limb(limb_files, keep_outliers=True), extrapolate=True),
+         "temperature"),
         (swath, "temperature"),
         (nadir(nadir_files, keep_outliers=True), "temperature"),
-        (load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=nadir_files,
-                             height_scale=np.arange(0, 100.5, 3)), "temperature"),
-        (to_profiles(swath), "temperature"),
+        (grid_nadir_sounders(nadir(nadir_files), height_scale=np.arange(0, 100.5, 3)),
+         "temperature"),
+        (to_profiles(grid_nadir_sounders(swath)), "temperature"),
     ]
 
 
@@ -111,11 +118,11 @@ def all_outputs(limb_files, nadir_files, th_files):
 
 
 def test_gap_inside_measured_is_missing(limb_files, nadir_files, th_files):
-    ds = limb(limb_files, original_z=True)
+    ds = limb(limb_files)
     assert has(ds, "temperature", "missing")[GAP_PROF, GAP_LEV]
     assert has(ds, "temperature", "missing")[1, -2]  # next to a removed point
     assert has(ds, "temperature", "missing").sum() == 2
-    ds = limb(limb_files)  # interpolated: the heights around 30 km
+    ds = grid_limb_sounders(ds)  # gridded: the heights around 30 km
     gap = has(ds, "temperature", "missing")[GAP_PROF]
     assert gap.any() and not has(ds, "temperature", "missing")[GAP_PROF - 1].any()
     sw = nadir(nadir_files)
@@ -127,13 +134,12 @@ def test_gap_inside_measured_is_missing(limb_files, nadir_files, th_files):
 
 
 def test_beyond_measured_is_no_observation(limb_files, nadir_files, th_files):
-    ds = limb(limb_files)  # height scale to 60 km, files to 50 km
+    ds = grid_limb_sounders(limb(limb_files))  # height scale to 60 km, files to 50 km
     above = ds.altitude.values > LEV.max()
     flag = ds.temperature_flag.values
     assert np.all(states.has_state(flag, "no_observation")[above])
     assert not np.any(states.has_state(flag, "missing")[above])
-    sw = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=nadir_files,
-                             height_scale=np.arange(0, 100.5, 3))
+    sw = grid_nadir_sounders(nadir(nadir_files), height_scale=np.arange(0, 100.5, 3))
     top = sw.altitude.values > NADIR_Z.max()
     flag = sw.temperature_flag.values[..., top]
     assert np.all(states.has_state(flag, "no_observation"))
@@ -146,8 +152,7 @@ def test_beyond_measured_is_no_observation(limb_files, nadir_files, th_files):
 def test_impossible_value_removed_or_kept(limb_files, nadir_files, th_files):
     for removed, kept, where in (
             (th(th_files), th(th_files, keep_outliers=True), (2, 0)),
-            (limb(limb_files, original_z=True), limb(limb_files, original_z=True,
-                                                     keep_outliers=True),
+            (limb(limb_files), limb(limb_files, keep_outliers=True),
              (BAD_PROF, BAD_LEV)),
             (nadir(nadir_files), nadir(nadir_files, keep_outliers=True), (60, 45, 8))):
         assert has(removed, "temperature", "outside_physical_range")[where]
@@ -157,7 +162,7 @@ def test_impossible_value_removed_or_kept(limb_files, nadir_files, th_files):
 
 
 def test_removed_point_flagged_in_every_variable(limb_files):
-    ds = limb(limb_files, original_z=True)
+    ds = limb(limb_files)
     for name in ("temperature", "pressure"):
         assert has(ds, name, "outside_physical_range")[BAD_PROF, BAD_LEV]
         assert np.isnan(ds[name].values[BAD_PROF, BAD_LEV])
@@ -187,8 +192,9 @@ def test_preprocessing_attributes(limb_files, nadir_files, th_files):
     for ds, _ in all_outputs(limb_files, nadir_files, th_files):
         assert ds.attrs["data"] in ("raw", "preprocessed", "planetary-wave-filtered")
         assert (ds.attrs["data"] == "preprocessed") == bool(ds.attrs["preprocessing"])
-        assert ds.attrs["heights"] in ("interpolated", "original", "none")
     assert limb(limb_files).attrs["data"] == "raw"   # Misc files
+    assert "gridding" not in limb(limb_files).attrs
+    assert "gridding" in grid_limb_sounders(limb(limb_files)).attrs
     assert nadir(nadir_files).attrs["data"] == "raw"  # AIRS granule files
 
 
@@ -198,9 +204,9 @@ def test_nadir_extrapolated_only_outside_a_segments_own_coverage(tmp_path):
     write_granule(tmp_path, 53, seconds(53))
     write_granule(tmp_path, 55, seconds(55), cross_scale=0.8)
     granules = [(D, 53), (D, 55)]
-    plain = load_nadir_sounders(None, "AIRS", granules=granules, file_path=tmp_path)
-    ext = load_nadir_sounders(None, "AIRS", granules=granules, file_path=tmp_path,
-                              extrapolate=True)
+    native = load_nadir_sounders(None, "AIRS", granules=granules, file_path=tmp_path)
+    plain = grid_nadir_sounders(native)
+    ext = grid_nadir_sounders(native, extrapolate=True)
     assert not has(plain, "temperature", "extrapolated").any()
     flagged = has(ext, "temperature", "extrapolated")
     second = ext.segment.values == 2
@@ -212,7 +218,7 @@ def test_nadir_extrapolated_only_outside_a_segments_own_coverage(tmp_path):
 
 
 def test_to_profiles_keeps_each_points_states(nadir_files):
-    sw = nadir(nadir_files)
+    sw = grid_nadir_sounders(nadir(nadir_files))  # (to_profiles needs a gridded swath)
     prof = to_profiles(sw)
     n_al, n_x, n_z = sw.temperature_flag.shape
     np.testing.assert_array_equal(prof.temperature_flag.values,

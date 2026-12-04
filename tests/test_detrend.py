@@ -22,6 +22,7 @@ import warnings
 import numpy as np
 import pytest
 import xarray as xr
+from conftest import mark_gridded
 from test_data_formats import example_swath, example_time_height
 
 from atmosgw.curate.analysis import (
@@ -32,6 +33,7 @@ from atmosgw.curate.analysis import (
     smooth_array,
 )
 from atmosgw.curate.data import FORMATS, load_netcdf, states, to_netcdf, validate
+from atmosgw.curate.grid import grid_time_height
 
 DT = importlib.import_module("atmosgw.curate.analysis.detrend")
 KNOWN = 1e-9  # K (see the module docstring)
@@ -48,7 +50,8 @@ detrend_masked = functools.partial(detrend, mask_tropopause_kink=True)
 
 
 def example_profile(temperature, altitude, **attrs):
-    """A valid profile Dataset of temperature [profile x level] (float64)."""
+    """A valid profile Dataset of temperature [profile x level] (float64),
+    marked as gridded (as the profile helpers below)."""
     temperature = np.array(temperature, dtype=np.float64)
     shape = temperature.shape
     altitude = np.broadcast_to(np.asarray(altitude, dtype=np.float64), shape).copy()
@@ -102,6 +105,17 @@ def _profile_attrs(ds, uncertainties):
                     availability=states.format_availability(
                         {**{n: "not_requested" for n in tracked},
                          **{n: "not_provided" for n in uncertainties}}))
+    mark_gridded(ds)
+
+
+def gridded_series():
+    """A time-height series (4 rows, two at the same time) with wave profiles
+    on Z, through grid_time_height (3 merged rows on a 300 s axis of 4; the
+    step given: the default, the median of the steps 300 and 600 s, is 450 s)."""
+    th = example_time_height(n_time=4, n_level=Z.size)
+    th = th.assign_coords(altitude=(("level",), Z, {"units": "km"}))
+    th["temperature"].values[1:] = wave_profiles(3)
+    return grid_time_height(th, time_step=300)
 
 
 def example_3d_swath(temperature, altitude=None, segment=None):
@@ -221,21 +235,17 @@ def test_frame_from_the_grid():
 
 
 def test_irregular_grid_gets_a_frame_per_profile():
-    # (require_regular=False: the opt-out; detrend's default refuses this grid)
     alt = np.vstack([0.5 * np.arange(121), 0.25 * np.arange(121)])
     t = wave_profiles(2, alt)
-    bg, info = DT._savgol_step(alt, t, PL, SG, False, require_regular=False)
+    bg, info = DT._savgol_step(alt, t, PL, SG, False)
     assert not info["regular_grid"] and info["frame_levels"] == [37, 73]
     for p in range(2):  # each profile as if alone (then regular)
-        alone, one = DT._savgol_step(alt[p:p + 1], t[p:p + 1], PL, SG, False,
-                                     require_regular=True)
+        alone, one = DT._savgol_step(alt[p:p + 1], t[p:p + 1], PL, SG, False)
         assert one["regular_grid"]
         # (4 float64 spacings of the largest value: the fit of one profile and
         # of a batch need not round identically, e.g. in the matrix products)
         np.testing.assert_allclose(bg[p], alone[0], rtol=0,
                                    atol=4 * np.spacing(np.nanmax(np.abs(alone))))
-    with pytest.raises(ValueError, match="require_regular=False"):
-        DT._savgol_step(alt, t, PL, SG, False, require_regular=True)
 
 
 @pytest.mark.parametrize("n_levels, options", [
@@ -265,13 +275,11 @@ def _irregular_profiles():
     return example_profile(wave_profiles(2, alt), alt), alt
 
 
-def test_savgol_refuses_an_irregular_grid():
+def test_irregular_gridded_profiles_get_a_frame_per_profile():
+    # (an uneven grid, e.g. an uneven height_scale given to a gridder: the
+    # filter still works in index, with each profile's own mean spacing)
     ds, alt = _irregular_profiles()
-    with pytest.raises(ValueError, match="'savgol'.*varies by.*height_scale.*"
-                                         "to_profiles.*require_regular=False"):
-        detrend(ds)
-    # the opt-out: the old behaviour, a frame per profile
-    out = detrend(ds, require_regular=False, mask_tropopause_kink=False)
+    out = detrend(ds, mask_tropopause_kink=False)
     t = ds["temperature"].values
     bg, info = DT._savgol_step(alt, t, PL, SG, False)
     assert info["frame_levels"] == [37, 73]
@@ -280,115 +288,59 @@ def test_savgol_refuses_an_irregular_grid():
     np.testing.assert_array_equal(out["temperature_perturbation"],
                                   (t - bg).astype(np.float32))
     info = record(out)
-    assert info["require_regular"] is False
+    assert "require_regular" not in info
     assert info["steps"][0]["regular_grid"] is False
 
 
-def test_spacing_spread_threshold():
-    # 0.9 % spread passes, 1.1 % is refused (std / mean of the level steps)
+def test_regular_grid_threshold():
+    # spacing spread (std / mean of the level steps) 0.9 %: one frame for
+    # every profile; 1.1 %: a frame per profile (REGULAR_GRID_TOLERANCE)
     rng = np.random.default_rng(11)
     noise = rng.standard_normal(120)
     noise = (noise - noise.mean()) / noise.std(ddof=1)
-    for spread, refused in ((0.009, False), (0.011, True)):
+    for spread, regular in ((0.009, True), (0.011, False)):
         alt = np.concatenate([[0.0], np.cumsum(0.5 * (1 + spread * noise))])
-        ds = example_profile(wave_profiles(1, alt), alt)
-        np.testing.assert_allclose(DT._spacing_spread(ds, PL, "level")[0], spread,
+        np.testing.assert_allclose(DT._spread(np.diff(alt)), spread,
                                    rtol=1e-12)  # (float64 rounding of a cumsum)
-        if refused:
-            with pytest.raises(ValueError, match="varies by 1.1 %"):
-                detrend(ds, mask_tropopause_kink=False)
-        else:
-            detrend(ds, mask_tropopause_kink=False)
+        _, info = DT._savgol_step(alt[None, :], wave_profiles(1, alt), PL, SG, False)
+        assert info["regular_grid"] is regular
 
 
-def test_polynomial_index_refuses_irregular_cross_track():
-    rng = np.random.default_rng(12)
-    t = polynomial_rows((3, 11, 2), 4, rng)
-    ds = example_3d_swath(t)
-    x = 10 * np.arange(11, dtype=float) ** 1.5  # km: uneven
-    ds["distance_cross"] = (("cross_track",), x, {"units": "km"})
-    with pytest.raises(ValueError, match="'polynomial'.*'cross_track'.*"
-                                         "distance_cross"):
-        detrend(ds)
-    # a named coordinate as abscissa needs no check
-    detrend(ds, abscissa="distance_cross")
-    # opt-out: the old result
-    out = detrend(ds, require_regular=False)
-    bg, _ = DT._polynomial_step(ds, t, ds["temperature"].dims, POLY, False)
-    np.testing.assert_array_equal(out["temperature_background"],
-                                  bg.astype(np.float32))
-    # along track (distance_along) too, and along level (altitude)
-    ds = example_3d_swath(t)
-    ds["distance_along"] = (("along_track",), np.array([0.0, 1.0, 3.0]),
-                            {"units": "km"})
-    with pytest.raises(ValueError, match="'along_track'.*within a segment"):
-        detrend(ds, dim="along_track", order=1)
-    detrend(ds, order=1)  # (across track: regular)
-    ds = example_3d_swath(polynomial_rows((3, 11, 7), 4, rng),
-                          altitude=[0, 1, 2, 3, 5, 8, 13])
-    with pytest.raises(ValueError, match="'level'.*altitude"):
-        detrend(ds, dim="level", order=2)
+def test_native_data_refused_naming_the_gridder():
+    profile = example_profile(wave_profiles(), Z)
+    swath = _random_swath()[0]
+    series = gridded_series()
+    for ds, gridder in ((profile, "grid_limb_sounders"),
+                        (swath, "grid_nadir_sounders"),
+                        (series, "grid_time_height")):
+        detrend(ds, mask_tropopause_kink=False)  # (gridded: taken)
+        native = ds.copy()
+        del native.attrs["gridding"]
+        with pytest.raises(ValueError, match=f"native.*grid\\.{gridder} first"):
+            detrend(native)
+    # the old mark of gridded output is not enough
+    old = swath.copy()
+    del old.attrs["gridding"]
+    old.attrs["grid"] = "regular"
+    with pytest.raises(ValueError, match="grid_nadir_sounders"):
+        detrend(old)
+    # converted profiles name the gridder of the format they came from
+    native = profile.copy()
+    del native.attrs["gridding"]
+    with pytest.raises(ValueError, match="grid_time_height before data.to_profiles"):
+        detrend(native.assign_attrs(converted_from="time_height"))
+    with pytest.raises(ValueError, match="data.to_profiles"):
+        detrend(native.assign_attrs(converted_from="trajectory"))
 
 
-def test_smooth_refuses_irregular_spacing():
-    t = np.full((6, 9, 2), 250.0)
-    steps = [("smooth", {"size": {"cross_track": 3, "along_track": 3}}),
-             "polynomial"]
-    # two segments with different steps (1 and 2 km), each regular: passes
-    ds = example_3d_swath(t, segment=[1, 1, 1, 2, 2, 2])
-    ds["distance_along"] = (("along_track",),
-                            np.array([0.0, 1, 2, 0, 2, 4]), {"units": "km"})
-    out = detrend(ds, steps=steps)
-    # uneven within a segment: refused when smoothed along track only
-    ds["distance_along"] = (("along_track",),
-                            np.array([0.0, 1, 2, 0, 2, 5]), {"units": "km"})
-    with pytest.raises(ValueError, match="'smooth'.*'along_track'"):
-        detrend(ds, steps=steps)
-    detrend(ds, steps=[("smooth", {"size": {"cross_track": 3}}), "polynomial"])
-    old = detrend(ds, steps=steps, require_regular=False)
-    # (exact: distance_along enters only the check, not the arithmetic, so the
-    # same operations run on the same values with or without it)
-    np.testing.assert_array_equal(old["temperature_perturbation"],
-                                  out["temperature_perturbation"])
-    # along level, from altitude
-    ds, _ = _irregular_profiles()
-    with pytest.raises(ValueError, match="'smooth'.*'level'"):
-        detrend(ds, steps=[("smooth", {"size": {"level": 3}}), "savgol"])
-
-
-def test_no_spacing_known_no_check():
-    # a native swath (no distance coordinates) and a time-height series with
-    # repeated times (time is not checked) pass
-    rng = np.random.default_rng(13)
-    ds = example_3d_swath(polynomial_rows((3, 11, 2), 4, rng)).drop_vars(
-        ["distance_along", "distance_cross"])
-    ds.attrs["grid"] = "native"
-    assert DT._spacing_spread(ds, ds["temperature"].dims, "cross_track") == (None,
-                                                                             None)
-    detrend(ds, steps=[("smooth", {"size": {"cross_track": 3, "along_track": 3}}),
-                       "polynomial"])
-    th = example_time_height(n_time=4, n_level=Z.size)
-    th = th.assign_coords(altitude=(("level",), Z, {"units": "km"}))
-    th["temperature"].values[1:] = wave_profiles(3)
-    detrend(th, steps=[("smooth", {"size": {"time": 3}}), "savgol"])
-
-
-def test_regular_inputs_unchanged_by_require_regular():
-    th = example_time_height(n_time=4, n_level=Z.size)
-    th = th.assign_coords(altitude=(("level",), Z, {"units": "km"}))
-    th["temperature"].values[1:] = wave_profiles(3)
-    smooth = [("smooth", {"size": {"cross_track": 3, "along_track": 3}}),
-              "polynomial"]
-    cases = [(_flagged_profile(), {}), (th, {}), (_random_swath()[0], {}),
-             (_random_swath(segment=[1, 1, 1, 1, 2, 2, 2, 2])[0], {"steps": smooth}),
-             (example_profile(wave_profiles(), Z[::-1]), {})]
-    for ds, options in cases:
-        new = detrend(ds, **options)
-        old = detrend(ds, require_regular=False, **options)
-        for name in ("temperature_perturbation", "temperature_background"):
-            for v in (name, f"{name}_flag"):
-                np.testing.assert_array_equal(new[v].values, old[v].values)
-        assert record(new)["require_regular"] is True
+def test_gridded_time_height_series():
+    # repeated times merged by grid_time_height; smoothing along time and the
+    # vertical filter then run on the regular axis
+    series = gridded_series()
+    assert series.sizes == {"time": 4, "level": Z.size}
+    out = detrend(series, steps=[("smooth", {"size": {"time": 3}}), "savgol"],
+                  mask_tropopause_kink=False)
+    validate(out, "time_height")
 
 
 def test_profile_with_all_nan_heights():
@@ -818,10 +770,7 @@ def test_defaults_by_format():
     assert step["method"] == "savgol" and step["length_km"] == 18.0
     assert step["order"] == 2
 
-    th = example_time_height(n_time=4, n_level=Z.size)
-    th = th.assign_coords(altitude=(("level",), Z, {"units": "km"}))
-    th["temperature"].values[1:] = wave_profiles(3)
-    out = detrend(th)
+    out = detrend(gridded_series())
     assert _method(out)["method"] == "savgol" and _method(out)["length_km"] == 18.0
     validate(out, "time_height")
 
@@ -932,10 +881,7 @@ def test_output_flags():
 def test_validate_each_format():
     validate(detrend_masked(_flagged_profile()), "profile")
     validate(detrend_masked(_random_swath()[0]), "swath")
-    th = example_time_height(n_time=4, n_level=Z.size)
-    th = th.assign_coords(altitude=(("level",), Z, {"units": "km"}))
-    th["temperature"].values[1:] = wave_profiles(3)
-    validate(detrend_masked(th), "time_height")
+    validate(detrend_masked(gridded_series()), "time_height")
 
 
 def test_existing_outputs_need_overwrite():
@@ -1217,9 +1163,12 @@ def test_profile_without_values():
 
 def test_tropopause_kink_mask_time_height():
     th = example_time_height(n_time=3, n_level=Z.size)
-    th = th.assign_coords(altitude=(("level",), Z, {"units": "km"}))
+    th = th.assign_coords(altitude=(("level",), Z, {"units": "km"}),
+                          time=th.time.values[0] + np.arange(3) * np.timedelta64(
+                              300, "s"))  # (distinct times: the grid is the rows)
     th["temperature"].values[1] = kinked_profile(11.0)
     th["temperature"].values[2] = wave_profiles(1)[0]
+    th = grid_time_height(th)
     with pytest.warns(TropopauseKinkWarning):
         out = detrend_masked(th)
     assert out["tropopause_kink_altitude"].dims == ("time",)

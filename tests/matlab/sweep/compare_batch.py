@@ -1,19 +1,21 @@
 """
 Compare one sweep batch: MATLAB outputs against the Python port (see README.md).
 
-For each call: runs ``_load_limb_arrays`` with the same arguments, compares
+For each call: runs the private layers with the same arguments, composed as
+in tests/test_limb_matlab.py (its ``_load``: ``_load_limb_arrays``, then,
+unless original_z, ``grid.limb._grid_arrays``, the box and dx), compares
 every field with MATLAB's (names, shapes, NaN pattern, values), appends one
 JSON line to RESULTS, and deletes the MATLAB file.
 
 Tolerances as tests/test_limb_matlab.py: bit-identical, except interpolated
 pressure 1e-14 relative; pressure computed from height (ALOMAR, PW files),
-heights kept, 1e-15 relative; HIRDLS latitude/longitude 1e-12 degrees; dx
-1e-12 relative (all instruments).
+heights kept, 1e-15 relative; HIRDLS latitude/longitude 1e-12 degrees, and
+longitude when gridded (all instruments: files in 0-360 are wrapped before
+gridding); dx 1e-12 relative (all instruments).
 
 Usage: python compare_batch.py BATCH.json OUT_FOLDER RESULTS.jsonl
 """
 
-import inspect
 import json
 import os
 import sys
@@ -23,12 +25,11 @@ import warnings
 
 import numpy as np
 
-from atmosgw.curate.obs.limb import _load_limb_arrays, load_limb_sounders
 from atmosgw.curate.readers import read_mat
 
-DEFAULTS = {name: p.default
-            for name, p in inspect.signature(load_limb_sounders).parameters.items()
-            if p.default is not inspect.Parameter.empty}
+# (the composition of the private layers, shared with the MATLAB test)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+from test_limb_matlab import _load  # noqa: E402
 
 
 def main(batch_file, out_dir, results):
@@ -57,9 +58,8 @@ def compare_case(case, mat):
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
                 time_range = case["time_range"]
-                got, _ = _load_limb_arrays(
-                    time_range if len(time_range) == 2 else time_range[0],
-                    case["inst"], **{**DEFAULTS, **case["options"]})
+                got = _load([time_range if len(time_range) == 2 else time_range[0],
+                             case["inst"]], case["options"])
             rec["py_warnings"] = sorted({str(w.message)[:120] for w in caught})
         except Exception as error:
             rec["py_error"] = f"{type(error).__name__}: {error}"
@@ -87,6 +87,7 @@ def tolerances(case):
     tol = {"dx": ("rtol", 1e-12)}  # haversine trig: last-bit rounding
     if not case["options"].get("original_z"):
         tol["Pres"] = ("rtol", 1e-14)  # interpolated in log(pressure)
+        tol["Lon"] = ("atol", 1e-12)  # wrapped, then unwrapped by the gridder
     elif case["inst"] == "ALOMAR" or case["kind"] == "pws":
         tol["Pres"] = ("rtol", 1e-15)  # computed from height
     if case["inst"] == "HIRDLS" and case["kind"] == "raw":

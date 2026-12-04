@@ -22,13 +22,19 @@ src/atmosgw/curate/
     atmosphere.py             height <-> pressure (U.S. Standard Atmosphere 1976)
     geodesy.py                great-circle distance, azimuth, reckon
     profiles.py               join, select, interpolate, clip and mask profiles
+                              (numerical building blocks of grid/)
     swath.py                  distances, regridding and vertical grids of swaths
+                              (numerical building blocks of grid/)
     solar.py                  solar zenith angle; AIRS/IASI day-night switch
     readers.py                find files; read .mat, HDF5 and netCDF files
     data/         data formats, data states, validate, to_profiles,
                   to_netcdf/load_netcdf
-    obs/          instrument loaders: load_limb_sounders, load_nadir_sounders,
+    obs/          instrument loaders (native data, no gridding):
+                  load_limb_sounders, load_nadir_sounders,
                   load_time_height, load_trajectories
+    grid/         gridders, one module per format, named after the loaders:
+                  grid_limb_sounders, grid_nadir_sounders,
+                  grid_time_height, grid_trajectories
     instrument/   instrument characterisations (CPs)        (planned)
     context/      global context (GC) interface             (planned)
     analysis/     detrending and smoothing (detrend, smooth);

@@ -231,7 +231,7 @@ def test_year_without_file_and_empty_output(files):
 
 
 def test_options_refused_and_warnings(files):
-    with pytest.raises(TypeError, match="load_limb_sounders"):
+    with pytest.raises(TypeError, match="unexpected.*original_z"):  # (no such option)
         load(files, "2007-01-23", original_z=True)
     with pytest.raises(TypeError, match="unexpected"):
         load(files, "2007-01-23", nonsense=1)
@@ -259,7 +259,7 @@ def test_verbose_and_attributes(files, capsys):
     assert ds.attrs["format"] == "time_height"
     assert ds.attrs["format_version"] == 1
     assert ds.attrs["site_name"] == "ALOMAR, Andoya, Norway"
-    assert ds.attrs["heights"] == "original"
+    assert "gridding" not in ds.attrs and "heights" not in ds.attrs  # native heights
     assert ds.attrs["data"] == "raw" and ds.attrs["preprocessing"] == ""
     assert ds.attrs["source"] == "atmosgw.curate.obs.load_time_height"
     assert ds.attrs["availability"] == (

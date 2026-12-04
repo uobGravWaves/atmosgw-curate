@@ -16,6 +16,7 @@ from test_nadir_known import D, seconds, write_granule
 
 from atmosgw.curate import swath
 from atmosgw.curate.data import states, validate
+from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.obs import load_nadir_sounders
 from atmosgw.curate.paths import DataDirNotSetError, dataset_dir
 
@@ -39,8 +40,8 @@ def test_positions_are_those_of_the_values(tmp_path):
     # regular-grid positions were up to 70 km off there on real data)
     path = _granule(tmp_path, 53)
     _set(path, "ret_temp", lambda lat, lon, t: (200 + lat)[..., None] + 0 * t)
-    ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
-                             original_z=True)
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
+    ds = grid_nadir_sounders(native, height_scale=native.altitude.values)
     t = ds.temperature.values[..., 0].astype(float)
     ok = np.isfinite(t)
     assert ok.mean() > 0.95
@@ -65,10 +66,9 @@ def test_partial_granule_has_the_spacing_of_whole_ones(tmp_path):
     _set(path, "l1_lon", drop_first_60)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53), (D, 54)],
-                                 file_path=tmp_path)
-    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53), (D, 54)],
-                                 file_path=tmp_path, original_grid=True)
+        native = load_nadir_sounders(None, "AIRS", granules=[(D, 53), (D, 54)],
+                                     file_path=tmp_path)
+        ds = grid_nadir_sounders(native)
     for s in np.unique(ds.segment.values):
         step = np.median(np.diff(ds.distance_along.values[ds.segment.values == s]))
         rows = (native.segment.values == s)
@@ -86,14 +86,14 @@ def test_implausibly_narrow_scans_cannot_be_placed(tmp_path):
     _granule(tmp_path, 56, cross_scale=0.01)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        ds = load_nadir_sounders(None, "AIRS", granules=[(D, g) for g in
-                                                          (56, 53, 54, 55)],
-                                 file_path=tmp_path)
+        ds = grid_nadir_sounders(load_nadir_sounders(
+            None, "AIRS", granules=[(D, g) for g in (56, 53, 54, 55)],
+            file_path=tmp_path))
     width = ds.distance_cross.values[-1] - ds.distance_cross.values[0]
     assert 1600 < width < 1900
     assert 56 not in ds.granule.values  # (left out of the regridded swath)
     native = load_nadir_sounders(None, "AIRS", granules=[(D, 56), (D, 53)],
-                                 file_path=tmp_path, original_grid=True)
+                                 file_path=tmp_path)
     narrow = native.granule.values == 56
     assert np.all(states.has_state(native.temperature_flag.values[narrow],
                                    "bad_geolocation"))
@@ -120,8 +120,8 @@ def test_real_box_segments_are_unbroken():
     _real_airs()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        ds = load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T06:00"], "AIRS",
-                                 lat_range=(-60, -40))
+        ds = grid_nadir_sounders(load_nadir_sounders(
+            ["2007-01-01T00:00", "2007-01-01T06:00"], "AIRS", lat_range=(-60, -40)))
     step = ds.attrs["grid_spacing_km"][0]
     for s in np.unique(ds.segment.values):
         d = np.diff(ds.distance_along.values[ds.segment.values == s])
@@ -132,9 +132,10 @@ def test_real_granule_hardly_depends_on_what_is_loaded_with_it():
     # granules 125-126 alone and after 10-11 (0.5.1: 2.2 % of values lost and
     # others changed by up to 2.1 K, from the first segment's axis)
     _real_airs()
-    alone = load_nadir_sounders(None, "AIRS", granules=[(D, 125), (D, 126)])
-    both = load_nadir_sounders(None, "AIRS", granules=[(D, 10), (D, 11), (D, 125),
-                                                       (D, 126)])
+    alone = grid_nadir_sounders(load_nadir_sounders(
+        None, "AIRS", granules=[(D, 125), (D, 126)]))
+    both = grid_nadir_sounders(load_nadir_sounders(
+        None, "AIRS", granules=[(D, 10), (D, 11), (D, 125), (D, 126)]))
     a = alone.temperature.values
     b = both.temperature.values[np.isin(both.granule.values, [125, 126])]
     assert a.shape == b.shape
@@ -148,7 +149,7 @@ def test_extrapolate_marks_only_points_outside_the_segment(tmp_path):
     # (review: with extrapolate=True whole edge columns were marked, from the
     # first scan's distances instead of the segment's own)
     _granule(tmp_path, 53)
-    ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
-                             extrapolate=True)
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
+    ds = grid_nadir_sounders(native, extrapolate=True)
     edge = states.has_state(ds.temperature_flag.values[:, [0, -1]], "extrapolated")
     assert edge.mean() < 0.05

@@ -80,7 +80,8 @@ last value in the flight), ``outside_physical_range`` (temperature < 100 K,
 or > 400 K below 100 km), ``instrument_flag`` (IAGOS validity flags 3 and 7
 on pressure, temperature and winds; FAAM non-zero flags; no switch to turn
 these off, but ``keep_outliers`` keeps the values) and ``bad_geolocation``
-(position out of range); removal per variable (6.3). ``origin``
+(position out of range: latitude and longitude NaN there, with
+``keep_outliers`` too); removal per variable (6.3). ``origin``
 "measured". ``availability``: ``upward_wind`` not_measured (DWD, IAGOS),
 the uncertainties not_provided. Attributes: as
 the other loaders (``format`` "trajectory", ``format_version``,
@@ -130,6 +131,8 @@ Change log
 2026/11/27 [Claude] initial version (DWD radiosondes)
 2026/11/27 [Claude] IAGOS and FAAM; per-variable instrument flags; upward_wind
 2026/11/27 [Claude] upward_wind not_measured (DWD, IAGOS); flag rules in comments
+2026/12/04 [Claude] state flags from profiles.state_flags (moved; outputs unchanged)
+2026/12/04 [Claude] positions NaN at bad_geolocation samples (output validates)
 
 """
 
@@ -163,8 +166,8 @@ from atmosgw.curate.obs._common import (
     warn_multiple_matches,
     wrap_file_longitudes,
 )
-from atmosgw.curate.obs.limb import _state_flags
 from atmosgw.curate.paths import dataset_dir
+from atmosgw.curate.profiles import state_flags
 
 _FAR = datenum(9999, 999, 999)  # "still running"
 
@@ -339,6 +342,9 @@ def _to_dataset(flights, file_list, settings, call):
     lon = wrap_file_longitudes(lon)
     with np.errstate(invalid="ignore"):
         bad_geo = (np.abs(lat) > 90) | (lon < -180) | (lon > 180)
+    # positions out of range are no geolocation: NaN there (the state is kept;
+    # keep_outliers keeps the data values, not these positions)
+    lat, lon = np.where(bad_geo, np.nan, lat), np.where(bad_geo, np.nan, lon)
 
     ts = ("flight", "sample")
     variables, flags = {}, {}
@@ -357,7 +363,7 @@ def _to_dataset(flights, file_list, settings, call):
             removed |= provider
         if not settings["keep_outliers"]:
             value = np.where(removed, np.nan, value)
-        flag = _state_flags(value, value.shape, masks)
+        flag = state_flags(value, value.shape, masks)
         flags[out] = flag
         variables[out] = (ts, value, {
             **attrs, **record_attrs(key, rec), "origin": "measured",

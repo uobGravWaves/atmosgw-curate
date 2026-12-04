@@ -22,6 +22,7 @@ import pytest
 from atmosgw.curate import swath
 from atmosgw.curate.data import availability, states, validate
 from atmosgw.curate.geodesy import km2deg, reckon
+from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.matlab_time import datenum
 from atmosgw.curate.obs import load_nadir_sounders
 from atmosgw.curate.obs._nadir_cris import index_layout
@@ -159,9 +160,9 @@ def test_regridded_frame_is_true_distance(tmp_path):
     # 3 km: the track points themselves zigzag by the wobble (1.5 km), and
     # distance_along starts at the first row's track point (offset removed).
     write_cris(tmp_path, wobble=1.5, distance_fields=True)
-    ds = load_nadir_sounders(None, "CrIS", product="2d", file_path=tmp_path,
-                             granules=[("2019-01-01", 1), ("2019-01-01", 2)],
-                             channels=["8mu", "10mu"])
+    ds = grid_nadir_sounders(load_nadir_sounders(
+        None, "CrIS", product="2d", file_path=tmp_path,
+        granules=[("2019-01-01", 1), ("2019-01-01", 2)], channels=["8mu", "10mu"]))
     flags = ds.brightness_temperature_flag.values[..., 0]
     along = (ds.brightness_temperature.values[..., 0] - 250.0) * 100
     cross = (ds.brightness_temperature.values[..., 1] - 250.0) * 100
@@ -186,8 +187,9 @@ def test_missing_strip_does_not_depend_on_the_channels_asked_for(tmp_path):
         f["bt_4mu"][:, 15, :] = np.nan
 
     def load(channels, granules):
-        return load_nadir_sounders(None, "CrIS", product="2d", file_path=tmp_path,
-                                   channels=channels, granules=granules)
+        return grid_nadir_sounders(load_nadir_sounders(
+            None, "CrIS", product="2d", file_path=tmp_path, channels=channels,
+            granules=granules))
     one = load(["4mu"], [("2019-01-01", 1)])
     two = load(["4mu", "8mu"], [("2019-01-01", 1)])
     np.testing.assert_array_equal(one.distance_cross.values, two.distance_cross.values)
@@ -222,8 +224,9 @@ def test_short_dropout_splits_the_swath(tmp_path):
         start, gap0, gap1 = float(t[0].mean()), float(t[19].mean()), float(t[22].mean())
         t[20:22] = -999.0
         f["time"][:] = t
-    ds = load_nadir_sounders(None, "CrIS", product="2d", file_path=tmp_path,
-                             channels=["8mu"], granules=[("2019-01-01", 1)])
+    ds = grid_nadir_sounders(load_nadir_sounders(
+        None, "CrIS", product="2d", file_path=tmp_path, channels=["8mu"],
+        granules=[("2019-01-01", 1)]))
     validate(ds, "swath")
     assert len(np.unique(ds.segment.values)) == 2
     sec = (ds.time.values - np.datetime64("2000-01-01")) / np.timedelta64(1, "s")
@@ -266,9 +269,9 @@ def test_wave_amplitude_after_regridding(tmp_path, wave_km, centre, edge):
     # (docs/validation.md); interpolation attenuates short waves, more off
     # the swath centre, and never amplifies them.
     write_cris(tmp_path, wave_km=wave_km)
-    ds = load_nadir_sounders(None, "CrIS", product="2d", file_path=tmp_path,
-                             channels=["15mu_high"],
-                             granules=[("2019-01-01", 1), ("2019-01-01", 2)])
+    ds = grid_nadir_sounders(load_nadir_sounders(
+        None, "CrIS", product="2d", file_path=tmp_path, channels=["15mu_high"],
+        granules=[("2019-01-01", 1), ("2019-01-01", 2)]))
     x = ds.distance_along.values[4:-4]
     k = 2 * np.pi / wave_km
     design = np.column_stack([np.cos(k * x), np.sin(k * x), np.ones_like(x)])
@@ -285,7 +288,7 @@ def test_wave_amplitude_after_regridding(tmp_path, wave_km, centre, edge):
 def test_netcdf_default_fill_is_missing(tmp_path):
     write_cris(tmp_path, big_fill=((50, 51), (60, 10, 4)))
     ds = load_nadir_sounders(["2019-01-01T00:06", "2019-01-01T00:12"], "CrIS",
-                             product="2d", file_path=tmp_path, original_grid=True)
+                             product="2d", file_path=tmp_path)
     assert set(ds.granule.values.tolist()) == {2}  # (its mean time not spoiled)
     for name in ("latitude", "longitude", "brightness_temperature"):
         assert np.nanmax(np.abs(ds[name].values)) < 1e3
@@ -317,7 +320,7 @@ def test_granules_follow_time_in_a_file_with_a_gap(tmp_path):
 def test_native_grid_is_the_index_layout(tmp_path):
     _, lat, lon, bt = write_cris(tmp_path)
     ds = load_nadir_sounders(None, "CrIS", product="2d", granules=[("2019-01-01", 1)],
-                             file_path=tmp_path, original_grid=True)
+                             file_path=tmp_path)
     validate(ds, "swath")
     assert ds.sizes["along_track"] == 135 and ds.sizes["cross_track"] == 90
     # FOV k (0-based) of FOR j in scan s: cross 3 j + k % 3, along 3 s + k // 3
@@ -328,7 +331,7 @@ def test_native_grid_is_the_index_layout(tmp_path):
         assert np.array_equal(ds.brightness_temperature.values[a, x, 0],
                               np.float32(bt[s, j, k]), equal_nan=True)
     np.testing.assert_array_equal(index_layout(lat[:45]), ds.latitude.values.T)
-    assert ds.attrs["satellite"] == "SNPP" and ds.attrs["grid"] == "native"
+    assert ds.attrs["satellite"] == "SNPP" and "gridding" not in ds.attrs
     # FORs 1 and 30 are NaN in the files: missing on the native grid
     edge = ds.brightness_temperature_flag.values[:, :3, 0]
     assert np.all(states.has_state(edge, "missing"))
@@ -336,11 +339,11 @@ def test_native_grid_is_the_index_layout(tmp_path):
 
 def test_regridded_reproduces_a_linear_field(tmp_path):
     write_cris(tmp_path)
-    ds = load_nadir_sounders(None, "CrIS", product="2d", file_path=tmp_path,
-                             granules=[("2019-01-01", 1), ("2019-01-01", 2)],
-                             channels=["4mu"])
+    ds = grid_nadir_sounders(load_nadir_sounders(
+        None, "CrIS", product="2d", file_path=tmp_path,
+        granules=[("2019-01-01", 1), ("2019-01-01", 2)], channels=["4mu"]))
     validate(ds, "swath")
-    assert ds.attrs["grid"] == "regular"
+    assert "gridding" in ds.attrs
     bt = ds.brightness_temperature.values[..., 0]
     flags = ds.brightness_temperature_flag.values[..., 0]
     good = np.isfinite(bt) & ~states.has_state(flags, "extrapolated")
@@ -363,9 +366,9 @@ def test_regridded_reproduces_a_linear_field(tmp_path):
 def test_missing_footprint_is_not_bridged(tmp_path):
     write_cris(tmp_path / "a")
     write_cris(tmp_path / "b", nan_footprint=(20, 15, 4))
-    full, holed = (load_nadir_sounders(None, "CrIS", product="2d", channels=["4mu"],
-                                       granules=[("2019-01-01", 1)],
-                                       file_path=tmp_path / name)
+    full, holed = (grid_nadir_sounders(load_nadir_sounders(
+                       None, "CrIS", product="2d", channels=["4mu"],
+                       granules=[("2019-01-01", 1)], file_path=tmp_path / name))
                    for name in ("a", "b"))
     a = full.brightness_temperature.values[..., 0]
     b = holed.brightness_temperature.values[..., 0]
@@ -379,9 +382,9 @@ def test_missing_footprint_is_not_bridged(tmp_path):
 
 def test_nearest_takes_a_footprint_value(tmp_path):
     _, _, _, bt = write_cris(tmp_path)
-    ds = load_nadir_sounders(None, "CrIS", product="2d", channels=["4mu"],
-                             granules=[("2019-01-01", 1)], file_path=tmp_path,
-                             interp_type="nearest")
+    native = load_nadir_sounders(None, "CrIS", product="2d", channels=["4mu"],
+                                 granules=[("2019-01-01", 1)], file_path=tmp_path)
+    ds = grid_nadir_sounders(native, interp_type="nearest")
     values = ds.brightness_temperature.values[..., 0]
     finite = values[np.isfinite(values)]
     assert np.all(np.isin(finite, bt.astype(np.float32)[np.isfinite(bt)]))
@@ -417,7 +420,7 @@ def test_granules_satellites_and_records(tmp_path):
 def test_channels_and_perturbations(tmp_path):
     write_cris(tmp_path)
     ds = load_nadir_sounders(None, "CrIS", product="2d", file_path=tmp_path,
-                             granules=[("2019-01-01", 1)], original_grid=True,
+                             granules=[("2019-01-01", 1)],
                              channels=["10mu", "15mu_high"])
     assert list(ds.channel_name.values) == ["10mu", "15mu_high"]
     bt = ds.brightness_temperature.values

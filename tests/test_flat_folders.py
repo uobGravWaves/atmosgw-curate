@@ -119,7 +119,7 @@ def test_iasi_flat_uses_the_date_in_the_name(tmp_path):
     flat = flatten(tmp_path / "usual", tmp_path / "flat")
     write_orbit(tmp_path / "other", DAY_SECONDS + 86400 * 400, 900)  # another date
     flatten(tmp_path / "other", flat)
-    kw = {"granules": [("2007-11-07", 9)], "original_grid": True}
+    kw = {"granules": [("2007-11-07", 9)]}
     a = load_nadir_sounders(None, "IASI", file_path=tmp_path / "usual", **kw)
     b = load_nadir_sounders(None, "IASI", file_path=flat, **kw)
     same(a, b)
@@ -127,5 +127,5 @@ def test_iasi_flat_uses_the_date_in_the_name(tmp_path):
     # a day with no files of its own, in a flat folder, is recorded as missing
     with pytest.warns(UserWarning, match="2007-11-08"):
         t = load_nadir_sounders(("2007-11-08", "2007-11-08 00:20"), "IASI",
-                                file_path=flat, original_grid=True)
+                                file_path=flat)
     assert "2007-11-08" in t.attrs["files_not_found"]

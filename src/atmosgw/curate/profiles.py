@@ -26,7 +26,11 @@ Function                                                        Returns
 ``clip_to_height_range(data, alt, height_range, skip=())``      dict
 ``mask_points(data, mask, skip=())``                            dict
 ``profiles_in_box(lat, lon, lat_range, lon_range)``             bool, per profile
+``state_flags(value, lat_shape, masks)``                        flag array
 ==============================================================  ====================
+
+``OUTPUT_NAMES``: the MATLAB names of the variables (used inside the
+loaders and gridders) and their names in the profile format.
 
 - ``concat_profiles``: ``days`` is a list of dicts; for each name in
   ``names``, the arrays are padded with NaN to the largest size in every
@@ -66,12 +70,20 @@ Function                                                        Returns
   latitude and longitude extremes overlapped the box, possibly at different
   levels, so dateline-crossing and position-less profiles entered any box;
   Q12 in ``docs/quirks.md``.)
+- ``state_flags``: the state flag (``data.states``) of one variable of the
+  shape of ``value`` ([profiles x levels (x ...)], or [rows x levels] of the
+  time_height and trajectory formats): the states of ``masks`` ({state name:
+  [profiles x levels] bool}, repeated over further dimensions; qualified
+  states only where there is a value), then, at every other NaN,
+  ``missing`` between the profile's first and last value (points removed
+  as bad count as values here) and ``no_observation`` outside.
 
 Origin
 ------
 Ports of steps of the MATLAB ``get_limbsounders`` (uobGravWaves/
 MultiInstrumentFunctions, commit 78eef78) and of ``cat_struct`` and
-``reduce_struct`` (same repository), the group's own code.
+``reduce_struct`` (same repository), the group's own code. ``state_flags``
+is new code (moved here unchanged from ``obs/limb.py``).
 
 Validation
 ----------
@@ -95,13 +107,26 @@ array([[22., 30.]])
 Change log
 ----------
 2026/11/24 [Claude] initial version
+2026/12/04 [Claude] OUTPUT_NAMES and state_flags moved here from obs/limb.py (unchanged)
 
 """
 
 import numpy as np
 import pandas as pd
 
+from atmosgw.curate.data import states
 from atmosgw.curate.matlab_compat import interp1
+
+# MATLAB variable names (used inside) -> names in the profile format
+OUTPUT_NAMES = {
+    "Lat": "latitude", "Lon": "longitude", "Time": "time", "Temp": "temperature",
+    "Pres": "pressure", "Alt": "altitude", "Temp_Residual": "temperature_residual",
+    "Temp_PW": "temperature_pw", "SourceProf": "source_profile",
+    "SourceFile": "source_file", "OriginalFiles": "original_files", "dx": "dx",
+    "HLOS": "hlos_wind", "HLOSErr": "hlos_wind_uncertainty",
+    "LOSAz": "line_of_sight_azimuth", "YawMode": "yaw_mode",
+    "AltSource": "altitude_source",
+}
 
 
 def concat_profiles(days, names, consume=False):
@@ -229,7 +254,62 @@ def in_box(lat, lon, lat_range, lon_range):
     return inside_lat & inside_lon & np.isfinite(lat) & np.isfinite(lon)
 
 
+def state_flags(value, lat_shape, masks):
+    """
+    The state flag of one data variable (shape of value): the states of
+    masks ([profiles x levels] masks by state name, repeated over any
+    further dimension); then, at every other NaN, missing between the
+    profile's first and last value along level, and no_observation outside
+    (above or below the profile, padding between profiles).
+    """
+    def over_value(x):  # [profiles x levels] -> shape of value
+        return np.broadcast_to(x.reshape(x.shape + (1,) * (value.ndim - 2)),
+                               value.shape)
+
+    flag = states.new_flags(lat_shape)
+    for name, mask in masks.items():
+        if np.shape(mask) != tuple(lat_shape):  # (a bug, not a data problem)
+            raise ValueError(f"state mask {name} has shape {np.shape(mask)}, "
+                             f"not that of the data {tuple(lat_shape)}")
+        if states.state(name).no_value:
+            states.set_state(flag, mask, name)
+    flag = over_value(flag).copy()
+    # qualified states (e.g. extrapolated) only where there is a value
+    for name, mask in masks.items():
+        if not states.state(name).no_value:
+            states.set_state(flag, over_value(mask) & np.isfinite(value), name)
+    # other NaN: missing inside the profile's measured coverage (between its
+    # first and last value along level), no_observation outside it
+    # (points removed as bad count as measured)
+    removed = np.zeros(flag.shape, dtype=bool)
+    for state in states.STATES:
+        if state.group == "removed as bad":
+            removed |= states.has_state(flag, state.name)
+    unexplained = np.isnan(value) & ~states.no_value_mask(flag)
+    states.set_state(flag, unexplained & _inside_coverage(np.isfinite(value) | removed),
+                     "missing")
+    states.set_state(flag, unexplained & ~states.has_state(flag, "missing"),
+                     "no_observation")
+    return flag
+
+
 # supporting functions
+
+
+def _inside_coverage(measured):
+    """True strictly between each profile's first and last measured point
+    (measured: bool array) along the level axis (axis 1), separately for any
+    further dimension."""
+    finite = np.asarray(measured, dtype=bool)
+    value = finite
+    if value.ndim < 2 or value.shape[1] == 0:
+        return np.zeros(value.shape, dtype=bool)
+    n_lev = value.shape[1]
+    level = np.arange(n_lev).reshape((1, n_lev) + (1,) * (value.ndim - 2))
+    first = np.argmax(finite, axis=1, keepdims=True)
+    last = n_lev - 1 - np.argmax(finite[:, ::-1], axis=1, keepdims=True)
+    has = finite.any(axis=1, keepdims=True)
+    return has & (level > first) & (level < last)
 
 
 def _concat_padded(parts):

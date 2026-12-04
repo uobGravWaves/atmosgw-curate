@@ -5,8 +5,8 @@ References (in reference_dir; SHA-256 pinned below, a different file fails):
   MATLAB R2024b Update 6, uobGravWaves/MultiInstrumentFunctions e613ffe and
   corwin365/MatlabFunctions 670f33c (remade 2026-12-01): func_filter_sgolay (HIRDLS
   and SABER 2007-01-01, five length/order cases, SABER also on its
-  original descending, irregular heights, compared with
-  require_regular=False), func_filter_hindley23 (with and without
+  original descending, irregular heights: MATLAB's per-profile frames),
+  func_filter_hindley23 (with and without
   H23_OutRem) and smoothn (box and Gaussian, with and without a NaN).
 - prep_airs_3d_reference.mat (see tests/test_nadir_matlab.py): ret_temp, Tp
   and BG, [cross x along x level], for every AIRS and IASI case with Tp
@@ -28,6 +28,9 @@ Tolerances:
 
 Differences from MATLAB tested here as such: Hindley23 background NaN where
 every mode is NaN (MATLAB: 0; no such point in this reference).
+
+The Datasets are made by hand (test_detrend.example_profile,
+test_data_formats.example_swath), marked as gridded (conftest.mark_gridded).
 
 Skipped (not passed) if reference_dir is not set or a file is absent.
 """
@@ -126,8 +129,7 @@ def test_savgol_arrays(sgolay, name):
     case = sgolay[name]
     temp = np.asarray(case["Temp"], dtype=float)
     bg, _ = DT._savgol_step(case["Alt"], temp, ("profile", "level"),
-                            sg_options(case), False,
-                            require_regular=name != "SG_SABER_origz_18_2")
+                            sg_options(case), False)
     assert_close(bg, case["BG"], KELVIN, f"{name} BG")
     assert_close(temp - bg, case["Tp"], KELVIN, f"{name} Tp")
 
@@ -197,18 +199,12 @@ def test_presmooth_is_smoothing_then_polynomial(airs):
 @pytest.mark.parametrize("name", SG_CASES)
 def test_savgol_dataset(sgolay, name):
     case = sgolay[name]
+    # (example_profile marks the Dataset gridded; SABER on its original,
+    # irregular heights takes MATLAB's per-profile branch)
     ds = example_profile(case["Temp"], case["Alt"])
     options = sg_options(case)
-    # SABER on its original heights is irregular: refused by default, and
-    # compared through the opt-out (MATLAB's per-profile branch)
-    irregular = name == "SG_SABER_origz_18_2"
-    if irregular:
-        with pytest.raises(ValueError, match="require_regular=False"):
-            detrend(ds, method="savgol", order=options["order"],
-                    length_km=options["length_km"], mask_tropopause_kink=False)
     out = detrend(ds, method="savgol", order=options["order"],
-                  length_km=options["length_km"], mask_tropopause_kink=False,
-                  require_regular=not irregular)
+                  length_km=options["length_km"], mask_tropopause_kink=False)
     assert_close(out["temperature_background"], case["BG"], PROFILE_F32, "BG")
     assert_close(out["temperature_perturbation"], case["Tp"], PROFILE_F32, "Tp")
     validate(out, "profile")

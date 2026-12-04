@@ -7,6 +7,7 @@ format must pass ``validate``; each kind of fault must be reported.
 import numpy as np
 import pytest
 import xarray as xr
+from conftest import mark_gridded
 
 from atmosgw.curate.data import (
     FORMATS,
@@ -92,11 +93,11 @@ def example_swath(n_along=4, n_cross=3, n_level=5):
     ds.attrs = {a: "" for a in FORMATS["swath"]["attrs"]}
     ds.attrs.update(format="swath", format_version=FORMATS["swath"]["version"],
                     instrument="AIRS", product="3d",
-                    grid="regular", characterisation="AIRS-3D-placeholder/0",
+                    characterisation="AIRS-3D-placeholder/0",
                     availability=states.format_availability(
                         {**{n: "not_requested" for n in tracked},
                          "temperature_uncertainty": "not_provided"}))
-    return ds
+    return mark_gridded(ds)  # (on a regular grid, with distance_along/cross)
 
 
 def test_valid_example_passes():

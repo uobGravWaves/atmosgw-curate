@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 from scipy.io import savemat
 
+from atmosgw.curate.grid import grid_limb_sounders
 from atmosgw.curate.matlab_time import datenum
 from atmosgw.curate.obs import load_limb_sounders, load_nadir_sounders, load_time_height
 from atmosgw.curate.readers import read_netcdf
@@ -89,13 +90,13 @@ def test_missing_variable_named(tmp_path):
 def test_height_range_outside_the_height_scale(tmp_path):
     _misc(tmp_path, 1)
     with pytest.raises(ValueError, match="leaves no heights of the height scale"):
-        _load(tmp_path, height_range=(100, 120))
+        grid_limb_sounders(_load(tmp_path), height_range=(100, 120))
 
 
 def test_one_or_two_levels_give_nan_not_an_error(tmp_path):
     for n_lev in (1, 2):
         _misc(tmp_path, 1, n_lev=n_lev)
-        ds = _load(tmp_path)
+        ds = grid_limb_sounders(_load(tmp_path))
         assert ds.sizes["profile"] == 2 and np.all(np.isnan(ds.temperature.values))
 
 
@@ -120,8 +121,6 @@ def test_datetime64_arrays_of_any_unit(tmp_path):
     ({"granules": [("2007-01-01", 0)]}, "1 to 240"),
     ({"granules": [("2007-01-01", 241)]}, "1 to 240"),
     ({"granules": [("2007-01-01", 5.5)]}, "1 to 240"),
-    ({"granules": [("2007-01-01", 5)], "n_cross": 0}, "n_cross"),
-    ({"granules": [("2007-01-01", 5)], "dx_along": -1}, "dx_along"),
     ({"granules": [("2007-01-01", 5)], "lat_range": (-100, 100)}, "lat_range"),
 ])
 def test_nadir_options_checked(tmp_path, options, message):
@@ -166,7 +165,7 @@ def test_one_row_of_heights_is_per_level(tmp_path):
         "Alt": alt, "Lat": np.full((2, 16), 30.0), "Lon": np.full((2, 16), 10.0),
         "Temp": np.full((2, 16), 230.0),
         "Time": np.full((2, 16), datenum(2007, 1, 1) + 0.5)})
-    ds = _load(tmp_path, original_z=True)
+    ds = _load(tmp_path)
     np.testing.assert_array_equal(ds.altitude.values, np.tile(alt, (2, 1)))
 
 

@@ -1,23 +1,32 @@
 """
-Remove the background from loader output, leaving gravity-wave perturbations.
+Remove the background from gridded data, leaving gravity-wave perturbations.
 
-``detrend(ds)`` takes the Dataset of any loader and applies the group's
-current detrending methods: a Savitzky-Golay filter in height (profiles,
-time-height series), a polynomial across the scan (swaths), the Hindley23
-planetary-wave files already read by the loader, and an optional box or
-Gaussian pre-smoothing. Methods can be chained. Every number is an option,
-and the values used are recorded in the output.
+``detrend(ds)`` takes a gridded Dataset (a loader's output put on a regular
+grid by its gridder) and applies the group's current detrending methods: a
+Savitzky-Golay filter in height (profiles, time-height series), a polynomial
+across the scan (swaths), the Hindley23 planetary-wave files already read by
+the loader, and an optional box or Gaussian pre-smoothing. Methods can be
+chained. Every number is an option, and the values used are recorded in the
+output.
 
 Inputs and outputs
 ------------------
 ``detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
-require_regular=True, mask_tropopause_kink=None, tropopause_kink_km=None,
+mask_tropopause_kink=None, tropopause_kink_km=None,
 mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
 keep_steps=False, fill_nan=None, fill_dim=None, fill_max_points=None,
 fill_ends=False, verbose=False, **params)``
 -> a new ``xarray.Dataset`` (the input is not altered) with two added
 variables, ``<var>_perturbation`` and ``<var>_background``, each with a
 ``_flag`` variable.
+
+``ds`` must be gridded: it must have the ``gridding`` attribute that the
+gridders write (``atmosgw.curate.grid``: ``grid_limb_sounders`` for
+profiles, ``grid_nadir_sounders`` for swaths, ``grid_time_height`` for
+time-height series; radiosonde profiles from ``data.to_profiles``, which
+records its height grid). Native data (a loader's output as it is) are a
+ValueError naming the gridder, since the methods work in index and need
+evenly spaced data.
 
 ``method`` (str, None): one of the methods below; None chooses by the data:
 
@@ -54,9 +63,11 @@ Methods and their options (``**params`` for a single method; defaults in
   the mean level spacing, rounded, and raised to the next odd number if even
   (for a descending grid, lowered: MATLAB's arithmetic), so 18 km at 0.5 km
   spacing is 37 levels, 18.5 km. The filter works in level index, not
-  height, so the level spacing must be regular (``require_regular``); with
-  ``require_regular=False`` a grid whose spacing varies by 1 % or more gets
-  a frame per profile from that profile's mean spacing (still in index).
+  height, so it needs evenly spaced levels, as the gridders give; a grid
+  whose spacing varies by 1 % or more (``REGULAR_GRID_TOLERANCE``, MATLAB's
+  test in ``func_filter_sgolay.m``; e.g. an uneven ``height_scale`` given
+  to a gridder) gets a frame per profile from that profile's mean spacing
+  (still in index).
 - ``"polynomial"``: a polynomial fitted along ``dim`` ("cross_track") for
   every other index, as the background. ``order`` (4), ``abscissa``
   ("index": pixel number 1..N as MATLAB; or the name of a 1-D coordinate
@@ -95,23 +106,6 @@ perturbation + background is the smoothed input, not the input.
   stay missing). Where nothing is missing the result is the same as with False
   (identical for the fits; to rounding, 1e-13 K, for smoothing). New
   behaviour, not in MATLAB.
-
-``require_regular`` (bool, True): methods that work in index need evenly
-spaced data. A ValueError is raised if the spacing spread (std / mean of
-the steps) is 1 % or more (``REGULAR_GRID_TOLERANCE``, MATLAB's test in
-``func_filter_sgolay.m``) along a dimension used: ``"savgol"`` along
-``level`` (``altitude``, every profile together); ``"polynomial"`` with
-``abscissa="index"`` along ``dim``; ``"smooth"`` along each dimension whose
-kernel ``size`` is above 1. Spacing is taken from ``altitude`` for ``level``,
-``distance_cross`` for ``cross_track`` and ``distance_along`` for
-``along_track`` (within each segment, as it restarts at each); along other
-dimensions (``time``, ``channel``), in swaths without these coordinates
-(``grid`` "native"), or where fewer than two steps are known, nothing is
-checked. A polynomial in a named coordinate needs no check. The fix: load
-on a regular height grid (the limb loaders' default grid, or a
-``height_scale``), radiosondes through ``data.to_profiles``, swaths
-regridded (the default); or pass False (the old behaviour, see
-``"savgol"``).
 
 Tropopause kink mask (``"savgol"`` steps; off by default): a tropopause kink is a
 sharp reversal of the temperature gradient (cooling with height below, warming
@@ -249,8 +243,8 @@ Differences from MATLAB
 - MATLAB's ``gwanalyse_limb`` interpolates the data to a regular height
   grid (``RegulariseZ``, ``func_regularise_data_z.m``) before the
   Savitzky-Golay filter, and for Hindley23 after the filter and its outlier
-  removal. This function has no such step: it requires regular input
-  (``require_regular``).
+  removal. This function has no such step: it requires gridded input (the
+  gridders, ``atmosgw.curate.grid``).
 - A profile whose heights are all NaN (or that has no two adjacent heights)
   gives NaN, ``not_computed`` where the input has a value (MATLAB stops).
 - ``fill_nan="zero"``: ``gwanalyse_limb`` (lines 398-402) sets every NaN
@@ -323,7 +317,8 @@ AI-ported (Claude); not yet reviewed line by line.
 Usage
 -----
 >>> from atmosgw.curate.analysis import detrend  # doctest: +SKIP
->>> out = detrend(load_limb_sounders("2007-01-01", "HIRDLS"))  # doctest: +SKIP
+>>> out = detrend(grid_limb_sounders(load_limb_sounders("2007-01-01",
+...                                                    "HIRDLS")))  # doctest: +SKIP
 >>> out = detrend(swath, steps=[("smooth", {"size": {"cross_track": 3,
 ...     "along_track": 3}}), "polynomial"])  # doctest: +SKIP
 >>> out = detrend(ds, fill_nan="linear")  # doctest: +SKIP
@@ -341,6 +336,7 @@ Change log
 2026/11/28 [Claude] fill_ends: perturbation NaN beyond a row's first/last value set to 0
 2026/11/30 [Claude] kink mask off by default (it fires on waves); warns below 15 km
 2026/12/01 [Claude] verbose: progress lines
+2026/12/04 [Claude] requires gridded data (gridding attribute); require_regular removed
 
 """
 
@@ -377,6 +373,9 @@ _BACKGROUND_METHODS = ("savgol", "polynomial", "hindley23")
 _ABSENT_BITS = states.FLAG_DTYPE(sum(s.bit for s in states.STATES if s.no_value
                                      and s.group != "removed as bad"))
 _CHUNK_VALUES = 2.0e7  # values per block of sliding frames (memory)
+# the formats detrend takes, and the gridder (atmosgw.curate.grid) of each
+_GRIDDERS = {"profile": "grid_limb_sounders", "swath": "grid_nadir_sounders",
+             "time_height": "grid_time_height"}
 # fill_nan: the dimensions it may work along, and the default, by format
 _FILL_DIMS = {"profile": ("level",), "time_height": ("level",),
               "swath": ("along_track", "cross_track", "level")}
@@ -407,7 +406,7 @@ class FilledValuesWarning(UserWarning):
 
 
 def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
-            require_regular=True, mask_tropopause_kink=None, tropopause_kink_km=None,
+            mask_tropopause_kink=None, tropopause_kink_km=None,
             mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
             keep_steps=False, fill_nan=None, fill_dim=None, fill_max_points=None,
             fill_ends=False, verbose=False, **params):
@@ -421,9 +420,10 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
             "detrend has no method for data along a path. Radiosondes: put the "
             "ascents on a height grid with data.to_profiles(ds) first. There is "
             "no current method for aircraft.")
-    if kind not in ("profile", "swath", "time_height"):
+    if kind not in _GRIDDERS:
         raise ValueError(f"detrend needs a Dataset from a loader; its 'format' "
                          f"attribute is {kind!r}.")
+    _require_gridded(ds, kind)
     if fill_nan not in (None, "linear", "zero"):
         raise ValueError(f"fill_nan is {fill_nan!r}; it must be None, 'linear' or "
                          "'zero'.")
@@ -505,17 +505,15 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
             if filtered is None:
                 filtered = current.copy()  # (what the vertical filter is given)
             removed, info = _savgol_step(_heights(ds, dims), current, dims,
-                                         options, skip_nan, require_regular, say)
+                                         options, skip_nan, say)
             current, background = current - removed, background + removed
             frames_km.append(info["frame_km"])
         elif name == "polynomial":
             _need_dim(dims, options["dim"], name)
-            removed, info = _polynomial_step(ds, current, dims, options, skip_nan,
-                                             require_regular, say)
+            removed, info = _polynomial_step(ds, current, dims, options, skip_nan, say)
             current, background = current - removed, background + removed
         else:  # smooth
-            current, info = _smooth_step(ds, current, dims, options, skip_nan,
-                                         require_regular, say)
+            current, info = _smooth_step(ds, current, dims, options, skip_nan, say)
         record.append({"method": name, **_plain(options), **info})
         kept.append(current.copy())
 
@@ -568,7 +566,6 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
         out = out.drop_vars([n for n in out.variables
                              if n in names or n in [f"{m}_flag" for m in names]])
     detrending = {"variable": base, "steps": record, "skip_nan": bool(skip_nan),
-                  "require_regular": bool(require_regular),
                   "tropopause_kink_mask": mask_note}
     if fill_info is not None:  # (absent when off: the record as before)
         detrending["fill_nan"] = fill_info
@@ -806,9 +803,24 @@ def _level_back(rows, shape, axis):
     return np.moveaxis(rows.reshape(shape), -1, axis)
 
 
-# supporting functions: regular spacing
-
-_SPACING_COORDS = {"cross_track": "distance_cross", "along_track": "distance_along"}
+def _require_gridded(ds, kind):
+    """ValueError unless ds has the gridding attribute, naming the gridder
+    of its format (or of the format it was converted from)."""
+    if "gridding" in ds.attrs:
+        return
+    source = ds.attrs.get("converted_from")
+    if source == "trajectory":
+        how = ("convert the radiosondes again with data.to_profiles, which now "
+               "records its height grid")
+    elif source in _GRIDDERS:
+        how = (f"grid the {source} Dataset with atmosgw.curate.grid."
+               f"{_GRIDDERS[source]} before data.to_profiles")
+    else:
+        how = f"grid it with atmosgw.curate.grid.{_GRIDDERS[kind]} first"
+    raise ValueError(
+        f"detrend needs gridded data (a 'gridding' attribute, written by the "
+        f"gridders), but this {kind} Dataset is native (or was gridded by a "
+        f"version before the gridders): {how}.")
 
 
 def _spread(steps):
@@ -816,62 +828,14 @@ def _spread(steps):
     return np.nanstd(steps, ddof=1) / np.nanmean(steps)
 
 
-def _spacing_spread(ds, dims, dim):
-    """(spread of the steps along dim, the coordinate used), or (None, None)
-    where no spacing is known. level: altitude, every profile together (the
-    savgol test); cross_track: distance_cross; along_track: distance_along,
-    the largest spread within one segment (it restarts at each segment)."""
-    with warnings.catch_warnings(), np.errstate(invalid="ignore", divide="ignore"):
-        warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN, one step)
-        if dim == "level" and "altitude" in ds:
-            alt = _level_last(_heights(ds, dims), dims)[0]
-            return _spread(np.diff(alt, axis=1)), "altitude"
-        name = _SPACING_COORDS.get(dim)
-        if name is None or name not in ds or ds[name].dims != (dim,):
-            return None, None
-        steps = np.diff(np.asarray(ds[name].values, dtype=np.float64))
-        if dim == "along_track" and "segment" in ds and ds["segment"].dims == (dim,):
-            segment = np.asarray(ds["segment"].values)
-            spreads = [_spread(steps[(segment[1:] == s) & (segment[:-1] == s)])
-                       for s in np.unique(segment)]
-            spreads = [s for s in spreads if np.isfinite(s)]
-            return (max(spreads, key=abs) if spreads else np.nan), name
-        return _spread(steps), name
-
-
-def _require_regular(ds, dims, dim, method):
-    """ValueError if the spacing along dim is known (_spacing_spread) and
-    varies by REGULAR_GRID_TOLERANCE or more."""
-    spread, source = _spacing_spread(ds, dims, dim)
-    if (spread is not None and np.isfinite(spread)
-            and not abs(spread) < REGULAR_GRID_TOLERANCE):
-        raise ValueError(_irregular_message(method, dim, source, spread))
-
-
-def _irregular_message(method, dim, source, spread):
-    fix = ("load the data on a regular height grid (the limb loaders' default "
-           "grid, or a height_scale), or put radiosonde ascents on one with "
-           "data.to_profiles" if dim == "level" else
-           "use a regridded swath (load_nadir_sounders' default)")
-    within = " within a segment" if dim == "along_track" else ""
-    then = ("a frame per profile from its own mean spacing, still filtering in "
-            "level index" if method == "savgol" else "the index used as it is")
-    return (f"detrend: {method!r} works in index along {dim!r}, so it needs "
-            f"even spacing, but the spacing ({source}) varies by "
-            f"{100 * abs(spread):.2g} %{within} (std / mean of the steps; "
-            f"regular: below {100 * REGULAR_GRID_TOLERANCE:g} %). To fix: {fix}; "
-            f"or pass require_regular=False ({then}).")
-
-
 # supporting functions: Savitzky-Golay
 
 
-def _savgol_step(altitude, current, dims, options, skip_nan, require_regular=False,
-                 say=_noop):
+def _savgol_step(altitude, current, dims, options, skip_nan, say=_noop):
     """The Savitzky-Golay background of current along level, and what was
-    used. Frame lengths follow func_filter_sgolay.m. require_regular: a
-    ValueError if the level spacing is not regular (spread known and
-    REGULAR_GRID_TOLERANCE or more)."""
+    used. Frame lengths follow func_filter_sgolay.m: one frame from the mean
+    spacing on a regular grid (spread below REGULAR_GRID_TOLERANCE), else a
+    frame per profile from its own mean spacing."""
     order, length = int(options["order"]), float(options["length_km"])
     alt, shape, axis = _level_last(altitude, dims)
     values = _level_last(current, dims)[0]
@@ -881,9 +845,6 @@ def _savgol_step(altitude, current, dims, options, skip_nan, require_regular=Fal
         steps = np.diff(alt, axis=1)
         spread = _spread(steps)
         regular = bool(abs(spread) < REGULAR_GRID_TOLERANCE)
-        if require_regular and np.isfinite(spread) and not regular:
-            raise ValueError(_irregular_message("savgol", "level", "altitude",
-                                                spread))
         spacing = (np.full(alt.shape[0], np.nanmean(steps)) if regular
                    else np.nanmean(steps, axis=1))
         # (a profile without two adjacent heights, e.g. all NaN, has no
@@ -985,14 +946,9 @@ def _savgol_gappy(values, plain, order, frame, needed):
 # supporting functions: polynomial
 
 
-def _polynomial_step(ds, current, dims, options, skip_nan, require_regular=False,
-                     say=_noop):
-    """The polynomial background along options['dim'] (airs_4dp_detrend).
-    require_regular: with abscissa "index", a ValueError if the spacing
-    along dim is known and not regular (_require_regular)."""
+def _polynomial_step(ds, current, dims, options, skip_nan, say=_noop):
+    """The polynomial background along options['dim'] (airs_4dp_detrend)."""
     dim, order = options["dim"], int(options["order"])
-    if require_regular and options["abscissa"] == "index":
-        _require_regular(ds, dims, dim, "polynomial")
     axis = dims.index(dim)
     moved = np.moveaxis(current, axis, -1)
     rows = moved.reshape(-1, moved.shape[-1])
@@ -1043,11 +999,8 @@ def _least_squares(design, values):
 # supporting functions: smoothing
 
 
-def _smooth_step(ds, current, dims, options, skip_nan, require_regular=False,
-                 say=_noop):
-    """Smooth current (within each along-track segment of a swath).
-    require_regular: a ValueError if the spacing along a dimension smoothed
-    over (size > 1) is known and not regular (_require_regular)."""
+def _smooth_step(ds, current, dims, options, skip_nan, say=_noop):
+    """Smooth current (within each along-track segment of a swath)."""
     if options["size"] is None:
         raise TypeError("'smooth' needs size: odd points per dimension, e.g. "
                         "{'cross_track': 3, 'along_track': 3}.")
@@ -1056,10 +1009,6 @@ def _smooth_step(ds, current, dims, options, skip_nan, require_regular=False,
     if "profile" in dims and size[dims.index("profile")] != 1:
         raise ValueError("Profiles are not neighbours on a grid: smooth along "
                          "'level' only.")
-    if require_regular:
-        for dim, points in zip(dims, size):
-            if points > 1:
-                _require_regular(ds, dims, dim, "smooth")
     kernel = options["kernel"]
     if ("along_track" in dims and "segment" in ds
             and size[dims.index("along_track")] > 1):

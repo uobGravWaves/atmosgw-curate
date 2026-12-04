@@ -1,7 +1,8 @@
 """
 Operations on swaths stored as [cross-track x along-track (x ...)] arrays.
 
-Building blocks for nadir-sounder loaders (AIRS, IASI, CrIS; later IASI-NG):
+Building blocks for the nadir-sounder loader and gridder (AIRS, IASI, CrIS;
+later IASI-NG; ``obs.nadir``, ``grid.nadir``):
 distances across and along a swath, regridding a swath onto a regular grid in
 distance, and putting its levels onto a regular vertical grid. Port of the
 regridding in the MATLAB ``prep_airs_3d`` (its ``regularise_airs`` and its
@@ -163,6 +164,7 @@ Change log
 2026/11/27 [Claude] review: track smoothed over a scan; vertices option
 2026/11/28 [Claude] review: "nearest" is the nearest footprint, not the largest weight
 2026/11/28 [Claude] regular_axis centred option (a spacing axis on the middle; new code)
+2026/12/04 [Claude] docstring: used by grid.nadir (gridding split from the loader)
 
 """
 

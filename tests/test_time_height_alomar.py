@@ -1,5 +1,5 @@
 """Real-data check of load_time_height("ALOMAR") against the MATLAB-parity
-path, load_limb_sounders(..., "ALOMAR", original_z=True) (itself checked
+path, load_limb_sounders(..., "ALOMAR") on its native levels (itself checked
 against MATLAB, tests/test_limb_matlab.py). Skipped without the ALOMAR files
 (a skip is not a pass).
 
@@ -55,7 +55,7 @@ def test_same_values_as_limb_loader(time_range, keep_outliers):
     th = load_time_height(time_range, "ALOMAR", **options)
     validate(th, "time_height")
     with pytest.warns(UserWarning, match="load_time_height"):
-        limb = load_limb_sounders(time_range, "ALOMAR", original_z=True, **options)
+        limb = load_limb_sounders(time_range, "ALOMAR", **options)
     assert th.sizes["time"] > 0
 
     # rows: the same (file, row) pairs
@@ -74,7 +74,7 @@ def test_same_values_as_limb_loader(time_range, keep_outliers):
     # levels: by lattice index
     th_k = np.round(th.altitude.values / STEP).astype(int)
     alt = limb.altitude.values
-    has = np.isfinite(alt)
+    has = np.isfinite(alt)  # (kept at removed points: their NaN values compare equal)
     k = np.round(np.where(has, alt, 0) / STEP).astype(int)
     col = np.searchsorted(th_k, k)
     assert np.all(th_k[np.minimum(col, th_k.size - 1)][has] == k[has])

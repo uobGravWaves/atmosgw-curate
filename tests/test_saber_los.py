@@ -14,12 +14,13 @@ import netCDF4
 import numpy as np
 import pytest
 
+from atmosgw.curate.grid import grid_limb_sounders
 from atmosgw.curate.obs import load_limb_sounders
 from atmosgw.curate.obs._saber_los import saber_los_azimuth
 
 ROT = 360.98564736629 / 86400.0  # deg per s, sidereal
 GAMMA = 26.0  # angular distance of the tangent points from the track, deg
-KW = {"original_z": True, "keep_outliers": True}
+KW = {"keep_outliers": True}
 
 
 def _wrap180(x):
@@ -171,9 +172,10 @@ def test_loader_on_synthetic_orbit(tmp_path):
     assert 0 < boxed.sizes["profile"] == keep.sum() < t.size
     np.testing.assert_array_equal(boxed.line_of_sight_azimuth.values, az.values[keep])
     # interpolated heights: the profile's value copied to every output level
-    grid = load_limb_sounders("2007-01-01", "SABER", saber_files="orbit",
-                              saber_los=True, file_path=tmp_path,
-                              height_scale=np.arange(30.0, 40.5, 1.0))
+    grid = grid_limb_sounders(
+        load_limb_sounders("2007-01-01", "SABER", saber_files="orbit",
+                           saber_los=True, file_path=tmp_path),
+        height_scale=np.arange(30.0, 40.5, 1.0))
     rows = grid.line_of_sight_azimuth.values
     np.testing.assert_array_equal(rows, np.repeat(rows[:, :1], rows.shape[1], axis=1))
     np.testing.assert_array_equal(rows[:, 0], az.values[:, 0])

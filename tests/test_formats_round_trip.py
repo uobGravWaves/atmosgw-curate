@@ -10,14 +10,15 @@ from test_nadir_known import D, seconds, write_granule
 from test_time_height_known import sessions_2007, write_year
 
 from atmosgw.curate.data import problems, to_profiles, validate
+from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.matlab_time import datenum
 from atmosgw.curate.obs import load_limb_sounders, load_nadir_sounders, load_time_height
 
 
 def small_swath(tmp_path):
     write_granule(tmp_path, 53, seconds(53))
-    return load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
-                               n_cross=12, n_along=9)
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
+    return grid_nadir_sounders(native, n_cross=12, n_along=9)
 
 
 def small_time_height(tmp_path):
@@ -36,7 +37,7 @@ def _misc(tmp_path, **extra):
 
 
 def test_saved_file_reads_back_valid(tmp_path):
-    ds = load_limb_sounders("2007-01-01", "Misc", original_z=True, **_misc(tmp_path))
+    ds = load_limb_sounders("2007-01-01", "Misc", **_misc(tmp_path))
     ds.to_netcdf(tmp_path / "out.nc")
     back = xr.load_dataset(tmp_path / "out.nc")
     assert back.time.dtype == np.dtype("datetime64[ns]")  # (xarray's default)

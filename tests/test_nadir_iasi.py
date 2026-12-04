@@ -9,6 +9,7 @@ import netCDF4
 import numpy as np
 
 from atmosgw.curate.data import states, validate
+from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.obs import load_nadir_sounders
 from atmosgw.curate.obs._nadir_iasi import granule_of
 from atmosgw.curate.obs._screen import pooled_screen, resolve, rolling_screen
@@ -63,7 +64,7 @@ def test_granule_spanning_a_file_start_gets_both_files(tmp_path):
     write_orbit(tmp_path, DAY_SECONDS, int(3056 / 4))
     write_orbit(tmp_path, DAY_SECONDS + 3056, 900)
     ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 9)],
-                             file_path=tmp_path, original_grid=True)
+                             file_path=tmp_path)
     assert ds.sizes["along_track"] == 90  # 6 min of rows every 4 s
     assert ds.attrs["files_read"].count("iasi_") == 2
     assert set(ds.granule.values) == {9}
@@ -74,9 +75,9 @@ def test_short_dropout_splits_the_swath(tmp_path):
     # regular grid has two segments and no value dated inside the gap (the
     # earlier 180 s rule bridged it with good-looking values; found in review)
     write_orbit(tmp_path, DAY_SECONDS, 180, skip=(40, 5))
-    ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 1),
-                                                     ("2007-11-07", 2)],
-                             file_path=tmp_path, screen="none")
+    ds = grid_nadir_sounders(load_nadir_sounders(
+        None, "IASI", granules=[("2007-11-07", 1), ("2007-11-07", 2)],
+        file_path=tmp_path, screen="none"))
     validate(ds, "swath")
     assert len(np.unique(ds.segment.values)) == 2
     sec = (ds.time.values - np.datetime64("2007-11-07")) / np.timedelta64(1, "s")
@@ -94,15 +95,15 @@ def test_stray_pixel_time_or_short_step_does_not_split(tmp_path):
         t[50, 7] += 590.0
         t[60:] += 7.0  # (rows 59 -> 60: 11 s)
         f["l1_time"][:] = t
-    ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 1)],
-                             file_path=tmp_path, screen="none")
+    ds = grid_nadir_sounders(load_nadir_sounders(
+        None, "IASI", granules=[("2007-11-07", 1)], file_path=tmp_path, screen="none"))
     assert len(np.unique(ds.segment.values)) == 1
 
 
 def test_file_without_temperature_is_skipped_and_recorded(tmp_path):
     write_orbit(tmp_path, DAY_SECONDS, 900, with_temp=False)
     ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 3)],
-                             file_path=tmp_path, original_grid=True)
+                             file_path=tmp_path)
     assert ds.sizes["along_track"] == 0
     assert "no 'ret_temp'" in ds.attrs["files_not_found"]
     validate(ds, "swath")
@@ -119,31 +120,20 @@ def test_screen_removes_spike_keeps_wave(tmp_path):
     temp[200, 45, 13] += 100
     write_orbit(tmp_path, DAY_SECONDS, 900, temp)
     wanted = [("2007-11-07", k) for k in (1, 2, 3)]
-    ds = load_nadir_sounders(None, "IASI", granules=wanted,
-                             file_path=tmp_path, original_grid=True, fill_gaps="none")
+    ds = load_nadir_sounders(None, "IASI", granules=wanted, file_path=tmp_path)
     flag = ds.temperature_flag.values
     outlier = states.has_state(flag, "statistical_outlier")
     assert outlier.sum() == 1 and outlier[200, 45, 13]
     assert np.isnan(ds.temperature.values[200, 45, 13])
     others = ~outlier
     np.testing.assert_array_equal(ds.temperature.values[others], temp[:270][others])
-    # IASI default (fill_gaps "linear"): the mean of the scans either side,
-    # flagged filled only (no "removed as bad" state, so masking by state
-    # keeps it); the cause is counted (float32 output: exact after rounding)
-    filled = load_nadir_sounders(None, "IASI", granules=wanted, file_path=tmp_path,
-                                 original_grid=True)
-    validate(filled, "swath")
-    want = np.float32((float(temp[199, 45, 13]) + float(temp[201, 45, 13])) / 2)
-    assert filled.temperature.values[200, 45, 13] == want
-    assert filled.temperature_flag.values[200, 45, 13] == states.state("filled").bit
-    assert not states.no_value_mask(filled.temperature_flag.values[200, 45, 13])
-    assert "1 of 437400 values (0.00 %; 1 removed as bad" in (
-        filled.temperature.attrs["comment"])
-    np.testing.assert_array_equal(filled.temperature.values[others],
-                                  temp[:270][others])
-    assert filled.attrs["gap_fill"] == "linear(max_scans=5)"
-    grid = load_nadir_sounders(None, "IASI", granules=wanted, file_path=tmp_path)
+    # the gridder's IASI default (fill_gaps "linear") fills the screened point,
+    # and counts its cause (the fill itself: test_grid_nadir.py)
+    grid = grid_nadir_sounders(ds)
     validate(grid, "swath")
+    assert "1 of 437400 values (0.00 %; 1 removed as bad" in (
+        grid.temperature.attrs["comment"])
+    assert grid.attrs["gap_fill"] == "linear(max_scans=5)"
     assert states.has_state(grid.temperature_flag.values, "filled").any()
     assert not states.has_state(grid.temperature_flag.values,
                                 "statistical_outlier").any()
@@ -212,10 +202,10 @@ def test_flags_do_not_depend_on_the_request(tmp_path):
     temp[100:110, 5, 10] += 40  # moderate outliers near a granule edge
     write_orbit(tmp_path, DAY_SECONDS, 900, temp.astype(np.float32))
     one = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 2)],
-                              file_path=tmp_path, original_grid=True)
+                              file_path=tmp_path)
     three = load_nadir_sounders(None, "IASI",
                                 granules=[("2007-11-07", k) for k in (1, 2, 3)],
-                                file_path=tmp_path, original_grid=True)
+                                file_path=tmp_path)
     middle = three.granule.values == 2
     np.testing.assert_array_equal(one.temperature_flag.values,
                                   three.temperature_flag.values[middle])
@@ -229,8 +219,7 @@ def test_exactly_100k_is_outside_physical_range(tmp_path):
     temp[70, 20, 12] = np.float32(100.001)
     write_orbit(tmp_path, DAY_SECONDS, 270, temp)
     ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 1)],
-                             file_path=tmp_path, original_grid=True, screen="none",
-                             fill_gaps="none")
+                             file_path=tmp_path, screen="none")
     bad = states.has_state(ds.temperature_flag.values, "outside_physical_range")
     assert bad[50, 10, :].all() and bad.sum() == Z.size
     assert np.all(np.isnan(ds.temperature.values[50, 10, :]))
@@ -239,7 +228,7 @@ def test_exactly_100k_is_outside_physical_range(tmp_path):
 
 def test_screen_is_swappable(tmp_path):
     write_orbit(tmp_path, DAY_SECONDS, 900)
-    args = dict(granules=[("2007-11-07", 2)], file_path=tmp_path, original_grid=True)
+    args = dict(granules=[("2007-11-07", 2)], file_path=tmp_path)
 
     def bottom_level(temp, time, lat, lon):
         out = np.zeros(np.shape(temp), dtype=bool)

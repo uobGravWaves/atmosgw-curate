@@ -1,4 +1,4 @@
-"""2-D products in load_nadir_sounders, through a stand-in instrument.
+"""2-D products in load_nadir_sounders and grid_nadir_sounders, through a stand-in.
 
 These tests register a stand-in reader that returns synthetic brightness
 temperatures [cross x along x channel], to check that the core handles 2-D
@@ -14,8 +14,10 @@ import pytest
 
 from atmosgw.curate.data import states, validate
 from atmosgw.curate.geodesy import km2deg, reckon
+from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.obs import nadir
 from atmosgw.curate.obs._common import record
+from atmosgw.curate.obs._nadir_common import GEOMETRY
 
 DAY = 733043.0  # 2007-01-01
 
@@ -55,6 +57,7 @@ def stand_in(monkeypatch):
         entry = {**nadir.INSTRUMENTS["AIRS"], "reader": reader, "products": ("2d",),
                  "characterisation": {"2d": "TEST-2D-placeholder/0"}}
         monkeypatch.setitem(nadir.INSTRUMENTS, "TEST2D", entry)
+        monkeypatch.setitem(GEOMETRY, "TEST2D", GEOMETRY["AIRS"])
     return register
 
 
@@ -66,7 +69,7 @@ def load(**options):
 
 def test_several_channels(stand_in):
     stand_in(make_reader(3))
-    ds = load()
+    ds = grid_nadir_sounders(load())
     validate(ds, "swath")
     assert ds.brightness_temperature.dims == ("along_track", "cross_track", "channel")
     assert "altitude" not in ds and "level" not in ds.dims
@@ -80,7 +83,7 @@ def test_several_channels(stand_in):
 
 def test_one_channel_without_list_has_no_channel_dimension(stand_in):
     stand_in(make_reader(1, with_list=False))
-    ds = load()
+    ds = grid_nadir_sounders(load())
     validate(ds, "swath")
     assert ds.brightness_temperature.dims == ("along_track", "cross_track")
     assert ds.brightness_temperature_flag.dims == ("along_track", "cross_track")
@@ -88,16 +91,20 @@ def test_one_channel_without_list_has_no_channel_dimension(stand_in):
 
 def test_fill_values_and_native_grid(stand_in):
     stand_in(make_reader(2, fill=(slice(10, 12), slice(50, 52), 1)))
-    ds = load(original_grid=True)
+    ds = load()
     validate(ds, "swath")
     flag = ds.brightness_temperature_flag.values
     assert states.has_state(flag, "missing").sum() == 4
     assert np.isnan(ds.brightness_temperature.values[50:52, 10:12, 1]).all()
-    assert ds.attrs["grid"] == "native"
+    assert "gridding" not in ds.attrs
 
 
-def test_3d_only_options_are_ignored_for_2d(stand_in):
+def test_3d_only_options_are_refused_for_2d(stand_in):
     stand_in(make_reader(2))
-    ds = load(height_scale=[10, 20], original_z=True)
+    with pytest.raises(TypeError, match="3-D products only"):
+        grid_nadir_sounders(load(), height_scale=[10, 20])
+    with pytest.raises(TypeError, match="3-D products only"):
+        grid_nadir_sounders(load(), height_range=(0, 50))
+    ds = load(height_range=(10, 20))  # (the loader's clip has no levels to clip)
     validate(ds, "swath")
     assert "level" not in ds.dims

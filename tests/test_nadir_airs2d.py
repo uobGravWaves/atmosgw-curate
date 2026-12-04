@@ -7,6 +7,7 @@ import pytest
 
 from atmosgw.curate.data import states, validate
 from atmosgw.curate.geodesy import km2deg, reckon
+from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.obs import load_nadir_sounders
 
 DAY = "2020-01-31"
@@ -51,8 +52,9 @@ def write(root, granule, year_folder=False, bt_value=None):
 
 def test_channels_derived_variables_and_format(tmp_path):
     write(tmp_path, 121)
-    ds = load_nadir_sounders(None, "AIRS", product="2d", file_path=tmp_path,
-                             granules=[(DAY, 121)])
+    native = load_nadir_sounders(None, "AIRS", product="2d", file_path=tmp_path,
+                                 granules=[(DAY, 121)])
+    ds = grid_nadir_sounders(native)
     validate(ds, "swath")
     assert list(ds.channel_name.values) == list(GROUPS)
     np.testing.assert_allclose(ds.channel_wavenumber.values,
@@ -83,7 +85,7 @@ def test_channel_choice_and_year_folders(tmp_path):
 def test_bad_value_removed_everywhere_it_matters(tmp_path):
     write(tmp_path, 121, bt_value=500.0)  # outside the physical range
     ds = load_nadir_sounders(None, "AIRS", product="2d", file_path=tmp_path,
-                             granules=[(DAY, 121)], original_grid=True)
+                             granules=[(DAY, 121)])
     validate(ds, "swath")
     flag = ds.brightness_temperature_flag.values
     assert states.has_state(flag[60, 45, 0], "outside_physical_range")
@@ -121,7 +123,7 @@ def test_daily_file_for_granules_without_their_own(tmp_path):
     write(tmp_path, 2, year_folder=True)
     ds = load_nadir_sounders(None, "AIRS", product="2d", file_path=tmp_path,
                              granules=[(DAY, 1), (DAY, 2), (DAY, 3)],
-                             original_grid=True, file_source=True)
+                             file_source=True)
     validate(ds, "swath")
     assert set(ds.granule.values.tolist()) == {1, 2}
     assert ("granule 3 (not where expected in pert_airs_l1_2020_031.nc)"

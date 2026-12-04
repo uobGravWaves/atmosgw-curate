@@ -391,9 +391,9 @@ read instead: the first file below `sample_path` whose name ends
   checked; the regridded swath spans FORs 2-29.
 - Geometry: at nadir a FOR's 9 FOVs form a 3 x 3 grid about 16 km apart;
   towards the edges the pattern rotates (about 45-55 degrees in the files)
-  and spreads, so the loader regrids from each footprint's own position
-  (`swath.regrid_footprints`). The native grid (`original_grid=True`) is
-  the index layout: across, 3 x FOR + column; along, 3 x scan + row.
+  and spreads, so `grid_nadir_sounders` regrids from each footprint's own
+  position (`swath.regrid_footprints`). The loader's native output is the
+  index layout: across, 3 x FOR + column; along, 3 x scan + row.
 - Granules: pseudo-granules of 6 minutes (45 scans; 90 x 135 points, as
   AIRS), 240 a day, by time: granule g holds the scans in the g-th 6-minute
   slot of the day, so a file with a gap gives partial or missing granules.

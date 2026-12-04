@@ -35,14 +35,21 @@ in `ds.attrs["files_not_found"]`, with a warning.
 
 ```python
 from atmosgw.curate.obs import load_limb_sounders
+from atmosgw.curate.grid import grid_limb_sounders
 
-ds = load_limb_sounders("2007-01-01", "SABER")   # one day, 18-60 km every 0.5 km
+ds = load_limb_sounders("2007-01-01", "SABER")   # one day, on the instrument's own levels
 ds.temperature                                   # (profile, level), K
 ds.temperature_flag                              # 0: no recorded state applies; else why not
 ds.attrs["files_read"]                           # the record of the load
+
+ds_g = grid_limb_sounders(ds)                    # 18-60 km every 0.5 km, as the group's MATLAB
+ds_g.attrs["gridding"]                           # the settings used, as JSON
 ```
 
-`docs/usage.md` goes on from here.
+Loaders return the data as measured; gridders (`grid_limb_sounders`,
+`grid_nadir_sounders`, `grid_time_height`, `grid_trajectories`) put them on
+regular grids, and `detrend` needs gridded data. `docs/usage.md` goes on
+from here.
 
 ## What it does today
 
@@ -54,8 +61,11 @@ ds.attrs["files_read"]                           # the record of the load
 | | CrIS 2-D brightness temperatures (SNPP, NOAA-20) | swaths | new code |
 | `obs.load_time_height` | the ALOMAR lidar | a (time, level) series at the site | new code |
 | `obs.load_trajectories` | DWD high-resolution radiosondes (`DWDsondes`), IAGOS and FAAM aircraft | flights, (flight, sample) | new code |
-| `data.to_profiles` | swaths, time-height series and radiosonde ascents | profiles | new code |
-| `analysis.detrend` | any loader's output (radiosondes after `to_profiles`) | the input with `<var>_perturbation` and `<var>_background` added | port of MATLAB `func_filter_sgolay`, `func_filter_hindley23` and `prep_airs_3d`'s polynomial; `skip_nan`, chains, the tropopause kink mask and `fill_nan` are new code |
+| `grid.grid_limb_sounders` | `load_limb_sounders` output | the same profiles interpolated to one height scale | the interpolation of MATLAB `get_limbsounders`, as a separate step |
+| `grid.grid_nadir_sounders` | `load_nadir_sounders` output | gaps filled along track, a regular distance grid, a regular vertical grid | the regridding of MATLAB [`prep_airs_3d`][prep_airs_3d] (CrIS, gap fill: new code) |
+| `grid.grid_time_height`, `grid.grid_trajectories` | `load_time_height`, `load_trajectories` output | regular time axis; each flight on a regular axis (first versions, preliminary) | new code |
+| `data.to_profiles` | gridded swaths, time-height series and radiosonde ascents | profiles | new code |
+| `analysis.detrend` | any gridder's output (radiosondes after `to_profiles`) | the input with `<var>_perturbation` and `<var>_background` added | port of MATLAB `func_filter_sgolay`, `func_filter_hindley23` and `prep_airs_3d`'s polynomial; `skip_nan`, chains, the tropopause kink mask and `fill_nan` are new code |
 | `analysis.analyse_waves` | detrended limb profiles, nadir swaths | dominant wave per level or point: amplitude, vertical wavenumber; adjacent-profile pairs also horizontal wavenumber; swaths (3-D, 2D+1, 2-D): amplitude, three wavenumbers (new and preliminary) | port of MATLAB `gwanalyse_limb` (S-transform and Alexander et al. 2008 pairs) and `gwanalyse_airs_3d` / `nph_2dst_plus1`, using the [`ndst`](https://github.com/uobGravWaves/ndst) package |
 | `data.to_netcdf`, `data.load_netcdf` | any of the formats | a checked netCDF file and back | new code |
 
@@ -86,15 +96,16 @@ with versions, dates and what was not covered.
   code has not been reviewed line by line.
 - `load_nadir_sounders` matches MATLAB [`prep_airs_3d`][prep_airs_3d] for
   AIRS 3-D and IASI 3-D in 11 reference cases and in 878 real-data calls
-  (AIRS 2002-2025, IASI 2007-2018; 0.4.1). MATLAB fills in every missing
-  and screened IASI point from the nearest along-track row; Python fills
-  IASI gaps of up to 5 along-track rows linearly by default (`fill_gaps`,
-  state `filled`; rows of the loaded array: IASI has 2 per 8-s scan), and
-  with `fill_gaps="nearest", fill_max_scans=None` matches MATLAB everywhere
+  (AIRS 2002-2025, IASI 2007-2018; 0.4.1; the regridding and gap fill are
+  now `grid_nadir_sounders`, which gives the same outputs:
+  `docs/validation.md`). MATLAB fills every missing and screened IASI point
+  from the nearest along-track row; Python by default fills IASI gaps of up
+  to 5 along-track rows linearly (`fill_gaps` of `grid_nadir_sounders`, state
+  `filled`; rows of the native swath: IASI has 2 per 8-s scan). With
+  `fill_gaps="nearest", fill_max_scans=np.inf` it matches MATLAB everywhere
   to rounding (1e-12 K) in the 3 IASI reference cases (each one segment;
-  MATLAB fills across the
-  whole loaded array, Python within segments). AIRS 2-D is not compared
-  with MATLAB.
+  MATLAB fills across the whole loaded array, Python within segments). AIRS
+  2-D is not compared with MATLAB.
 - These MATLAB comparisons check internal arrays (MATLAB names, datenum
   times), not the public Dataset.
 - `analysis.detrend` matches the MATLAB Savitzky-Golay, Hindley23 and
@@ -106,9 +117,9 @@ with versions, dates and what was not covered.
   0; state `filled`; off by default) are new code, checked
   by known-answer tests.
   Unlike MATLAB's `gwanalyse_limb`, it does not regularise heights itself:
-  by default it refuses irregular spacing (`require_regular`).
+  it needs gridded data (`grid_limb_sounders`) and refuses native data.
 - `load_time_height` (new code) gives the same values, rows and states as
-  `load_limb_sounders(..., "ALOMAR", original_z=True)`.
+  `load_limb_sounders(..., "ALOMAR")` (native levels).
 - The newer readers (LIMS, ROMEX, Aeolus, CrIS and `load_trajectories`;
   new in 0.7.0) have no MATLAB counterpart. They are checked by
   known-answer tests on synthetic files, censuses of whole archives, and
@@ -124,8 +135,9 @@ with versions, dates and what was not covered.
 
 | Document | What it holds |
 |---|---|
-| `docs/usage.md` | how to load data, read what comes back and detrend it |
-| loader docstrings (`help(load_limb_sounders)` ...) | every option, output variable and attribute |
+| `docs/usage.md` | how to load and grid data, read what comes back and detrend it |
+| loader and gridder docstrings (`help(load_limb_sounders)`, `help(grid_limb_sounders)` ...) | every option, output variable and attribute |
+| `docs/design/gridding.md` | why loaders return native data and gridders grid it |
 | `docs/data_supply.md` | the input files each loader reads, and their provenance |
 | `docs/design/data_formats.md` | the profile, swath, time_height and trajectory formats; data states |
 | `docs/validation.md` | every check against MATLAB and real data, and what was not covered |

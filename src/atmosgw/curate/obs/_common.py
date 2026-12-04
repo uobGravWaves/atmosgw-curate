@@ -69,6 +69,8 @@ Change log
 2026/11/26 [Claude] check_lon_range: lon_range in any convention
 2026/11/26 [Claude] warn_if_nothing_in_range; locate by a name index (same files)
 2026/11/27 [Claude] record_attrs: screening rules (<name>Bad notes) in the comment
+2026/12/04 [Claude] record_attrs: interpolated heights only for nadir (limb: gridder)
+2026/12/04 [Claude] record_attrs: no interpolated heights (the gridders' own helper)
 """
 
 import json
@@ -631,12 +633,11 @@ def warn_multiple_matches(settings, stacklevel):
         )
 
 
-def record_attrs(name, record, interpolated=False):
+def record_attrs(name, record):
     """
     ``source_variable`` and ``comment`` of one output variable (MATLAB name
-    name) from the load record. Heights on a new grid (name "Alt" with
-    interpolated True) have no source variable; their comment names the
-    file heights the data were interpolated from.
+    name) from the load record. (Heights on a new grid: the gridders'
+    ``grid._common.interpolated_altitude_attrs``.)
     """
     attrs = {}
     if name in record["source_variables"]:
@@ -647,11 +648,6 @@ def record_attrs(name, record, interpolated=False):
         rule = "instrument_flag: " + record["notes"][f"{name}Bad"]
         attrs["comment"] = (f"{attrs['comment']}; {rule}" if attrs.get("comment")
                             else rule)
-    if name == "Alt" and interpolated:
-        attrs.pop("source_variable", None)
-        origin = record["notes"].get(name) or record["source_variables"].get(name)
-        attrs["comment"] = "the height scale; the data were interpolated to it" + (
-            f" from the file's heights ({origin})" if origin else "")
     return attrs
 
 

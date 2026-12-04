@@ -2,8 +2,11 @@
 Load ground-based time-height data (lidars, later radars) in a common format.
 
 Load the measurements of an instrument at a fixed site as one [time x level]
-grid, in the common "time_height" format (``docs/design/data_formats.md``),
-so that time series of profiles are not treated as satellite profiles.
+array, as measured (native: repeated, irregular times), in the common
+"time_height" format (``docs/design/data_formats.md``), so that time series
+of profiles are not treated as satellite profiles.
+``atmosgw.curate.grid.grid_time_height`` (preliminary) puts it on a regular
+time axis.
 First instrument: the ALOMAR lidar (Andoya, Norway). The format also defines
 wind variables, for radars, but no radar reader is written yet.
 
@@ -36,11 +39,10 @@ Options (type, default), with the same meaning as in ``load_limb_sounders``:
 - ``file_path`` (str or Path, None): read the files from this folder.
 - ``verbose`` (bool, False), ``date_warning`` (bool, True).
 
-The other options of ``load_limb_sounders`` (``original_z``,
-``height_scale``, ``interp_type``, ``extrapolate``, ``lat_range``,
-``lon_range``, ``hindley_pws``, ``ignore_non_modal``, ``dx``, ``misc_path``,
-``misc_identifier``, ``sample_path``) do not apply and raise TypeError: the
-data are always on their own heights, at one site.
+The other options of ``load_limb_sounders`` (``lat_range``, ``lon_range``,
+``hindley_pws``, ``ignore_non_modal``, ``misc_path``, ``misc_identifier``,
+``sample_path``) do not apply and raise TypeError: the data are at one
+site, on their own heights.
 
 **Output**: an ``xarray.Dataset`` with dimensions ``time`` and ``level``
 (and ``file`` with ``file_source``):
@@ -66,9 +68,9 @@ K, or > 400 K below 100 km; removed unless ``keep_outliers``, together with
 its uncertainty). ``availability`` lists ``pressure`` and the winds as
 ``not_in_files``. Attributes: as the other loaders (``format``
 "time_height", ``format_version``, ``instrument``, ``product``,
-``characterisation``, ``data``, ``preprocessing``, ``heights`` "original",
-``site_name``, ``time_range``, ``availability``, ``source``,
-``atmosgw_curate_version``, ``options``, ``files_read``,
+``characterisation``, ``data``, ``preprocessing``, ``site_name``,
+``time_range``, ``availability``, ``source``, ``atmosgw_curate_version``,
+``options``, ``files_read``,
 ``source_versions`` (the data version each file states, with counts),
 ``files_not_found`` and ``files_without_data`` (warned),
 ``multiple_matches``, ``state_counts``; with ``file_source``,
@@ -104,7 +106,7 @@ Validation
 ``tests/test_time_height_known.py`` (synthetic files: values, states,
 options), ``tests/test_time_height_alomar.py`` (real files, public
 Datasets: values, rows and states identical to ``load_limb_sounders(...,
-"ALOMAR", original_z=True)`` on five date ranges; a wider run on 34 dates,
+"ALOMAR")`` (native levels) on five date ranges; a wider run on 34 dates,
 2003-2026, made once on 2026-11-26), ``tests/test_states_conformance.py``
 and ``tests/test_data_convert.py``. Full record: ``docs/validation.md`` in
 the repository.
@@ -125,6 +127,7 @@ Change log
 ----------
 2026/11/26 [Claude] initial version (ALOMAR)
 2026/11/26 [Claude] docstring: Validation scope (dates, public Datasets)
+2026/12/04 [Claude] heights attribute removed (native data have no gridding attribute)
 
 """
 
@@ -155,8 +158,8 @@ from atmosgw.curate.obs._common import (
     warn_missing_files,
     warn_mixed_versions,
 )
-from atmosgw.curate.obs.limb import _state_flags
 from atmosgw.curate.paths import dataset_dir
+from atmosgw.curate.profiles import state_flags
 
 _FAR = datenum(9999, 999, 999)  # "still running"
 
@@ -172,8 +175,7 @@ INSTRUMENTS = {
 }
 
 # options of load_limb_sounders that have no meaning here
-_LIMB_ONLY = ("original_z", "height_scale", "interp_type", "extrapolate",
-              "lat_range", "lon_range", "hindley_pws", "ignore_non_modal", "dx",
+_LIMB_ONLY = ("lat_range", "lon_range", "hindley_pws", "ignore_non_modal",
               "misc_path", "misc_identifier", "sample_path")
 
 _UNCERTAINTY_COMMENT = ("as supplied in the files; what kind of uncertainty it "
@@ -293,7 +295,7 @@ def _to_dataset(rows, file_list, settings, call):
     if not settings["keep_outliers"]:
         temp[masks["outside_physical_range"]] = np.nan
         unc[masks["outside_physical_range"]] = np.nan
-    flag = _state_flags(temp, temp.shape, masks)
+    flag = state_flags(temp, temp.shape, masks)
     unc[np.isnan(temp)] = np.nan  # (no flag of its own: NaN where temperature is)
 
     # POSIX seconds to the microsecond
@@ -365,7 +367,7 @@ def _to_dataset(rows, file_list, settings, call):
         "format_version": FORMATS["time_height"]["version"],
         "instrument": name, "product": product,
         "characterisation": f"{name}-{product.upper()}-placeholder/0",
-        "data": "raw", "preprocessing": "", "heights": "original",
+        "data": "raw", "preprocessing": "",
         "site_name": info["site_name"],
         "time_range": common.pop("time_range"),
         "availability": states.format_availability(availability),

@@ -78,6 +78,7 @@ Change log
 2026/11/28 [Claude] not_computed (bit 4096), for analysis steps
 2026/11/28 [Claude] filled: set by the nadir fill_gaps step
 2026/11/28 [Claude] filled: also set by analysis.detrend fill_nan
+2026/12/04 [Claude] filled, extrapolated: set by the gridders (gridding split)
 
 """
 
@@ -115,10 +116,12 @@ STATES = (
     State("derived", 128, False, "qualified value",
           "computed, not measured or retrieved (e.g. pressure from height)"),
     State("filled", 256, False, "qualified value",
-          "filled from neighbours after loading (nadir fill_gaps), or in "
-          "analysis.detrend outputs (fill_nan); carries no 'no value' state"),
+          "filled from neighbours by a gridder (grid_nadir_sounders fill_gaps), "
+          "or in analysis.detrend outputs (fill_nan); carries no 'no value' "
+          "state"),
     State("extrapolated", 512, False, "qualified value",
-          "outside the source data's coverage (only on values that exist)"),
+          "outside the source data's coverage, set by a gridder (only on values "
+          "that exist)"),
     State("a_priori_dominated", 1024, False, "qualified value",
           "the retrieval has little information here, as the provider marks "
           "it (HIRDLS: negative precision)"),

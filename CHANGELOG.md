@@ -5,6 +5,98 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- Breaking (draft, limb part of the gridding split, `docs/design/gridding.md`):
+  `load_limb_sounders` returns the native levels only. Its options
+  `original_z`, `height_scale`, `interp_type`, `extrapolate` and `dx` are
+  removed; `height_range` clips the native levels; `lat_range` and `lon_range`
+  select profiles on native positions (near a box edge a few profiles may
+  enter: 2 of 519 HIRDLS, 4 of 140 SABER on 2007-01-01). A point removed as bad
+  keeps its `altitude` (other variables NaN), so that gridding does not
+  interpolate across it. The `heights` attribute is removed (limb and
+  `load_time_height`).
+- Added: `atmosgw.curate.grid.grid_limb_sounders(ds, height_scale=,
+  height_range=, interp_type=, extrapolate=, dx=, like=)`: the interpolation
+  of the old loader, unchanged in arithmetic, as a separate step. It records
+  its settings in the new `gridding` attribute; `like=` grids another Dataset
+  at the same native positions (e.g. a sampled model) with exactly the same
+  settings. `load_limb_sounders(...)` then `grid_limb_sounders(...)` gives the
+  old outputs, except: longitude in the last bits (1.4e-13 degrees) where the
+  files use 0-360, times by 1 ms at a few points (native times are rounded to
+  the millisecond before interpolation; 7 of 121,465 SABER points), and
+  profiles with fewer than three levels at or above 0 km (the default
+  `height_range` now drops lower levels before gridding; 5 Aeolus profiles on
+  2019-01-10).
+- Breaking (draft, nadir part of the gridding split): `load_nadir_sounders`
+  returns swaths on their native pixels and levels only. Its options
+  `original_grid`, `original_z`, `n_cross`, `n_along`, `dx_cross`, `dx_along`,
+  `interp_type`, `extrapolate`, `height_scale`, `fill_gaps`, `fill_max_scans`
+  and `keep_native_geolocation` are removed; `height_range` clips the native
+  levels (default: none); `lat_range` and `lon_range` select rows on native
+  positions. The attributes `grid`, `heights`, `gap_fill` and
+  `grid_spacing_km` are no longer on native swaths; native IASI is no longer
+  gap-filled.
+- Added: `atmosgw.curate.grid.grid_nadir_sounders(ds, n_cross=, n_along=,
+  dx_cross=, dx_along=, interp_type=, extrapolate=, height_scale=,
+  height_range=, fill_gaps=, fill_max_scans=, dx=, dy=, like=)`: the gap fill,
+  horizontal regridding and vertical grid of the old loader, unchanged in
+  arithmetic. New: `dx` and `dy` (great-circle distance to the previous
+  along-track row and cross-track point); `like=` reuses the recorded
+  cross-track axis and spacings; an unlimited `fill_max_scans` is now
+  `np.inf` (None means the default, 5); a swath with no two placeable scans
+  gives an empty gridded Dataset (was: the native grid), with the warning.
+  `load_nadir_sounders(...)` then `grid_nadir_sounders(...)` gives the old
+  outputs bit for bit on AIRS 3-D and 2-D, IASI and CrIS (20 cases), except
+  near a box edge (the grid follows the boxed native rows) and the altitude's
+  attributes with native levels (`comment` instead of `source_variable`).
+- Added (preliminary): `atmosgw.curate.grid.grid_time_height(ds, time_step=,
+  height_scale=, height_range=, like=)`: rows averaged level by level in
+  regular time bins [t - step/2, t + step/2), so repeated rows and ALOMAR's
+  paired rows count once each and empty bins are NaN (no bridging); default
+  step the median step between acquisitions, close rows taken together
+  (ALOMAR: 300 s; 299.5 s on 2007-01-23); heights kept on the lattice they
+  lie on (detected from the data; otherwise `height_scale` is required);
+  whole-number extras take the row nearest the bin centre; integer variables
+  come back as float64; NaT times are refused.
+- Added (preliminary): `atmosgw.curate.grid.grid_trajectories(ds, axis=,
+  spacing=, dx=, like=)`: each flight on a regular axis, "altitude" (default
+  for radiosondes; the ascent only), "distance" along the flight (default for
+  aircraft) or "time" (both keep the whole flight; samples sharing an axis
+  value are averaged, whole-number extras taking the first sample's value);
+  default spacing the median native step; NaN outside each flight, no
+  extrapolation; positions marked `bad_geolocation` or out of range are not
+  used; integer variables come back as float64.
+- Fixed: `load_trajectories` sets latitude and longitude to NaN at samples
+  marked `bad_geolocation` (positions out of range, e.g. a latitude of 95 or a
+  longitude of -999), also with `keep_outliers`; the state is kept and every
+  other value is unchanged. Its output was refused by
+  `validate(ds, "trajectory")` where a flight had such a position.
+- Fixed: `load_limb_sounders(..., keep_outliers=True)` kept file positions
+  out of range (e.g. a latitude of 95; a longitude of -999 came back as -639,
+  wrapped by 360 only once), so its output and the gridded output were
+  refused by `validate(ds, "profile")`. Latitude and longitude are now NaN at
+  points marked `bad_geolocation`, with `keep_outliers` too; the state and
+  every other value are unchanged. Valid longitudes are wrapped as before, so
+  outputs without positions out of range are unchanged.
+- All gridders: `like=` refuses a `gridding` record of an unknown version;
+  native variables that are coordinates are gridded too; a gridded value of
+  `grid_time_height` or `grid_trajectories` has at most one of `missing` and
+  `no_observation`, and neither with a "removed as bad" state.
+- Fixed (all gridders): `datetime64` variables other than `time` (e.g. a
+  sampled model's `model_time`) came back as float64 raw integers (NaT as
+  -9.2e18); they are now gridded by nearest and returned as `datetime64[us]`,
+  NaT where there is no value.
+- Fixed (`grid_limb_sounders`, `grid_nadir_sounders`): with `like=`, the
+  gridder follows the `keep_outliers` recorded in `like`'s `gridding` record,
+  not the input's `options` (a sampled model's options are the sampler's, so
+  a model gridded like observations loaded with `keep_outliers=True` was
+  masked where the observations kept values).
+- Breaking (draft): `detrend` requires gridded data (the `gridding`
+  attribute) and names the gridder to use otherwise; its `require_regular`
+  option is removed (and `require_regular` from the `detrending` record).
+  Values are unchanged. Radiosonde profiles from `data.to_profiles` record
+  their height grid as `gridding`, so `detrend` takes them.
+- Breaking (draft): `data.to_profiles` requires a gridded swath
+  (`grid_nadir_sounders`).
 - Changed (breaking): `analyse_waves` option values renamed: `options="matlab"`
   is now `options="legacy"`, `scales="matlab"` is `"unpadded"` and
   `height_scaling="matlab"` is `"piecewise"`. The old names raise a

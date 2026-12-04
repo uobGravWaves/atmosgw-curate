@@ -19,6 +19,7 @@ from test_readers_synthetic import _saber
 from test_time_height_known import sessions_2007, write_year
 
 from atmosgw.curate.data import states, validate
+from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.matlab_time import datenum
 from atmosgw.curate.obs import load_limb_sounders, load_nadir_sounders, load_time_height
 
@@ -136,17 +137,17 @@ def _iasi_day(root):
 def test_iasi_day_split_between_layouts_is_read_whole(tmp_path):
     a, b = _iasi_day(tmp_path)
     whole = load_nadir_sounders("2007-11-07", "IASI", file_path=tmp_path,
-                                screen="none", original_grid=True)
+                                screen="none")
     # the second orbit moved out of the day folder, to the top of the tree
     shutil.move(b, tmp_path / b.name)
     split, said = _messages(lambda: load_nadir_sounders(
-        "2007-11-07", "IASI", file_path=tmp_path, screen="none", original_grid=True))
+        "2007-11-07", "IASI", file_path=tmp_path, screen="none"))
     assert split.sizes["along_track"] == whole.sizes["along_track"] == 180
     np.testing.assert_array_equal(split.temperature.values, whole.temperature.values)
     # the day folder empty, both files elsewhere
     shutil.move(a, tmp_path / a.name)
     moved, _ = _messages(lambda: load_nadir_sounders(
-        "2007-11-07", "IASI", file_path=tmp_path, screen="none", original_grid=True))
+        "2007-11-07", "IASI", file_path=tmp_path, screen="none"))
     assert moved.sizes["along_track"] == 180
 
 
@@ -154,8 +155,7 @@ def test_iasi_day_folder_without_its_files_is_reported(tmp_path):
     _iasi_day(tmp_path)
     (tmp_path / "2007" / "312").mkdir()  # (8 November: a folder, no file)
     ds, said = _messages(lambda: load_nadir_sounders(
-        ["2007-11-07", "2007-11-08"], "IASI", file_path=tmp_path, screen="none",
-        original_grid=True))
+        ["2007-11-07", "2007-11-08"], "IASI", file_path=tmp_path, screen="none"))
     assert "2007-11-08" in ds.attrs["files_not_found"]
     assert any("not found" in m for m in said)
 
@@ -167,7 +167,7 @@ def test_iasi_misfiled_file_in_another_days_folder_is_left_out(tmp_path):
     other = write_orbit(tmp_path, DAY_SECONDS + 7200, 90)  # (02:00 on 7 November)
     shutil.move(other, wrong / other.name)  # (filed under 29 May)
     ds, _ = _messages(lambda: load_nadir_sounders(
-        "2007-11-07", "IASI", file_path=tmp_path, screen="none", original_grid=True))
+        "2007-11-07", "IASI", file_path=tmp_path, screen="none"))
     assert ds.sizes["along_track"] == 180
     assert other.name not in ds.attrs["files_read"]
 
@@ -179,7 +179,7 @@ def test_iasi_copies_on_a_day_not_used_are_not_reported(tmp_path):
     shutil.copy(nxt, tmp_path / "copies" / nxt.name)
     ds, said = _messages(lambda: load_nadir_sounders(
         ["2007-11-07T00:00", "2007-11-07T02:00"], "IASI", file_path=tmp_path,
-        screen="none", original_grid=True))
+        screen="none"))
     assert ds.attrs["multiple_matches"] == ""
     assert not any("more than one matching" in m for m in said)
 
@@ -189,7 +189,7 @@ def test_iasi_same_file_in_two_places_is_read_once(tmp_path):
     (tmp_path / "copies").mkdir()
     shutil.copy(a, tmp_path / "copies" / a.name)
     ds, said = _messages(lambda: load_nadir_sounders(
-        "2007-11-07", "IASI", file_path=tmp_path, screen="none", original_grid=True))
+        "2007-11-07", "IASI", file_path=tmp_path, screen="none"))
     assert ds.sizes["along_track"] == 180
     assert a.name in ds.attrs["multiple_matches"]
     assert any("1 day(s) had more than one matching" in m for m in said)
@@ -204,19 +204,20 @@ def test_collapsed_granule_alone_or_beside_a_healthy_one(tmp_path, order):
     _granule(tmp_path, 54, cross_scale=0.01)  # (scans 1 % of the usual width)
 
     def load(granules):
-        return _messages(lambda: load_nadir_sounders(
-            None, "AIRS", file_path=tmp_path, granules=[(D, g) for g in granules]))
+        native = load_nadir_sounders(
+            None, "AIRS", file_path=tmp_path, granules=[(D, g) for g in granules])
+        return native, *_messages(lambda: grid_nadir_sounders(native))
 
-    healthy, _ = load([53])
-    assert healthy.attrs["grid"] == "regular"
+    _, healthy, _ = load([53])
+    assert "gridding" in healthy.attrs
     assert np.isfinite(healthy.temperature.values).all()
-    collapsed, said = load([54])  # (found alone: it cannot be placed)
-    assert collapsed.attrs["grid"] == "native"
-    assert np.all(states.has_state(collapsed.temperature_flag.values,
-                                   "bad_geolocation"))
+    native, collapsed, said = load([54])  # (found alone: it cannot be placed)
+    assert "gridding" not in native.attrs
+    assert np.all(states.has_state(native.temperature_flag.values, "bad_geolocation"))
     assert any("scan widths" in m for m in said)
-    both, _ = load(order)
-    assert both.attrs["grid"] == "regular"
+    assert collapsed.sizes["along_track"] == 0  # (the gridded Dataset is empty)
+    _, both, _ = load(order)
+    assert "gridding" in both.attrs
     assert set(np.unique(both.granule.values)) == {53}  # (54 left out, as missing)
     for name in ("temperature", "latitude", "longitude", "distance_cross"):
         np.testing.assert_array_equal(both[name].values, healthy[name].values)

@@ -19,6 +19,7 @@ import numpy as np
 import pytest
 
 from atmosgw.curate.data import availability, problems, states, validate
+from atmosgw.curate.grid import grid_limb_sounders
 from atmosgw.curate.obs import (
     load_limb_sounders,
     load_nadir_sounders,
@@ -82,14 +83,14 @@ def test_lims_parsing_and_load(tmp_path):
     assert scans["icloud"][0] == 100 and scans["second"][1] == 5
     assert np.isnan(scans["tt_std"][1, 0]) and scans["tt_std"][1, 1] == 221.0
     # the 8 Nov file: profiles on 8 Nov from it; the one after midnight is the 9th's
-    ds = load_limb_sounders("1978-11-08", "LIMS", file_path=tmp_path, original_z=True,
+    ds = load_limb_sounders("1978-11-08", "LIMS", file_path=tmp_path,
                             additional_vars=["geo_heights"])
     validate(ds, "profile")
     assert ds.sizes["profile"] == 2
     assert str(ds.time.values[0, 0]) == "1978-11-08T00:36:12.000000"
     assert ds.longitude.values[0, 0] == pytest.approx(335.4459 - 360)
     assert np.allclose(ds.geo_heights.values[0], np.array([30.0, 25.0, 20.0]) - 0.3)
-    nxt = load_limb_sounders("1978-11-09", "LIMS", file_path=tmp_path, original_z=True,
+    nxt = load_limb_sounders("1978-11-09", "LIMS", file_path=tmp_path,
                              date_warning=False)
     assert nxt.sizes["profile"] == 1  # (read from the previous day's file)
     assert "LIMS_2_19781108_V6.ASCII" in nxt.attrs["files_read"]
@@ -184,7 +185,7 @@ def write_aeolus(folder, duplicate=False):
 
 def test_aeolus_profiles_units_and_states(tmp_path):
     write_aeolus(tmp_path)
-    ds = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path, original_z=True,
+    ds = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path,
                             additional_vars=["z_bot"])
     validate(ds, "profile")
     assert ds.attrs["product"] == "hlos_wind" and ds.attrs["format_version"] == 3
@@ -211,7 +212,7 @@ def test_aeolus_profiles_units_and_states(tmp_path):
 
 def test_aeolus_channel_option(tmp_path):
     write_aeolus(tmp_path)
-    ds = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path, original_z=True,
+    ds = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path,
                             aeolus_channel="Mie")
     assert ds.attrs["aeolus_channel"] == "mie"
     assert ds.sizes["profile"] == 1  # (only the type 1 observation)
@@ -225,7 +226,7 @@ def test_aeolus_previous_month_file(tmp_path):
     write_aeolus(tmp_path)
     os.rename(tmp_path / "Aeolus_L2B_monthly_2019_01.nc",
               tmp_path / "Aeolus_L2B_monthly_2018_12.nc")
-    ds = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path, original_z=True,
+    ds = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path,
                             date_warning=False)
     assert ds.sizes["profile"] == 2
     assert ds.attrs["files_read"] == "Aeolus_L2B_monthly_2018_12.nc"
@@ -257,7 +258,7 @@ def write_romex(folder):
 
 def test_romex(tmp_path):
     write_romex(tmp_path)
-    ds = load_limb_sounders("2022-10-15", "ROMEX", file_path=tmp_path, original_z=True)
+    ds = load_limb_sounders("2022-10-15", "ROMEX", file_path=tmp_path)
     validate(ds, "profile")
     assert ds.sizes["profile"] == 2  # (the profile with t = 0 is not returned)
     assert ds.temperature.values[0, 0] == pytest.approx(213.15, abs=1e-9)
@@ -268,7 +269,7 @@ def test_romex(tmp_path):
     assert "profiles with t = 0 are not returned (1" in ds.time.attrs["comment"]
     assert ds.attrs["source_versions"].startswith("ROMEX v1a")
     kept = load_limb_sounders("2022-10-15", "ROMEX", file_path=tmp_path,
-                              original_z=True, instrument_qc=False)
+                              instrument_qc=False)
     assert np.all(np.isfinite(kept.temperature.values[1]))
 
 
@@ -295,8 +296,7 @@ def test_sampler_netcdf_and_sampled_from(tmp_path):
         var("Temp", temp)
         var("ObsProf", np.tile(np.array([1.0, 2, 3]), (n_lev, 1)))
     ds = load_limb_sounders("2020-01-20", "Sampler", sample_path=tmp_path,
-                            original_z=True, sampled_from="test model",
-                            file_source=True)
+                            sampled_from="test model", file_source=True)
     validate(ds, "profile")
     assert ds.sizes["profile"] == 3
     assert ds.temperature.values[1, 2] == 231.0  # (profile 2, 30 km)
@@ -454,7 +454,7 @@ def test_sonde_launch_before_midnight_belongs_to_that_day(tmp_path):
 
 def test_profile_format_versions_and_products(tmp_path):
     write_romex(tmp_path)
-    ds = load_limb_sounders("2022-10-15", "ROMEX", file_path=tmp_path, original_z=True)
+    ds = load_limb_sounders("2022-10-15", "ROMEX", file_path=tmp_path)
     # version 3 tracks the winds: listed, as not measured
     assert availability(ds, "eastward_wind") == "not_measured"
     old = ds.copy()
@@ -498,7 +498,7 @@ def test_lims_profiles_from_the_next_days_file(tmp_path):
     write_lims(tmp_path, "19790327", 1979, [
         (lims_header(0.0, 0.0, 1, 85, 23, 0, 0), lims_levels((221.0, 221.0, 221.0))),
         (lims_header(0.0, 0.0, 2, 86, 1, 0, 0), lims_levels((222.0, 222.0, 222.0)))])
-    ds = load_limb_sounders("1979-03-26", "LIMS", file_path=tmp_path, original_z=True,
+    ds = load_limb_sounders("1979-03-26", "LIMS", file_path=tmp_path,
                             date_warning=False)
     assert ds.sizes["profile"] == 2
     assert list(ds.temperature.values[:, 0]) == [220.0, 221.0]
@@ -507,8 +507,8 @@ def test_lims_profiles_from_the_next_days_file(tmp_path):
 def test_aeolus_duplicates_read_once(tmp_path):
     write_aeolus(tmp_path / "plain")
     write_aeolus(tmp_path / "copies", duplicate=True)
-    plain, once = (load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path / k,
-                                      original_z=True) for k in ("plain", "copies"))
+    plain, once = (load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path / k)
+                   for k in ("plain", "copies"))
     assert once.sizes == plain.sizes
     np.testing.assert_array_equal(once.hlos_wind.values, plain.hlos_wind.values)
 
@@ -532,11 +532,11 @@ def test_sondes_copies_of_a_file_read_once(tmp_path):
 
 def test_hlos_product_needs_version_2(tmp_path):
     write_aeolus(tmp_path)
-    ds = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path, original_z=True)
+    ds = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path)
+    with pytest.warns(UserWarning, match="below 18 km"):  # (from the gridder)
+        grid_limb_sounders(ds)
     ds.attrs["format_version"] = 1
     assert any("version 2" in p for p in problems(ds, "profile"))
-    with pytest.warns(UserWarning, match="below 18 km"):
-        load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path)
 
 
 # ------------------------------------------------------------ IAGOS, FAAM
@@ -985,12 +985,10 @@ def test_measured_quantities_always_listed(tmp_path):
     for name in ("eastward_wind", "northward_wind", "upward_wind"):
         assert availability(swath, name) == "not_measured"
     write_romex(tmp_path / "romex")
-    limb = load_limb_sounders("2022-10-15", "ROMEX", file_path=tmp_path / "romex",
-                              original_z=True)
+    limb = load_limb_sounders("2022-10-15", "ROMEX", file_path=tmp_path / "romex")
     assert availability(limb, "upward_wind") == "not_measured"
     write_aeolus(tmp_path / "aeolus")
-    wind = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path / "aeolus",
-                              original_z=True)
+    wind = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path / "aeolus")
     validate(wind, "profile")
     assert wind.sizes["profile"] > 0
     assert "instrument_flag: observations with ray_valid 0" in \
@@ -1010,8 +1008,7 @@ def test_measured_quantities_always_listed(tmp_path):
 
 def test_screening_rules_in_comments_and_empty_files_recorded(tmp_path):
     write_romex(tmp_path / "romex")
-    ds = load_limb_sounders("2022-10-15", "ROMEX", file_path=tmp_path / "romex",
-                            original_z=True)
+    ds = load_limb_sounders("2022-10-15", "ROMEX", file_path=tmp_path / "romex")
     assert "instrument_flag: profiles the file marks is_bad" in \
         ds.temperature.attrs["comment"]
     assert "is_bad" in ds.pressure.attrs["comment"]
@@ -1024,8 +1021,7 @@ def test_screening_rules_in_comments_and_empty_files_recorded(tmp_path):
     with netCDF4.Dataset(tmp_path / "romex" / "romex_testrmx_100m_v1a.nc", "a") as f:
         f["temp"][:] = np.nan
     with pytest.warns(UserWarning):
-        empty = load_limb_sounders("2022-10-15", "ROMEX", file_path=tmp_path / "romex",
-                                   original_z=True)
+        empty = load_limb_sounders("2022-10-15", "ROMEX", file_path=tmp_path / "romex")
     assert "romex_testrmx_100m_v1a.nc" in empty.attrs["files_without_data"]
     # an Aeolus month file whose winds that day are all fill values
     folder = tmp_path / "aeolus"
@@ -1033,8 +1029,7 @@ def test_screening_rules_in_comments_and_empty_files_recorded(tmp_path):
     with netCDF4.Dataset(folder / "Aeolus_L2B_monthly_2019_01.nc", "a") as f:
         f["ray_hlos"][:] = 32767
     with pytest.warns(UserWarning):
-        empty = load_limb_sounders("2019-01-10", "Aeolus", file_path=folder,
-                                   original_z=True)
+        empty = load_limb_sounders("2019-01-10", "Aeolus", file_path=folder)
     assert "Aeolus_L2B_monthly_2019_01.nc" in empty.attrs["files_without_data"]
     # LIMS: a file of the requested day without temperatures is recorded; the
     # same file read only as the day after a request is not
@@ -1045,10 +1040,8 @@ def test_screening_rules_in_comments_and_empty_files_recorded(tmp_path):
         (lims_header(0.0, 0.0, 1, 85, 1, 0, 0), lims_levels((1e24, 1e24, 1e24)))])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        on_day = load_limb_sounders("1979-03-26", "LIMS", file_path=lims,
-                                    original_z=True)
-        day_before = load_limb_sounders("1979-03-25", "LIMS", file_path=lims,
-                                        original_z=True)
+        on_day = load_limb_sounders("1979-03-26", "LIMS", file_path=lims)
+        day_before = load_limb_sounders("1979-03-25", "LIMS", file_path=lims)
     assert "LIMS_2_19790326_V6.ASCII" in on_day.attrs["files_without_data"]
     assert day_before.attrs.get("files_without_data", "") == ""
     assert day_before.sizes["profile"] == 1

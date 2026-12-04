@@ -21,6 +21,7 @@ import pytest
 
 from atmosgw.curate.data import states, to_profiles, validate
 from atmosgw.curate.data.netcdf import _publish_new
+from atmosgw.curate.grid import grid_limb_sounders, grid_nadir_sounders
 from atmosgw.curate.obs import (
     load_limb_sounders,
     load_nadir_sounders,
@@ -107,8 +108,9 @@ def test_aeolus_azimuth_interpolated_across_north(tmp_path):
         f["ray_az"][:] = az
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        ds = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path,
-                                height_scale=np.array([1.5, 2.0, 2.5]))
+        ds = grid_limb_sounders(
+            load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path),
+            height_scale=np.array([1.5, 2.0, 2.5]))
     az = ds.line_of_sight_azimuth.values[0]
     assert az[0] == pytest.approx(359.0, abs=1e-6)
     assert az[2] == pytest.approx(1.0, abs=1e-6)
@@ -124,8 +126,7 @@ def test_aeolus_copies_across_monthly_files_read_once(tmp_path):
     write_aeolus(tmp_path)
     shutil.copy(tmp_path / "Aeolus_L2B_monthly_2019_01.nc",
                 tmp_path / "Aeolus_L2B_monthly_2018_12.nc")
-    ds = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path,
-                            original_z=True)
+    ds = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path)
     assert ds.sizes["profile"] == 2  # (4 before: each file's copies)
 
 
@@ -139,8 +140,7 @@ def test_aeolus_valid_copy_not_dropped_for_an_invalid_one(tmp_path):
         valid = f["ray_valid"][:]
         valid[0] = 0
         f["ray_valid"][:] = valid
-    ds = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path,
-                            original_z=True)
+    ds = load_limb_sounders("2019-01-10", "Aeolus", file_path=tmp_path)
     hlos = ds.hlos_wind.values
     assert ds.sizes["profile"] == 2  # (as without copies)
     assert hlos[0, 2] == pytest.approx(10.0)  # (the valid copy's 1000 cm/s)
@@ -179,7 +179,7 @@ def test_gnss_without_pressure_estimates_it_from_msl_alt(tmp_path, monkeypatch):
     content = _gnss_content()
     content.pop("Pres")
     monkeypatch.setattr(_limb_ace_gnss, "read_mat", lambda path: content)
-    ds = load_limb_sounders("2007-01-01", "GNSS", file_path=tmp_path, original_z=True)
+    ds = load_limb_sounders("2007-01-01", "GNSS", file_path=tmp_path)
     validate(ds, "profile")
     assert ds.pressure.attrs["origin"] == "derived"
     assert np.all(np.isfinite(ds.pressure.values))
@@ -201,7 +201,7 @@ def test_mls_missing_field_screens_the_rest_and_marks_incomplete(tmp_path):
     _mls(tmp_path, status=(1, 0, 0))
     _drop_field(tmp_path / "2026" / "MLS-Aura_L2GP-Temperature_v06-04-c01_2026d001.he5",
                 "Convergence")
-    ds = load_limb_sounders("2026-01-01", "MLS", file_path=tmp_path, original_z=True,
+    ds = load_limb_sounders("2026-01-01", "MLS", file_path=tmp_path,
                             mls_height="pressure")
     flag = ds.temperature_flag.values
     assert states.has_state(flag[0], "instrument_flag").all()  # (Status odd)
@@ -230,9 +230,9 @@ def test_mls_each_remaining_rule_applied(tmp_path, missing):
          convergence=(1.0, 1.0, 1.04), precision=precision)
     _drop_field(tmp_path / "2026" / "MLS-Aura_L2GP-Temperature_v06-04-c01_2026d001.he5",
                 missing)
-    ds = load_limb_sounders("2026-01-01", "MLS", file_path=tmp_path, original_z=True,
+    ds = load_limb_sounders("2026-01-01", "MLS", file_path=tmp_path,
                             mls_height="pressure")
-    bad = states.has_state(ds.temperature_flag.values, "instrument_flag")
+    bad =states.has_state(ds.temperature_flag.values, "instrument_flag")
     apriori = states.has_state(ds.temperature_flag.values, "a_priori_dominated")
     # (levels 2-5: 100, 82.5, 10, 0.001 hPa, inside the useful range)
     expected = {"Status": bad[0, 2:6].all(), "Quality": bad[1, 2],
@@ -259,7 +259,7 @@ def test_mls_incomplete_marked_only_for_the_incomplete_file(tmp_path):
         times[...] = times[()] + 86400
     _drop_field(two, "Quality")
     ds = load_limb_sounders(["2026-01-01", "2026-01-02T23:59"], "MLS",
-                            file_path=tmp_path, original_z=True, mls_height="pressure")
+                            file_path=tmp_path, mls_height="pressure")
     incomplete = states.has_state(ds.temperature_flag.values, "qc_incomplete")
     kept = np.isfinite(ds.temperature.values)
     # (the day from level 2: 1000 hPa is outside the useful range, removed in
@@ -303,7 +303,7 @@ def test_file_saved_before_a_new_state_still_valid(tmp_path):
     from atmosgw.curate.data import FormatError
     write_cris(tmp_path)
     ds = load_nadir_sounders(None, "CrIS", product="2d", file_path=tmp_path,
-                             granules=[("2019-01-01", 1)], original_grid=True)
+                             granules=[("2019-01-01", 1)])
     attrs = states.flag_attrs()
     old = {"flag_masks": np.asarray(attrs["flag_masks"])[:-1],
            "flag_meanings": " ".join(attrs["flag_meanings"].split()[:-1])}
@@ -341,8 +341,9 @@ def test_file_longitudes_0_360_accepted_outside_bad_in_every_loader(tmp_path):
     path = write_orbit(tmp_path / "iasi", DAY_SECONDS, 90)
     with netCDF4.Dataset(path, "a") as f:
         f["l1_lon"][:] = f["l1_lon"][:] + 180.0  # (200-218 E)
-    ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 1)],
-                             file_path=tmp_path / "iasi", screen="none")
+    ds = grid_nadir_sounders(load_nadir_sounders(
+        None, "IASI", granules=[("2007-11-07", 1)], file_path=tmp_path / "iasi",
+        screen="none"))
     lon = ds.longitude.values[np.isfinite(ds.temperature.values[..., 0])]
     assert lon.size and np.all((lon > -161) & (lon < -141))
     boxed = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 1)],
@@ -354,8 +355,7 @@ def test_file_longitudes_0_360_accepted_outside_bad_in_every_loader(tmp_path):
         lon[10] = lon[10] + 200.0
         f["l1_lon"][:] = lon
     native = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 1)],
-                                 file_path=tmp_path / "iasi", screen="none",
-                                 original_grid=True)
+                                 file_path=tmp_path / "iasi", screen="none")
     flag = native.temperature_flag.values[..., 0]
     assert states.has_state(flag[10], "bad_geolocation").all()
     assert not states.has_state(flag[11], "bad_geolocation").any()

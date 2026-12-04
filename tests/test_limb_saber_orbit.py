@@ -13,9 +13,10 @@ import netCDF4
 import numpy as np
 import pytest
 
+from atmosgw.curate.grid import grid_limb_sounders
 from atmosgw.curate.obs import load_limb_sounders
 
-KW = {"original_z": True, "keep_outliers": True}  # (levels as in the files)
+KW = {"keep_outliers": True}
 ALT = np.array([20.0, 25.0, 30.0])
 
 
@@ -328,8 +329,9 @@ def _same(a, b):
 
 def test_orbit_equals_monthly_default_levels():
     _real_or_skip()
-    monthly = load_limb_sounders("2007-01-01", "SABER", dx=True)
-    orbit = load_limb_sounders("2007-01-01", "SABER", saber_files="orbit", dx=True)
+    monthly = grid_limb_sounders(load_limb_sounders("2007-01-01", "SABER"), dx=True)
+    orbit = grid_limb_sounders(
+        load_limb_sounders("2007-01-01", "SABER", saber_files="orbit"), dx=True)
     assert monthly.sizes["profile"] == 1429
     for name in ("latitude", "longitude", "time", "altitude", "pressure",
                  "temperature", "temperature_flag", "pressure_flag", "dx"):
@@ -337,33 +339,36 @@ def test_orbit_equals_monthly_default_levels():
 
 
 @pytest.mark.parametrize("time_range,options,n_profiles", [
-    ("2007-01-01", {"lat_range": (-30, 40)}, 672),
-    (["2007-01-01T06:00", "2007-01-01T18:30"], {"lat_range": (-30, 40)}, 345),
+    # (the box is on native positions: 4 and 1 more profiles near its edges than
+    # on the old height-scale positions, which gave 672 and 345)
+    ("2007-01-01", {"lat_range": (-30, 40)}, 676),
+    (["2007-01-01T06:00", "2007-01-01T18:30"], {"lat_range": (-30, 40)}, 346),
     (["2007-01-01", "2007-01-01T12:00"], {"time_handling": "strict"}, 714),
     (["2007-01-01", "2007-01-01T12:00"], {"time_handling": "generous"}, 1429),
     (["2007-01-01", "2007-01-01T12:00"], {"time_handling": "fuzzy"}, 714),
 ])
 def test_orbit_equals_monthly_selections(time_range, options, n_profiles):
     _real_or_skip()
-    monthly = load_limb_sounders(time_range, "SABER", **options)
-    orbit = load_limb_sounders(time_range, "SABER", saber_files="orbit", **options)
+    monthly = grid_limb_sounders(load_limb_sounders(time_range, "SABER", **options))
+    orbit = grid_limb_sounders(
+        load_limb_sounders(time_range, "SABER", saber_files="orbit", **options))
     assert monthly.sizes["profile"] == orbit.sizes["profile"] == n_profiles
     for name in ("latitude", "longitude", "time", "altitude", "pressure",
                  "temperature", "temperature_flag"):
         assert _same(monthly[name].values, orbit[name].values), name  # (exact)
 
 
-def test_orbit_equals_monthly_original_levels():
+def test_orbit_equals_monthly_native_levels():
     _real_or_skip()
-    monthly = load_limb_sounders("2007-01-01", "SABER", original_z=True)
-    orbit = load_limb_sounders("2007-01-01", "SABER", saber_files="orbit",
-                               original_z=True)
+    monthly = load_limb_sounders("2007-01-01", "SABER")
+    orbit = load_limb_sounders("2007-01-01", "SABER", saber_files="orbit")
     assert monthly.sizes["profile"] == orbit.sizes["profile"] == 1429
     extra = 0
     for i in range(monthly.sizes["profile"]):
         alt_m, alt_o = monthly.altitude.values[i], orbit.altitude.values[i]
-        in_m = np.isfinite(alt_m)
-        in_o = np.isfinite(alt_o)
+        # (altitude is kept at removed points, whose time is NaT: leave them out)
+        in_m = np.isfinite(alt_m) & ~np.isnat(monthly.time.values[i])
+        in_o = np.isfinite(alt_o) & ~np.isnat(orbit.time.values[i])
         position = {a: j for j, a in enumerate(alt_o[in_o])}
         shared = np.array([position.get(a, -1) for a in alt_m[in_m]])
         assert np.all(shared >= 0)  # (every monthly level is in the orbit file)

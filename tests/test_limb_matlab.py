@@ -20,9 +20,15 @@ tests/matlab/make_limb_synthetic_inputs.m (checked 2026-11-24 to reproduce all
 h2p.m, which changed only the sampler file's pressure; the previous files are
 kept in get_limbsounders_synthetic_20261124).
 
-What is compared: the private layer (_load_limb_arrays), whose output has the
-MATLAB names and datenum times, field by field: the same fields, shapes and NaN
-pattern, and equal values.
+What is compared: the private layers, whose outputs have the MATLAB names and
+datenum times, field by field: the same fields, shapes and NaN pattern, and
+equal values. Cases with original_z (MATLAB OriginalZ): _load_limb_arrays
+alone (native levels), its heights at points removed as bad set to NaN as
+MATLAB's (since the split they are kept, so that the gridder does not
+interpolate across a removed point, Q13). Other cases: _load_limb_arrays
+(without lat_range and lon_range), then grid.limb._grid_arrays with the
+gridding options (height_scale, height_range, interp_type, extrapolate), then,
+in MATLAB's order, the box on the gridded positions and dx (_load).
 
 Tolerances: bit-identical, except:
 - heights computed from pressure (MLS, heights kept): 1e-15 relative (log()
@@ -80,11 +86,17 @@ import warnings
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
+from atmosgw.curate.data import states
+from atmosgw.curate.grid._common import distance_to_previous
+from atmosgw.curate.grid.limb import _grid_arrays, _resolve
 from atmosgw.curate.matlab_time import datenum
+from atmosgw.curate.obs._common import check_lon_range
 from atmosgw.curate.obs.limb import _load_limb_arrays
 from atmosgw.curate.paths import DataDirNotSetError, dataset_dir, reference_dir
+from atmosgw.curate.profiles import profiles_in_box, select_profiles
 from atmosgw.curate.readers import read_mat
 
 REFERENCE_SHA256 = "41312569a699a7e39d93c8b70d2f4b899aab7325e2267f87806d7cdff988ec2b"
@@ -163,7 +175,7 @@ SYNTHETIC = list(synthetic_cases(Path(".")))
 @pytest.mark.parametrize("case", SYNTHETIC)
 def test_synthetic_against_matlab(reference, syn_dir, case):
     args, options = synthetic_cases(syn_dir)[case]
-    got, _ = _load_limb_arrays(*args, **_defaults(options))
+    got = _load(args, options)
     # Sampler files hold pressure, so only the others compute it from height
     tol = {} if case == "Syn_sampler" else {"Pres": ("rtol", PRESSURE_RTOL)}
     want = reference[case]
@@ -262,7 +274,7 @@ def test_real_data_against_matlab(reference, case):
             # (the reference was made with heights from pressure, the only
             # choice then; the default is "gph" since Q23)
             options = {**options, "mls_height": "pressure"}
-        got, _ = _load_limb_arrays(*args, **_defaults(options))
+        got = _load(args, options)
         want = _q12_rows(want, options)
     assert_same_as_matlab(got, want, tol)
 
@@ -392,7 +404,7 @@ def test_mls_height_against_matlab(height_reference, case, tmp_path):
         options["file_path"] = tmp_path
     elif not sorted(folder.rglob("*L2GP-GPH*")):
         pytest.skip("no ML2GPH files")
-    got, _ = _load_limb_arrays(*args, **_defaults(options))
+    got = _load(args, options)
     want = _q12_rows(height_reference[case], options)
     tol = {"Alt": ("rtol", HEIGHT_ALT_RTOL), "Temp": ("rtol", HEIGHT_TEMP_RTOL)}
     assert_same_as_matlab(got, want, _interp_pressure_tol(tol, options))
@@ -430,12 +442,12 @@ def _python_changes(dataset, args, options, want, tol):
     want = {k: (np.array(v, dtype=float) if k not in ("OriginalFiles",) else v)
             for k, v in want.items()}
     if dataset == "ACE":
-        got, _ = _load_limb_arrays(*args, **_defaults(options))
+        got = _load(args, options)
         want["Pres"] = want["Pres"] * 1013.25
         return got, want, {**tol, "Pres": tol.get("Pres", ("rtol", PRESSURE_RTOL))}
 
     # GNSS: which file row each profile is (Python: from its SourceProf)
-    got, _ = _load_limb_arrays(*args, **_defaults({**options, "file_source": True}))
+    got = _load(args, {**options, "file_source": True})
     got_rows = np.asarray(got["SourceProf"])[:, 0].astype(int) - 1
     if not options.get("file_source"):
         for name in ("SourceProf", "SourceFile", "OriginalFiles"):
@@ -504,10 +516,14 @@ def _matlab_box(lat, lon, options):
 
 
 def _interp_pressure_tol(tol, options):
-    """tol, with the log-pressure tolerance for Pres when heights are interpolated."""
+    """tol, with the log-pressure tolerance for Pres when heights are
+    interpolated, and POSITION_ATOL for Lon: file longitudes in 0-360 (e.g.
+    SABER) are wrapped by the loader before the gridder unwraps them again,
+    so the last bits can differ (docs/design/gridding.md 8.2; largest seen
+    1.4e-13 degrees, SABER, 2026-12-04)."""
     if options.get("original_z"):
         return tol
-    return {**tol, "Pres": ("rtol", LOG_PRESSURE_RTOL)}
+    return {"Lon": ("atol", POSITION_ATOL), **tol, "Pres": ("rtol", LOG_PRESSURE_RTOL)}
 
 
 def assert_same_as_matlab(got, want, tol=None):
@@ -531,6 +547,39 @@ def assert_same_as_matlab(got, want, tol=None):
             np.testing.assert_allclose(g, w, rtol=rtol, atol=atol, err_msg=name)
         else:
             np.testing.assert_array_equal(g, w, err_msg=name)
+
+
+GRID_OPTIONS = ("height_scale", "height_range", "interp_type", "extrapolate", "dx")
+
+
+def _load(args, options):
+    """The Python arrays to compare with MATLAB's output for options (the
+    MATLAB test's options, in Python names; see the module docstring)."""
+    options = dict(options)
+    if options.pop("original_z", False):
+        # MATLAB's OriginalZ clips the native levels to HeightRange, default [0 inf]
+        options.setdefault("height_range", (0, np.inf))
+        got, settings = _load_limb_arrays(*args, **_defaults(options))
+        removed = np.logical_or.reduce(
+            [mask for state, mask in settings["state_masks"].items()
+             if states.state(state).group == "removed as bad"])
+        got["Alt"] = np.where(removed, np.nan, got["Alt"])
+        return got
+    grid = {k: options.pop(k) for k in GRID_OPTIONS if k in options}
+    box = {k: options.pop(k) for k in ("lat_range", "lon_range") if k in options}
+    native, settings = _load_limb_arrays(*args, **_defaults(options))
+    got, _ = _grid_arrays(native, settings["state_masks"],
+                          _resolve({**grid, "dx": False}), settings["keep_outliers"])
+    if box:
+        lat_shape = np.shape(got["Lat"])  # (as the loader: not on the grid, kept)
+        skip = [n for n, v in got.items() if isinstance(v, list)
+                or (not isinstance(v, pd.DataFrame) and np.shape(v)[:2] != lat_shape)]
+        keep = profiles_in_box(got["Lat"], got["Lon"], box.get("lat_range", (-90, 90)),
+                               check_lon_range(box.get("lon_range", (-180, 180))))
+        got = select_profiles(got, np.flatnonzero(keep), skip)
+    if grid.get("dx"):
+        got["dx"] = distance_to_previous(got["Lat"], got["Lon"], 0)
+    return got
 
 
 def _defaults(options):
