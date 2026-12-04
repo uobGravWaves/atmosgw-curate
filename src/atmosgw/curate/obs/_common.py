@@ -69,6 +69,7 @@ Change log
 2026/11/26 [Claude] check_lon_range: lon_range in any convention
 2026/11/26 [Claude] warn_if_nothing_in_range; locate by a name index (same files)
 2026/11/27 [Claude] record_attrs: screening rules (<name>Bad notes) in the comment
+2026/12/04 [Claude] record_attrs: interpolated heights only for nadir (limb: gridder)
 """
 
 import json
@@ -635,7 +636,8 @@ def record_attrs(name, record, interpolated=False):
     """
     ``source_variable`` and ``comment`` of one output variable (MATLAB name
     name) from the load record. Heights on a new grid (name "Alt" with
-    interpolated True) have no source variable; their comment names the
+    interpolated True; nadir only: limb heights are gridded by
+    grid_limb_sounders) have no source variable; their comment names the
     file heights the data were interpolated from.
     """
     attrs = {}

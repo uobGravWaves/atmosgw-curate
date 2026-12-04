@@ -64,7 +64,7 @@ def _saber(tmp_path):
 def test_saber_events_times_positions(tmp_path):
     alt = _saber(tmp_path)
     ds = load_limb_sounders("2007-01-02", "SABER", file_path=tmp_path,
-                            original_z=True, keep_outliers=True, file_source=True)
+                            keep_outliers=True, file_source=True)
     # events 2 and 3 are dated 2 January: 01:00 and 12:00 (date + ms since midnight)
     assert ds.source_profile.values[:, 0].tolist() == [2, 3]
     np.testing.assert_array_equal(
@@ -115,7 +115,7 @@ def test_saber_time_past_24h_is_next_day(tmp_path):
     # 2006-12-31 at 86,000 s: 23:53:20, as before
     _saber_month(folder, "SABER_Temp_O3_H2O_December2006_v2.0.nc",
                  [2006365], [86_000_000])
-    kw = {"file_path": tmp_path, "original_z": True, "keep_outliers": True}
+    kw = {"file_path": tmp_path, "keep_outliers": True}
     ds = load_limb_sounders("2007-01-01", "SABER", **kw)
     np.testing.assert_array_equal(
         np.sort(_times(ds)), np.array(["2007-01-01T00:00:30", "2007-01-01T12:00"],
@@ -133,8 +133,7 @@ def _saber_days(tmp_path, date, ms, orbit, days):
     _saber_month(folder, "SABER_Temp_O3_H2O_January2007_v2.0.nc", date, ms, orbit)
     out = {}
     for day in days:
-        ds = load_limb_sounders(day, "SABER", file_path=tmp_path, original_z=True,
-                                keep_outliers=True)
+        ds = load_limb_sounders(day, "SABER", file_path=tmp_path, keep_outliers=True)
         out[day] = ds.time.values.astype("datetime64[ms]")
     return out
 
@@ -198,8 +197,7 @@ def _saber_two_months(tmp_path):
                  [1, 2, 2, 2])
     _saber_month(folder, "SABER_Temp_O3_H2O_January2007_v2.0.nc",
                  [2007001, 2007001], [43_200_000, 50_000_000], [3, 4])
-    return {"file_path": tmp_path, "original_z": True, "keep_outliers": True,
-            "file_source": True}
+    return {"file_path": tmp_path, "keep_outliers": True, "file_source": True}
 
 
 def test_saber_event_in_previous_month_file_is_returned_once(tmp_path):
@@ -230,7 +228,7 @@ def test_real_saber_event_dated_30_november_belongs_to_1_december():
     if not all((raw / "2007" / f"SABER_Temp_O3_H2O_{m}2007_v2.0.nc").is_file()
                for m in ("November", "December")):
         pytest.skip("no SABER monthly files for November and December 2007")
-    kw = {"original_z": True, "keep_outliers": True, "file_source": True}
+    kw = {"keep_outliers": True, "file_source": True}
     day = load_limb_sounders("2007-12-01", "SABER", **kw)
     assert day.sizes["profile"] == 1428  # (1427 from the December file, and this one)
     assert day.source_file.values[0, 0] == 1
@@ -284,8 +282,7 @@ def _hirdls(tmp_path, scan_up=(1, 0, 1), precision=1.0):
 
 def test_hirdls_time_heights_and_geolocation_shift(tmp_path):
     alt = _hirdls(tmp_path)
-    ds = load_limb_sounders("2007-01-01", "HIRDLS", file_path=tmp_path,
-                            original_z=True)
+    ds = load_limb_sounders("2007-01-01", "HIRDLS", file_path=tmp_path)
     np.testing.assert_array_equal(
         _times(ds), np.array(["2007-01-01T06:00", "2007-01-01T06:01",
                               "2007-01-01T06:02"], dtype="datetime64[us]"))
@@ -325,7 +322,7 @@ def test_mipas_time_from_hours_and_values(tmp_path):
                             ("time", [0.5, 23.25])):  # hours since the file's day
             f.createVariable(name, "f4", ("profiles",))[:] = value
         f["TEM"][1, 3] = -999.0  # (a fill value)
-    ds = load_limb_sounders("2007-01-02", "MIPAS", file_path=tmp_path, original_z=True)
+    ds = load_limb_sounders("2007-01-02", "MIPAS", file_path=tmp_path)
     np.testing.assert_array_equal(
         _times(ds), np.array(["2007-01-02T00:30", "2007-01-02T23:15"],
                              dtype="datetime64[us]"))
@@ -361,7 +358,7 @@ def test_sofie_time_from_hours_and_endorsed_heights(tmp_path):
         v[:] = [6.5, 18.0]
         f.createVariable("Date", "f8", ("event",))[:] = [2007152, 2007152]  # yyyyddd
     ds = load_limb_sounders("2007-06-01", "SOFIE", file_path=tmp_path,
-                            original_z=True, keep_outliers=True)
+                            keep_outliers=True)
     np.testing.assert_array_equal(
         _times(ds), np.array(["2007-06-01T06:30", "2007-06-01T18:00"],
                              dtype="datetime64[us]"))
@@ -389,7 +386,7 @@ def test_sofie_day_from_date_field_and_found_from_the_previous_file(tmp_path):
         f.createVariable("Longitude_83km", "f4", ("event",))[:] = [10.0, 20.0]
         f.createVariable("Time_UT", "f4", ("event",))[:] = [6.5, 0.25]
         f.createVariable("Date", "f8", ("event",))[:] = [2007152, 2007153]
-    kwargs = {"file_path": tmp_path, "original_z": True, "keep_outliers": True}
+    kwargs = {"file_path": tmp_path, "keep_outliers": True}
     first = load_limb_sounders("2007-06-01", "SOFIE", **kwargs)
     second = load_limb_sounders("2007-06-02", "SOFIE", **kwargs)
     np.testing.assert_array_equal(

@@ -130,6 +130,7 @@ Change log
 2026/11/27 [Claude] initial version (DWD radiosondes)
 2026/11/27 [Claude] IAGOS and FAAM; per-variable instrument flags; upward_wind
 2026/11/27 [Claude] upward_wind not_measured (DWD, IAGOS); flag rules in comments
+2026/12/04 [Claude] state flags from profiles.state_flags (moved; outputs unchanged)
 
 """
 
@@ -163,8 +164,8 @@ from atmosgw.curate.obs._common import (
     warn_multiple_matches,
     wrap_file_longitudes,
 )
-from atmosgw.curate.obs.limb import _state_flags
 from atmosgw.curate.paths import dataset_dir
+from atmosgw.curate.profiles import state_flags
 
 _FAR = datenum(9999, 999, 999)  # "still running"
 
@@ -357,7 +358,7 @@ def _to_dataset(flights, file_list, settings, call):
             removed |= provider
         if not settings["keep_outliers"]:
             value = np.where(removed, np.nan, value)
-        flag = _state_flags(value, value.shape, masks)
+        flag = state_flags(value, value.shape, masks)
         flags[out] = flag
         variables[out] = (ts, value, {
             **attrs, **record_attrs(key, rec), "origin": "measured",

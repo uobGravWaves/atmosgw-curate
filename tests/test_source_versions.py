@@ -104,6 +104,6 @@ def test_real_saber_2020_states_two_versions():
         pytest.skip("no SABER data")
     with pytest.warns(UserWarning, match="different data versions"):
         ds = load_limb_sounders(["2020-01-01", "2020-12-31"], "SABER",
-                                original_z=True, lat_range=(0, 1))
+                                lat_range=(0, 1))
     assert "Data_Product_Version 02.07" in ds.attrs["source_versions"]
     assert "Data_Product_Version 02.08" in ds.attrs["source_versions"]

@@ -44,7 +44,7 @@ def _ace(tmp_path):
 
 def test_ace_pressure_converted_from_atmospheres(tmp_path):
     pres_atm = _ace(tmp_path)
-    ds = load_limb_sounders(D1, "ACE", file_path=tmp_path, original_z=True)
+    ds = load_limb_sounders(D1, "ACE", file_path=tmp_path)
     np.testing.assert_allclose(ds.pressure.values, pres_atm * 1013.25, rtol=1e-15)
     assert ds.pressure.attrs["units"] == "hPa"
     assert "atmospheres" in ds.pressure.attrs["comment"]
@@ -99,8 +99,8 @@ def gnss(tmp_path, monkeypatch):
 def _load(gnss, **options):
     with warnings.catch_warnings():
         warnings.simplefilter("error")  # (no warning expected)
-        return load_limb_sounders(D1, "GNSS", file_path=gnss, original_z=True,
-                                  file_source=True, **options)
+        return load_limb_sounders(D1, "GNSS", file_path=gnss, file_source=True,
+                                  **options)
 
 
 def test_gnss_one_copy_per_occultation(gnss):
@@ -181,8 +181,8 @@ def _real_gnss(day, **options):
         pytest.skip("no GNSS data")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return load_limb_sounders(day, "GNSS", original_z=True,
-                                  additional_vars=["MetaData"], **options)
+        return load_limb_sounders(day, "GNSS", additional_vars=["MetaData"],
+                                  **options)
 
 
 @pytest.mark.parametrize("day", [D1, "2020-01-10"])
@@ -219,7 +219,7 @@ def test_real_pressure_near_standard_atmosphere(instrument, day):
         pytest.skip(f"no {instrument} data")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        ds = load_limb_sounders(day, instrument, original_z=True)
+        ds = load_limb_sounders(day, instrument)
     assert ds.sizes["profile"] > 0, "no profiles: data missing?"
     z, p = ds.altitude.values, ds.pressure.values
     band = (z > 12) & (z < 40) & np.isfinite(p)

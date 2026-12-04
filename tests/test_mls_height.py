@@ -15,6 +15,7 @@ import pytest
 
 from atmosgw.curate.atmosphere import G0, GAS_CONSTANT, MOLECULAR_WEIGHT
 from atmosgw.curate.data import states
+from atmosgw.curate.grid import grid_limb_sounders
 from atmosgw.curate.obs import _limb_mls_height as hgt
 from atmosgw.curate.obs import load_limb_sounders
 from atmosgw.curate.obs.limb import _prepare
@@ -26,7 +27,7 @@ LAT = np.array([-60.0, -10.0, 30.0, 70.0], dtype=np.float32)
 START = float((np.datetime64("2007-01-01") - np.datetime64("1993-01-01"))
               / np.timedelta64(1, "s"))
 TIME = START + np.array([0.0, 3600, 7200, 10800])
-KW = dict(original_z=True, keep_outliers=False)
+KW = dict(keep_outliers=False)
 
 
 def temperature_field():
@@ -419,7 +420,7 @@ def test_a_priori_point_is_kept_with_a_height_of_its_own_code(tmp_path):
     write_file(tmp_path / gname(), "GPH", gph_field(), status=[0, 1, 0, 0])
     for name, swath in ((tname(), "Temperature"), (gname(), "GPH")):
         _set_precision(tmp_path / name, swath, [(2, 5), (1, 5)], -1.0)
-    ds = load(tmp_path)  # (original_z, instrument_qc on, outliers removed)
+    ds = load(tmp_path)  # (native levels, instrument_qc on, outliers removed)
     flag = ds.temperature_flag.values
     assert np.isfinite(ds.temperature.values[2, 5])
     assert states.has_state(flag, "a_priori_dominated")[2, 5]
@@ -432,7 +433,7 @@ def test_a_priori_point_is_kept_with_a_height_of_its_own_code(tmp_path):
     assert not states.has_state(flag, "a_priori_dominated")[1, 5]
     assert int(states.has_state(flag, "a_priori_dominated").sum()) == 1
     # the state is carried onto the height grid, as for HIRDLS
-    grid = load(tmp_path, original_z=False, height_scale=np.arange(12, 30, 1.0))
+    grid = grid_limb_sounders(ds, height_scale=np.arange(12, 30, 1.0))
     assert states.has_state(grid.temperature_flag.values, "a_priori_dominated").any()
     # without the screening nothing is marked and the value is the same
     off = load(tmp_path, instrument_qc=False)
@@ -458,8 +459,7 @@ def test_missing_temperature_stays_missing_and_is_not_bridged(tmp_path, mode):
     assert not states.has_state(flag, "instrument_flag")[1, 5]
     assert not states.has_state(flag, "instrument_flag")[0].any()
     alt = ds.altitude.values[1]
-    grid = load(tmp_path, mls_height=mode, original_z=False,
-                height_scale=np.arange(10, 40, 0.25))
+    grid = grid_limb_sounders(ds, height_scale=np.arange(10, 40, 0.25))
     height = grid.altitude.values[1]
     value = grid.temperature.values[1]
     # heights between the levels either side of the gap (above level 4 when the
@@ -540,8 +540,8 @@ def test_hindley_pws_rule():
 
 
 def test_interpolated_output_carries_the_source(day):
-    ds = load(day, original_z=False, height_scale=np.arange(12, 30, 1.0),
-              keep_outliers=False)
+    ds = grid_limb_sounders(load(day, keep_outliers=False),
+                            height_scale=np.arange(12, 30, 1.0))
     values = ds.altitude_source.values
     assert set(np.unique(values[np.isfinite(values)])) <= {1.0}
     np.testing.assert_array_equal(np.isnan(values), np.isnan(ds.temperature.values))
@@ -576,8 +576,8 @@ def test_real_gph_altitude_is_the_product_converted_independently(date):
     with h5py.File(path, "r") as f:
         base = "HDFEOS/SWATHS/GPH/"
         value = f[base + "Data Fields/L2gpValue"][...].astype(float)
-    ds = load_limb_sounders(date, "MLS", original_z=True, instrument_qc=False,
-                            keep_outliers=True, mls_height="gph", file_source=True)
+    ds = load_limb_sounders(date, "MLS", instrument_qc=False, keep_outliers=True,
+                            mls_height="gph", file_source=True)
     assert ds.attrs["gph_files_not_found"] == ""
     rows = np.nanmax(ds.source_profile.values, axis=1).astype(int) - 1
     value = value[rows]  # (the day's rows)
@@ -598,19 +598,17 @@ def test_real_gph_altitude_is_the_product_converted_independently(date):
     keep = np.isfinite(got) & np.isfinite(value) & (value > 0)
     assert keep.sum() > 10000
     np.testing.assert_allclose(got[keep], (low * 1e-3)[keep], rtol=0, atol=1e-8)
-    # with the default screening, original_z keeps all 55 levels in every mode,
+    # with the default screening, the native levels are all 55 in every mode,
     # on the same pressure axis: a height exists at every level where the
     # product or the temperature has a value, the source code says what kind
-    pressure = load_limb_sounders(date, "MLS", original_z=True,
-                                  mls_height="pressure")
+    pressure = load_limb_sounders(date, "MLS", mls_height="pressure")
     assert pressure.temperature.shape[1] == 55
     for mode in ("gph", "hydrostatic"):
-        ds = load_limb_sounders(date, "MLS", original_z=True, mls_height=mode)
+        ds = load_limb_sounders(date, "MLS", mls_height=mode)
         assert ds.temperature.shape == pressure.temperature.shape
         np.testing.assert_array_equal(ds.pressure.values, pressure.pressure.values)
         # (the removed points have no values in any field: look with keep_outliers)
-        ds = load_limb_sounders(date, "MLS", original_z=True, mls_height=mode,
-                                keep_outliers=True)
+        ds = load_limb_sounders(date, "MLS", mls_height=mode, keep_outliers=True)
         source = ds.altitude_source.values
         assert (np.isfinite(ds.altitude.values).sum()
                 > 0.97 * np.isfinite(pressure.altitude.values).sum())

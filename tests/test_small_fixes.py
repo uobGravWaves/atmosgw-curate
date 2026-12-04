@@ -31,7 +31,7 @@ def test_alomar_session_across_new_year(tmp_path):
     th = load_time_height("2008-01-01", "ALOMAR", file_path=tmp_path)
     with pytest.warns(UserWarning):  # (the ALOMAR pointer to load_time_height)
         limb = load_limb_sounders("2008-01-01", "ALOMAR", file_path=tmp_path,
-                                  original_z=True, file_source=True)
+                                  file_source=True)
     assert th.sizes["time"] > 0
     assert limb.sizes["profile"] == th.sizes["time"]
     assert limb.original_files.values.tolist() == [th.attrs["files_read"]]

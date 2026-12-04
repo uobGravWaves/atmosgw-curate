@@ -6,9 +6,10 @@ occultation, HIRDLS, MIPAS, MLS, SABER, SOFIE, the ALOMAR lidar; new code:
 LIMS and ROMEX), Aeolus HLOS wind profiles (new code), from
 planetary-wave-filtered versions of them, from the output of the Wright and
 Hindley (2018) sampler (https://github.com/corwin365/Model-Sampling), or
-from any files in the same MATLAB format ("Misc"), and return them on one
-[profile x level] grid, by default interpolated to a common height scale,
-with outliers removed.
+from any files in the same MATLAB format ("Misc"), and return them on their
+own levels (native), as one [profile x level] array, with outliers removed.
+``atmosgw.curate.grid.grid_limb_sounders`` interpolates them to a common
+height scale.
 
 Port of the MATLAB ``get_limbsounders`` (uobGravWaves/
 MultiInstrumentFunctions, commit 78eef78), the group's own code. AIRS and
@@ -40,16 +41,15 @@ ALOMAR, a lidar at a fixed site, is also loaded by ``load_time_height`` as a
 
 Options (type, default):
 
-- ``original_z`` (bool, False): keep the original levels instead of
-  interpolating to ``height_scale``.
 - ``keep_outliers`` (bool, False): do not remove outliers (see Science).
-- ``height_scale`` (array, km, None gives 18:0.5:60): heights to interpolate
-  to.
-- ``height_range`` ((min, max), km, (0, inf)): clips ``height_scale``, or the
-  data if ``original_z``.
+- ``height_range`` ((min, max), km, None): points outside it are NaN in
+  every variable (``outside_requested_range``), then levels with no height
+  inside it are dropped. None (default): every native level is kept,
+  including any below 0 km, so that gridding sees the same levels as before
+  the loader/gridder split.
 - ``lat_range`` ((min, max), (-90, 90)) and ``lon_range`` ((west, east),
-  (-180, 180)): keep profiles with at least one level whose position is in
-  both ranges (``profiles.in_box``); a ``lon_range`` whose first value is
+  (-180, 180)): keep profiles with at least one level whose native position
+  is in both ranges (``profiles.in_box``); a ``lon_range`` whose first value is
   greater than its second crosses the dateline, e.g. (170, -170). Profiles
   with no position are not kept (Q12). ``lon_range`` may be in any
   convention, with any number of turns (e.g. (350, 370) is (-10, 10), (170,
@@ -69,21 +69,11 @@ Options (type, default):
   are not per point, profile or level, unprocessed.
 - ``file_source`` (bool, False): also return ``source_profile``,
   ``source_file`` and ``original_files``.
-- ``dx`` (bool, False): also return the distance from the previous profile at
-  each level.
 - ``misc_path`` (str or Path, None): folder of the files (Misc only).
 - ``misc_identifier`` (str, ""): text in the file names before the date (Misc
   only).
 - ``file_path`` (str or Path, None): read the instrument's files from this
   folder instead.
-- ``interp_type`` (str, "linear"): interpolation method (see
-  ``matlab_compat.interp1``). "pchip", "spline" and "makima" give values
-  only where "linear" does (Q18; MATLAB's ``interp1`` extrapolates them by
-  default): not beyond a profile's own values, nor across a level without a
-  value; with ``extrapolate``, beyond the profile's heights where linear
-  extrapolation from its two end values has one.
-- ``extrapolate`` (bool, False): extrapolate beyond each profile's heights
-  when interpolating (any method).
 - ``sample_path`` (str or Path, None): folder of the sampler output (Sampler
   only): ``sampled_<datenum>.mat``, else netCDF output named
   ``*yyyydddd.nc`` (e.g. SWANS).
@@ -112,7 +102,7 @@ Options (type, default):
   nearest 35 km, repeated over its levels; NaN where fewer than 8 profiles
   lie within +-900 s along the track. It is found on all profiles read,
   including up to an hour beyond ``time_range`` (so profiles near its ends
-  have full windows), before any selection or interpolation. A file read
+  have full windows), before any selection. A file read
   only for that padding (a neighbouring month, or day for the orbit files)
   and giving no profile in the range still appears in ``original_files`` /
   ``files_read`` and in the version checks. Accuracy
@@ -150,7 +140,7 @@ Options (type, default):
   the same way, through levels whose temperature fails the screening too;
   right vertical spacing, absolute heights uncertain by about 0.2 km (rms
   133 m). Every level with a product or temperature value has a height, so
-  ``original_z`` keeps all 55 levels. "pressure":
+  all 55 levels are kept. "pressure":
   the heights of the standard-atmosphere pressure levels, the same for every
   profile (the only choice before this option). The default changes MLS
   heights by up to several km, and so MLS values on the height scale
@@ -160,7 +150,7 @@ Options (type, default):
   "hydrostatic", a temperature that is present but has no height at all is
   ``instrument_flag`` (``instrument_qc``), or NaN (the point has no height,
   not a measured value) without it; a missing temperature stays ``missing``
-  and is not bridged over on the height grid; the heights do not change which
+  and is not bridged over by ``grid_limb_sounders``; the heights do not change which
   temperatures are kept. ``altitude_source`` (1 ML2GPH product, 2
   hydrostatic, 3 product at a point failing the MLS screening rules, 4
   hydrostatic through a temperature failing them) is added, per point like
@@ -192,7 +182,8 @@ Profiles are selected by their mean time, so profiles are never split.
 - ``latitude``: degrees north;
 - ``longitude``: degrees east, in [-180, 180];
 - ``time``: ``datetime64[us]``, to the nearest millisecond;
-- ``altitude``: km (the height scale, unless ``original_z``);
+- ``altitude``: km, each point's own height (kept at points removed as bad,
+  see Science);
 - ``pressure``: hPa (estimated from height for some instruments; ACE and GNSS
   files give it in atm and Pa, and it is converted: Q9 in ``docs/quirks.md``);
 - ``temperature``: K (not for PW data);
@@ -201,7 +192,6 @@ Profiles are selected by their mean time, so profiles are never split.
 - ``source_file``: 1-based index into ``original_files`` (``file_source``);
 - ``original_files`` (dimension ``file``): file names (``file_source``),
   with ``original_file_version``, the version each states;
-- ``dx``: km from the previous profile at the same level (``dx``);
 - ``altitude_source`` (MLS with ``mls_height`` "gph" or "hydrostatic"): 1 where
   the point's height is the ML2GPH product's, 2 where integrated from
   temperature, 3 the product's at a point failing the MLS screening rules
@@ -225,24 +215,23 @@ the values are as before the format was applied. Each data variable
 (``data.states``) and an ``origin`` attribute. States set: ``bad_geolocation``
 (latitude or longitude out of range), ``outside_physical_range`` (temperature <
 100 K, or > 400 K below 100 km), ``outside_requested_range`` (outside
-``height_range``, with ``original_z``; interpolated data are only on the height
-scale), ``instrument_flag`` (with ``instrument_qc``: MLS values failing its
+``height_range``), ``instrument_flag`` (with ``instrument_qc``: MLS values failing its
 data quality documents' rules, SOFIE heights outside 15-88 km, ROMEX ``is_bad``
 profiles, Aeolus ``valid`` 0; Q15, Q17) and, kept with their values,
 ``a_priori_dominated`` (with ``instrument_qc``: HIRDLS values with negative
 precision, MLS values with precision <= 0 that pass its other rules; Q15, Q17)
 and ``qc_incomplete`` (MLS files missing a quality field).
 File longitudes outside -180 to 360 are ``bad_geolocation`` before they are
-wrapped, with ``original_z`` too (Q13). When interpolating, a height that
-uses a file point with one of these states gets the state too (Q13). As in
-MATLAB, a point removed for one variable is removed (and flagged) in all of
-them. With ``keep_outliers`` the values are kept and the states still set.
-Every other NaN is ``missing`` if it lies between the profile's first and
-last value of that variable (a gap in what was measured, e.g. a fill
-value), and ``no_observation`` otherwise (above or
-below the profile, or padding between profiles of different lengths). With
-``extrapolate``, points outside a profile's own heights are ``extrapolated``
-(where they have a value).
+wrapped (Q13). As in MATLAB, a point removed for one variable is removed
+(and flagged) in all of them, except ``altitude`` (see Science). With
+``keep_outliers`` the values are kept and the states still set. Every other
+NaN is ``missing`` if it lies between the profile's first and last value of
+that variable (a gap in what was measured, e.g. a fill value), and
+``no_observation`` otherwise (above or below the profile, or padding
+between profiles of different lengths). The native data have no
+``gridding`` attribute; ``grid_limb_sounders`` adds it, and the states it
+sets (``extrapolated``, and the states of the native points carried to the
+grid).
 
 ``origin``: "retrieved", except "derived" for planetary-wave data, for
 Sampler data and data loaded with ``sampled_from`` (from a model) and for
@@ -266,8 +255,8 @@ for Aeolus and ``not_in_files`` for PW data), ``state_counts``
 "preprocessed" (GNSS), "planetary-wave-filtered" or "sampled"),
 ``preprocessing`` (how the files were altered before loading, or ""),
 ``sampled_from`` (sampled data), ``aeolus_channel`` (Aeolus),
-``saber_files`` (SABER), ``heights`` ("interpolated" or
-"original"), ``time_range`` (as expanded by ``time_handling``), ``source``,
+``saber_files`` (SABER), ``time_range`` (as expanded by ``time_handling``),
+``source``,
 ``atmosgw_curate_version``, ``options`` (the call's arguments as a JSON
 string; infinities as "inf"), ``files_read`` (file names, comma-separated),
 ``source_versions`` (each data version the files state, with how many files
@@ -289,9 +278,7 @@ Attributes of the variables: ``units`` and ``standard_name`` or
 "estimated from height with atmosphere.height_to_pressure ..." for pressure
 from files without one, the HIRDLS geolocation correction, SOFIE's time
 units, MLS and SOFIE screening; for ROMEX and Aeolus the screening rule
-after "instrument_flag:"). With interpolation, ``altitude`` is the height
-scale, and its comment names the file heights the data were interpolated
-from.
+after "instrument_flag:").
 
 Files: of several matching a day, the newest version in the names (MLS,
 Q8; HIRDLS, SABER, SOFIE, MIPAS, Q19), else the first in search order, as
@@ -300,45 +287,33 @@ MATLAB (``docs/data_supply.md``).
 MATLAB -> Python names: ``Lat`` latitude, ``Lon`` longitude, ``Time`` time,
 ``Temp`` temperature, ``Pres`` pressure, ``Alt`` altitude, ``Temp_Residual``
 temperature_residual, ``Temp_PW`` temperature_pw, ``SourceProf``
-source_profile, ``SourceFile`` source_file, ``OriginalFiles`` original_files,
-``dx`` dx. Options: ``OriginalZ`` original_z, ``KeepOutliers`` keep_outliers,
-``HeightScale`` height_scale, ``HeightRange`` height_range, ``LatRange``
+source_profile, ``SourceFile`` source_file, ``OriginalFiles`` original_files.
+Options: ``OriginalZ`` (now always: the loader returns the native levels),
+``KeepOutliers`` keep_outliers, ``HeightRange`` height_range, ``LatRange``
 lat_range, ``LonRange`` lon_range, ``TimeHandling`` 1/2/3 time_handling
 "strict"/"generous"/"fuzzy", ``Verbose`` verbose (default now False),
 ``AdditionalVars`` additional_vars, ``DateWarning`` date_warning,
 ``GetHindleyPWs`` hindley_pws, ``IgnoreNonModal`` ignore_non_modal,
-``FileSource`` file_source, ``dx`` dx, ``MiscInfo{1}``/``{2}`` misc_path/
-misc_identifier, ``FilePath`` file_path, ``InterpType`` interp_type,
-``ExtrapData`` extrapolate, ``SamplePath`` sample_path, ``MLSHeight``
-mls_height ("gph", "hydrostatic" or "pressure"; ``AltSource`` altitude_source).
+``FileSource`` file_source, ``MiscInfo{1}``/``{2}`` misc_path/
+misc_identifier, ``FilePath`` file_path, ``SamplePath`` sample_path,
+``MLSHeight`` mls_height ("gph", "hydrostatic" or "pressure"; ``AltSource``
+altitude_source). ``HeightScale``, ``InterpType``, ``ExtrapData`` and ``dx``
+are options of ``grid_limb_sounders``.
 
 Data folders come from ``atmosgw.curate.paths.dataset_dir`` (see
 ``datasets.toml``).
 
 Science
 -------
-- Interpolation to the height scale: each profile separately, in height,
-  linear by default (``matlab_compat.interp1``); only levels with finite,
-  distinct heights are used, and profiles with fewer than three are NaN.
-  ``additional_vars`` whose values are all whole numbers (flags, counts) use
-  nearest-neighbour instead. Longitudes are unwrapped along each profile
-  before interpolating and wrapped back afterwards, so profiles crossing the
-  dateline interpolate correctly; so are azimuths (Aeolus ``LOSAz``) in a
-  profile crossing north, wrapped back to 0-360. Pressure is interpolated
-  in log(pressure) [R3] (exact for an isothermal layer in geopotential
-  height; in geometric height within about 5e-6 relative for 1 km levels), except with
-  ``nearest``, ``next`` or ``previous``; pressures <= 0 become NaN. (Linear
-  interpolation, as before 2026-11-25, overestimated it between levels: Q6
-  in ``docs/quirks.md``.)
 - Outliers (unless ``keep_outliers``) are set to NaN at that point in every
-  variable: latitude outside [-90, 90] or longitude outside [-180, 180];
-  height outside ``height_scale`` (when interpolating); temperature below
-  100 K, or above 400 K below 100 km. When interpolating, the file's own
-  points are checked first (Q13): a point failing a check is NaN in every
-  variable but height, so every height interpolated from it is NaN too,
-  with its state (``outside_physical_range`` or ``bad_geolocation``), rather
-  than a plausible blend of good and bad values; then the interpolated
-  values are checked again.
+  variable but ``altitude``: latitude outside [-90, 90] or file longitude
+  outside -180 to 360 (Q13); temperature below 100 K, or above 400 K below
+  100 km; the provider's screening (``instrument_qc``). The point keeps its
+  height, so that ``grid_limb_sounders`` does not interpolate across it
+  (every height interpolated from it is NaN, with its state, rather than a
+  plausible blend of the good values around it; Q13). (Before the gridding
+  was split from the loader, 2026-12-04, ``original_z`` set the heights of
+  these points to NaN too, as MATLAB's ``OriginalZ``.)
 - Pressure, where a file has none, is estimated from height with
   ``atmosphere.height_to_pressure`` (U.S. Standard Atmosphere 1976 [R1]).
 
@@ -348,12 +323,14 @@ Port of ``get_limbsounders.m`` and its modules (uobGravWaves/
 MultiInstrumentFunctions, commit 78eef78; C. Wright, with changes by Claude
 on 2026-11-22), the group's own code. The fixes made since in both languages
 (Q1-Q8 in ``docs/quirks.md``) are in the MATLAB commits of the reference used
-for Validation.
+for Validation. The interpolation to a height scale was moved to
+``grid/limb.py`` on 2026-12-04.
 
 Validation
 ----------
 ``tests/test_limb_matlab.py``: the private layer ``_load_limb_arrays``
-(MATLAB names, datenum times), not the public Dataset, against every case of
+(MATLAB names, datenum times; followed by ``grid.limb._grid_arrays`` for the
+cases without ``OriginalZ``), not the public Dataset, against every case of
 the MATLAB reference outputs (``get_limbsounders_reference.mat``, 37 cases,
 synthetic and real data, every instrument; made 2026-11-25 with MATLAB R2024b
 Update 6 from MultiInstrumentFunctions@52518fc and MatlabFunctions@3b84a6b;
@@ -380,8 +357,9 @@ HIRDLS); the code has not been reviewed line by line.
 Usage
 -----
 >>> from atmosgw.curate.obs import load_limb_sounders  # doctest: +SKIP
+>>> from atmosgw.curate.grid import grid_limb_sounders  # doctest: +SKIP
 >>> ds = load_limb_sounders("2007-01-01", "SABER")  # doctest: +SKIP
->>> ds.temperature.isel(level=0)  # doctest: +SKIP
+>>> grid_limb_sounders(ds).temperature.isel(level=0)  # doctest: +SKIP
 
 Change log
 ----------
@@ -421,6 +399,8 @@ Change log
 2026/11/29 [Claude] SABER: saber_files="orbit" (per-orbit Level 2A files)
 2026/11/29 [Claude] SABER: saber_los=True (line_of_sight_azimuth from the tangent track)
 2026/12/01 [Claude] MLS: mls_height "gph" (default), "hydrostatic", "pressure" (Q23)
+2026/12/04 [Claude] native levels only: interpolation moved to grid_limb_sounders;
+  heights kept at removed points; heights attribute removed
 
 """
 
@@ -434,8 +414,6 @@ import xarray as xr
 
 from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import FORMATS, WIND_NAMES
-from atmosgw.curate.geodesy import haversine
-from atmosgw.curate.matlab_compat import unwrap_rows, wrap_to_pi
 from atmosgw.curate.matlab_time import datenum, datenum_to_datetime
 from atmosgw.curate.obs import (
     _limb_ace_gnss,
@@ -478,18 +456,16 @@ from atmosgw.curate.obs._common import (
 from atmosgw.curate.obs._limb_tools import ESTIMATED_PRES
 from atmosgw.curate.paths import dataset_dir
 from atmosgw.curate.profiles import (
+    OUTPUT_NAMES,
     clip_to_height_range,
-    interpolate_profiles,
-    interpolation_plan,
     mask_points,
     profiles_in_box,
     select_profiles,
+    state_flags,
 )
 
 SABER_FILES = ("monthly", "orbit")  # the choices of saber_files
 _FAR = datenum(9999, 999, 999)  # "still running" in the MATLAB table
-_PIECEWISE = ("linear", "nearest", "next", "previous")  # (the others: pchip ...)
-_ANGLES = ("LOSAz",)  # azimuths in degrees, interpolated on the circle
 # reader masks of qualified states (values kept): reader name -> state
 _READER_QUALIFIED = {"APrioriDominated": "a_priori_dominated",
                      "QcIncomplete": "qc_incomplete"}
@@ -532,17 +508,6 @@ INSTRUMENTS = {
              "reader": _limb_ace_gnss},
 }
 
-# MATLAB variable names (used inside) -> output names
-OUTPUT_NAMES = {
-    "Lat": "latitude", "Lon": "longitude", "Time": "time", "Temp": "temperature",
-    "Pres": "pressure", "Alt": "altitude", "Temp_Residual": "temperature_residual",
-    "Temp_PW": "temperature_pw", "SourceProf": "source_profile",
-    "SourceFile": "source_file", "OriginalFiles": "original_files", "dx": "dx",
-    "HLOS": "hlos_wind", "HLOSErr": "hlos_wind_uncertainty",
-    "LOSAz": "line_of_sight_azimuth", "YawMode": "yaw_mode",
-    "AltSource": "altitude_source",
-}
-
 # the data variables of the profile format (each gets a state flag)
 _DATA_VARIABLES = ("temperature", "pressure", "temperature_residual",
                    "temperature_pw", "hlos_wind")
@@ -574,8 +539,6 @@ _ATTRS = {
                      "through a temperature failing them"},
     "source_profile": {"long_name": "profile number in the source file (1-based)"},
     "source_file": {"long_name": "index into original_files (1-based)"},
-    "dx": {"units": "km",
-           "long_name": "great-circle distance from the previous profile, same level"},
 }
 
 
@@ -583,10 +546,8 @@ def load_limb_sounders(
     time_range,
     instrument,
     *,
-    original_z=False,
     keep_outliers=False,
-    height_scale=None,
-    height_range=(0, np.inf),
+    height_range=None,
     lat_range=(-90, 90),
     lon_range=(-180, 180),
     time_handling="fuzzy",
@@ -596,12 +557,9 @@ def load_limb_sounders(
     hindley_pws=False,
     ignore_non_modal=False,
     file_source=False,
-    dx=False,
     misc_path=None,
     misc_identifier="",
     file_path=None,
-    interp_type="linear",
-    extrapolate=False,
     sample_path=None,
     keep_duplicate_occultations=False,
     instrument_qc=True,
@@ -629,15 +587,17 @@ def load_limb_sounders(
 
 def _load_limb_arrays(time_range, instrument, **options):
     """
-    The MATLAB get_limbsounders, step for step: returns (data, settings).
+    The MATLAB get_limbsounders with OriginalZ, step for step: returns (data,
+    settings).
 
     data is a dict of NumPy arrays with the MATLAB names (Lat, Temp, ...) and
-    times as datenums, as MATLAB's output struct. Used by load_limb_sounders
-    and compared directly with the MATLAB reference outputs by the tests.
+    times as datenums, as MATLAB's output struct; settings["state_masks"]
+    holds the data states of its points. Used by load_limb_sounders and
+    compared directly with the MATLAB reference outputs by the tests (alone,
+    or followed by grid.limb._grid_arrays).
     """
     settings, inst_info, reader = _prepare(time_range, instrument, options)
     verbose = settings["verbose"]
-    height_scale = settings["height_scale"]
 
     # loading: instrument-specific, see the reader modules
     if verbose:
@@ -734,149 +694,31 @@ def _load_limb_arrays(time_range, instrument, **options):
         data.pop("SourceProf", None)
         data.pop("SourceFile", None)
 
+    # the provider's screening, and qualified states marked by the readers
+    # (values kept): {state: mask}
     instrument_bad = data.pop("InstrumentBad", None)
-    # qualified states marked by the readers (values kept): {state: mask}
     qualified = {state: np.asarray(data.pop(name), dtype=float) > 0.5
                  for name, state in _READER_QUALIFIED.items() if name in data}
-    var_names = [name for name in var_names
-                 if name != "InstrumentBad" and name not in _READER_QUALIFIED]
+
+    # clip to the height range: NaN outside it, then drop empty levels
+    # (the points set to NaN are recorded for the data states, on the
+    # levels kept, as clip_to_height_range chooses them)
+    alt = np.asarray(data["Alt"])
+    with np.errstate(invalid="ignore"):
+        outside = ((alt < min(settings["height_range"]))
+                   | (alt > max(settings["height_range"])))
+    levels = np.flatnonzero(np.any(np.isfinite(alt) & ~outside, axis=0))
+    # why points are bad (data states, recorded with keep_outliers too); raw
+    # positions out of range, as Q13 (before longitudes are wrapped below,
+    # which made -200 160; decided 2026-11-28)
+    masks = {"bad_geolocation": _bad_geolocation(data)[:, levels],
+             "outside_requested_range": outside[:, levels]}
     if instrument_bad is not None:
-        instrument_bad = np.asarray(instrument_bad, dtype=float) > 0.5
-    contributed = {}
-    plan = None
-    if not settings["original_z"]:
-        # the height-only part of the interpolation, once for every variable
-        # (the same arithmetic as computing it per variable: identical results)
-        plan = interpolation_plan(data["Alt"], height_scale)
-        # screen the file's own points first (Q13): a point failing the checks
-        # below is NaN in every variable but height (so it is not bridged
-        # over), and the heights it reaches when interpolated get its state
-        native = _native_bad(data, instrument_bad)
-        # (pchip, spline and makima give values only where linear
-        # interpolation does (Q18), so their states are spread linearly; with
-        # keep_outliers, the influence of a kept bad point beyond its
-        # neighbouring levels is not marked: pchip's reaches 2 intervals,
-        # makima's 3, spline's the whole profile)
-        method = settings["interp_type"].lower()
-        reach = method if method in _PIECEWISE else "linear"
-        extrap = True if settings["extrapolate"] else None
-        for state, mask in native.items():
-            if mask.any():
-                spread = interpolate_profiles(data["Alt"], mask.astype(float),
-                                              height_scale, reach, extrap, plan)
-                contributed[state] = np.nan_to_num(spread) != 0
-        # qualified states (values kept): marked wherever such a point
-        # contributes, spread as the no-value states are
-        for state, mask in qualified.items():
-            if mask.any():
-                spread = interpolate_profiles(data["Alt"], mask.astype(float),
-                                              height_scale, reach, extrap, plan)
-                contributed[state] = np.nan_to_num(spread) != 0
-        if any(m.any() for m in native.values()) and not settings["keep_outliers"]:
-            # (extras keep their values here: they may be interpolated by
-            # another method; they are removed with the others below)
-            data = mask_points(data, np.logical_or.reduce(list(native.values())),
-                               list(skip) + ["Alt"]
-                               + list(settings["additional_vars"]), copy=False)
-
-        # unwrap longitudes along each profile (finite values only), so that
-        # interpolation is safe across the dateline
-        lon = unwrap_rows(np.deg2rad(np.asarray(data["Lon"], dtype=float)))
-
-        if verbose:
-            print("----> Interpolating to output z")
-        extrap = True if settings["extrapolate"] else None
-        # heights outside each profile's own heights: extrapolated (data state)
-        extrapolated = None
-        if settings["extrapolate"] and np.size(data["Alt"]):
-            alt_in = np.asarray(data["Alt"], dtype=float)
-            with warnings.catch_warnings():  # (all-NaN profiles: no extrapolation)
-                warnings.simplefilter("ignore", RuntimeWarning)
-                low, high = np.nanmin(alt_in, axis=1), np.nanmax(alt_in, axis=1)
-            extrapolated = ((height_scale[None, :] < low[:, None])
-                            | (height_scale[None, :] > high[:, None]))
-        # (only for progress messages: the variables interpolated below)
-        n_interp = sum(name not in ("Alt", "PresEstimated") and name not in skip
-                       and not isinstance(data[name], pd.DataFrame)
-                       for name in var_names)
-        done = 0
-        new = {}
-        # azimuths (degrees, 0-360): profiles crossing north unwrapped, so
-        # 359 and 1 interpolate to 0, not 180 (Aeolus files held: 99.7-260.3
-        # degrees, none cross); wrapped back below
-        crossing = {}
-        for name in _ANGLES:
-            if name in var_names and name not in skip:
-                data[name], crossing[name] = _unwrap_crossing_rows(data[name])
-        for name in var_names:
-            value = lon if name == "Lon" else data[name]
-            if name in skip:
-                new[name] = value
-            elif name == "Alt":
-                new["Alt"] = np.tile(height_scale, (np.shape(new["Lat"])[0], 1))
-            elif isinstance(value, pd.DataFrame):
-                new[name] = value
-            else:
-                if name != "PresEstimated":
-                    done += 1
-                if verbose and name != "PresEstimated":
-                    print(f"------> {name} ({done} of {n_interp})", flush=True)
-                method = settings["interp_type"]
-                if ((name in settings["additional_vars"] or name == "AltSource")
-                        and _is_whole_numbers(value)):
-                    method = "nearest"  # flags and counts keep valid values
-                # pressure in log(pressure) [R3], except for methods that only
-                # pick existing values; pressures <= 0 have no log: NaN
-                log_pres = name == "Pres" and method.lower() not in (
-                    "nearest", "next", "previous")
-                if log_pres:
-                    value = np.asarray(value)  # (keeps float32 as MATLAB)
-                    with np.errstate(invalid="ignore", divide="ignore"):
-                        value = np.log(np.where(value > 0, value, np.nan))
-                new[name] = interpolate_profiles(
-                    data["Alt"], value, height_scale, method, extrap, plan
-                )
-                if method.lower() not in _PIECEWISE:
-                    # pchip, spline and makima: values only where linear
-                    # interpolation gives one (Q18): not beyond a variable's
-                    # own finite values unless extrapolate (MATLAB's interp1
-                    # extrapolates them by default), and not across a level
-                    # with no value (they drop NaN samples and bridge it)
-                    linear = interpolate_profiles(data["Alt"], value, height_scale,
-                                                  "linear", extrap, plan)
-                    new[name] = np.where(np.isnan(linear), np.nan, new[name])
-                if log_pres:
-                    new[name] = np.exp(new[name])
-            # free each input once done (memory); heights are needed to the end
-            if name != "Alt":
-                data.pop(name, None)
-            if name == "Lon":
-                lon = None
-            value = None
-        data = new
-        data["Lon"] = np.rad2deg(wrap_to_pi(data["Lon"]))
-        for name, rows in crossing.items():
-            if rows.any():
-                data[name][rows] = np.mod(data[name][rows], 360.0)
-    else:
-        # clip to the height range: NaN outside it, then drop empty levels
-        # (the points set to NaN are recorded for the data states, on the
-        # levels kept, as clip_to_height_range chooses them)
-        alt = np.asarray(data["Alt"])
-        with np.errstate(invalid="ignore"):
-            outside = ((alt < min(settings["height_range"]))
-                       | (alt > max(settings["height_range"])))
-        levels = np.flatnonzero(np.any(np.isfinite(alt) & ~outside, axis=0))
-        outside_requested = outside[:, levels]
-        # raw positions out of range, as Q13 (before longitudes are wrapped
-        # below, which made -200 160; decided 2026-11-28)
-        contributed["bad_geolocation"] = _native_bad(data)["bad_geolocation"][:, levels]
-        if instrument_bad is not None:  # (on the levels kept)
-            contributed["instrument_flag"] = instrument_bad[:, levels]
-        for state, mask in qualified.items():
-            contributed[state] = mask[:, levels]
-        data = clip_to_height_range(data, data["Alt"], settings["height_range"], skip,
-                                    copy=False)  # (in place: memory)
+        masks["instrument_flag"] = np.asarray(instrument_bad, float)[:, levels] > 0.5
+    for state, mask in qualified.items():
+        masks[state] = mask[:, levels]
+    data = clip_to_height_range(data, data["Alt"], settings["height_range"], skip,
+                                copy=False)  # (in place: memory)
 
     # longitudes into [-180, 180]
     lon = np.array(data["Lon"], dtype=float)
@@ -887,19 +729,16 @@ def _load_limb_arrays(time_range, instrument, **options):
     if verbose:
         print("--> Postprocessing")
 
-    # why points are bad (data states, recorded with keep_outliers too)
-    masks = _find_outliers(data, settings)
-    for state, reached in contributed.items():  # (from the file's own points)
-        masks[state] = masks[state] | reached if state in masks else reached
-    bad = (masks["bad_geolocation"] | masks["outside_requested_range"]
-           | masks["outside_physical_range"]
-           | masks.get("instrument_flag", np.zeros_like(masks["bad_geolocation"])))
-    if settings["original_z"]:  # (already NaN: clipped above)
-        masks["outside_requested_range"] = outside_requested
-    elif extrapolated is not None:
-        masks["extrapolated"] = extrapolated
+    if "Temp" in data:
+        masks["outside_physical_range"] = outside_physical_range(data["Temp"],
+                                                                 data["Alt"])
     if not settings["keep_outliers"]:
-        data = mask_points(data, bad, skip, copy=False)  # (in place: memory)
+        # NaN in every variable but height: a removed point keeps its height,
+        # so that grid_limb_sounders does not interpolate across it (Q13)
+        bad = np.logical_or.reduce([mask for state, mask in masks.items()
+                                    if states.state(state).no_value])
+        data = mask_points(data, bad, list(skip) + ["Alt"],
+                           copy=False)  # (in place: memory)
         if verbose:
             print("----> Outliers removed")
 
@@ -922,15 +761,6 @@ def _load_limb_arrays(time_range, instrument, **options):
     if settings["file_source"]:
         data["OriginalFiles"] = list(file_list)
 
-    if settings["dx"]:
-        lat, lon = np.asarray(data["Lat"]), np.asarray(data["Lon"])
-        distance = np.full(lat.shape, np.nan)
-        if lat.shape[0] > 1:
-            distance[1:] = haversine(lat[:-1], lon[:-1], lat[1:], lon[1:])
-        data["dx"] = distance
-        if verbose:
-            print("----> Pair distances computed")
-
     settings["state_masks"] = masks  # (for the output's data states)
     estimated = data.pop("PresEstimated", None)
     settings["pres_estimated"] = (None if estimated is None else
@@ -943,10 +773,10 @@ def _load_limb_arrays(time_range, instrument, **options):
 
 def _prepare(time_range, instrument, options):
     """Check the arguments; return (settings, inst_info, reader)."""
-    check_flags(options, ("original_z", "keep_outliers", "verbose", "date_warning",
-                          "hindley_pws", "ignore_non_modal", "file_source", "dx",
-                          "extrapolate", "keep_duplicate_occultations",
-                          "instrument_qc", "saber_los"))
+    check_flags(options, ("keep_outliers", "verbose", "date_warning", "hindley_pws",
+                          "ignore_non_modal", "file_source",
+                          "keep_duplicate_occultations", "instrument_qc",
+                          "saber_los"))
     check_time_handling(options)
     # (extras may not replace the loader's own variables: MATLAB names, output
     # names and flags, or the internal PresEstimated)
@@ -1005,30 +835,12 @@ def _prepare(time_range, instrument, options):
     elif mls_height is None:
         mls_height = "gph"
 
-    # heights
-    if options["height_scale"] is None:
-        height_scale = np.arange(18, 60.5, 0.5)
-        if name == "Aeolus" and not options["original_z"]:
-            warnings.warn(
-                "Aeolus winds lie mostly below 18 km, the bottom of the default "
-                "height_scale (18 to 60 km): pass height_scale (e.g. "
-                "np.arange(0, 25.5, 0.5)) or original_z=True to keep them.",
-                UserWarning, stacklevel=4)
+    if options["height_range"] is None:  # (default: every native level kept)
+        height_range = (-np.inf, np.inf)
+    elif not np.all(np.asarray(options["height_range"], dtype=float) >= 0):
+        raise ValueError("height_range must be >= 0.")
     else:
-        height_scale = np.asarray(options["height_scale"], dtype=float).ravel()
-    for label, values in (("height_scale", height_scale),
-                          ("height_range", options["height_range"])):
-        if not np.all(np.asarray(values, dtype=float) >= 0):
-            raise ValueError(f"{label} must be >= 0.")
-    height_range = tuple(float(h) for h in options["height_range"])
-    full_scale = height_scale
-    height_scale = height_scale[(height_scale >= min(height_range))
-                                & (height_scale <= max(height_range))]
-    if not options["original_z"] and height_scale.size == 0:
-        raise ValueError(
-            f"height_range {height_range} leaves no heights of the height scale "
-            f"({full_scale.min():g} to {full_scale.max():g} km): widen it, or give "
-            "height_scale (or original_z=True).")
+        height_range = tuple(float(h) for h in options["height_range"])
     lat_range = tuple(float(x) for x in options["lat_range"])
     if not all(-90 <= x <= 90 for x in lat_range):
         raise ValueError("lat_range must be within [-90, 90].")
@@ -1048,8 +860,7 @@ def _prepare(time_range, instrument, options):
     settings = dict(options, instrument=name, instrument_name=name,
                     aeolus_channel=channel, saber_files=files_kind,
                     sampled_from=sampled_from, mls_height=mls_height,
-                    time_range=expanded, scalar_time=scalar,
-                    height_scale=height_scale, height_range=height_range,
+                    time_range=expanded, scalar_time=scalar, height_range=height_range,
                     lat_range=lat_range, lon_range=lon_range,
                     additional_vars=list(additional))
 
@@ -1119,67 +930,13 @@ def _nanmean_rows(x):
         return np.where(count > 0, total / np.maximum(count, 1), np.nan)
 
 
-def _unwrap_crossing_rows(value):
-    """(value, rows): an angle array [profiles x levels] (degrees) with the
-    profiles whose successive finite values jump by more than 180 degrees
-    unwrapped (others unchanged, bit for bit), and those profiles (bool)."""
-    array = np.asarray(value)
-    rows = np.zeros(array.shape[0], dtype=bool)
-    for k, row in enumerate(array):
-        finite = row[np.isfinite(row)]
-        rows[k] = finite.size > 1 and np.any(np.abs(np.diff(finite)) > 180)
-    if not rows.any():
-        return value, rows  # (the usual case: untouched)
-    out = np.array(array, dtype=array.dtype if array.dtype.kind == "f" else float)
-    for k in np.flatnonzero(rows):
-        finite = np.isfinite(out[k])
-        out[k, finite] = np.unwrap(out[k, finite], period=360.0)
-    return out, rows
-
-
-def _is_whole_numbers(value):
-    """True if the finite values are all whole numbers (and there are some)."""
-    value = np.asarray(value)
-    if value.dtype.kind not in "biuf":
-        return False
-    finite = value[np.isfinite(value)]
-    return finite.size > 0 and bool(np.all(finite == np.round(finite)))
-
-
-def _find_outliers(data, settings):
-    """[profiles x levels] masks of points outside physical or requested
-    limits, by data state: bad_geolocation, outside_requested_range (heights
-    outside the height scale; with original_z all False here) and
-    outside_physical_range (temperature; all False without Temp)."""
-    lat, lon, alt = (np.asarray(data[k]) for k in ("Lat", "Lon", "Alt"))
-    none = np.zeros(lat.shape, dtype=bool)
-    with np.errstate(invalid="ignore"):
-        masks = {"bad_geolocation": (lat < -90) | (lat > 90) | (lon < -180)
-                 | (lon > 180), "outside_requested_range": none,
-                 "outside_physical_range": none}
-        if not settings["original_z"]:
-            scale = settings["height_scale"]
-            masks["outside_requested_range"] = (alt < scale.min()) | (alt > scale.max())
-        if "Temp" in data:
-            masks["outside_physical_range"] = outside_physical_range(data["Temp"], alt)
-    return masks
-
-
-def _native_bad(data, instrument_bad=None):
-    """[profiles x levels] masks of the file's own points that fail the
-    checks: outside_physical_range (temperature, as _find_outliers) and
-    bad_geolocation (latitude beyond +-90, longitude outside -180 to 360, as
-    files may use 0-360)."""
+def _bad_geolocation(data):
+    """[profiles x levels] True where a file position is out of range:
+    latitude beyond +-90, longitude outside -180 to 360 (files may use
+    0-360)."""
     lat, lon = np.asarray(data["Lat"], float), np.asarray(data["Lon"], float)
     with np.errstate(invalid="ignore"):
-        geo = (np.abs(lat) > 90) | (lon < -180) | (lon > 360)
-    temp = (outside_physical_range(data["Temp"], data["Alt"]) if "Temp" in data
-            else np.zeros(lat.shape, dtype=bool))
-    out = {"outside_physical_range": np.asarray(temp, dtype=bool),
-           "bad_geolocation": geo}
-    if instrument_bad is not None:  # (the provider's screening: instrument_flag)
-        out["instrument_flag"] = instrument_bad
-    return out
+        return (np.abs(lat) > 90) | (lon < -180) | (lon > 360)
 
 
 def _variable_attrs(name, out, settings):
@@ -1189,64 +946,8 @@ def _variable_attrs(name, out, settings):
         return dict(_saber_los.ATTRS)  # (derived by saber_los, not in the files)
     if out == "yaw_mode":
         return dict(_saber_los.YAW_ATTRS)
-    attrs.update(record_attrs(name, settings["record"],
-                              interpolated=not settings["original_z"]))
+    attrs.update(record_attrs(name, settings["record"]))
     return attrs
-
-
-def _state_flags(value, lat_shape, masks):
-    """
-    The state flag of one data variable (shape of value): the states of
-    state_masks ([profiles x levels] masks by state name, repeated over any
-    further dimension); then, at every other NaN, missing between the
-    profile's first and last value along level, and no_observation outside
-    (above or below the profile, padding between profiles).
-    """
-    def over_value(x):  # [profiles x levels] -> shape of value
-        return np.broadcast_to(x.reshape(x.shape + (1,) * (value.ndim - 2)),
-                               value.shape)
-
-    flag = states.new_flags(lat_shape)
-    for name, mask in masks.items():
-        if np.shape(mask) != tuple(lat_shape):  # (a bug, not a data problem)
-            raise ValueError(f"state mask {name} has shape {np.shape(mask)}, "
-                             f"not that of the data {tuple(lat_shape)}")
-        if states.state(name).no_value:
-            states.set_state(flag, mask, name)
-    flag = over_value(flag).copy()
-    # qualified states (e.g. extrapolated) only where there is a value
-    for name, mask in masks.items():
-        if not states.state(name).no_value:
-            states.set_state(flag, over_value(mask) & np.isfinite(value), name)
-    # other NaN: missing inside the profile's measured coverage (between its
-    # first and last value along level), no_observation outside it
-    # (points removed as bad count as measured)
-    removed = np.zeros(flag.shape, dtype=bool)
-    for state in states.STATES:
-        if state.group == "removed as bad":
-            removed |= states.has_state(flag, state.name)
-    unexplained = np.isnan(value) & ~states.no_value_mask(flag)
-    states.set_state(flag, unexplained & _inside_coverage(np.isfinite(value) | removed),
-                     "missing")
-    states.set_state(flag, unexplained & ~states.has_state(flag, "missing"),
-                     "no_observation")
-    return flag
-
-
-def _inside_coverage(measured):
-    """True strictly between each profile's first and last measured point
-    (measured: bool array) along the level axis (axis 1), separately for any
-    further dimension."""
-    finite = np.asarray(measured, dtype=bool)
-    value = finite
-    if value.ndim < 2 or value.shape[1] == 0:
-        return np.zeros(value.shape, dtype=bool)
-    n_lev = value.shape[1]
-    level = np.arange(n_lev).reshape((1, n_lev) + (1,) * (value.ndim - 2))
-    first = np.argmax(finite, axis=1, keepdims=True)
-    last = n_lev - 1 - np.argmax(finite[:, ::-1], axis=1, keepdims=True)
-    has = finite.any(axis=1, keepdims=True)
-    return has & (level > first) & (level < last)
 
 
 def _origin(out, value, settings):
@@ -1312,7 +1013,7 @@ def _to_dataset(data, settings, call=None):
         if out not in variables:
             continue
         dims, value, var_attrs = variables[out]
-        flag = _state_flags(value, lat_shape, settings.get("state_masks", {}))
+        flag = state_flags(value, lat_shape, settings.get("state_masks", {}))
         origin, derived = _origin(out, value, settings)
         if derived is not None:
             states.set_state(flag, derived, "derived")
@@ -1357,7 +1058,6 @@ def _to_dataset(data, settings, call=None):
                  else "sampled" if sampled
                  else "preprocessed" if preprocessing else "raw"),
         "preprocessing": preprocessing,
-        "heights": "original" if settings["original_z"] else "interpolated",
         "time_range": common.pop("time_range"),
         "availability": states.format_availability(availability),
         **common,

@@ -36,7 +36,7 @@ def _misc(tmp_path, **extra):
 
 
 def test_saved_file_reads_back_valid(tmp_path):
-    ds = load_limb_sounders("2007-01-01", "Misc", original_z=True, **_misc(tmp_path))
+    ds = load_limb_sounders("2007-01-01", "Misc", **_misc(tmp_path))
     ds.to_netcdf(tmp_path / "out.nc")
     back = xr.load_dataset(tmp_path / "out.nc")
     assert back.time.dtype == np.dtype("datetime64[ns]")  # (xarray's default)

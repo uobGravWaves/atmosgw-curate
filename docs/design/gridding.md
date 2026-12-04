@@ -209,8 +209,15 @@ The test harness (9.1) compares old `load_*` against new `load_*` +
 2. **Longitude round-off**: files in 0-360 are wrapped to -180..180 in the
    native output before the gridder unwraps them again; a last-bit
    difference is possible. Tolerance 1e-9 degree.
-3. **Time**: native times are datetime64[us]; converting back to datenums for
-   interpolation may differ in the last microsecond. Tolerance 1 us.
+3. **Time**: the limb loader rounds native times to the millisecond, so the
+   gridder interpolates rounded times; a gridded time can differ by 1 ms
+   (SABER 2007-01-01: 6-22 of about 121,000 points). Tolerance 1 ms.
+4. **Native altitude at points removed as bad** is now kept (it is
+   geolocation, and the gridder needs it so as not to interpolate across a
+   removed point); the old `original_z` output had NaN there.
+5. **Loader `height_range` default** is None (every native level kept, also
+   below 0 km), so the gridder sees the levels the old interpolation used;
+   the old `original_z` output clipped at 0 km.
 
 Everything else is required to be bit-identical, every instrument, every
 option combination the old tests cover.

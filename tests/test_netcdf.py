@@ -15,16 +15,17 @@ from test_nadir_known import D, seconds, write_granule
 
 from atmosgw.curate.data import FormatError, load_netcdf, to_netcdf, to_profiles
 from atmosgw.curate.data import netcdf as nc
+from atmosgw.curate.grid import grid_limb_sounders
 from atmosgw.curate.obs import load_limb_sounders, load_nadir_sounders
 
 
 def _profile(tmp_path):
-    return load_limb_sounders("2007-01-01", "Misc", original_z=True, file_source=True,
-                              dx=True, **_misc(tmp_path))
+    return load_limb_sounders("2007-01-01", "Misc", file_source=True,
+                              **_misc(tmp_path))
 
 
-def _profile_interpolated(tmp_path):
-    return load_limb_sounders("2007-01-01", "Misc", **_misc(tmp_path))
+def _profile_gridded(tmp_path):
+    return grid_limb_sounders(_profile(tmp_path), dx=True)
 
 
 def _swath(tmp_path):
@@ -46,7 +47,7 @@ def _swath_profiles(tmp_path):
     return to_profiles(small_swath(tmp_path))
 
 
-BUILDERS = [_profile, _profile_interpolated, _swath, _swath_options, _time_height,
+BUILDERS = [_profile, _profile_gridded, _swath, _swath_options, _time_height,
             _swath_profiles]
 
 
@@ -123,7 +124,7 @@ def test_packed_swath(tmp_path):
 
 
 def test_packed_profiles_keep_float64_and_leave_pressure(tmp_path):
-    ds = _profile(tmp_path)
+    ds = _profile_gridded(tmp_path)
     # (computed distances, not float32 values, so that they are packed)
     dx = np.where(np.isnan(ds.dx.values), np.nan, 123.456789012 + ds.altitude.values)
     ds["dx"] = (ds.dx.dims, dx, ds.dx.attrs)
@@ -132,7 +133,7 @@ def test_packed_profiles_keep_float64_and_leave_pressure(tmp_path):
     back = load_netcdf(path)
     stored = _stored_types(path)
     assert stored["temperature"] == np.int16
-    assert stored["altitude"] == np.float64  # (the file's own values: float32-exact)
+    assert stored["altitude"] == np.float64  # (the height scale: float32-exact)
     assert stored["dx"] in (np.int16, np.int32)  # (computed; type by its range)
     assert stored["pressure"] == np.float64
     assert stored["source_profile"] == np.float64

@@ -5,6 +5,27 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- Breaking (draft, limb part of the gridding split, `docs/design/gridding.md`):
+  `load_limb_sounders` returns the native levels only. Its options
+  `original_z`, `height_scale`, `interp_type`, `extrapolate` and `dx` are
+  removed; `height_range` clips the native levels; `lat_range` and `lon_range`
+  select profiles on native positions (near a box edge a few profiles may
+  enter: 2 of 519 HIRDLS, 4 of 140 SABER on 2007-01-01). A point removed as bad
+  keeps its `altitude` (other variables NaN), so that gridding does not
+  interpolate across it. The `heights` attribute is removed (limb and
+  `load_time_height`).
+- Added: `atmosgw.curate.grid.grid_limb_sounders(ds, height_scale=,
+  height_range=, interp_type=, extrapolate=, dx=, like=)`: the interpolation
+  of the old loader, unchanged in arithmetic, as a separate step. It records
+  its settings in the new `gridding` attribute; `like=` grids another Dataset
+  at the same native positions (e.g. a sampled model) with exactly the same
+  settings. `load_limb_sounders(...)` then `grid_limb_sounders(...)` gives the
+  old outputs, except: longitude in the last bits (1.4e-13 degrees) where the
+  files use 0-360, times by 1 ms at a few points (native times are rounded to
+  the millisecond before interpolation; 7 of 121,465 SABER points), and
+  profiles with fewer than three levels at or above 0 km (the default
+  `height_range` now drops lower levels before gridding; 5 Aeolus profiles on
+  2019-01-10).
 
 ## [0.8.0] - 2026-12-01
 - Added: `verbose=True` for `detrend` and `analyse_waves`: progress lines and the

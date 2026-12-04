@@ -6,7 +6,12 @@ Python, with the same recipe as the MATLAB test (so they need no data):
 2007-01-01 and 2007-01-02, 8 profiles x 21 levels per day; profile k (1-8) has
 heights 10:2:50 km + 0.3k, Temp = 200 + 1.5 * Alt (linear, so interpolation
 is exact), Lat linspace(-60, 60, 8), Lon linspace(-157.5, 157.5, 8), and time
-(k - 0.5)/8 of the day.
+(k - 0.5)/8 of the day (the files are written by the ``syn`` fixture of
+conftest.py).
+
+``load_limb_sounders`` returns each profile on its native levels; tests of the
+interpolated values grid its output with ``grid_limb_sounders`` (default
+settings unless stated; the gridding options are tested in test_grid_limb.py).
 
 Differences from the MATLAB checks: the out-of-range date check uses ACE (the
 MATLAB one uses HIRDLS, whose reader was not ported when this test was
@@ -22,11 +27,10 @@ import warnings
 
 import numpy as np
 import pytest
-from scipy.io import savemat
 
 from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.data import states, validate
-from atmosgw.curate.matlab_time import datenum
+from atmosgw.curate.grid import grid_limb_sounders
 from atmosgw.curate.obs import load_limb_sounders
 
 HS = np.arange(18, 60.5, 0.5)
@@ -35,71 +39,6 @@ TOP = 50 + 0.3 * np.arange(1, 9)  # top of each profile, km
 EXP_TEMP = 200 + 1.5 * np.tile(HS, (8, 1))
 EXP_FINITE = np.tile(HS, (8, 1)) <= TOP[:, None]
 LEV = np.arange(10, 52, 2, dtype=float)
-
-
-@pytest.fixture(scope="module")
-def syn(tmp_path_factory):
-    """Write the synthetic files; return their folder."""
-    folder = tmp_path_factory.mktemp("synthetic")
-    (folder / "sampler").mkdir()
-    n_prof, n_lev = 8, LEV.size
-    d0 = datenum(2007, 1, 1)
-    for day in (0, 1):
-        tag = f"2007d{day + 1:03d}"
-        alt = 0.3 * np.arange(1, n_prof + 1)[:, None] + LEV
-        s = {
-            "Alt": alt,
-            "Lat": np.tile(np.linspace(-60, 60, n_prof)[:, None], (1, n_lev)),
-            "Lon": np.tile(np.linspace(-157.5, 157.5, n_prof)[:, None], (1, n_lev)),
-            "Time": np.tile(d0 + day + (np.arange(1, n_prof + 1)[:, None] - 0.5)
-                            / n_prof, (1, n_lev)),
-            "Temp": 200 + 1.5 * alt,
-        }
-        savemat(folder / f"synlin_{tag}.mat", s)
-        # pressure in the first day's file only (the second day's is estimated)
-        savemat(folder / f"synpres_{tag}.mat",
-                {**s, "Pres": height_to_pressure(alt)} if day == 0 else s)
-
-        b = {k: v.copy() for k, v in s.items()}
-        if day == 0:
-            b["Lat"][2, 4] = 95
-            b["Temp"][5, 6] = 50
-        savemat(folder / f"synbad_{tag}.mat", b)
-
-        savemat(folder / f"syn3d_{tag}.mat",
-                {**s, "Extra3": s["Temp"][:, :, None] * np.arange(1, 4)})
-
-        p = {k: v for k, v in s.items() if k != "Temp"}
-        p["Temp_Residual"] = 0.1 * alt
-        p["Temp_PW"] = alt[:, :, None] * np.arange(1, 5)
-        if day == 0:
-            p["Lat"] = p["Lat"].copy()
-            p["Lat"][2, 4] = 95
-        p["Meta"] = np.array([[7.0]])
-        savemat(folder / f"synpw_{tag}.mat", p)
-
-        x = dict(s)
-        x["PerPointT"] = s["Temp"].T
-        x["PerProf"] = 10.0 * np.arange(1, n_prof + 1)[:, None]
-        x["PerLev"] = (LEV + 0.5)[None, :]
-        x["Meta"] = np.array([[7.0]])
-        x["TempMeta"] = np.array([[3.0]])
-        x["FlagVar"] = np.tile(np.mod(np.arange(n_lev), 3).astype(float), (n_prof, 1))
-        savemat(folder / f"synext_{tag}.mat", x)
-
-        w = dict(s)
-        w["Lon"] = np.tile(np.array([190, -190, 350, -350, 0, 10, 20, 30.0])[:, None],
-                           (1, n_lev))
-        savemat(folder / f"synlon_{tag}.mat", w)
-
-        if day == 0:
-            sampled = {"Alt": alt.T, "Lat": s["Lat"].T, "Lon": s["Lon"].T,
-                       "Time": s["Time"].T, "T": s["Temp"].T,
-                       "Prs": height_to_pressure(alt).T,
-                       "SourceProf": np.tile(np.arange(1, n_prof + 1.0), (n_lev, 1))}
-            savemat(folder / "sampler" / f"sampled_{int(d0)}.mat",
-                    {"Sampled_Data": sampled})
-    return folder
 
 
 def misc(syn, identifier, time_range=D1, **options):
@@ -115,20 +54,15 @@ def n_profiles(ds):
 
 
 def test_linear_temperature_exact_and_nan_above_top(syn):
-    ds = misc(syn, "synlin")
+    ds = grid_limb_sounders(misc(syn, "synlin"))
     temp = ds.temperature.values
     assert temp.shape == (8, HS.size)
     np.testing.assert_array_equal(np.isfinite(temp), EXP_FINITE)
     assert np.max(np.abs(temp[EXP_FINITE] - EXP_TEMP[EXP_FINITE])) < 1e-9
 
 
-def test_output_altitude_is_height_scale(syn):
-    np.testing.assert_array_equal(misc(syn, "synlin").altitude.values,
-                                  np.tile(HS, (8, 1)))
-
-
 def test_position_and_time_constant_within_profiles(syn):
-    ds = misc(syn, "synlin")
+    ds = grid_limb_sounders(misc(syn, "synlin"))
     lat, lon = ds.latitude.values, ds.longitude.values
     assert np.all(np.nanmax(lat, 1) - np.nanmin(lat, 1) == 0)
     assert np.all(np.nanmax(lon, 1) - np.nanmin(lon, 1) < 1e-12)
@@ -137,14 +71,13 @@ def test_position_and_time_constant_within_profiles(syn):
         assert valid.max() - valid.min() <= np.timedelta64(1, "ms")
 
 
-def test_column_height_scale_and_lower_case_name(syn):
+def test_lower_case_instrument_name(syn):
     # identical apart from the 'options' attribute, which records the call as given
     def without_options(ds):
         ds.attrs.pop("options")
         return ds
 
     ds = without_options(misc(syn, "synlin"))
-    assert without_options(misc(syn, "synlin", height_scale=HS[:, None])).identical(ds)
     assert without_options(load_limb_sounders(D1, "misc", misc_path=syn,
                                               misc_identifier="synlin")).identical(ds)
 
@@ -153,7 +86,7 @@ def test_q6_pressure_interpolated_in_log_pressure(syn):
     # Q6 (fixed): pressure is interpolated in log(pressure), so between two
     # levels it is the exponential through them. Tolerance 1e-14 relative:
     # a few roundings in log, the interpolation and exp
-    ds = misc(syn, "synlin")
+    ds = grid_limb_sounders(misc(syn, "synlin"))
     alt = 0.3 * 1 + LEV  # profile 1's original heights
     p = height_to_pressure(alt)
     h = 19.0  # between profile 1's levels at 18.3 and 20.3 km
@@ -164,15 +97,6 @@ def test_q6_pressure_interpolated_in_log_pressure(syn):
     assert got == pytest.approx(log_interp, rel=1e-14)
     linear = (1 - t) * p[j] + t * p[j + 1]
     assert linear > got * (1 + 5e-4)  # the old (linear) value was ~0.1% higher
-
-
-def test_q6_nearest_keeps_pressure_values(syn):
-    # with 'nearest', pressure is not put through log/exp: values are exactly
-    # those of the data
-    ds = misc(syn, "synlin", interp_type="nearest")
-    p = height_to_pressure(0.3 * 1 + LEV)
-    got = ds.pressure.values[0]
-    assert np.all(np.isin(got[np.isfinite(got)], p))
 
 
 # time handling (profile k of each day is at (k - 0.5)/8 of the day)
@@ -225,24 +149,27 @@ def test_source_profile_file_and_names_over_two_days(syn):
 
 
 def test_outliers_nan_in_every_field(syn):
-    ds = misc(syn, "synbad", original_z=True)
-    for name in ("latitude", "longitude", "temperature", "pressure", "altitude"):
+    ds = misc(syn, "synbad")
+    # altitude is kept at removed points (so that the gridder does not
+    # interpolate across them, Q13); every other variable is NaN there
+    for name in ("latitude", "longitude", "temperature", "pressure"):
         v = ds[name].values
         assert np.isnan(v[2, 4]) and np.isnan(v[5, 6]) and np.isnan(v).sum() == 2, name
+    assert np.isfinite(ds.altitude.values).all()
     t = ds.time.values
     assert np.isnat(t[2, 4]) and np.isnat(t[5, 6]) and np.isnat(t).sum() == 2
 
 
 def test_keep_outliers(syn):
-    ds = misc(syn, "synbad", original_z=True, keep_outliers=True)
+    ds = misc(syn, "synbad", keep_outliers=True)
     assert ds.latitude.values[2, 4] == 95 and ds.temperature.values[5, 6] == 50
 
 
-# original heights clipped to a height range
+# native heights clipped to a height range
 
 
-def test_original_z_height_range(syn):
-    ds = misc(syn, "synlin", original_z=True, height_range=(20, 40))
+def test_height_range_clips_native_levels(syn):
+    ds = misc(syn, "synlin", height_range=(20, 40))
     alt_full = 0.3 * np.arange(1, 9)[:, None] + LEV
     alt = ds.altitude.values
     in_range = (alt >= 20) & (alt <= 40)
@@ -262,12 +189,12 @@ def pw(syn, time_range=D1, **options):
 
 
 def test_pw_outlier_in_all_modes(syn):
-    pw_values = pw(syn, original_z=True).temperature_pw.values
+    pw_values = pw(syn).temperature_pw.values
     assert np.all(np.isnan(pw_values[2, 4, :])) and np.isnan(pw_values).sum() == 4
 
 
-def test_pw_original_z_height_range_masks_all_modes(syn):
-    ds = pw(syn, original_z=True, height_range=(20, 40))
+def test_pw_height_range_masks_all_modes(syn):
+    ds = pw(syn, height_range=(20, 40))
     alt = ds.altitude.values
     in_range = (alt >= 20) & (alt <= 40) & np.isfinite(ds.latitude.values)
     for k in range(4):
@@ -276,7 +203,7 @@ def test_pw_original_z_height_range_masks_all_modes(syn):
 
 
 def test_pw_interpolated_exactly(syn):
-    ds = pw(syn, D2)
+    ds = grid_limb_sounders(pw(syn, D2))
     assert ds.temperature_pw.dims == ("profile", "level", "mode")
     assert ds.temperature_pw.shape == (8, HS.size, 4)
     expected = np.tile(HS, (8, 1))[:, :, None] * np.arange(1, 5)
@@ -288,7 +215,7 @@ def test_pw_interpolated_exactly(syn):
 
 
 def test_3d_additional_var_over_two_days(syn):
-    ds = misc(syn, "syn3d", [D1, D2], additional_vars=["Extra3"])
+    ds = grid_limb_sounders(misc(syn, "syn3d", [D1, D2], additional_vars=["Extra3"]))
     extra = ds.Extra3.values
     assert extra.shape == (16, HS.size, 3)
     expected = ds.temperature.values[:, :, None] * np.arange(1, 4)
@@ -297,8 +224,8 @@ def test_3d_additional_var_over_two_days(syn):
 
 
 def test_additional_var_shapes(syn):
-    ds = misc(syn, "synext", [D1, D2], additional_vars=["PerPointT", "PerProf",
-                                                         "PerLev"])
+    ds = grid_limb_sounders(misc(syn, "synext", [D1, D2],
+                                 additional_vars=["PerPointT", "PerProf", "PerLev"]))
     temp = ds.temperature.values
     k = np.tile(np.r_[1:9, 1:9][:, None], (1, HS.size))
     np.testing.assert_array_equal(ds.PerPointT.values, temp)  # transposed in file
@@ -329,15 +256,16 @@ def test_ignore_non_modal_passes_metadata_through(syn):
 
 
 def test_ignore_non_modal_with_pw(syn):
-    ds = pw(syn, D2, additional_vars=["Meta"], ignore_non_modal=True)
+    ds = grid_limb_sounders(pw(syn, D2, additional_vars=["Meta"],
+                               ignore_non_modal=True))
     assert ds.altitude.shape == (8, HS.size)
     np.testing.assert_array_equal(ds.temperature_pw.values,
-                                  pw(syn, D2).temperature_pw.values)
+                                  grid_limb_sounders(pw(syn, D2)).temperature_pw.values)
     assert ds.Meta.values == 7
 
 
 def test_integer_flag_interpolated_with_nearest(syn):
-    ds = misc(syn, "synext", additional_vars=["FlagVar"])
+    ds = grid_limb_sounders(misc(syn, "synext", additional_vars=["FlagVar"]))
     flag = ds.FlagVar.values
     np.testing.assert_array_equal(np.isfinite(flag), np.isfinite(ds.temperature.values))
     alt_k = 0.3 * np.arange(1, 9)[:, None] + LEV
@@ -359,12 +287,13 @@ def test_integer_flag_interpolated_with_nearest(syn):
 
 def test_longitudes_0_360_wrapped_outside_removed(syn):
     # file longitudes 190, -190, 350, -350, 0 ... 30: 0-360 values are wrapped
-    # and kept; below -180 they are bad_geolocation (Q13), on both paths
-    # (original_z followed MATLAB and wrapped them until 2026-11-28)
+    # and kept; below -180 they are bad_geolocation (Q13), native and gridded
     expected = np.array([-170, 170, -10, 10, 0, 10, 20, 30.0])
     bad = np.array([False, True, False, True, False, False, False, False])
-    for options in ({"original_z": True}, {}):
-        ds = misc(syn, "synlon", **options)
+    for gridded in (False, True):
+        ds = misc(syn, "synlon")
+        if gridded:
+            ds = grid_limb_sounders(ds)
         temp, flag = ds.temperature.values, ds.temperature_flag.values
         good = np.isfinite(temp)
         assert not good[bad].any() and good[~bad].any(axis=1).all()
@@ -377,7 +306,8 @@ def test_longitudes_0_360_wrapped_outside_removed(syn):
 
 
 def test_sampler(syn):
-    ds = load_limb_sounders(D1, "Sampler", sample_path=syn / "sampler")
+    ds = grid_limb_sounders(load_limb_sounders(D1, "Sampler",
+                                               sample_path=syn / "sampler"))
     temp = ds.temperature.values
     np.testing.assert_array_equal(np.isfinite(temp), EXP_FINITE)
     assert np.max(np.abs(temp[EXP_FINITE] - EXP_TEMP[EXP_FINITE])) < 1e-9
@@ -408,35 +338,36 @@ def test_no_data_root_needed_with_explicit_paths(syn, monkeypatch, tmp_path):
 
 
 def test_output_format(syn):
-    ds = misc(syn, "synlin", [D1, D2], file_source=True, dx=True)
+    ds = grid_limb_sounders(misc(syn, "synlin", [D1, D2], file_source=True))
     assert ds.temperature.dims == ("profile", "level")
     assert ds.time.dtype == np.dtype("datetime64[us]")
     assert ds.time.values[0, 0] == np.datetime64("2007-01-01T01:30")
     assert ds.temperature.attrs["units"] == "K"
     assert ds.pressure.attrs["units"] == "hPa"
     assert ds.attrs["instrument"] == "Misc"
-    assert np.all(np.isnan(ds.dx.values[0]))
-    # neighbouring profiles: 17.14 degrees of latitude and 45 of longitude apart
-    assert 1000 < np.nanmin(ds.dx.values[1:8]) < 6000
 
 
 # the profile format (data states, origins, attributes); values unchanged by it
 
 
-@pytest.mark.parametrize("options", [
-    {}, {"original_z": True}, {"file_source": True, "dx": True},
-    {"original_z": True, "height_range": (20, 40)}, {"keep_outliers": True},
-    {"lat_range": (-30, 30)},
+@pytest.mark.parametrize("options, gridding", [
+    ({}, {}), ({}, None), ({"file_source": True}, {"dx": True}),
+    ({"height_range": (20, 40)}, None), ({"keep_outliers": True}, {}),
+    ({"lat_range": (-30, 30)}, {}),
 ])
-def test_output_is_valid_profile_format(syn, options):
+def test_output_is_valid_profile_format(syn, options, gridding):
+    # gridding: the options of grid_limb_sounders, or None for native output
+    def result(ds):
+        return ds if gridding is None else grid_limb_sounders(ds, **gridding)
+
     for identifier in ("synlin", "synbad"):
-        validate(misc(syn, identifier, [D1, D2], **options), "profile")
-    validate(pw(syn, original_z=True), "profile")
-    validate(pw(syn, **options), "profile")
+        validate(result(misc(syn, identifier, [D1, D2], **options)), "profile")
+    validate(pw(syn), "profile")
+    validate(result(pw(syn, **options)), "profile")
 
 
 def test_states_of_removed_points(syn):
-    ds = misc(syn, "synbad", original_z=True)
+    ds = misc(syn, "synbad")
     for name in ("temperature", "pressure"):
         flag = ds[f"{name}_flag"].values
         assert states.has_state(flag[2, 4], "bad_geolocation")
@@ -455,19 +386,19 @@ def test_states_of_removed_points(syn):
 
 
 def test_states_kept_with_keep_outliers(syn):
-    ds = misc(syn, "synbad", original_z=True, keep_outliers=True)
+    ds = misc(syn, "synbad", keep_outliers=True)
     assert ds.temperature.values[5, 6] == 50
     assert states.has_state(ds.temperature_flag.values[5, 6], "outside_physical_range")
     assert states.has_state(ds.temperature_flag.values[2, 4], "bad_geolocation")
 
 
 def test_states_of_absent_points(syn):
-    # interpolated: NaN above each profile's top
-    ds = misc(syn, "synlin")
+    # gridded: NaN above each profile's top
+    ds = grid_limb_sounders(misc(syn, "synlin"))
     np.testing.assert_array_equal(
         states.has_state(ds.temperature_flag.values, "no_observation"), ~EXP_FINITE)
-    # original heights clipped to a height range
-    ds = misc(syn, "synlin", original_z=True, height_range=(20, 40))
+    # native heights clipped to a height range
+    ds = misc(syn, "synlin", height_range=(20, 40))
     alt = ds.altitude.values
     outside = ~((alt >= 20) & (alt <= 40))
     np.testing.assert_array_equal(
@@ -478,7 +409,7 @@ def test_states_of_absent_points(syn):
 
 def test_estimated_pressure_marked_per_point(syn):
     # day 1 read from the file, day 2 estimated from height: "mixed", day 2 marked
-    ds = misc(syn, "synpres", [D1, D2])
+    ds = grid_limb_sounders(misc(syn, "synpres", [D1, D2]))
     assert ds.pressure.attrs["origin"] == "mixed"
     day2 = ds.time.values[:, 0] >= np.datetime64(D2)
     derived = states.has_state(ds.pressure_flag.values, "derived")
@@ -486,10 +417,12 @@ def test_estimated_pressure_marked_per_point(syn):
     np.testing.assert_array_equal(derived, finite & day2[:, None])
     assert not derived[~day2].any() and derived[day2].any()
     # by the profiles kept: day 1 only is all read, day 2 only all estimated
-    assert misc(syn, "synpres", D1).pressure.attrs["origin"] == "retrieved"
-    assert misc(syn, "synpres", D2).pressure.attrs["origin"] == "derived"
-    # original heights too
-    ds = misc(syn, "synpres", [D1, D2], original_z=True)
+    assert grid_limb_sounders(misc(syn, "synpres", D1)).pressure.attrs["origin"] == \
+        "retrieved"
+    assert grid_limb_sounders(misc(syn, "synpres", D2)).pressure.attrs["origin"] == \
+        "derived"
+    # native heights too
+    ds = misc(syn, "synpres", [D1, D2])
     np.testing.assert_array_equal(
         states.has_state(ds.pressure_flag.values, "derived"),
         np.isfinite(ds.pressure.values)
@@ -497,19 +430,8 @@ def test_estimated_pressure_marked_per_point(syn):
     validate(ds, "profile")
 
 
-def test_extrapolated_points_flagged(syn):
-    ds = misc(syn, "synlin", extrapolate=True)
-    flag = ds.temperature_flag.values
-    np.testing.assert_array_equal(states.has_state(flag, "extrapolated"), ~EXP_FINITE)
-    assert np.all(np.isfinite(ds.temperature.values))  # values kept (qualified)
-    validate(ds, "profile")
-    # without extrapolate: those points are NaN and no_observation, not extrapolated
-    flag = misc(syn, "synlin").temperature_flag.values
-    assert not states.has_state(flag, "extrapolated").any()
-
-
 def test_pw_states_over_modes(syn):
-    ds = pw(syn, original_z=True)
+    ds = pw(syn)
     flag = ds.temperature_pw_flag.values
     assert ds.temperature_pw_flag.dims == ("profile", "level", "mode")
     assert np.all(states.has_state(flag[2, 4, :], "bad_geolocation"))
@@ -540,8 +462,8 @@ def test_arguments_checked(syn):
         load_limb_sounders(D1, "AIRS")
     with pytest.raises(ValueError, match="Unknown instrument"):
         load_limb_sounders(D1, "SAB")  # no abbreviations
-    with pytest.raises(TypeError, match="original_z"):
-        misc(syn, "synlin", original_z=1)
+    with pytest.raises(TypeError, match="height_scale"):  # (a gridding option)
+        misc(syn, "synlin", height_scale=HS)
     with pytest.raises(TypeError, match="additional_vars"):
         misc(syn, "synlin", additional_vars="Meta")
     with pytest.raises(ValueError, match="time_handling"):
@@ -568,9 +490,9 @@ def _hirdls_or_skip():
 
 def test_hirdls_extras_shapes():
     _hirdls_or_skip()
-    ds = load_limb_sounders(D1, "HIRDLS", lat_range=(-20, 20),
-                            additional_vars=["TemperaturePrecision",
-                                             "OrbitAscendingFlag"])
+    ds = grid_limb_sounders(load_limb_sounders(
+        D1, "HIRDLS", lat_range=(-20, 20),
+        additional_vars=["TemperaturePrecision", "OrbitAscendingFlag"]))
     assert ds.TemperaturePrecision.shape == ds.temperature.shape
     flag = ds.OrbitAscendingFlag.values
     assert flag.shape == ds.temperature.shape
@@ -580,8 +502,7 @@ def test_hirdls_extras_shapes():
 
 def test_hirdls_no_fill_values():
     _hirdls_or_skip()
-    ds = load_limb_sounders(D1, "HIRDLS", original_z=True, keep_outliers=True,
-                            lat_range=(-20, 20),
+    ds = load_limb_sounders(D1, "HIRDLS", keep_outliers=True, lat_range=(-20, 20),
                             additional_vars=["TemperaturePrecision"])
     assert not np.any(ds.temperature.values == -999)
     assert not np.any(ds.TemperaturePrecision.values == -999)
@@ -605,8 +526,9 @@ def _data_or_skip(name):
 ])
 def test_extras_shapes(instrument, date, point_var, profile_var):
     _data_or_skip(instrument)
-    ds = load_limb_sounders(date, instrument, lat_range=(-20, 20),
-                            additional_vars=[point_var, profile_var])
+    ds = grid_limb_sounders(load_limb_sounders(
+        date, instrument, lat_range=(-20, 20),
+        additional_vars=[point_var, profile_var]))
     assert ds[point_var].shape == ds.temperature.shape
     value = ds[profile_var].values
     assert value.shape == ds.temperature.shape
@@ -627,7 +549,7 @@ def test_alomar_file_names_and_year_without_file():
     assert list(ds.original_files.values) == ["2007_V2026-07-27_file4juli.h5"]
     with pytest.warns(UserWarning, match="load_time_height"):
         ds = load_limb_sounders("2022-06-01", "ALOMAR")
-    assert ds.temperature.shape == (0, HS.size)
+    assert grid_limb_sounders(ds).temperature.shape == (0, HS.size)
 
 
 def test_alomar_points_to_time_height_loader(tmp_path):
@@ -643,11 +565,9 @@ def test_q7_alomar_each_day_has_its_own_heights():
     # fixed MATLAB module (MultiInstrumentFunctions e13e247), 2026-11-24.
     _data_or_skip("ALOMAR")
     with pytest.warns(UserWarning, match="load_time_height"):
-        early = load_limb_sounders("2007-01-23", "ALOMAR", original_z=True,
-                                   keep_outliers=True)
+        early = load_limb_sounders("2007-01-23", "ALOMAR", keep_outliers=True)
     with pytest.warns(UserWarning, match="load_time_height"):
-        late = load_limb_sounders("2007-06-01", "ALOMAR", original_z=True,
-                                  keep_outliers=True)
+        late = load_limb_sounders("2007-06-01", "ALOMAR", keep_outliers=True)
     assert early.altitude.values[0, 0] == pytest.approx(5.25, abs=1e-9)
     assert late.altitude.values[0, 0] == pytest.approx(5.10, abs=1e-9)
     assert np.isfinite(late.altitude.values[0]).sum() == 766
@@ -660,10 +580,10 @@ def test_airs_and_iasi_point_to_nadir_loader():
 
 
 def test_verbose_prints(syn, capsys):
-    misc(syn, "synlin", verbose=True)
+    ds = misc(syn, "synlin", verbose=True)
     out = capsys.readouterr().out
     assert "Loading data" in out
-    assert "------> Temp (" in out  # one line per variable interpolated
+    grid_limb_sounders(ds)
     misc(syn, "synlin")
     assert capsys.readouterr().out == ""
 
@@ -671,7 +591,7 @@ def test_verbose_prints(syn, capsys):
 def test_no_warnings_in_normal_use(syn):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        misc(syn, "synlin", [D1, D2], file_source=True, dx=True)
+        grid_limb_sounders(misc(syn, "synlin", [D1, D2], file_source=True), dx=True)
 
 
 # which file is used when several match a day (Q8), and the output's record
@@ -743,7 +663,7 @@ def test_q8_mls_newest_version_used_and_recorded(tmp_path):
     _write_mls(tmp_path / "2026" / new, 230.0)
     with pytest.warns(UserWarning, match="more than one matching MLS file"):
         ds = load_limb_sounders("2026-01-01", "MLS", file_path=tmp_path,
-                                original_z=True, mls_height="pressure")
+                                mls_height="pressure")
     assert np.all(ds.temperature.values == 230)  # exact: copied, not computed
     assert ds.attrs["files_read"] == new
     assert ds.attrs["multiple_matches"] == f"2026-01-01: {old}, {new} -> used {new}"
@@ -763,13 +683,14 @@ def test_attributes_record_the_load(syn):
     options = json.loads(ds.attrs["options"])
     assert options["time_range"] == [D1, "2007-01-03"]
     assert options["instrument"] == "Misc"
-    assert options["height_range"] == [0, "inf"]
+    assert options["height_range"] is None  # (default: every native level)
     assert options["lat_range"] == [-90, 90]
-    assert options["original_z"] is False and options["height_scale"] is None
+    assert options["keep_outliers"] is False
+    assert "original_z" not in options and "height_scale" not in options
+    assert "gridding" not in ds.attrs and "heights" not in ds.attrs  # native
     # per variable: where it came from in the file, and how it was obtained
     assert ds.temperature.attrs["source_variable"] == "Temp"
     assert "estimated from height" in ds.pressure.attrs["comment"]  # no Pres in file
-    assert ds.altitude.attrs["comment"].startswith("the height scale")
     assert "comment" not in ds.temperature.attrs
 
 
@@ -818,7 +739,7 @@ def test_sofie_time_ut_is_hours():
     hours = read_netcdf(path, ["Time_UT"])["Time_UT"]
     finite = hours[np.isfinite(hours)]
     assert finite.size > 10 and finite.min() >= 0 and finite.max() < 24
-    ds = load_limb_sounders(day, "SOFIE", original_z=True, keep_outliers=True)
+    ds = load_limb_sounders(day, "SOFIE", keep_outliers=True)
     times = ds.time.values[~np.isnat(ds.time.values)]
     assert times.min() >= np.datetime64(day)
     assert times.max() < np.datetime64(day) + np.timedelta64(1, "D")
@@ -840,7 +761,7 @@ def test_q22_sofie_last_event_on_the_day_of_its_date_field():
     assert np.all(file["Date"][:-1] == 2007156) and file["Date"][-1] == 2007157
     last = np.datetime64("2007-06-06") + np.timedelta64(
         round(file["Time_UT"][-1] * 3600e3), "ms")
-    kwargs = {"original_z": True, "keep_outliers": True, "date_warning": False}
+    kwargs = {"keep_outliers": True, "date_warning": False}
     before = load_limb_sounders("2007-06-05", "SOFIE", **kwargs)
     after = load_limb_sounders("2007-06-06", "SOFIE", **kwargs)
     assert before.sizes["profile"] == file["Date"].size - 1  # (the last is not here)
