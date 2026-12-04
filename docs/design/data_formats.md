@@ -299,8 +299,9 @@ Radiosonde trajectories convert to profiles on a regular height grid
 
 States: `no_observation` (padding, and before or after a variable's
 values), `missing`, `outside_physical_range`, `instrument_flag` (the
-provider's flags, per variable) and `bad_geolocation`. Values are removed
-per variable (§6.3). `origin` is "measured".
+provider's flags, per variable) and `bad_geolocation` (latitude and
+longitude NaN there, also with `keep_outliers`). Values are removed per
+variable (§6.3). `origin` is "measured".
 
 - DWD radiosondes (`"DWDsondes"`, product "sounding"): altitude is
   geopotential height; `reference_time` (the nominal synoptic time) is
@@ -349,7 +350,7 @@ name; `detrend` replaces it only with `overwrite=True`. Details:
 | `characterisation` | `"AIRS-3D-placeholder/0"` | id and version of the instrument's characterisation package (CP). *Agreed:* placeholders, `<INSTRUMENT>-<PRODUCT>-placeholder/0`, until the CP work sets the naming; the validator accepts them, and changing them later is compatible |
 | `data` | `"raw"` / `"preprocessed"` / `"planetary-wave-filtered"` / `"sampled"` | "preprocessed" when the files were altered before loading (values interpolated, rounded ...); "sampled" for a model sampled as the instrument (with an attribute `sampled_from` naming it) |
 | `preprocessing` | `"daily files merged from ... granule files: temperatures rounded to whole kelvin"` | what was done to the files before loading; `""` for the provider's data as distributed. Written by every loader; not required by `validate` |
-| `gridding` | JSON: `{"gridder": "grid_limb_sounders", "version": 1, "settings": {...}, "native": {"geolocation_sha256": "...", "shape": [...]}}` | gridded data only; written by the four gridders, absent from loader output. `settings` holds every setting resolved to its values (the height grid, a swath's cross-track axis and spacings, the gap fill); `native` holds a hash of the native latitude, longitude, time (and altitude) and the shape. `like=` reuses `settings` and refuses data with another hash. Required by `detrend`, and by `to_profiles` for swaths. Replaces the attributes `grid` and `heights` (removed 2026-12-04) |
+| `gridding` | JSON: `{"gridder": "grid_limb_sounders", "version": 1, "settings": {...}, "native": {"geolocation_sha256": "...", "shape": [...]}}` | gridded data only; written by the four gridders, and by `to_profiles` for radiosonde trajectories (gridder `"to_profiles"`: each ascent on a regular height grid), absent from loader output. `settings` holds every setting resolved to its values (the height grid, a swath's cross-track axis and spacings, the gap fill); `native` holds a hash of the native latitude, longitude, time (and altitude) and the shape. `like=` reuses `settings` and refuses data with another hash, or a record of another version. Required by `detrend`, and by `to_profiles` for swaths. Replaces the attributes `grid` and `heights` (removed 2026-12-04) |
 | `time_range` | ISO times | as expanded by `time_handling` |
 | `availability` | `"satellite_latitude: not_in_files; view_zenith_angle: not_in_files"` | every optional variable of the format that is not in the Dataset, and why (§6.1) |
 | `source`, `atmosgw_curate_version`, `options` | | as limb |

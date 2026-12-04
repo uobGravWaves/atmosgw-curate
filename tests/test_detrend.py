@@ -110,11 +110,12 @@ def _profile_attrs(ds, uncertainties):
 
 def gridded_series():
     """A time-height series (4 rows, two at the same time) with wave profiles
-    on Z, through grid_time_height (3 merged rows on a 300 s axis of 4)."""
+    on Z, through grid_time_height (3 merged rows on a 300 s axis of 4; the
+    step given: the default, the median of the steps 300 and 600 s, is 450 s)."""
     th = example_time_height(n_time=4, n_level=Z.size)
     th = th.assign_coords(altitude=(("level",), Z, {"units": "km"}))
     th["temperature"].values[1:] = wave_profiles(3)
-    return grid_time_height(th)
+    return grid_time_height(th, time_step=300)
 
 
 def example_3d_swath(temperature, altitude=None, segment=None):

@@ -1,12 +1,15 @@
 """grid_limb_sounders: the gridding record, like=, refusals and warnings, and
 the gridding options (height_scale, height_range, interp_type, extrapolate,
-dx).
+dx); positions as coordinates; the public path (load, then grid) equal to
+the private composition (_load_limb_arrays, then _grid_arrays) with bad
+points, a_priori_dominated, "mixed" pressure and SABER line of sight.
 
-Synthetic Misc files, so every test runs in CI. Tolerances: exact, unless
-stated (the gridder is called twice on the same inputs, or on inputs that
-differ only where stated).
+Synthetic Misc, MLS and SABER files, so every test runs in CI. Tolerances:
+exact, unless stated (the gridder is called twice on the same inputs, or on
+inputs that differ only where stated).
 """
 
+import inspect
 import json
 import warnings
 
@@ -14,12 +17,17 @@ import numpy as np
 import pytest
 import xarray as xr
 from scipy.io import loadmat, savemat
+from test_limb_selection import _mls
+from test_saber_los import _synthetic_orbit
 
 from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.data import states, validate
 from atmosgw.curate.grid import grid_limb_sounders
-from atmosgw.curate.matlab_time import datenum
+from atmosgw.curate.grid.limb import _grid_arrays, _resolve
+from atmosgw.curate.matlab_time import datenum, datenum_to_datetime
 from atmosgw.curate.obs import load_limb_sounders
+from atmosgw.curate.obs.limb import INSTRUMENTS, _load_limb_arrays
+from atmosgw.curate.profiles import OUTPUT_NAMES, state_flags
 
 LEVELS = np.arange(16.0, 41.0, 2.0)  # km
 
@@ -114,6 +122,26 @@ def test_like_needs_a_gridded_dataset(tmp_path):
     with pytest.raises(ValueError, match="needs a Dataset gridded by "
                                          "grid_limb_sounders; this one is not gridded"):
         grid_limb_sounders(obs, like=obs)
+
+
+def test_like_refuses_an_unknown_record_version(tmp_path):
+    obs = _native(tmp_path)
+    obs_g = grid_limb_sounders(obs)
+    record = json.loads(obs_g.attrs["gridding"])
+    record["version"] = 2
+    future = obs_g.copy()
+    future.attrs["gridding"] = json.dumps(record)
+    with pytest.raises(ValueError, match="version 1; this one is version 2"):
+        grid_limb_sounders(obs, like=future)
+
+
+def test_positions_as_coordinates(tmp_path):
+    obs = _native(tmp_path)
+    want = grid_limb_sounders(obs)
+    got = grid_limb_sounders(obs.set_coords(["latitude", "longitude", "time"]))
+    for name in ("temperature", "latitude", "longitude", "time", "temperature_flag"):
+        np.testing.assert_array_equal(got[name].values, want[name].values)
+    assert "latitude" in got.coords
 
 
 def test_like_after_netcdf(tmp_path):
@@ -321,3 +349,94 @@ def test_q13_whole_number_extras_are_nan_where_the_temperature_is(tmp_path, writ
     t, f = ds.temperature.values, ds["Flag"].values
     assert np.isnan(t).any()
     assert np.all(np.isnan(f[np.isnan(t)]))
+
+
+# the public path (load_limb_sounders, then grid_limb_sounders) against the
+# private composition the MATLAB tests use (_load_limb_arrays, then
+# _grid_arrays). Tolerances (docs/design/gridding.md section 8): time 1 ms
+# (the loader rounds native times to the millisecond), longitude 1e-9 degree
+# (wrapped in the native output, unwrapped again); everything else exact.
+
+LOADER_DEFAULTS = {k: p.default for k, p in inspect.signature(load_limb_sounders)
+                   .parameters.items() if p.default is not inspect.Parameter.empty}
+MATLAB_NAMES = {out: name for name, out in OUTPUT_NAMES.items()}
+
+
+def _public_and_private(time_range, instrument, load, grid):
+    public = grid_limb_sounders(load_limb_sounders(time_range, instrument, **load),
+                                **grid)
+    data, settings = _load_limb_arrays(time_range, instrument,
+                                       **{**LOADER_DEFAULTS, **load})
+    per_profile = INSTRUMENTS[settings["instrument_name"]].get("per_profile", ())
+    got, masks = _grid_arrays(data, settings["state_masks"], _resolve(grid),
+                              settings["keep_outliers"], per_profile)
+    return public, got, masks
+
+
+def _assert_public_is_private(public, got, masks, main="temperature"):
+    compared = []
+    for name, var in public.variables.items():
+        if var.dims[:2] != ("profile", "level") or name.endswith("_flag"):
+            continue
+        value = got[MATLAB_NAMES.get(name, name)]
+        if name == "time":
+            want = datenum_to_datetime(value, "ms")
+            np.testing.assert_array_equal(np.isnat(var.values), np.isnat(want))
+            both = ~np.isnat(want)
+            assert np.all(np.abs(var.values[both] - want[both])
+                          <= np.timedelta64(1, "ms"))
+        elif name == "longitude":
+            np.testing.assert_allclose(var.values, value, rtol=0, atol=1e-9)
+        else:
+            np.testing.assert_array_equal(var.values, value, err_msg=name)
+        compared.append(name)
+    flag = state_flags(got[MATLAB_NAMES.get(main, main)], np.shape(got["Lat"]), masks)
+    np.testing.assert_array_equal(public[f"{main}_flag"].values, flag)
+    if "PresEstimated" in got:  # (pressure of "mixed" origin: its derived points)
+        estimated = (got["PresEstimated"] > 0.5) & np.isfinite(got["Pres"])
+        np.testing.assert_array_equal(
+            states.has_state(public.pressure_flag.values, "derived"), estimated)
+    return compared
+
+
+@pytest.mark.parametrize("keep_outliers", [False, True])
+def test_public_path_is_the_private_composition_bad_points(syn, keep_outliers):
+    # synbad: a latitude of 95 and a temperature of 50 K
+    public, got, masks = _public_and_private(
+        "2007-01-01", "Misc", {"misc_path": syn, "misc_identifier": "synbad",
+                               "keep_outliers": keep_outliers}, {})
+    assert states.has_state(public.temperature_flag.values, "bad_geolocation").any()
+    assert states.has_state(public.temperature_flag.values,
+                            "outside_physical_range").any()
+    assert "temperature" in _assert_public_is_private(public, got, masks)
+
+
+def test_public_path_is_the_private_composition_mixed_pressure(syn):
+    # synpres: pressure in the first day's file, estimated from height in the second
+    public, got, masks = _public_and_private(
+        ["2007-01-01", "2007-01-02"], "Misc",
+        {"misc_path": syn, "misc_identifier": "synpres"}, {"interp_type": "pchip"})
+    assert public.pressure.attrs["origin"] == "mixed"
+    assert "pressure" in _assert_public_is_private(public, got, masks)
+
+
+def test_public_path_is_the_private_composition_a_priori(tmp_path):
+    precision = np.ones((3, 7), np.float32)
+    precision[0, 4] = -1.0  # (a_priori_dominated, kept)
+    _mls(tmp_path, status=(0, 1, 0), precision=precision)  # (profile 1 removed)
+    public, got, masks = _public_and_private(
+        "2026-01-01", "MLS", {"file_path": tmp_path, "mls_height": "pressure"},
+        {"height_scale": np.arange(0.0, 80.0, 2.0)})
+    assert states.has_state(public.temperature_flag.values, "a_priori_dominated").any()
+    assert states.has_state(public.temperature_flag.values, "instrument_flag").any()
+    _assert_public_is_private(public, got, masks)
+
+
+def test_public_path_is_the_private_composition_saber_los(tmp_path):
+    _synthetic_orbit(tmp_path, np.arange(0.0, 7200.0, 60.0), 1)
+    public, got, masks = _public_and_private(
+        "2007-01-01", "SABER", {"saber_files": "orbit", "saber_los": True,
+                                "file_path": tmp_path, "keep_outliers": True},
+        {"height_scale": np.arange(30.0, 40.5, 1.0)})
+    compared = _assert_public_is_private(public, got, masks)
+    assert {"line_of_sight_azimuth", "yaw_mode"} <= set(compared)

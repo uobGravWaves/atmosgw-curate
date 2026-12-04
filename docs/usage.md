@@ -534,6 +534,11 @@ import json
 json.loads(obs_g.attrs["gridding"])["settings"]["interp_type"]    # "linear"
 ```
 
+A native file saved with `to_netcdf(pack=True)` no longer matches `like=`'s
+exact geolocation hash where its positions or heights were rounded by the
+packing (see Saving), so `like=` refuses it: save native data unpacked if
+they will be gridded with `like=`.
+
 ## `grid_limb_sounders`
 
 Interpolates each profile in height to one scale: the arithmetic of the
@@ -575,7 +580,13 @@ vertical grid.
   (horizontal only).
 - `height_scale` (3-D: default a 3 km grid from the lowest native level;
   give the native `altitude` to keep the native levels), `height_range`
-  (default (0, inf); clips the grid and warns, as for limb).
+  (default (0, inf); clips the grid and warns, as for limb). The default
+  grid is anchored on the lowest level of the input, so a loader
+  `height_range` moves it: native levels 0.5 km and every 1.3 km to 19.7 km,
+  then 20 km and every 2.7 km, give 20, 23, 26, ... km with the loader's
+  `height_range=(20, 60)`, but 21.5, 24.5, ... km (as before the split)
+  with the gridder's. AIRS's levels (every 3 km below 60 km) give the same
+  grid both ways. Put a vertical range on the gridder.
 - `fill_gaps` and `fill_max_scans`, below.
 - `dx`, `dy`: also return the distance (km) to the previous along-track row
   and to the previous cross-track point.
@@ -632,10 +643,16 @@ Their defaults and rules may change. `load_time_height` and
   time stamp, and ALOMAR's pairs (two rows 0.5-25 s apart every 5 minutes),
   fall in one bin, so every value counts once; an empty bin is NaN
   (`no_observation`), so separate sessions are never bridged. The default
-  `time_step` is the most common step between acquisitions, rows closer than
+  `time_step` is the median step between acquisitions, rows closer than
   a tenth of the upper quartile of the native steps counting as one (ALOMAR:
-  300 s). Heights are kept if they lie on one regular lattice (ALOMAR:
-  0.15 km; found from the data, else `height_scale` is required).
+  300 s on 2007-06-04 and 2007-07-02, 299.5 s on 2007-01-23). Heights are
+  kept if they lie on one regular lattice (ALOMAR: 0.15 km; found from the
+  data, else `height_scale` is required). Whole-number extras (flags,
+  counts) are not averaged: they take the value of the row nearest the bin
+  centre. Native times must be valid (NaT is refused). Known limitation:
+  ALOMAR's two streams start at different heights and differ by 3-13 K, so
+  their average has a step at the height where the higher-starting stream
+  begins (how to combine them is still to be decided).
 - `grid_trajectories(ds, axis=, spacing=, dx=, like=)`: each flight on its own
   regular axis, `"distance"` along the flight (default for aircraft) or
   `"time"`, which keep the whole flight (samples sharing an axis value, such
@@ -644,9 +661,11 @@ Their defaults and rules may change. `load_time_height` and
   part of a flight (on it an aircraft keeps only its climb). `spacing`
   defaults to the median native step. NaN outside each flight; nothing is
   extrapolated. Flights stay rows; `sample` becomes the regular axis.
+  Positions marked `bad_geolocation`, or out of range, are not used (the
+  loader already sets them NaN; this guards sampled or hand-made inputs).
 
 ```python
-th = grid_time_height(load_time_height("2007-01-23", "ALOMAR"))   # 300 s bins
+th = grid_time_height(load_time_height("2007-06-04", "ALOMAR"))   # 300 s bins
 sondes = grid_trajectories(load_trajectories("2010-01-15", "DWDsondes"))
 ```
 

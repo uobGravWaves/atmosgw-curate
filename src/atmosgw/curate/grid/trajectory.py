@@ -47,17 +47,26 @@ in ``data.to_profiles`` (height can only be an axis while it increases). It
 is the only axis that drops part of a flight: on it an aircraft keeps only
 its climb.
 
+Bad positions: a sample's latitude and longitude are not used where the
+loader marked it ``bad_geolocation`` (in any variable's flag), or where
+they are out of range (latitude beyond +-90, longitude outside -180..360)
+or not finite: there they count as NaN, so the distance axis skips the
+sample and the grid points it would carry weight in have no position.
+(``load_trajectories`` already writes NaN positions at ``bad_geolocation``
+samples; the rule guards sampled or hand-made inputs.)
+
 **Output**: an ``xarray.Dataset`` in the trajectory format, dimensions
 ``flight`` (as the input) and ``sample`` (the regular axis):
 
 - ``sample`` (coordinate): the axis, ``k * spacing`` for every whole number
   k between the lowest and the highest usable value of any flight;
 - every (flight, sample) variable of the input interpolated to the axis
-  (see Science), in its own type: ``latitude``, ``longitude`` (in [-180,
-  180]), ``time`` (``datetime64[us]``, to the microsecond), ``altitude``
-  (on the "altitude" axis: the axis itself), the data variables with their
-  flags, ``additional_vars``; NaN (NaT) outside each flight's usable
-  samples: nothing is extrapolated;
+  (see Science), a floating one in its own type, any other as float64 (NaN
+  where there is no value): ``latitude``, ``longitude`` (in [-180, 180]),
+  ``time`` (``datetime64[us]``, to the microsecond), ``altitude`` (on the
+  "altitude" axis: the axis itself), the data variables with their flags,
+  ``additional_vars``; NaN (NaT) outside each flight's usable samples:
+  nothing is extrapolated;
 - ``dx`` (with ``dx``), km;
 - per-flight variables and the ``file`` variables: unchanged.
 
@@ -66,7 +75,8 @@ weight in it (of samples sharing an axis value, those with a value, or all
 where none has one). Points removed as bad by the loader are NaN, so a grid value
 interpolated from one is NaN, with its state. Every other NaN is
 ``missing`` between a flight's first and last value of that variable,
-``no_observation`` outside (so beyond the flight).
+``no_observation`` outside (so beyond the flight); a value has at most one
+of the two, and neither with a state of a point removed as bad.
 
 Attributes: those of the input (``options`` stays the loader's call), with
 ``state_counts`` recounted, and ``gridding`` (JSON): ``{"gridder":
@@ -78,19 +88,21 @@ microseconds) and altitude.
 Science
 -------
 Samples sharing a value along the axis are first averaged, variable by
-variable (NaN ignored; one value kept exactly; whole-number
-``additional_vars`` too), their states ORed over those with a value, so
-every usable sample contributes. Then linear interpolation along the axis
-between the two (averaged) samples either side of each grid point; not
-across a missing value (NaN if either sample that carries weight is NaN); a
-grid point on a sample takes its values (pressure to rounding: through log
-and exp). Pressure in log(pressure) [R3]; longitudes unwrapped along the
-flight, so a flight crossing the dateline interpolates correctly, and
-wrapped back (MATLAB ``wrapToPi`` rules); ``additional_vars`` of whole
-numbers (flags, counts) take the nearer sample's value. Limitation (as
-``data.to_profiles``): interpolating to a grid coarser than the samples
-neither averages nor filters them, so structure finer than the grid is
-aliased onto it.
+variable (NaN ignored; one value kept exactly), their states ORed over
+those with a value, so every usable sample contributes; ``additional_vars``
+of whole numbers (flags, counts) are not averaged but take the value of the
+first such sample (in path order) with a value. Then linear interpolation
+along the axis between the two (averaged) samples either side of each grid
+point; not across a missing value (NaN if either sample that carries weight
+is NaN); a grid point on a sample takes its values (pressure and longitude
+to rounding: through log and exp, and through radians). Pressure in
+log(pressure) [R3]; longitudes unwrapped along the flight, so a flight
+crossing the dateline interpolates correctly, and wrapped back
+(``matlab_compat.unwrap_rows`` and ``wrap_to_pi``, in radians, as
+``grid_limb_sounders``); ``additional_vars`` of whole numbers take the
+nearer sample's value. Limitation (as ``data.to_profiles``): interpolating
+to a grid coarser than the samples neither averages nor filters them, so
+structure finer than the grid is aliased onto it.
 
 Origin
 ------
@@ -100,10 +112,11 @@ follow ``data.to_profiles`` (radiosondes to profiles).
 Validation
 ----------
 ``tests/test_grid_trajectories.py``: synthetic sonde and aircraft flights
-with known answers, stationary samples averaged on the distance axis, the
-altitude axis ascent only, NaN outside each flight, states, ``dx``,
-``like=``; real DWDsondes (2020-01-02), IAGOS (2019-03-18) and FAAM
-(2025-07-09) files where present.
+with known answers, stationary samples averaged on the distance axis
+(whole-number extras by nearest), the altitude axis ascent only, NaN outside
+each flight, bad positions not used, states (one coverage state per value),
+integer variables as float64, ``dx``, ``like=``; real DWDsondes
+(2020-01-02), IAGOS (2019-03-18) and FAAM (2025-07-09) files where present.
 
 Status
 ------
@@ -121,6 +134,8 @@ Change log
 ----------
 2026/12/04 [Claude] initial version (preliminary)
 2026/12/04 [Claude] distance and time keep every sample: shared axis values averaged
+2026/12/04 [Claude] review: bad positions not used; one coverage state; extras by
+  nearest; integers as float64; matlab_compat unwrap and wrap
 
 """
 
@@ -136,13 +151,15 @@ from atmosgw.curate.grid._common import (
     flags_on_grid,
     gridding_attr,
     gridding_settings,
+    in_own_type,
     increasing,
     interpolate_values,
     interpolation_kind,
     linear_plan,
     native_record,
+    nearest_extras,
 )
-from atmosgw.curate.matlab_compat import wrap_to_pi
+from atmosgw.curate.matlab_compat import unwrap_rows, wrap_to_pi
 from atmosgw.curate.obs._common import check_flags
 
 _NAME = "grid_trajectories"
@@ -169,32 +186,33 @@ def grid_trajectories(ds, *, axis=None, spacing=None, dx=None, like=None):
     given = gridding_settings(_NAME, {"axis": axis, "spacing": spacing, "dx": dx},
                               like, native)
     name = _axis(given.get("axis"), ds.attrs.get("product"))
-    x = _abscissa(ds, name)
+    data, flags, nearest = _from_dataset(ds)
+    x = _abscissa(ds, name, data["latitude"], data["longitude"])
     settings = _resolve(given, name, x)
-    data, flags, extra = _from_dataset(ds)
     grid, data, flags = _grid_arrays(x, _microseconds(ds["start_time"].values), data,
-                                     flags, extra, settings)
+                                     flags, nearest, settings)
     return _to_dataset(ds, grid, data, flags, settings, native)
 
 
-def _grid_arrays(x, start, data, flags, extra, settings):
+def _grid_arrays(x, start, data, flags, nearest, settings):
     """
     (axis, data, flags) on the regular axis (module docstring, Science).
 
     x: [flight x sample] values along the axis (_abscissa); start: each
     flight's start_time, microseconds since 1970; data: {name: [flight x
-    sample] float64} (time as microseconds since 1970); flags: {name: flag}
-    of the data variables; extra: names of the data entries that are extras;
-    settings: as _resolve returns. The returned flags are final
-    (flags_on_grid); with settings["dx"], data has "dx".
+    sample] float64} (time as microseconds since 1970; positions NaN where
+    not usable); flags: {name: flag} of the data variables; nearest: names
+    of the whole-number extras (nearest_extras); settings: as _resolve
+    returns. The returned flags are final (flags_on_grid); with
+    settings["dx"], data has "dx".
     """
     usable = _usable(x, settings["axis"])
     grid = _axis_values(x[usable], settings["spacing"])
     shape = (x.shape[0], grid.size)
-    kinds = {name: interpolation_kind(name, value, name in extra)
-             for name, value in data.items()}
-    if "longitude" in data:  # (unwrapped along each flight, wrapped back below)
-        data["longitude"] = _unwrap(data["longitude"], usable)
+    kinds = {name: interpolation_kind(name, nearest) for name in data}
+    if "longitude" in data:  # (radians, unwrapped along each flight; wrapped below)
+        data["longitude"] = unwrap_rows(np.deg2rad(np.where(usable, data["longitude"],
+                                                            np.nan)))
     new = {name: np.full(shape, np.nan) for name in data}
     carried = {name: np.zeros(shape, dtype=states.FLAG_DTYPE) for name in flags}
     for k in range(x.shape[0]):  # (samples sharing an axis value averaged first)
@@ -203,7 +221,7 @@ def _grid_arrays(x, start, data, flags, extra, settings):
                                       for name, value in data.items()},
                                      {name: flag[k, usable[k]]
                                       for name, flag in flags.items()},
-                                     group, axis_values.size)
+                                     group, axis_values.size, nearest)
         plan = linear_plan(axis_values, grid)
         for name, value in means.items():
             new[name][k] = interpolate_values(value, plan, kinds[name])
@@ -216,7 +234,7 @@ def _grid_arrays(x, start, data, flags, extra, settings):
         new["time"] = np.where(np.isfinite(new["time"]), start[:, None] + 1e6 * grid,
                                np.nan)
     if "longitude" in new:
-        new["longitude"] = _wrap(new["longitude"])
+        new["longitude"] = np.rad2deg(wrap_to_pi(new["longitude"]))
     out_flags = {name: flags_on_grid(new[name], flag) for name, flag in carried.items()}
     if settings["dx"]:
         new["dx"] = distance_to_previous(new["latitude"], new["longitude"], 1)
@@ -240,16 +258,15 @@ def _axis(axis, product):
     return axis
 
 
-def _abscissa(ds, axis):
+def _abscissa(ds, axis, lat, lon):
     """[flight x sample] float64: each sample's value along the axis (km, or
-    s since the flight's start_time); NaN where it has none."""
+    s since the flight's start_time); NaN where it has none. lat, lon: the
+    positions used (NaN where not usable, _from_dataset)."""
     if axis == "altitude":
         return np.asarray(ds["altitude"].values, dtype=np.float64)
     if axis == "time":
         offset = ds["time"].values - ds["start_time"].values[:, None]
         return np.where(np.isnat(offset), np.nan, offset / np.timedelta64(1, "s"))
-    lat = np.asarray(ds["latitude"].values, dtype=np.float64)
-    lon = np.asarray(ds["longitude"].values, dtype=np.float64)
     out = np.full(lat.shape, np.nan)
     for k in range(lat.shape[0]):  # distance from the first position, along the path
         valid = np.flatnonzero(np.isfinite(lat[k]) & np.isfinite(lon[k]))
@@ -295,8 +312,9 @@ def _axis_values(usable_values, spacing):
 
 def _from_dataset(ds):
     """({name: [flight x sample] float64} of every (flight, sample) variable but
-    the flags (time: microseconds since 1970), {name: flag} of the data
-    variables, the extras' names)."""
+    the flags (time: microseconds since 1970; latitude and longitude NaN at
+    bad positions, module docstring), {name: flag} of the data variables,
+    the names of the whole-number extras, nearest_extras)."""
     data, flags = {}, {}
     for name, var in ds.variables.items():
         if var.dims == _FS and not name.endswith("_flag"):
@@ -305,36 +323,21 @@ def _from_dataset(ds):
     for name in data:
         if f"{name}_flag" in ds:
             flags[name] = np.asarray(ds[f"{name}_flag"].values, dtype=states.FLAG_DTYPE)
-    extra = {name for name in data if name not in flags and name not in _GEOLOCATION
-             and not name.endswith("_uncertainty")}
-    return data, flags, extra
+    lat, lon = data["latitude"], data["longitude"]
+    with np.errstate(invalid="ignore"):
+        bad = (~(np.isfinite(lat) & np.isfinite(lon)) | (np.abs(lat) > 90)
+               | (lon < -180) | (lon > 360))
+    for flag in flags.values():
+        bad |= states.has_state(flag, "bad_geolocation")
+    data["latitude"], data["longitude"] = (np.where(bad, np.nan, lat),
+                                           np.where(bad, np.nan, lon))
+    return data, flags, nearest_extras(data, flags, skip=_GEOLOCATION)
 
 
 def _microseconds(times):
     """datetime64 times as float microseconds since 1970 (NaN for NaT)."""
     times = np.asarray(times).astype("datetime64[us]")
     return np.where(np.isnat(times), np.nan, times.view(np.int64).astype(np.float64))
-
-
-def _unwrap(lon, usable):
-    """Longitudes (degrees) unwrapped along each flight's usable samples
-    (finite values; others unchanged)."""
-    lon = lon.copy()
-    for k in range(lon.shape[0]):
-        index = np.flatnonzero(usable[k] & np.isfinite(lon[k]))
-        if index.size > 1:
-            lon[k, index] = np.unwrap(lon[k, index], period=360.0)
-    return lon
-
-
-def _wrap(lon):
-    """Longitudes outside [-180, 180] wrapped back (MATLAB wrapToPi rules);
-    those inside unchanged, bit for bit."""
-    with np.errstate(invalid="ignore"):
-        outside = (lon < -180) | (lon > 180)
-    lon = lon.copy()
-    lon[outside] = np.rad2deg(wrap_to_pi(np.deg2rad(lon[outside])))
-    return lon
 
 
 def _to_dataset(ds, grid, data, flags, settings, native):
@@ -355,7 +358,7 @@ def _to_dataset(ds, grid, data, flags, settings, native):
                 "datetime64[us]")
             target[name] = (_FS, time, dict(var.attrs))
         else:
-            target[name] = (_FS, data[name].astype(var.dtype), dict(var.attrs))
+            target[name] = (_FS, in_own_type(data[name], var.dtype), dict(var.attrs))
     coords["sample"] = (("sample",), grid, dict(_AXIS_ATTRS[settings["axis"]]))
     if settings["dx"]:
         variables["dx"] = (_FS, data["dx"], dict(_DX_ATTRS))

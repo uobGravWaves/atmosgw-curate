@@ -181,15 +181,21 @@ the "can this scan be placed" test are computed from the native Dataset
    rows 0.5-25 s apart every 5 minutes, two concurrent streams starting at
    different heights and differing by 3-13 K; probably two beams,
    UNVERIFIED), which the earlier linear interpolation half lost (about
-   60 % of values on 2007-07-02). Uncertainties are averaged as values.
-2. Default `time_step` from the data: the most common step between
+   60 % of values on 2007-07-02). Uncertainties are averaged as values;
+   whole-number extras (flags, counts) take the value of the row nearest
+   the bin centre, as the other gridders take them by nearest.
+2. Default `time_step` from the data: the median step between
    acquisitions, rows less than a tenth of the upper quartile of the steps
    between distinct times apart being one acquisition (timed by its first
-   row). ALOMAR: 300 s; regular unpaired data keep their own step. The
-   maintainer's rule named the median step; the upper quartile is used
-   because in a series of pairs half the steps are within pairs, so the
-   median can be one of those (2007-01-23: median 111 s, pairs up to 25 s
-   apart).
+   row). ALOMAR: 300 s on 2007-06-04 and 2007-07-02, 299.5 s on 2007-01-23
+   (15 acquisitions; the 7th and 8th of its 14 sorted steps are 299.5 s);
+   regular unpaired data keep their own step. Rows are joined by the upper
+   quartile, not the median, because in a series of pairs half the steps
+   are within pairs, so the median of all steps can be one of those
+   (2007-01-23: median 111 s, pairs up to 25 s apart). Acquisitions are
+   spaced by the median (the maintainer's rule; review of 2026-12-04), not
+   the most common exact step, which under timing jitter is biased low
+   (300 s +- 2 s gave 296.7 s).
 3. Heights: kept if the data's heights already lie on one regular lattice
    (ALOMAR: 0.15 km), taken from the data, not hard-coded; otherwise an
    error asking for `height_scale`.
@@ -210,6 +216,9 @@ axis value (a stationary aircraft, a repeated time stamp) are averaged,
 states ORed, not dropped. "altitude" keeps its ascent-only rule (height
 can only be an axis while it increases): it is the only axis that drops
 part of a flight, and it is the radiosondes' default, not the aircraft's.
+Positions marked `bad_geolocation` (or out of range) are not used by the
+gridder (review of 2026-12-04); the loader sets them NaN, so the rule
+guards sampled or hand-made inputs.
 
 ### 7.5 Data states across the split
 The native Dataset carries each point's states in its `*_flag` variables.
@@ -252,6 +261,17 @@ The test harness (9.1) compares old `load_*` against new `load_*` +
    rows before, 11,459 after; `distance_cross` differs by 0.02-7.5 km, median
    3.6 km). The native rows selected are exactly those with a pixel in the box
    (checked against the unboxed native load).
+8. **Nadir default vertical grid and the loader's `height_range`**: the
+   default 3-D grid (`swath.regular_levels`, as MATLAB) runs every 3 km from
+   the lowest level of the input. Before the split the loader's
+   `height_range` clipped that grid, built from every native level; now it
+   drops native levels, so the grid starts at the lowest level kept and can
+   move. Synthetic levels 0.5 km and every 1.3 km to 19.7 km, then 20 km and
+   every 2.7 km: loader `height_range=(20, 60)` gives 20, 23, 26, ... km;
+   the gridder's `height_range=(20, 60)` gives the old 21.5, 24.5, ... km.
+   AIRS's levels (every 3 km below 60 km) give the same grid both ways. A
+   vertical range belongs on the gridder (documented in `grid/nadir.py` and
+   `docs/usage.md`; no code change).
 
 Everything else is required to be bit-identical, every instrument, every
 option combination the old tests cover.

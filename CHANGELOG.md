@@ -52,15 +52,28 @@ reference outputs.
   height_scale=, height_range=, like=)`: rows averaged level by level in
   regular time bins [t - step/2, t + step/2), so repeated rows and ALOMAR's
   paired rows count once each and empty bins are NaN (no bridging); default
-  step the most common step between acquisitions, close rows taken together
-  (ALOMAR: 300 s); heights kept on the lattice they lie on (detected from the
-  data; otherwise `height_scale` is required).
+  step the median step between acquisitions, close rows taken together
+  (ALOMAR: 300 s; 299.5 s on 2007-01-23); heights kept on the lattice they
+  lie on (detected from the data; otherwise `height_scale` is required);
+  whole-number extras take the row nearest the bin centre; integer variables
+  come back as float64; NaT times are refused.
 - Added (preliminary): `atmosgw.curate.grid.grid_trajectories(ds, axis=,
   spacing=, dx=, like=)`: each flight on a regular axis, "altitude" (default
   for radiosondes; the ascent only), "distance" along the flight (default for
   aircraft) or "time" (both keep the whole flight; samples sharing an axis
-  value are averaged); default spacing the median native step; NaN outside
-  each flight, no extrapolation.
+  value are averaged, whole-number extras taking the first sample's value);
+  default spacing the median native step; NaN outside each flight, no
+  extrapolation; positions marked `bad_geolocation` or out of range are not
+  used; integer variables come back as float64.
+- Fixed: `load_trajectories` sets latitude and longitude to NaN at samples
+  marked `bad_geolocation` (positions out of range, e.g. a latitude of 95 or a
+  longitude of -999), also with `keep_outliers`; the state is kept and every
+  other value is unchanged. Its output was refused by
+  `validate(ds, "trajectory")` where a flight had such a position.
+- All gridders: `like=` refuses a `gridding` record of an unknown version;
+  native variables that are coordinates are gridded too; a gridded value of
+  `grid_time_height` or `grid_trajectories` has at most one of `missing` and
+  `no_observation`, and neither with a "removed as bad" state.
 - Breaking (draft): `detrend` requires gridded data (the `gridding`
   attribute) and names the gridder to use otherwise; its `require_regular`
   option is removed (and `require_regular` from the `detrending` record).

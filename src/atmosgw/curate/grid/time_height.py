@@ -17,21 +17,26 @@ Inputs and outputs
 
 ``ds``: a native Dataset in the time_height format, as ``load_time_height``
 returns it, or a model sampled at its times and heights. Datasets of another
-format, and gridded ones, are refused.
+format, and gridded ones, are refused; so are native times that are not
+valid (NaT; the loader writes none).
 
 Options (type, default; None, the default of each, gives the value in
 brackets):
 
 - ``time_step`` (seconds, or ``numpy.timedelta64``; [from the data, below]):
-  the step of the time axis, and the width of each bin. Default: the most
-  common step between successive acquisitions (ties: the smallest), an
-  acquisition being a run of rows each less than a tenth of the upper
-  quartile (75th percentile) of the steps between distinct native times
-  after the one before, timed by its first row. So ALOMAR's pairs count as
-  one acquisition (default 300 s), and data without such close rows keep
-  their own most common step. (The upper quartile, not the median: in a
-  series of pairs half the steps are within pairs, so the median can be one
-  of those.)
+  the step of the time axis, and the width of each bin. Default: the median
+  step between successive acquisitions, an acquisition being a run of rows
+  each less than a tenth of the upper quartile (75th percentile) of the
+  steps between distinct native times after the one before, timed by its
+  first row. So ALOMAR's pairs count as one acquisition (default 300 s on
+  2007-06-04 and 2007-07-02; 299.5 s on 2007-01-23, whose 15 acquisitions
+  are timed less regularly), and data without such close rows keep their
+  own step. (Rows are joined by the
+  upper quartile, not the median: in a series of pairs half the steps are
+  within pairs, so the median can be one of those. Acquisitions are spaced
+  by the median, not the most common step: with timing jitter exact steps
+  rarely repeat, and the most common one was biased low, e.g. 296.7 s for
+  300 s +- 2 s.)
 - ``height_scale`` (array, km, [the native heights]): heights to interpolate
   each row to. Without it the native heights are kept, if they lie on one
   regular lattice (every height within ``LATTICE_TOLERANCE`` of a step of
@@ -55,21 +60,23 @@ brackets):
 - ``altitude``: the native heights (with any lattice levels they lack), or
   ``height_scale``, clipped to ``height_range``; km;
 - every (time, level) variable of the input (data variables, their
-  uncertainties, ``additional_vars``) on the new grid (see Science), in its
-  own type; ``latitude``, ``longitude`` and the ``file`` variables
-  unchanged;
+  uncertainties, ``additional_vars``) on the new grid (see Science), a
+  floating one in its own type, any other as float64 (NaN where there is no
+  value); ``latitude``, ``longitude`` and the ``file`` variables unchanged;
 - per-row variables (``session``, ``source_profile``, ``source_file``,
   per-row ``additional_vars``) are not carried: a gridded row can come from
   several native rows. Those of the format are listed in ``availability`` as
   ``not_provided``.
 
 Data states: each grid value has every state of the native values averaged
-into it (where none has a value, of every row in its bin); with
-``height_scale``, of the values that carry weight in the height
-interpolation. Points removed as bad by the loader are NaN, so they add
-their state but no value. Every other NaN is ``missing`` between a row's
-first and last value along ``level``, ``no_observation`` outside (so an
-empty bin is a row of ``no_observation``).
+into it; where no row in its bin has a value, of every row in the bin (so a
+point removed as bad by the loader, being NaN, adds its state only where no
+row of its bin has a value); with ``height_scale``, of the values that carry
+weight in the height interpolation. Every other NaN is ``missing`` between a
+row's first and last value along ``level``, ``no_observation`` outside (so
+an empty bin is a row of ``no_observation``, as is a lattice level the data
+lack); a value has at most one of the two, and neither with a state of a
+point removed as bad.
 
 Attributes: those of the input (``options`` stays the loader's call), with
 ``availability`` updated as above, ``state_counts`` recounted, and
@@ -91,8 +98,14 @@ Science
    with no row is NaN. Uncertainties are averaged as values, which assumes
    the errors of the rows are fully correlated (they are not combined as
    independent errors: what kind of uncertainty the files hold is not
-   stated, UNVERIFIED); ``additional_vars`` are averaged too, whole numbers
-   included.
+   stated, UNVERIFIED). ``additional_vars`` of whole numbers (flags, counts)
+   are not averaged: each takes the value of the row nearest the bin centre
+   among those with a value at that level (ties: the earlier row), as the
+   other gridders take whole-number extras by nearest; other
+   ``additional_vars`` are averaged. Known limitation (the averaging of
+   ALOMAR's two streams is pending with the maintainer): the streams differ
+   by 3-13 K, so the gridded profile has a step at the lowest height of the
+   stream that starts higher (one stream below it, the mean of both above).
 2. Heights: kept, or with ``height_scale`` interpolated linearly in height
    (pressure in log(pressure) [R3]), not across a level without a value, no
    extrapolation.
@@ -105,9 +118,11 @@ Validation
 ----------
 ``tests/test_grid_time_height.py``: bins with known answers, half-open bin
 edges, paired and repeated rows in one bin, empty bins, the default step on
-paired and on regular series, the lattice detected from the data (and a
-non-lattice refused), states, ``like=``; real ALOMAR files (2007-01-23,
-2007-06-04, 2007-07-02) where present.
+paired, regular, jittered, sub-second and multi-session series, the lattice
+detected from the data (and a non-lattice refused), states (one coverage
+state per value), whole-number extras by nearest, integer variables as
+float64, NaT refused, coordinates as input, ``like=``; real ALOMAR files
+(2007-01-23, 2007-06-04, 2007-07-02) where present.
 
 Status
 ------
@@ -119,12 +134,14 @@ Usage
 >>> from atmosgw.curate.obs import load_time_height  # doctest: +SKIP
 >>> from atmosgw.curate.grid import grid_time_height  # doctest: +SKIP
 >>> th = load_time_height("2007-01-23", "ALOMAR")  # doctest: +SKIP
->>> th_g = grid_time_height(th)  # (300 s bins)  # doctest: +SKIP
+>>> th_g = grid_time_height(th)  # (299.5 s bins: see time_step)  # doctest: +SKIP
 
 Change log
 ----------
 2026/12/04 [Claude] initial version (preliminary)
 2026/12/04 [Claude] binned in time (no max_gap); default step from acquisitions
+2026/12/04 [Claude] review: median step; NaT refused; one coverage state; extras by
+  nearest; integers as float64; coordinates read
 
 """
 
@@ -140,11 +157,13 @@ from atmosgw.curate.grid._common import (
     flags_on_grid,
     gridding_attr,
     gridding_settings,
+    in_own_type,
     interpolate_values,
     interpolated_altitude_attrs,
     interpolation_kind,
     linear_plan,
     native_record,
+    nearest_extras,
     warn_dropped_heights,
 )
 
@@ -159,37 +178,45 @@ def grid_time_height(ds, *, time_step=None, height_scale=None, height_range=None
                      like=None):
     # (the module docstring, so that help(grid_time_height) shows it all)
     check_native(ds, "time_height", _NAME)
+    times = ds["time"].values.astype("datetime64[us]")
+    if np.isnat(times).any():
+        raise ValueError(f"{_NAME}: {np.count_nonzero(np.isnat(times))} of "
+                         f"{times.size} native times are not valid (NaT); drop "
+                         "those rows first.")
     native = native_record(ds, _GEOLOCATION)
     given = gridding_settings(_NAME, {"time_step": time_step,
                                       "height_scale": height_scale,
                                       "height_range": height_range}, like, native)
-    times = ds["time"].values.astype("datetime64[us]")
     settings = _resolve(given, times)
-    data, flags, extra = _from_dataset(ds)
+    data, flags, nearest = _from_dataset(ds)
     axis, heights, data, flags = _grid_arrays(times, ds["altitude"].values, data,
-                                              flags, extra, settings)
+                                              flags, nearest, settings)
     warn_dropped_heights(ds, heights, stacklevel=2)
     return _to_dataset(ds, axis, heights, data, flags, settings, native)
 
 
-def _grid_arrays(times, altitude, data, flags, extra, settings):
+def _grid_arrays(times, altitude, data, flags, nearest, settings):
     """
     (time axis, heights, data, flags) on the grid: rows averaged in time
     bins, then put on the heights (module docstring, Science).
 
     times: datetime64[us] [time]; altitude: km [level]; data: {name: [time x
-    level]}; flags: {name: flag} of the data variables; extra: names of the
-    data entries that are extras (no flag, not an uncertainty); settings: as
-    _resolve returns. The returned flags are final (flags_on_grid).
+    level]}; flags: {name: flag} of the data variables; nearest: names of the
+    whole-number extras (nearest_extras); settings: as _resolve returns. The
+    returned flags are final (flags_on_grid).
     """
-    kinds = {name: interpolation_kind(name, value, name in extra)
-             for name, value in data.items()}
+    kinds = {name: interpolation_kind(name, nearest) for name in data}
     axis, group = _bins(times, settings["time_step"])
-    data, flags = average_groups(data, flags, group, axis.size)
-    heights, to_heights = _heights(altitude, settings)
+    # (whole-number extras: the row nearest the bin centre, ties the earlier)
+    distance = (times - axis[group]).astype(np.int64)  # us
+    data, flags = average_groups(data, flags, group, axis.size, nearest,
+                                 2 * np.abs(distance) + (distance > 0))
+    heights, to_heights, absent = _heights(altitude, settings)
     data = {name: to_heights(value, kinds[name]) for name, value in data.items()}
     flags = {name: flags_on_grid(data[name], to_heights(flag, "flag"))
              for name, flag in flags.items()}
+    for flag in flags.values():  # (lattice levels the data lack: never observed)
+        flag[:, absent] = _NO_OBSERVATION
     return axis, heights, data, flags
 
 
@@ -219,17 +246,16 @@ def _resolve(options, times):
 
 
 def _default_step(times):
-    """The default time_step (s): the most common step between successive
-    acquisitions' first times (ties: the smallest), rows closer than a tenth
-    of the upper quartile of the steps between distinct times joined (module
-    docstring); None with fewer than two distinct times."""
+    """The default time_step (s): the median step between successive
+    acquisitions' first times, rows closer than a tenth of the upper quartile
+    of the steps between distinct times joined (module docstring); None with
+    fewer than two distinct times."""
     unique = np.unique(times).astype(np.int64)  # us
     if unique.size < 2:
         return None
     steps = np.diff(unique)
     firsts = unique[np.r_[True, steps >= np.percentile(steps, 75) / 10]]
-    values, counts = np.unique(np.diff(firsts), return_counts=True)
-    return float(values[np.argmax(counts)]) / 1e6
+    return float(np.median(np.diff(firsts))) / 1e6
 
 
 def _seconds(value, label):
@@ -262,29 +288,32 @@ def _bins(times, time_step):
 
 def _from_dataset(ds):
     """({name: [time x level] float64} of every (time, level) variable but the
-    flags, {name: flag} of the data variables, the names of the extras)."""
+    flags, data variables or coordinates; {name: flag} of the data
+    variables; the names of the whole-number extras, nearest_extras)."""
     data, flags = {}, {}
-    for name, var in ds.data_vars.items():
+    for name, var in ds.variables.items():
         if var.dims == _TL and not name.endswith("_flag"):
             data[name] = np.asarray(var.values, dtype=np.float64)
     for name in data:
         if f"{name}_flag" in ds:
             flags[name] = np.asarray(ds[f"{name}_flag"].values, dtype=states.FLAG_DTYPE)
-    extra = {name for name in data if name not in flags
-             and not (name.endswith("_uncertainty") and name[:-12] in flags)}
-    return data, flags, extra
+    return data, flags, nearest_extras(data, flags)
 
 
 def _heights(altitude, settings):
-    """(heights, to_heights): the output heights (km) and the function that
-    puts a [time x level] array on them, to_heights(values, kind) (kind as
-    interpolate_values, or "flag" for a state flag)."""
+    """(heights, to_heights, absent): the output heights (km), the function
+    that puts a [time x level] array on them, to_heights(values, kind) (kind
+    as interpolate_values, or "flag" for a state flag), and the output
+    heights that are lattice levels the native heights lack (bool)."""
     altitude = np.asarray(altitude, dtype=np.float64)
     kept = settings["height_scale"] is None
     if kept:
         heights, index = _lattice(altitude)
+        absent = np.ones(heights.size, dtype=bool)
+        absent[index] = False
     else:
         heights = settings["height_scale"]
+        absent = np.zeros(heights.size, dtype=bool)
         order = np.argsort(altitude, kind="stable")
         if not (np.all(np.isfinite(altitude)) and np.all(np.diff(altitude[order]) > 0)):
             raise ValueError("grid_time_height needs distinct, finite native heights "
@@ -299,8 +328,8 @@ def _heights(altitude, settings):
                              f"heights ({heights.min():g} to {heights.max():g} km).")
 
     def to_heights(values, kind):
-        if kept:  # (lattice levels without native data: no_observation)
-            fill = _NO_OBSERVATION if kind == "flag" else np.nan
+        if kept:  # (lattice levels without native data: no value, no state yet)
+            fill = 0 if kind == "flag" else np.nan
             out = np.full((values.shape[0], heights.size), fill, dtype=values.dtype)
             out[:, index] = values
         elif kind == "flag":
@@ -309,7 +338,7 @@ def _heights(altitude, settings):
             out = interpolate_values(values[:, order].T, plan, kind).T
         return out[:, keep]
 
-    return heights[keep], to_heights
+    return heights[keep], to_heights, absent[keep]
 
 
 def _lattice(altitude):
@@ -353,7 +382,7 @@ def _to_dataset(ds, axis, heights, data, flags, settings, native):
         elif var.dims == _TL and name.endswith("_flag") and name[:-5] in flags:
             target[name] = (_TL, flags[name[:-5]], dict(var.attrs))
         elif var.dims == _TL:
-            value = data[name].astype(var.dtype)
+            value = in_own_type(data[name], var.dtype)
             base = name[:-12] if name.endswith("_uncertainty") else None
             if base in data:  # (NaN wherever the value is)
                 value[np.isnan(data[base])] = np.nan

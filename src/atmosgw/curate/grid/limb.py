@@ -21,6 +21,9 @@ Options (type, default; None, the default of each, gives the value in
 brackets):
 
 - ``height_scale`` (array, km, [18:0.5:60]): heights to interpolate to.
+  Without it, Aeolus data give a UserWarning (its winds lie mostly below
+  18 km; the instrument's ``default_grid_warning`` in
+  ``obs.limb.INSTRUMENTS``).
 - ``height_range`` ((min, max), km, [(0, inf)]): clips ``height_scale``. A
   UserWarning is given if the clipped scale reaches heights outside the
   loader's own ``height_range`` (recorded in the input's ``options``
@@ -57,7 +60,9 @@ it, values are kept and the states set.
   height scale (see Science); ``time`` as ``datetime64[us]``, to the
   nearest millisecond; ``longitude`` in [-180, 180];
 - SABER ``line_of_sight_azimuth`` and ``yaw_mode`` (``saber_los``), one value
-  per profile: repeated over the grid's levels, not interpolated or removed;
+  per profile: repeated over the grid's levels, not interpolated or removed
+  (the instrument's ``per_profile`` in ``obs.limb.INSTRUMENTS``, the table
+  the loader uses too);
 - ``dx`` (with ``dx``): km, great-circle distance from the previous profile
   at the same level (``geodesy.haversine``); NaN for the first profile;
 - variables not on the profile grid (``original_files``, per-profile table
@@ -153,6 +158,7 @@ Change log
 ----------
 2026/12/04 [Claude] initial version: interpolation moved from obs/limb.py; like=
 2026/12/04 [Claude] dx and the whole-number test from grid/_common (shared; unchanged)
+2026/12/04 [Claude] review: coordinates read; SABER, Aeolus facts in the loader's table
 
 """
 
@@ -177,6 +183,7 @@ from atmosgw.curate.grid._common import (
 from atmosgw.curate.matlab_compat import unwrap_rows, wrap_to_pi
 from atmosgw.curate.matlab_time import datenum_to_datetime, datetime_to_datenum
 from atmosgw.curate.obs._common import check_flags, outside_physical_range
+from atmosgw.curate.obs.limb import INSTRUMENTS
 from atmosgw.curate.profiles import (
     OUTPUT_NAMES,
     interpolate_profiles,
@@ -189,9 +196,6 @@ _NAME = "grid_limb_sounders"
 _GEOLOCATION = ("latitude", "longitude", "time", "altitude")  # hashed, for like=
 _PIECEWISE = ("linear", "nearest", "next", "previous")  # (the others: pchip ...)
 _ANGLES = ("LOSAz",)  # azimuths in degrees, interpolated on the circle
-# per instrument: variables of one value per profile, repeated over its levels
-# by the loader (saber_los), and so over the grid's levels here
-_PER_PROFILE = {"SABER": ("LOSAz", "YawMode")}
 # native states given to the grid points a point contributes to: those of
 # points removed as bad, and the qualified ones (derived: by the origin)
 _SPREAD = tuple(s.name for s in states.STATES if s.group == "removed as bad"
@@ -212,17 +216,15 @@ def grid_limb_sounders(ds, *, height_scale=None, height_range=None, interp_type=
                                       "extrapolate": extrapolate, "dx": dx},
                               like, native)
     settings = _resolve(given)
-    if "height_scale" not in given and ds.attrs.get("instrument") == "Aeolus":
-        warnings.warn(
-            "Aeolus winds lie mostly below 18 km, the bottom of the default "
-            "height_scale (18 to 60 km): pass height_scale (e.g. "
-            "np.arange(0, 25.5, 0.5)), or use the native levels.",
-            UserWarning, stacklevel=2)
+    # instrument facts, from the loader's table (by the instrument attribute)
+    info = INSTRUMENTS.get(ds.attrs.get("instrument"), {})
+    if "height_scale" not in given and "default_grid_warning" in info:
+        warnings.warn(info["default_grid_warning"], UserWarning, stacklevel=2)
     warn_dropped_heights(ds, settings["height_scale"], stacklevel=2)
     native["keep_outliers"] = bool(loader_options(ds).get("keep_outliers", False))
     data, masks = _from_dataset(ds)
     data, masks = _grid_arrays(data, masks, settings, native["keep_outliers"],
-                               _PER_PROFILE.get(ds.attrs.get("instrument"), ()))
+                               info.get("per_profile", ()))
     return _to_dataset(ds, data, masks, settings, native)
 
 
@@ -356,16 +358,17 @@ def _flagged(ds):
 
 def _from_dataset(ds):
     """
-    (data, masks) of a native Dataset: its (profile, level) variables as
-    arrays with the MATLAB names (times as datenums), as _load_limb_arrays
-    returns them, and the native masks of the _SPREAD states (a point has a
-    state if any variable's flag has it). Pressure of "mixed" origin also
-    gives PresEstimated (1 at its derived points), as the loader made it.
+    (data, masks) of a native Dataset: its (profile, level) variables, data
+    variables or coordinates, as arrays with the MATLAB names (times as
+    datenums), as _load_limb_arrays returns them, and the native masks of
+    the _SPREAD states (a point has a state if any variable's flag has it).
+    Pressure of "mixed" origin also gives PresEstimated (1 at its derived
+    points), as the loader made it.
     """
     flagged = _flagged(ds)
     flags = {f"{name}_flag" for name in flagged}
     data = {}
-    for name, var in ds.data_vars.items():
+    for name, var in ds.variables.items():
         if var.dims[:2] == ("profile", "level") and name not in flags:
             value = var.values
             if name == "time":

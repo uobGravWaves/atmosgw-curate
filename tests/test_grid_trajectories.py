@@ -1,8 +1,9 @@
 """grid_trajectories: sondes on an altitude axis, aircraft on a distance axis
-(stationary samples averaged), the time axis, the altitude axis ascent only,
-NaN outside each flight, data states, dx, the gridding record and like=,
-refusals; real DWDsondes, IAGOS and FAAM files where present (skipped
-otherwise: a skip is not a pass).
+(stationary samples averaged; whole-number extras by nearest), the time
+axis, the altitude axis ascent only, NaN outside each flight, bad positions
+not used, data states (one coverage state per value), integer variables as
+float64, dx, the gridding record and like=, refusals; real DWDsondes, IAGOS
+and FAAM files where present (skipped otherwise: a skip is not a pass).
 
 Synthetic flights from test_convert_trajectory.trajectory (valid native
 trajectory Datasets). Tolerances: values linear along the axis are
@@ -14,10 +15,12 @@ other values on a sample, the axis variable and everything else: exact.
 
 import json
 
+import netCDF4
 import numpy as np
 import pytest
 from test_convert_trajectory import START, ascent, lapse, trajectory
-from test_grid_time_height import series
+from test_grid_time_height import one_coverage_state, series
+from test_new_loaders import iagos_file
 
 from atmosgw.curate.data import states, validate
 from atmosgw.curate.geodesy import EARTH_RADIUS_KM, haversine
@@ -27,6 +30,7 @@ from atmosgw.curate.paths import DataDirNotSetError, dataset_dir
 
 LINEAR = 1e-9  # (see the module docstring)
 LOG = 1e-12  # relative
+_FS = ("flight", "sample")
 
 
 def padded(rows):
@@ -229,6 +233,103 @@ def test_states_of_the_samples_that_carry_weight():
     assert np.isfinite(out.temperature.values[0, ~near]).all()
     assert not has(out, "outside_physical_range")[0, ~near].any()
     validate(out, "trajectory")
+
+
+def test_one_coverage_state_per_value():
+    # two stationary samples sharing distance 0: one 'missing', one
+    # 'no_observation' at a NaN temperature; the grid point has one of them
+    ds, _ = aircraft()
+    temp, flag = ds.temperature.values.copy(), ds.temperature_flag.values.copy()
+    temp[0, :5] = np.nan
+    states.set_state(flag[0], np.arange(400) < 3, "no_observation")
+    states.set_state(flag[0], (np.arange(400) >= 3) & (np.arange(400) < 5), "missing")
+    ds["temperature"] = (ds.temperature.dims, temp, ds.temperature.attrs)
+    ds["temperature_flag"] = (ds.temperature_flag.dims, flag, states.flag_attrs())
+    out = grid_trajectories(ds, spacing=10.0)
+    assert np.isnan(out.temperature.values[0, 0])
+    assert one_coverage_state(out.temperature_flag.values)
+    assert has(out, "no_observation")[0, 0]  # (before the flight's first value)
+
+
+def test_bad_positions_not_used():
+    # a hand-made sonde with one latitude of 95 (the loader would set it NaN;
+    # sampled or hand-made inputs may not): no gridded latitude comes from it
+    z = ascent(top=3.0, seed=0)
+    n = z.size
+    ds = trajectory(z[None, :], lapse(z)[None, :], lat=np.full(n, 50.0))
+    lat = ds.latitude.values.copy()
+    lat[0, n // 2] = 95.0
+    ds = ds.assign_coords(latitude=(_FS, lat, ds.latitude.attrs))
+    out = grid_trajectories(ds, spacing=0.01)
+    got = out.latitude.values[0]
+    assert np.all(got[np.isfinite(got)] == 50.0)
+    near = np.abs(out.sample.values - z[n // 2]) < np.max(np.diff(z))
+    assert np.isnan(got[near]).any()  # (where it would carry weight: no position)
+    # an in-range position marked bad_geolocation by the loader: not used either
+    flag = ds.temperature_flag.values.copy()
+    states.set_state(flag[0], np.arange(n) == n // 4, "bad_geolocation")
+    lat[0, n // 2], lat[0, n // 4] = 50.0, 60.0
+    marked = ds.assign_coords(latitude=(_FS, lat, ds.latitude.attrs))
+    marked["temperature_flag"] = (_FS, flag, states.flag_attrs())
+    got = grid_trajectories(marked, spacing=0.01).latitude.values[0]
+    assert np.all(got[np.isfinite(got)] == 50.0)
+    # an aircraft with one longitude of -999: the distance axis is not stretched
+    ds, distance = aircraft()
+    lon = ds.longitude.values.copy()
+    lon[0, 200] = -999.0
+    ds = ds.assign_coords(longitude=(_FS, lon, ds.longitude.attrs))
+    out = grid_trajectories(ds, spacing=10.0)
+    assert out.sample.values.max() <= distance[-1]
+    assert np.nanmax(np.abs(out.longitude.values)) <= 180
+
+
+def test_loader_bad_positions_are_nan_and_grid(tmp_path):
+    # a synthetic IAGOS flight with a latitude of 95 and a longitude of -999:
+    # the loader's output validates, NaN positions there with bad_geolocation,
+    # and the distance axis is not stretched
+    path = tmp_path / "IAGOS_timeseries_2019031816400001_L2_3.1.2.nc4"
+    iagos_file(path)
+    with netCDF4.Dataset(path, "a") as f:
+        lat, lon = f["lat"][:], f["lon"][:]
+        good = haversine(lat[:-1], lon[:-1], lat[1:], lon[1:]).sum()  # km
+        lat[10], lon[20] = 95.0, -999.0
+        f["lat"][:], f["lon"][:] = lat, lon
+    ds = load_trajectories("2019-03-18", "IAGOS", file_path=tmp_path)
+    validate(ds, "trajectory")
+    for k in (10, 20):
+        assert np.isnan(ds.latitude.values[0, k])
+        assert np.isnan(ds.longitude.values[0, k])
+        assert states.has_state(ds.temperature_flag.values[0, k], "bad_geolocation")
+    assert np.isfinite(ds.altitude.values[0, [10, 20]]).all()  # (others unchanged)
+    out = grid_trajectories(ds, spacing=5.0)
+    validate(out, "trajectory")
+    assert 0.9 * good < out.sample.values.max() <= good
+
+
+def test_whole_number_extras_of_shared_axis_values_not_averaged():
+    # the 5 stationary samples share distance 0: a count takes the first
+    # sample's value with one (path order), a non-whole extra is averaged
+    ds, _ = aircraft()
+    count = np.ones((1, 400))
+    count[0, :5] = [np.nan, 4.0, 7.0, 7.0, 7.0]
+    ds["count"] = (_FS, count, {"source_variable": "count"})
+    ds["ratio"] = (_FS, np.r_[[0.5, 1.0, 1.5, 2.0, 2.5], np.ones(395)][None, :],
+                   {"source_variable": "ratio"})
+    out = grid_trajectories(ds, spacing=10.0)
+    assert out["count"].values[0, 0] == 4.0
+    assert out["ratio"].values[0, 0] == 1.5
+
+
+def test_integer_variables_become_float64_with_nan():
+    z1, z2 = ascent(top=3.0, seed=0), ascent(top=2.0, seed=1)
+    alt = padded([z1, z2])
+    ds = trajectory(alt, lapse(alt))
+    ds["count"] = (_FS, np.where(np.isfinite(alt), 3, 0).astype(np.int32),
+                   {"source_variable": "count"})
+    out = grid_trajectories(ds, spacing=0.05)
+    assert out["count"].dtype == np.float64
+    values = out["count"].values
+    assert np.all(values[np.isfinite(values)] == 3.0) and np.isnan(values).any()
 
 
 # ------------------------------------------------------- like, refusals

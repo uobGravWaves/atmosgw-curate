@@ -1,6 +1,8 @@
 """grid_nadir_sounders: the gridding record, like=, refusals and warnings, dx
-and dy, along-track gap filling (fill_gaps, fill_max_scans) and the centred
-dx_cross axis (synthetic data).
+and dy, along-track gap filling (fill_gaps, fill_max_scans), the public path
+(load, then grid) equal to the private composition (_load_nadir_arrays,
+then _grid_arrays) with bad points and the IASI gap fill, coordinates as
+input, and the centred dx_cross axis (synthetic data).
 
 Gap filling: linear and nearest fills, a segment's ends, the run limit,
 segment breaks, bad_geolocation and the flags, on small arrays with exact
@@ -36,6 +38,7 @@ from atmosgw.curate.data import states, validate
 from atmosgw.curate.geodesy import EARTH_RADIUS_KM
 from atmosgw.curate.grid import grid_limb_sounders, grid_nadir_sounders
 from atmosgw.curate.grid.nadir import _fill_along_track, _grid_arrays, _resolve
+from atmosgw.curate.matlab_time import datenum_to_datetime
 from atmosgw.curate.obs import load_nadir_sounders
 from atmosgw.curate.obs.nadir import _load_nadir_arrays
 
@@ -455,6 +458,56 @@ def test_no_nan_value_carries_filled_after_regridding(tmp_path):
     filled = states.has_state(flag, "filled")
     assert filled.any() and not (filled & np.isnan(t)).any()
     assert states.no_value_mask(flag)[np.isnan(t)].all()  # (still a no-value state)
+
+
+# ----------------------------------------- the public path, coordinates
+
+
+def test_public_path_is_the_private_composition(tmp_path):
+    # load_nadir_sounders then grid_nadir_sounders against the private layers
+    # _load_nadir_arrays then _grid_arrays, on IASI with the default gap fill
+    # and bad points: a value outside the physical range (removed, then
+    # filled), a fill value (missing), a pixel without a valid time
+    # (bad_geolocation, never filled). Exact.
+    temp = iasi_with_gaps(tmp_path)
+    temp[40, 10, 2] = 50.0
+    temp[60, 20, 5] = -999.0
+    path = write_orbit(tmp_path, DAY_SECONDS, 270, temp)
+    with netCDF4.Dataset(path, "a") as f:
+        t = f["l1_time"][:]
+        t[80, 30] = np.nan
+        f["l1_time"][:] = t
+    load = {"granules": IASI_GRANULES, "file_path": tmp_path, "screen": "none"}
+    public = grid_nadir_sounders(load_nadir_sounders(None, "IASI", **load))
+    data, _ = _load_nadir_arrays(None, "IASI", **{**LOADER_DEFAULTS, **load})
+    got, note = _grid_arrays(data, _resolve({}, "IASI", data["Alt"]), "IASI")
+    flag = public.temperature_flag.values
+    for state in ("filled", "bad_geolocation"):
+        assert states.has_state(flag, state).any(), state
+    assert "1 removed as bad" in note  # (the 50 K point: removed, then filled)
+    np.testing.assert_array_equal(flag, np.swapaxes(got["Flags"]["Temp"], 0, 1))
+    np.testing.assert_array_equal(public.temperature.values,
+                                  np.swapaxes(got["Temp"], 0, 1).astype(np.float32))
+    for name, key in (("latitude", "Lat"), ("longitude", "Lon")):
+        np.testing.assert_array_equal(public[name].values, np.swapaxes(got[key], 0, 1))
+    np.testing.assert_array_equal(
+        public.time.values, datenum_to_datetime(np.swapaxes(got["Time"], 0, 1), "us"))
+    np.testing.assert_array_equal(public.distance_along.values, got["DistAlong"])
+    np.testing.assert_array_equal(public.distance_cross.values, got["DistCross"])
+    np.testing.assert_array_equal(public.altitude.values, got["Alt"])
+    assert note and note in public.temperature.attrs["comment"]
+
+
+def test_coordinates_are_gridded_as_variables(tmp_path):
+    native = airs(tmp_path)
+    native["extra"] = (("along_track", "cross_track"),
+                       np.ones(native.latitude.shape), {"source_variable": "extra"})
+    want = grid_nadir_sounders(native)
+    got = grid_nadir_sounders(native.set_coords(["latitude", "longitude", "time",
+                                                 "extra"]))
+    for name in ("temperature", "latitude", "longitude", "time", "extra"):
+        np.testing.assert_array_equal(got[name].values, want[name].values)
+    assert "extra" in got.coords
 
 
 # ------------------------------------------------------------- centred axis

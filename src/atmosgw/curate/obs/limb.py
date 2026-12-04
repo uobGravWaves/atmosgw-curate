@@ -401,6 +401,8 @@ Change log
 2026/12/01 [Claude] MLS: mls_height "gph" (default), "hydrostatic", "pressure" (Q23)
 2026/12/04 [Claude] native levels only: interpolation moved to grid_limb_sounders;
   heights kept at removed points; heights attribute removed
+2026/12/04 [Claude] INSTRUMENTS: per_profile (SABER), default_grid_warning (Aeolus) for
+  grid_limb_sounders
 
 """
 
@@ -479,7 +481,12 @@ INSTRUMENTS = {
     "Aeolus": {"time_range": (datenum(2018, 9, 1), datenum(2023, 5, 2)),
                "height_range": (0, 30), "reader": _limb_aeolus,
                # (winds, not temperature: the main variables and the product)
-               "variables": ("HLOS", "HLOSErr", "LOSAz"), "product": "hlos_wind"},
+               "variables": ("HLOS", "HLOSErr", "LOSAz"), "product": "hlos_wind",
+               # (for grid_limb_sounders: its default height scale misses them)
+               "default_grid_warning": (
+                   "Aeolus winds lie mostly below 18 km, the bottom of the default "
+                   "height_scale (18 to 60 km): pass height_scale (e.g. "
+                   "np.arange(0, 25.5, 0.5)), or use the native levels.")},
     "ALOMAR": {"time_range": (datenum(2003, 1, 1), _FAR), "height_range": (0, 80),
                "reader": _limb_alomar},
     "GNSS": {"time_range": (datenum(2000, 1, 1), _FAR), "height_range": (0, 40),
@@ -499,7 +506,10 @@ INSTRUMENTS = {
     "ROMEX": {"time_range": (datenum(2022, 9, 1), datenum(2022, 11, 30)),
               "height_range": (10, 60), "reader": _limb_romex},
     "SABER": {"time_range": (datenum(2002, 1, 1), _FAR), "height_range": (0, 120),
-              "reader": _limb_saber},
+              "reader": _limb_saber,
+              # (saber_los: one value per profile, repeated over its levels here
+              # and over the grid's levels by grid_limb_sounders)
+              "per_profile": ("LOSAz", "YawMode")},
     "SOFIE": {"time_range": (datenum(2007, 1, 135), _FAR), "height_range": (10, 110),
               "reader": _limb_sofie},
     "Sampler": {"time_range": (-_FAR, _FAR), "height_range": (-9999, 9999),

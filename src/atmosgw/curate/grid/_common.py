@@ -18,17 +18,21 @@ gridder records its work and handles ``like=`` the same way
 - ``distance_to_previous``: great-circle distance from the previous point
   along one axis (the ``dx`` and ``dy`` options);
 - ``is_whole_numbers``: extras (flags, counts) interpolated by nearest;
+  ``nearest_extras``: which entries of a gridder's data are such extras
+  (``grid_time_height``, ``grid_trajectories``);
+- ``in_own_type``: a gridded variable in its input's floating type (float64
+  for integer inputs: NaN has no integer form);
 - ``average_groups``: samples averaged in groups, states ORed (time bins of
   ``grid_time_height``, samples sharing an axis value in
-  ``grid_trajectories``);
+  ``grid_trajectories``); whole-number extras take one sample's value;
 - linear interpolation between neighbouring samples, with data states
   (``grid_time_height``, ``grid_trajectories``): ``increasing`` (the samples
   usable as abscissa), ``linear_plan`` (neighbours and weights),
   ``interpolate``, ``interpolate_values`` and
   ``interpolation_kind`` (pressure in log(pressure), whole-number extras by
   nearest) and ``carry_flags`` (the states of the samples that carry
-  weight), ``flags_on_grid`` (the final flag: carried states, then
-  ``missing``/``no_observation`` by coverage).
+  weight), ``flags_on_grid`` (the final flag: carried states but
+  ``missing`` and ``no_observation``, then exactly one of these by coverage).
 
 The ``gridding`` attribute (JSON): ``{"gridder": <name>, "version": 1,
 "settings": {...}, "native": {"geolocation_sha256": ..., "shape": [...],
@@ -58,6 +62,8 @@ Change log
 2026/12/04 [Claude] used by grid_nadir_sounders too
 2026/12/04 [Claude] linear interpolation with states, increasing, distances
 2026/12/04 [Claude] average_groups added; linear_plan's max_step removed
+2026/12/04 [Claude] review: one coverage state per value; nearest_extras; record
+  version checked
 """
 
 import hashlib
@@ -75,6 +81,8 @@ GRIDDING = "gridding"  # the attribute
 VERSION = 1  # of the gridding record
 # attributes by which versions before 0.9 marked gridded output
 _OLD_GRIDDED = {"heights": "interpolated", "grid": "regular"}
+# the states set by coverage on the grid (flags_on_grid), never carried
+_COVERAGE = ("missing", "no_observation")
 
 
 def check_native(ds, format_name, gridder):
@@ -126,9 +134,9 @@ def gridding_settings(gridder, options, like, native):
     """
     The settings to grid with. Without like: the options given (those not
     None). With like (a Dataset gridded by gridder): its recorded settings;
-    TypeError if any option is also given, ValueError unless like's native
-    geolocation hash is native's (the data must lie exactly where like's
-    did).
+    TypeError if any option is also given, ValueError unless the record's
+    version is VERSION and like's native geolocation hash is native's (the
+    data must lie exactly where like's did).
     """
     given = {name: value for name, value in options.items() if value is not None}
     if like is None:
@@ -142,6 +150,10 @@ def gridding_settings(gridder, options, like, native):
         made = "not gridded" if record is None else f"gridded by {record['gridder']}"
         raise ValueError(f"like= needs a Dataset gridded by {gridder}; this one is "
                          f"{made}.")
+    if record.get("version") != VERSION:
+        raise ValueError(f"like= reads gridding records of version {VERSION}; this "
+                         f"one is version {record.get('version')!r}: grid the "
+                         "observations again with this version.")
     if record["native"]["geolocation_sha256"] != native["geolocation_sha256"]:
         raise ValueError(
             "like= needs data at exactly the positions, times and heights the "
@@ -212,6 +224,25 @@ def is_whole_numbers(value):
     return finite.size > 0 and bool(np.all(finite == np.round(finite)))
 
 
+def nearest_extras(data, flags, skip=()):
+    """The names of the entries of data ({name: array}) that are extras of
+    whole numbers (flags, counts), which take one sample's value (nearest)
+    instead of being averaged or interpolated: those without a state flag
+    (not in flags), not an uncertainty (name ending "_uncertainty"), not in
+    skip (e.g. the geolocation), whose values are whole numbers
+    (is_whole_numbers)."""
+    return {name for name, value in data.items()
+            if name not in flags and name not in skip
+            and not name.endswith("_uncertainty") and is_whole_numbers(value)}
+
+
+def in_own_type(value, dtype):
+    """A gridded variable (float64) in the input's dtype if that is a floating
+    type (e.g. float32 kept), else float64: integers and booleans have no NaN
+    for the grid points without a value."""
+    return value.astype(dtype) if np.dtype(dtype).kind == "f" else value
+
+
 # linear interpolation between neighbouring samples, with data states
 
 
@@ -228,19 +259,26 @@ def increasing(x):
     return valid & (x > earlier)
 
 
-def average_groups(data, flags, group, size):
+def average_groups(data, flags, group, size, nearest=(), rank=None):
     """
     Samples averaged in groups (repeated samples, time bins): each entry of
     data ({name: [samples (x ...)]}) averaged over the samples of each group
     (group: [samples] int, 0 to size - 1), NaN ignored (one value: kept
     exactly; none: NaN); each flag of flags ({name: flag} of data entries)
     ORed over the group's samples with a value of that variable (over all
-    its samples where the mean is NaN; 0 in an empty group). Returns (data,
-    flags), the first axis of length size.
+    its samples where the mean is NaN; 0 in an empty group). The entries
+    named in nearest (whole-number extras, nearest_extras) are not averaged:
+    each takes the value of the sample of lowest rank ([samples], e.g. the
+    distance from the bin centre; default 0) among the group's samples with a
+    value there, ties going to the earlier sample. Returns (data, flags), the
+    first axis of length size.
     """
     shape = (size,) + next(iter(data.values())).shape[1:]
     means = {}
     for name, value in data.items():
+        if name in nearest:
+            means[name] = _first_in_groups(value, group, size, rank)
+            continue
         present = np.isfinite(value)
         total, count = np.zeros(shape), np.zeros(shape)
         np.add.at(total, group, np.where(present, value, 0.0))
@@ -256,6 +294,27 @@ def average_groups(data, flags, group, size):
         np.bitwise_or.at(every, group, flag)
         ored[name] = np.where(np.isfinite(means[name]), with_value, every)
     return means, ored
+
+
+def _first_in_groups(value, group, size, rank):
+    """[size (x ...)]: per group (and per element of the further axes) the
+    value of the sample of lowest rank (ties: the earlier sample) among those
+    with a finite value; NaN where none has one."""
+    value = np.asarray(value, dtype=np.float64)
+    n = value.shape[0]
+    flat = value.reshape(n, -1)
+    rank = np.zeros(n) if rank is None else np.asarray(rank)
+    order = np.lexsort((np.arange(n), rank))  # (best first)
+    ordered, groups = flat[order], np.asarray(group)[order]
+    columns = np.broadcast_to(np.arange(flat.shape[1]), ordered.shape)
+    position = np.where(np.isfinite(ordered), np.arange(n)[:, None], n)
+    first = np.full((size, flat.shape[1]), n)
+    np.minimum.at(first, (np.broadcast_to(groups[:, None], ordered.shape), columns),
+                  position)
+    out = np.full(first.shape, np.nan)
+    found = first < n
+    out[found] = ordered[first[found], np.nonzero(found)[1]]
+    return out.reshape((size,) + value.shape[1:])
 
 
 def linear_plan(x, new_x):
@@ -295,13 +354,13 @@ def interpolate(values, plan):
     return out
 
 
-def interpolation_kind(name, values, extra):
+def interpolation_kind(name, nearest):
     """How a variable is interpolated by interpolate_values: "log" for
-    pressure, "nearest" for extras (extra True) of whole numbers (flags,
-    counts), otherwise "linear"."""
+    pressure, "nearest" for whole-number extras (named in nearest,
+    nearest_extras), otherwise "linear"."""
     if name == "pressure":
         return "log"
-    return "nearest" if extra and is_whole_numbers(values) else "linear"
+    return "nearest" if name in nearest else "linear"
 
 
 def interpolate_values(values, plan, kind):
@@ -334,9 +393,12 @@ def carry_flags(flags, plan):
 
 def flags_on_grid(value, carried):
     """The flag of a gridded variable [rows x samples]: the states carried
-    (carry_flags; qualified states only on values), then at every other NaN
-    missing between the row's first and last value (points removed as bad
-    count as measured) and no_observation outside (profiles.state_flags)."""
-    masks = {s.name: states.has_state(carried, s.name) for s in states.STATES}
+    (carry_flags, average_groups; qualified states only on values) but
+    missing and no_observation, which samples of one value can disagree on;
+    then at every other NaN exactly one of them: missing between the row's
+    first and last value (points removed as bad count as measured),
+    no_observation outside (profiles.state_flags)."""
+    masks = {s.name: states.has_state(carried, s.name) for s in states.STATES
+             if s.name not in _COVERAGE}
     return state_flags(value, value.shape, {name: mask for name, mask in masks.items()
                                             if mask.any()})

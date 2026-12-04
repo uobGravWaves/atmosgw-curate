@@ -34,10 +34,17 @@ brackets; MATLAB name):
   "nearest", horizontal only (vertical is always linear, as MATLAB).
 - ``extrapolate`` (bool, [False]; ``Extrapolant`` "linear" if True):
   horizontal only.
-- ``height_scale`` (array, km, [a 3 km grid from the lowest native level];
-  ``VerticalSpacing`` 3, as MATLAB): heights to interpolate to (3-D only).
-  Give the native ``altitude`` to keep the native levels (the values are
-  then those of the levels, unchanged).
+- ``height_scale`` (array, km, [a 3 km grid from the lowest native level up
+  to the highest, ``swath.regular_levels``]; ``VerticalSpacing`` 3, as
+  MATLAB): heights to interpolate to (3-D only). Give the native
+  ``altitude`` to keep the native levels (the values are then those of the
+  levels, unchanged). The default grid is anchored on the lowest level the
+  input has, so a loader ``height_range`` that drops levels moves it: e.g.
+  native levels 0.5 km and every 1.3 km to 19.7 km, then 20 km and every
+  2.7 km: loader ``height_range=(20, 60)`` gives 20, 23, 26, ... km, the
+  gridder's ``height_range=(20, 60)`` gives 21.5, 24.5, ... km, as the
+  loader's did before the split (AIRS's levels, every 3 km below 60 km,
+  give the same grid both ways). A vertical range belongs on the gridder.
 - ``height_range`` ((min, max), km, [(0, inf)]): clips ``height_scale``
   (3-D only). A UserWarning is given if the clipped scale reaches heights
   outside the loader's own ``height_range`` (recorded in the input's
@@ -229,6 +236,7 @@ Change log
 2026/12/04 [Claude] initial version: gap fill and regridding moved from
   obs/nadir.py; dx, dy; like=
 2026/12/04 [Claude] dx, dy from grid/_common.distance_to_previous (shared; unchanged)
+2026/12/04 [Claude] review: coordinates read; default vertical grid's anchor documented
 
 """
 
@@ -459,7 +467,7 @@ def _from_dataset(ds):
     if "day_retrieval" in ds.variables:
         data["DayNight"] = _swap(ds["day_retrieval"].values)
     known = ("latitude", "longitude", "time", main, "day_retrieval")
-    for name, var in ds.data_vars.items():
+    for name, var in ds.variables.items():  # (data variables or coordinates)
         if (var.dims[:2] == ("along_track", "cross_track")
                 and not name.endswith("_flag") and name not in known):
             data[name] = _swap(var.values)

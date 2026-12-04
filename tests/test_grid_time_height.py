@@ -1,6 +1,8 @@
 """grid_time_height: rows averaged in regular time bins (half-open, paired and
 repeated rows in one bin, empty bins NaN), the default step from the
-acquisitions, heights kept on their lattice or interpolated, data states,
+acquisitions (the median, also under jitter), heights kept on their lattice
+or interpolated, data states (one coverage state per value), whole-number
+extras by nearest, integer variables as float64, coordinates, NaT refused,
 the gridding record and like=, refusals; real ALOMAR files where present
 (skipped otherwise: a skip is not a pass).
 
@@ -128,10 +130,92 @@ def test_repeated_times_in_one_bin_states_ored():
     assert np.isnan(row[3])
     assert has(out, "a_priori_dominated")[1, 0]
     assert not has(out, "outside_physical_range")[1, 0]
-    assert has(out, "outside_physical_range")[1, 3] and has(out, "missing")[1, 3]
+    # (the removed-as-bad state explains the NaN: missing, a coverage state,
+    # is not carried; flags_on_grid sets one only where nothing explains it)
+    assert has(out, "outside_physical_range")[1, 3] and not has(out, "missing")[1, 3]
     np.testing.assert_array_equal(out.temperature_uncertainty.values[1],
                                   [2.0, 2.0, 2.0, np.nan])
     validate(out, "time_height")
+
+
+def one_coverage_state(flag):
+    """True if no value has both missing and no_observation, nor
+    no_observation with a state of a point removed as bad."""
+    removed = np.zeros(np.shape(flag), dtype=bool)
+    for s in states.STATES:
+        if s.group == "removed as bad":
+            removed |= states.has_state(flag, s.name)
+    never = states.has_state(flag, "no_observation")
+    return not (never & (states.has_state(flag, "missing") | removed)).any()
+
+
+def test_one_coverage_state_per_value():
+    # row 0 ends at level 2 (levels 3-5 no_observation); row 1 has a gap at
+    # level 3 (missing) and a removed point at level 4, and a value at level 5
+    heights = [1.0, 1.2, 1.4, 1.6, 1.8, 2.0]
+    t = [0.0, 10.0]
+    temp = linear(t, heights)
+    temp[0, 3:] = np.nan
+    temp[1, 3:5] = np.nan
+    flag = states.new_flags(temp.shape)
+    states.set_state(flag[0], np.arange(6) >= 3, "no_observation")
+    states.set_state(flag[1], np.arange(6) == 3, "missing")
+    states.set_state(flag[1], np.arange(6) == 4, "outside_physical_range")
+    out = grid_time_height(series(t, heights, temp, flag), time_step=60)
+    validate(out, "time_height")
+    fl = out.temperature_flag.values
+    assert one_coverage_state(fl)
+    # (level 3: a gap below the bin's value at level 5, so missing; level 4:
+    # explained by the removed point)
+    assert has(out, "missing")[0, 3] and not has(out, "no_observation")[0, 3]
+    assert has(out, "outside_physical_range")[0, 4]
+    assert not (has(out, "missing") | has(out, "no_observation"))[0, 4]
+
+
+def test_whole_number_extras_take_the_row_nearest_the_bin_centre():
+    # step 60: bins [0, 20] (centre 0), [50, 60] (centre 60), [110, 130]
+    # (centre 120: 10 s either side, a tie, the earlier row)
+    t = [0.0, 20.0, 50.0, 60.0, 110.0, 130.0]
+    ds = series(t, Z, linear(t, Z))
+    count = np.tile(np.arange(1.0, 7.0)[:, None], (1, Z.size))
+    count[0, 0] = np.nan  # (no value: the next nearest row with one)
+    ds["count"] = (TL, count, {"source_variable": "count"})
+    ds["ratio"] = (TL, 0.5 * np.arange(1.0, 7.0)[:, None] * np.ones(Z.size),
+                   {"source_variable": "ratio"})
+    out = grid_time_height(ds, time_step=60)
+    np.testing.assert_array_equal(out["count"].values,
+                                  [[2, 1, 1, 1], [4, 4, 4, 4], [5, 5, 5, 5]])
+    np.testing.assert_array_equal(out["ratio"].values[:, 0], [0.75, 1.75, 2.75])
+
+
+def test_integer_variables_become_float64_with_nan():
+    t = [0.0, 20.0, 180.0]  # (bins 1 and 2 empty)
+    ds = series(t, Z, linear(t, Z))
+    ds["count"] = (TL, np.full((3, Z.size), 3, dtype=np.int32),
+                   {"source_variable": "count"})
+    out = grid_time_height(ds, time_step=60)
+    assert out["count"].dtype == np.float64
+    np.testing.assert_array_equal(out["count"].values[[0, 3]], 3.0)
+    assert np.isnan(out["count"].values[1:3]).all()
+    assert out.temperature.dtype == ds.temperature.dtype  # (floating: own type)
+
+
+def test_coordinates_are_gridded_as_variables():
+    t = [0.0, 20.0, 60.0]
+    ds = series(t, Z, linear(t, Z))
+    ds["count"] = (TL, np.full((3, Z.size), 2.0), {"source_variable": "count"})
+    want = grid_time_height(ds, time_step=60)
+    got = grid_time_height(ds.set_coords("count"), time_step=60)
+    np.testing.assert_array_equal(got["count"].values, want["count"].values)
+    assert "count" in got.coords
+
+
+def test_nat_times_refused():
+    ds = series([0.0, 60.0, 120.0], Z, linear([0.0, 60.0, 120.0], Z))
+    time = ds.time.values.copy()
+    time[1] = np.datetime64("NaT", "us")
+    with pytest.raises(ValueError, match="1 of 3 native times.*NaT"):
+        grid_time_height(ds.assign_coords(time=("time", time)))
 
 
 def test_paired_rows_in_one_bin_both_streams_kept():
@@ -165,6 +249,15 @@ def test_paired_rows_in_one_bin_both_streams_kept():
 def test_default_step_from_the_acquisitions(t, step):
     out = grid_time_height(series(t, Z, linear(t, Z)))
     assert step_of(out) == step
+
+
+def test_default_step_under_jitter_is_the_median():
+    # 300 s +- 2 s (to the ms): the median step, not the smallest exact one
+    # (the most common step of all-distinct steps was 296.704 s)
+    t = np.round(np.arange(40) * 300.0 + np.random.default_rng(0).uniform(-2, 2, 40), 3)
+    step = step_of(grid_time_height(series(t, Z, linear(t, Z))))
+    assert step == np.median(np.diff(np.round(t * 1e6))) / 1e6
+    assert abs(step - 300.0) < 1.0
 
 
 def test_one_time_no_step():
@@ -269,7 +362,9 @@ def _alomar_or_skip():
 
 
 @pytest.mark.parametrize("time_range, step", [
-    ("2007-01-23", 300.0), ("2007-06-04", 300.0), ("2007-07-02", 300.0),
+    # (2007-01-23: 15 acquisitions, the 7th and 8th of its 14 sorted steps
+    # 299.5 s, so the median is 299.5 s; the most common step was 300 s)
+    ("2007-01-23", 299.5), ("2007-06-04", 300.0), ("2007-07-02", 300.0),
     (["2005-12-30", "2006-01-14"], None)])
 def test_real_alomar_every_value_in_its_bin(time_range, step):
     _alomar_or_skip()

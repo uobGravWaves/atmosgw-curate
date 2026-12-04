@@ -169,6 +169,7 @@ Change log
 2026/11/28 [Claude] radiosonde trajectories to profiles on a regular height grid
 2026/11/28 [Claude] docstring: aliasing stated as a limitation
 2026/12/04 [Claude] swaths must be gridded; radiosonde profiles record a gridding
+2026/12/04 [Claude] obsolete 'grid' attribute no longer removed (swaths have none)
 
 """
 
@@ -292,7 +293,7 @@ def _swath_to_profiles(ds):
         if name not in result:
             availability[name] = swath_availability.get(name, "not_provided")
     result.attrs = dict(ds.attrs)
-    for name in ("spatial_dims", "grid_spacing_km", "grid"):
+    for name in ("spatial_dims", "grid_spacing_km"):
         result.attrs.pop(name, None)
     result.attrs.update({
         "format": "profile", "format_version": FORMATS["profile"]["version"],
