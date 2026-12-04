@@ -51,10 +51,12 @@ characterisation's ``[scan]`` (``positions``, ``centre_position`` c,
 
 Kernels:
 
-- ``fwhm_from_table(table, day_of_year, latitude, day, altitude)``: the 3-D
-  vertical FWHM (km) of the nearest table cell in day of year and latitude
-  (first on ties), the day or night retrieval, linear in altitude, NaN outside
-  the table's altitudes (as ``airs_resolution.m``, format 3).
+- ``fwhm_from_table(table, day_of_year, latitude, day, altitude, nearest=False)``:
+  the 3-D vertical FWHM (km), bilinear in day of year (cyclic) and latitude
+  (end values held), the day or night retrieval, linear in altitude, NaN
+  outside the table's altitudes. ``nearest=True`` takes the nearest cell
+  (first on ties) as ``airs_resolution.m`` (format 3) does; that gives steps
+  in the sampled field at every multiple of 10 degrees latitude (cell edges).
 - ``blend_coefficients(latitude, day_of_year, kernels, regions)`` -> (..., R):
   the 2-D kernel at a footprint as a combination of the R regional kernels of
   its channel (``airs_resolution.m`` format 4): latitude weights polar
@@ -118,6 +120,7 @@ Usage
 Change log
 ----------
 2026/12/04 [Claude] first version (AIRS stage 1)
+2026/12/04 [Claude] 3-D widths bilinear in day of year and latitude (no 10-degree seams)
 """
 
 from typing import NamedTuple
@@ -212,14 +215,24 @@ def read_fwhm_table(path):
                 ("vertical_resolution", "day_of_year", "latitude", "day", "altitude")}
 
 
-def fwhm_from_table(table, day_of_year, latitude, day, altitude):
+def fwhm_from_table(table, day_of_year, latitude, day, altitude, nearest=False):
     """3-D vertical FWHM (km): footprint arrays (any shape S) and the level
-    altitudes (L,) -> S + (L,)."""
-    i_doy = _nearest(table["day_of_year"], day_of_year)
-    i_lat = _nearest(table["latitude"], latitude)
+    altitudes (L,) -> S + (L,). Bilinear in day of year (cyclic, 365 days)
+    and latitude (end values held beyond the table); ``nearest=True``: the
+    nearest cell, as airs_resolution.m (for the MATLAB comparison)."""
     day = np.asarray(day, float)
     i_day = _nearest(table["day"], np.where(np.isfinite(day), day, 0.0))
-    profile = table["vertical_resolution"][i_doy, i_lat, i_day]  # S + (Z,)
+    res = table["vertical_resolution"]
+    if nearest:
+        i_doy = _nearest(table["day_of_year"], day_of_year)
+        i_lat = _nearest(table["latitude"], latitude)
+        profile = res[i_doy, i_lat, i_day]  # S + (Z,)
+    else:
+        (d0, d1), fd = _cyclic_bracket(table["day_of_year"], day_of_year, 365.0)
+        (l0, l1), fl = _bracket(table["latitude"], latitude)
+        fd, fl = fd[..., None], fl[..., None]
+        profile = ((1 - fd) * ((1 - fl) * res[d0, l0, i_day] + fl * res[d0, l1, i_day])
+                   + fd * ((1 - fl) * res[d1, l0, i_day] + fl * res[d1, l1, i_day]))
     profile = np.where(np.isfinite(day)[..., None], profile, np.nan)
     z = table["altitude"]
     altitude = np.asarray(altitude, float)
@@ -481,3 +494,21 @@ def _nearest(axis, values):
     """Index of the nearest axis value (the first on ties), as MATLAB's min."""
     values = np.asarray(values, float)
     return np.argmin(np.abs(values[..., None] - axis), axis=-1)
+
+
+def _bracket(axis, values):
+    """((i0, i1), f): the ascending axis cells either side of values and the
+    weight of i1; end values held beyond the axis."""
+    values = np.clip(np.asarray(values, float), axis[0], axis[-1])
+    i0 = np.clip(np.searchsorted(axis, values, side="right") - 1, 0, axis.size - 2)
+    return (i0, i0 + 1), (values - axis[i0]) / (axis[i0 + 1] - axis[i0])
+
+
+def _cyclic_bracket(axis, values, period):
+    """As _bracket on a cyclic axis (e.g. day of year): values between the last
+    and the first axis value (across the year's end) interpolate between them."""
+    extended = np.concatenate([[axis[-1] - period], axis, [axis[0] + period]])
+    values = np.mod(np.asarray(values, float) - extended[0], period) + extended[0]
+    (j0, j1), f = _bracket(extended, values)
+    n = axis.size
+    return ((j0 - 1) % n, (j1 - 1) % n), f

@@ -51,6 +51,7 @@ from atmosgw.sample.characterisation import table_path
 from atmosgw.sample.nadir import (
     blend_coefficients,
     footprint_fwhm,
+    fwhm_from_table,
     median_altitude,
     read_kernel_table,
     slant_offset,
@@ -460,3 +461,29 @@ def test_kernel_table_files_match_their_sources_where_available():
     mat = read_mat(folder / "airs3d_resolution_e5.mat")
     with xr.open_dataset(table_path(char3, "airs-3d-resolution.nc")) as ds:
         assert np.array_equal(ds["vertical_resolution"].values, mat["Res"])
+
+
+def test_3d_widths_are_bilinear_in_day_of_year_and_latitude():
+    """Synthetic table, linear in latitude and day of year: the interpolation is
+    exact at and between cell centres (1e-12 km), continuous across a cell edge
+    (-10 degrees, where the nearest cell jumps), held beyond the latitude ends,
+    and across the year end (day 360 lies between days 350 and 15 + 365)."""
+    doy = np.array([15.0, 46.0, 350.0])
+    lat = np.array([-15.0, -5.0, 5.0])
+    alt = np.array([20.0, 30.0])
+    res = (10.0 + 0.1 * lat[None, :, None, None] + 0.01 * doy[:, None, None, None]
+           + np.zeros((3, 3, 2, 2)))
+    table = {"vertical_resolution": res, "day_of_year": doy, "latitude": lat,
+             "day": np.array([0.0, 1.0]), "altitude": alt}
+    got = fwhm_from_table(table, np.array([30.5, 30.5, 30.5, 30.5]),
+                          np.array([-10.0 - 1e-9, -10.0 + 1e-9, -12.5, -30.0]),
+                          np.ones(4), alt)
+    expected = 10.0 + 0.1 * np.array([-10.0, -10.0, -12.5, -15.0]) + 0.01 * 30.5
+    np.testing.assert_allclose(got[:, 0], expected, rtol=0, atol=1e-8)
+    step = fwhm_from_table(table, np.array([30.5, 30.5]), np.array([-10.1, -9.9]),
+                           np.ones(2), alt, nearest=True)
+    assert abs(step[1, 0] - step[0, 0] - 1.0) < 1e-12  # the nearest cell's jump
+    wrap = fwhm_from_table(table, np.array([360.0]), np.array([-5.0]), np.ones(1), alt)
+    f = (360.0 - 350.0) / (15.0 + 365.0 - 350.0)
+    np.testing.assert_allclose(wrap[0, 0], 10.0 - 0.5 + 0.01 * ((1 - f) * 350 + f * 15),
+                               rtol=0, atol=1e-12)

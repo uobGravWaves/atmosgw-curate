@@ -4,6 +4,10 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+- [Claude] Changed: AIRS 3-D vertical widths are interpolated bilinearly in latitude and day of
+  year (cyclic) from the resolution table, instead of taken from the nearest cell, which put
+  steps of about 1 K in the sampled field at every multiple of 10 degrees latitude.
+  `nadir.fwhm_from_table(..., nearest=True)` keeps MATLAB's rule for the comparison.
 - [Claude] Added: the slant-column method for AIRS (`method="column"`, `sample_column`, the
   default for nadir plans). Each footprint's slanted horizontal average is
   computed once per altitude and shared by its levels or channels. It equals
