@@ -120,8 +120,9 @@ def _native_obs():
     """Observations as load_limb_sounders returns them: each profile on its own
     irregular levels (15-62 km, about 1.1 km apart), the second profile's last
     4 levels NaN padding (no_observation), one point removed as bad (NaN in
-    every variable but altitude; outside_physical_range in every flag), and one
-    point with a value but a_priori_dominated in every flag (a qualifier)."""
+    every variable but altitude; outside_physical_range in every flag), one
+    point with a value but a_priori_dominated in every flag (a qualifier), and
+    one pressure estimated from height (derived in pressure_flag)."""
     obs = make_obs(n_profiles=5, heights=np.arange(15.0, 62.0, 1.1))
     shift = np.random.default_rng(1).uniform(-0.3, 0.3, obs["altitude"].shape)
     altitude = obs["altitude"].values + shift
@@ -142,6 +143,9 @@ def _native_obs():
         states.set_state(obs[flag].values, pad, "no_observation")
         states.set_state(obs[flag].values, removed, "outside_physical_range")
         states.set_state(obs[flag].values, qualified, "a_priori_dominated")
+    estimated = np.zeros(altitude.shape, dtype=bool)
+    estimated[4, 5] = True
+    states.set_state(obs["pressure_flag"].values, estimated, "derived")
     return obs, pad | removed
 
 
@@ -155,7 +159,7 @@ def test_native_observations_through_the_gridder_like_the_observations():
     on a linear field: exact to rounding). NaN where obs_g is NaN (the removed
     point), nowhere else. The observations' qualifier (a_priori_dominated) is
     not carried to the model, by the observations or a plan; the "no value"
-    states are."""
+    states and the derived (estimated) pressure are."""
     obs, unsampled = _native_obs()
     char = characterisation()
     plan = make_plan(obs, char)
@@ -169,6 +173,9 @@ def test_native_observations_through_the_gridder_like_the_observations():
     assert np.array_equal(pressure_flag, obs["pressure_flag"].values
                           & ~states.FLAG_DTYPE(states.state("a_priori_dominated").bit))
     assert states.has_state(obs["pressure_flag"].values, "a_priori_dominated").any()
+    assert np.array_equal(states.has_state(pressure_flag, "derived"),
+                          states.has_state(obs["pressure_flag"].values, "derived"))
+    assert states.has_state(pressure_flag, "derived").sum() == 1
     from_plan = sample_model(plan, model, char, fine_grid=(9, 5, 7))
     assert np.array_equal(from_plan["pressure_flag"].values, pressure_flag)
     t = sampled["temperature"].values

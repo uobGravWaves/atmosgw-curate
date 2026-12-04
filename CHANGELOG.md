@@ -19,8 +19,9 @@ the package stays at 0.x until the first stage is complete and checked.
   MATLAB-matching mode is unchanged.
 - [Claude] Fixed: the observation flags the sampled output keeps
   (`pressure_flag`) now carry only the "no value" states (removed as bad,
-  missing, no_observation ...); qualifiers such as `a_priori_dominated`,
-  `derived` or `filled` are cleared, because the gridder spreads every point's
+  missing, no_observation ...) and `derived` (a pressure estimated from height
+  stays flagged); other qualifiers such as `a_priori_dominated` or `filled`
+  are cleared, because the gridder spreads every point's
   states to all variables and put them on the gridded model temperature (30
   HIRDLS points, 2007-01-01). The gridded model is still NaN exactly where the
   gridded observations are.

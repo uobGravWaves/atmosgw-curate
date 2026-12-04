@@ -93,10 +93,12 @@ any other kept ``*_flag``) carries only the observations' "no value" states
 (``states.state(name).no_value``: removed as bad, missing, no_observation ...),
 which the gridder spreads to every variable, so the grid points that are NaN in
 ``obs_g`` because of points the loader removed are NaN in the gridded model
-too. The qualified states (``a_priori_dominated``, ``derived``, ``filled`` ...)
-are cleared: they describe the observation's retrieval, and the gridder would
-otherwise put them on the model temperature. (The plan keeps the flags
-unchanged; they are cleared here, so a saved plan gives the same output.)
+too. ``derived`` is also kept: it describes the kept values themselves (a
+pressure the loader estimated from height stays flagged). The other qualified
+states (``a_priori_dominated``, ``filled`` ...) are cleared: they describe the
+observation's retrieval, and the gridder would otherwise put them on the model
+temperature. (The plan keeps the flags unchanged; they are cleared here, so a
+saved plan gives the same output.)
 
 Attributes: those of ``obs``, with ``instrument`` (imitated), ``data``
 "sampled", ``sampled_from`` (the model's description),
@@ -148,6 +150,7 @@ Change log
 2026/12/03 [Claude] method defaults to "auto" (was "direct"; same result to rounding)
 2026/12/04 [Claude] native observations in, native levels out; grid with like= (docs)
 2026/12/04 [Claude] kept observation flags carry only "no value" states (not qualifiers)
+2026/12/04 [Claude] ... and derived (estimated pressures stay flagged)
 """
 
 import json
@@ -356,10 +359,13 @@ def _field_from(model):
 
 
 def _no_value_states(flags):
-    """A copy of flags with only its "no value" states (no_value True) set."""
+    """A copy of flags with only its "no value" states (no_value True) and
+    ``derived`` set: ``derived`` describes the kept values themselves (e.g. a
+    pressure the loader estimated from height), the other qualifiers describe
+    the observation's retrieval and are dropped."""
     kept = states.new_flags(np.shape(flags))
     for s in states.STATES:
-        if s.no_value:
+        if s.no_value or s.name == "derived":
             states.set_state(kept, states.has_state(flags, s.name), s.name)
     return kept
 
