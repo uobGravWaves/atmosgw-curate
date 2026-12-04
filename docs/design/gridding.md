@@ -1,8 +1,8 @@
 # Design: loaders return native data; gridders grid it
 
-**Status:** design of 2026-12-04, for agreement before any code. Decisions
-marked *agreed* were agreed on 2026-12-04; anything marked *proposal* is
-for the maintainer to accept or change at this checkpoint.
+**Status:** design of 2026-12-04, agreed with the maintainer the same day
+(decisions marked *agreed*; section 12 lists those settled at the design
+checkpoint).
 
 Companion documents: [`data_formats.md`](data_formats.md) (the formats),
 [`nadir_loader.md`](nadir_loader.md) (the nadir loader as it is now).
@@ -97,9 +97,9 @@ Rules, checked before the work is handed over:
 |---|---|---|
 | `height_scale`, `interp_type`, `extrapolate` | loader | `grid_limb_sounders` |
 | `original_z` | loader | removed (loaders are always native) |
-| `height_range` | loader (clips the grid, or the data with `original_z`) | loader: clips the native levels; gridder: none (*proposal*: give the levels you want in `height_scale`) |
-| `dx` (distance to the previous profile, per level) | loader, on the grid | `grid_limb_sounders` (*proposal*: it is defined on grid levels) |
-| `lat_range`, `lon_range` | loader, on gridded positions | loader, on native positions (*proposal*; see 8.1) |
+| `height_range` | loader (clips the grid, or the data with `original_z`) | *agreed*: both. Loader: clips the native levels. Gridder: clips its grid. The gridder warns if its grid reaches heights the loader's `height_range` dropped (recorded in the input), since it cannot create data there |
+| `dx` (distance to the previous profile, per level) | loader, on the grid | *agreed*: `grid_limb_sounders`, defined on grid levels |
+| `lat_range`, `lon_range` | loader, on gridded positions | *agreed*: loader, on native positions (see 8.1) |
 | `keep_outliers` | loader | loader; the gridder follows what the loader did (recorded in the Dataset) |
 | everything else (`hindley_pws`, `saber_los`, `mls_height`, `instrument_qc`, `file_source`, ...) | loader | loader |
 
@@ -111,8 +111,9 @@ Rules, checked before the work is handed over:
 | `height_scale` (3-D vertical grid; None = regular 3 km from the lowest level) | loader | `grid_nadir_sounders` |
 | `fill_gaps`, `fill_max_scans` | loader | `grid_nadir_sounders` (G1; per-instrument default kept, `"none"` turns it off) |
 | `original_grid`, `original_z` | loader | removed |
-| `height_range` | loader | loader: clips native levels (as limb) |
-| `lat_range`, `lon_range` | loader, on regridded rows | loader, on native rows (*proposal*; 8.1) |
+| `height_range` | loader | *agreed*: both, as limb (loader clips native levels, gridder its grid, with the same warning) |
+| `dx`, `dy` (new) | none | *agreed*: `grid_nadir_sounders` option adding, per grid point, the great-circle distance to the previous row (`dx`, along track) and to the previous cross-track point (`dy`); `grid_trajectories` likewise adds `dx` along the flight |
+| `lat_range`, `lon_range` | loader, on regridded rows | *agreed*: loader, on native rows (8.1) |
 | `keep_native_geolocation` | loader | removed: native output IS the native geolocation |
 | `screen`, `keep_outliers`, `day_night`, `channels`, `granules`, ... | loader | loader |
 
@@ -143,7 +144,7 @@ Every gridder writes one attribute, `gridding` (JSON):
 The old attributes `grid` ("native"/"regular") and `heights`
 ("interpolated"/"original"/"none") are replaced: native data have no
 `gridding`; gridded data have it. `grid_spacing_km` and `spatial_dims` stay
-(set by the gridder). *Proposal.*
+(set by the gridder). *Agreed.*
 
 ## 7. What each gridder does
 
@@ -177,14 +178,14 @@ the "can this scan be placed" test are computed from the native Dataset
    error asking for `height_scale`.
 3. Time: a regular axis (`time_step`, default the most common native step),
    linear in time between neighbouring rows, never across a gap longer than
-   `max_gap` (default 2 time steps: *proposal*), so separate sessions are not
+   `max_gap` (default 2 time steps, *agreed*), so separate sessions are not
    bridged; NaN there.
 
 ### 7.4 `grid_trajectories` (new; preliminary)
 Each flight onto its own regular axis: `axis="altitude"` (default for
 sondes) or `"distance"` along the flight (default for aircraft) or
 `"time"`; spacing `spacing`, default the median native step along that axis
-over the dataset (*proposal*: responds to the data, as 7.3); linear, NaN
+over the dataset (*agreed*: responds to the data, as 7.3); linear, NaN
 outside the flight, no extrapolation. Flights stay rows; the sample
 dimension becomes the regular axis.
 
@@ -258,14 +259,14 @@ therefore moves from the 0.5 km grid to the native levels; the size of
 that change is reported on HIRDLS, SABER and MLS. The MATLAB-matching
 mode is unchanged.
 
-## 12. Open points for the maintainer (proposals above)
+## 12. Points settled at the checkpoint (2026-12-04)
 
-1. Limb `height_range` stays in the loader only (clips native levels); the
-   gridder takes just `height_scale`.
-2. `dx` moves to `grid_limb_sounders`.
+1. `height_range` in both loader and gridder; the gridder warns when its
+   grid reaches heights the loader dropped.
+2. `dx` moves to `grid_limb_sounders`; nadir gains `dx` and `dy`,
+   trajectories `dx` (section 5).
 3. Box selection on native positions (8.1).
 4. `grid` and `heights` attributes replaced by `gridding`.
 5. `grid_time_height` `max_gap` default 2 time steps; `grid_trajectories`
    default spacing = median native step.
-6. `convert.to_profiles` (swath to profiles): requires a gridded swath,
-   as now in practice.
+6. `convert.to_profiles` (swath to profiles) requires a gridded swath.
