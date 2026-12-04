@@ -46,6 +46,8 @@ factored (fixed levels)   m (S_BYTES nh + Z_FACTORED_BYTES nz)
 factored (column-dep.)    m S_BYTES nh + U_BYTES u nz
 table apply, per pair     P_BYTES per (horizontal, vertical) entry pair
 node level (fixed mask)   NODE_LEVEL_BYTES nh nz per row decided node by node
+slanted (nadir plans)     m SLANT_BYTES nh nz (every node placed and
+                          interpolated on its own)
 ========================  ===================================================
 
 The entry-pair sums of the factored method and the table build use what is
@@ -75,6 +77,7 @@ Change log
 ----------
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] NODE_LEVEL_BYTES for rows decided node by node
+2026/12/04 [Claude] SLANT_BYTES for the slanted blobs of nadir plans
 """
 
 DEFAULT_MEMORY_BUDGET = 1 << 30
@@ -88,6 +91,7 @@ P_BYTES = 200  # per entry pair in the table apply
 Z_FACTORED_BYTES = 400  # per vertical node of the factored method
 NODE_LEVEL_BYTES = 150  # per node of a row decided node by node (fixed mask)
 C_BYTES = 120  # per stored cell of an exception or centre row in the table apply
+SLANT_BYTES = 400  # per node of a slanted blob (placement, point stencil, values)
 
 
 class MemoryBudgetError(RuntimeError):
@@ -116,6 +120,11 @@ def factored_bytes(m, nh, nz, pairs=0, column=False):
     if column:
         return int(m * S_BYTES * nh + U_BYTES * pairs * nz)
     return int(m * (S_BYTES * nh + Z_FACTORED_BYTES * nz))
+
+
+def slant_bytes(m, nh, nz):
+    """Estimated working bytes of a batch of slanted blobs (nadir plans)."""
+    return int(m * SLANT_BYTES * nh * nz)
 
 
 def apply_bytes(pairs):

@@ -79,6 +79,21 @@ and the source indices (``source_profile``, ``source_file``, untouched,
 observation, s) and ``horizontal_viewing_angle`` (degree, as used);
 datetime64[us] ``model_time`` (NaT where the field has no times).
 
+Native swaths (``load_nadir_sounders``; AIRS 3-D and 2-D, direct method only):
+the output is a native swath on the observations' dimensions, keeping
+``latitude``, ``longitude``, ``time``, ``altitude`` (3-D), ``granule``,
+``granule_day``, ``segment``, the channel names and the other ``SWATH_KEEP``
+variables, so ``grid_nadir_sounders(sampled, like=obs_g)`` accepts it. The
+sampled value is ``temperature`` (3-D) or ``brightness_temperature`` (2-D, the
+name the swath format requires; the value is a kernel average of kinetic
+temperature); ``model_time``, ``model_time_offset_seconds``,
+``horizontal_viewing_angle`` and ``vertical_viewing_angle`` are per footprint
+(``along_track``, ``cross_track``). ``temperature_simple``, ``on_grid_fraction``
+and ``valid_weight_fraction`` are on the channels of 2-D swaths, and left out of
+3-D swaths: ``grid_nadir_sounders`` interpolates no level variable but the main
+one, so they would stop the gridding (an atmosgw-curate change will bring them
+back).
+
 Every other variable of ``obs`` (winds, uncertainties of the observed
 temperature, retrieval extras ...) is dropped as no longer true, and listed in
 the ``availability`` attribute: winds ``not_requested``, uncertainties
@@ -151,6 +166,7 @@ Change log
 2026/12/04 [Claude] native observations in, native levels out; grid with like= (docs)
 2026/12/04 [Claude] kept observation flags carry only "no value" states (not qualifiers)
 2026/12/04 [Claude] ... and derived (estimated pressures stay flagged)
+2026/12/04 [Claude] native swaths (AIRS 3-D and 2-D) in, native swaths out
 """
 
 import json
@@ -166,15 +182,18 @@ from atmosgw.sample import matlab
 from atmosgw.sample.auto_fine_grid import DEFAULT_TOLERANCE, resolve_fine_grid, summary
 from atmosgw.sample.budget import DEFAULT_MEMORY_BUDGET
 from atmosgw.sample.characterisation import read_characterisation
-from atmosgw.sample.engine import sample_direct, sample_factored
+from atmosgw.sample.engine import require_method, sample_direct, sample_factored
 from atmosgw.sample.fields.base import Field
 from atmosgw.sample.fields.gridded import GriddedField
 from atmosgw.sample.plan import (
     OBSERVATION_KEEP,
     PLAN_DIMS,
+    SWATH_KEEP,
+    along_line_of_sight,
     check_plan,
     make_plan,
     observations_from_plan,
+    plan_dims,
 )
 from atmosgw.sample.weights import apply_weights, build_weights
 
@@ -184,8 +203,12 @@ _OBSERVATION_ATTRS = ("source", "files_read", "files_not_found", "multiple_match
                       "files_without_data")
 METHODS = ("direct", "factored", "table", "auto")
 MODES = ("default", "matlab")
-# variables of obs that stay true of the sampled data (one list, in plan.py)
-_KEEP = OBSERVATION_KEEP
+# variables of obs that stay true of the sampled data (the lists are in plan.py)
+_KEEP = {"profile": OBSERVATION_KEEP, "swath": SWATH_KEEP}
+# the sampled variable of a 2-D swath: the swath format and grid_nadir_sounders
+# require this name for 2-D products (the value is a kernel average of kinetic
+# temperature, D7: "temperature" once atmosgw-curate accepts it)
+SWATH_2D_NAME = "brightness_temperature"
 
 try:
     __version__ = version("atmosgw-sample")
@@ -237,6 +260,7 @@ def sample_model(obs, model, characterisation, *, method="auto",
     method_used = method
     matlab_options = {}
     if mode == "matlab":
+        require_method(plan, "MATLAB-matching")
         method_used = "matlab"
         grid = _matlab_fine_spacing(fine_spacing, char)
         sampled = _sample_matlab(plan, field, grid, blob_scale, min_signal)
@@ -244,11 +268,13 @@ def sample_model(obs, model, characterisation, *, method="auto",
                           "blob_scale": float(blob_scale),
                           "min_signal": float(min_signal)}
     else:
+        given = fine_grid is not None and not isinstance(fine_grid, str)
         fine_grid, extent_sigma, fine_grid_choice = resolve_fine_grid(
             plan, field, fine_grid, extent_sigma, time, fine_grid_tolerance,
             memory_budget, batch_points)
         if method == "auto":
             method_used = "factored" if _factored_possible(plan, field) else "direct"
+        require_method(plan, method_used)
         kwargs = {"fine_grid": fine_grid, "extent_sigma": extent_sigma, "time": time,
                   "memory_budget": memory_budget, "batch_points": batch_points}
         if method_used == "direct":
@@ -266,9 +292,7 @@ def sample_model(obs, model, characterisation, *, method="auto",
                 "fine_grid": [int(n) for n in fine_grid],
                 "extent_sigma": float(extent_sigma), "time": time,
                 "memory_budget": int(memory_budget),
-                "fine_grid_choice": (summary(fine_grid_choice)
-                                     if fine_grid_choice is not None
-                                     else "given")}
+                "fine_grid_choice": _choice_text(fine_grid_choice, given, plan)}
     options = {**used,
                "line_of_sight_rule": plan.attrs["line_of_sight_rule"],
                "measurements": int(plan["valid"].size),
@@ -343,9 +367,18 @@ def _sample_matlab(plan, field, fine_spacing, blob_scale, min_signal):
     return sampled
 
 
+def _choice_text(report, given, plan):
+    """How the counts were chosen, for ``options``."""
+    if report is not None:
+        return summary(report)
+    if given or not along_line_of_sight(plan):
+        return "given"
+    return "characterisation (no automatic choice for nadir sounders yet)"
+
+
 def _factored_possible(plan, field):
     """True for a gridded field and limb geometry (vertical_viewing_angle == 90)."""
-    if not isinstance(field, GriddedField):
+    if not isinstance(field, GriddedField) or along_line_of_sight(plan):
         return False
     sampled = plan["valid"].values
     return not np.any(plan["vertical_viewing_angle"].values[sampled] != 90)
@@ -371,7 +404,11 @@ def _no_value_states(flags):
 
 
 def _assemble(obs, plan, sampled, field, char, options, instrument, dropped=None):
-    keep = [n for n in obs.variables if n in _KEEP or n in obs.dims]
+    kind = obs.attrs.get("format")
+    dims = plan_dims(plan)
+    # a swath's time and viewing angles are per footprint (along, cross)
+    per_footprint = dims[:2] if kind == "swath" else dims
+    keep = [n for n in obs.variables if n in _KEEP[kind] or n in obs.dims]
     out = obs.drop_vars([n for n in obs.variables if n not in keep])
     if dropped is None:  # the observations' other data variables
         dropped = [n for n in obs.data_vars if n not in keep]
@@ -381,7 +418,10 @@ def _assemble(obs, plan, sampled, field, char, options, instrument, dropped=None
             out[name] = out[name].copy(data=_no_value_states(out[name].values))
     flags = {}
 
-    def add(name, values, attrs, flagged=True):
+    def add(name, values, attrs, flagged=True, footprint=False):
+        target = dims
+        if footprint and per_footprint != dims:
+            values, target = _per_footprint(values), per_footprint
         if flagged:
             flag = states.new_flags(values.shape)
             finite = np.isfinite(values)
@@ -389,45 +429,67 @@ def _assemble(obs, plan, sampled, field, char, options, instrument, dropped=None
             states.set_state(flag, ~finite, "not_computed")
             flags[name] = flag
             attrs = {**attrs, "ancillary_variables": f"{name}_flag"}
-            out[f"{name}_flag"] = (PLAN_DIMS, flag, states.flag_attrs())
-        out[name] = (PLAN_DIMS, values, attrs)
+            out[f"{name}_flag"] = (target, flag, states.flag_attrs())
+        out[name] = (target, values, attrs)
 
-    add("temperature", sampled["temperature"].astype(np.float32), {
+    main, comment = "temperature", ("weighted mean of the model over the "
+                                    "measurement's Gaussian blob (atmosgw.sample); "
+                                    "NaN where no blob node has a value")
+    if kind == "swath":
+        comment = ("weighted mean of the model over the measurement's blob, slanted "
+                   "along the line of sight (atmosgw.sample); NaN where no blob "
+                   "node has a value")
+        if "channel" in dims:
+            main = SWATH_2D_NAME
+            comment += ("; a kernel average of kinetic temperature, not a "
+                        "radiative-transfer brightness temperature")
+    add(main, sampled["temperature"].astype(np.float32), {
         "units": "K", "long_name": "temperature sampled from a model",
-        "origin": "derived",
-        "comment": "weighted mean of the model over the measurement's Gaussian "
-                   "blob (atmosgw.sample); NaN where no blob node has a value"})
-    add("temperature_simple", sampled["temperature_simple"].astype(np.float32), {
-        "units": "K", "long_name": "model temperature at the measurement centre",
-        "origin": "derived",
-        "comment": "the model interpolated at the measurement position and "
-                   "pressure, with no blob (the control for temperature)"})
-    add("on_grid_fraction", sampled["on_grid_fraction"].astype(np.float32), {
-        "units": "1", "long_name": "weight of the blob inside the model grid"},
-        flagged=False)
-    add("valid_weight_fraction", sampled["valid_weight_fraction"].astype(np.float32), {
-        "units": "1", "long_name": "weight of the blob nodes that had a model value"},
-        flagged=False)
+        "origin": "derived", "comment": comment})
+    # (3-D swaths: per-level variables other than the main one wait until
+    # grid_nadir_sounders grids them; it interpolates only the main one)
+    if "level" not in dims or kind != "swath":
+        add("temperature_simple", sampled["temperature_simple"].astype(np.float32), {
+            "units": "K", "long_name": "model temperature at the measurement centre",
+            "origin": "derived",
+            "comment": "the model interpolated at the measurement position and "
+                       "pressure, with no blob (the control for temperature)"})
+        add("on_grid_fraction", sampled["on_grid_fraction"].astype(np.float32), {
+            "units": "1", "long_name": "weight of the blob inside the model grid"},
+            flagged=False)
+        add("valid_weight_fraction",
+            sampled["valid_weight_fraction"].astype(np.float32), {
+                "units": "1",
+                "long_name": "weight of the blob nodes that had a model value"},
+            flagged=False)
     add("model_time_offset_seconds", sampled["model_time_offset_seconds"], {
         "units": "s", "long_name": "model time step minus observation time"},
-        flagged=False)
+        flagged=False, footprint=True)
     add("model_time", sampled["model_time"], {
         "long_name": "time of the model step used (NaT for time='linear')"},
-        flagged=False)
+        flagged=False, footprint=True)
     if "model_time_before" in sampled:
         add("model_time_before", sampled["model_time_before"], {
             "long_name": "earlier model time step of the linear interpolation"},
-            flagged=False)
+            flagged=False, footprint=True)
         add("model_time_after", sampled["model_time_after"], {
             "long_name": "later model time step of the linear interpolation"},
-            flagged=False)
+            flagged=False, footprint=True)
         add("model_time_fraction", sampled["model_time_fraction"], {
             "units": "1", "long_name": "weight of the later step (0 at the "
-            "earlier one, 1 at the later)"}, flagged=False)
-    add("horizontal_viewing_angle", plan["horizontal_viewing_angle"].values.copy(), {
-        "units": "degree",
-        "long_name": "azimuth of the blob's +X axis, clockwise from north"},
-        flagged=False)
+            "earlier one, 1 at the later)"}, flagged=False, footprint=True)
+    add("horizontal_viewing_angle",
+        plan["horizontal_viewing_angle"].transpose(*dims).values.copy(), {
+            "units": "degree",
+            "long_name": "azimuth of the blob's +X axis, clockwise from north"},
+        flagged=False, footprint=True)
+    if kind == "swath":
+        add("vertical_viewing_angle",
+            plan["vertical_viewing_angle"].transpose(*dims).values.copy(), {
+                "units": "degree",
+                "long_name": "angle of the line of sight from the local downward "
+                             "vertical at the footprint"}, flagged=False,
+            footprint=True)
 
     # pressure's flag counts, as in obs
     for name in ("pressure",):
@@ -439,7 +501,7 @@ def _assemble(obs, plan, sampled, field, char, options, instrument, dropped=None
     for name in dropped:
         if name.endswith("_uncertainty"):
             listed[name] = "not_provided"
-    for name, spec in FORMATS["profile"]["variables"].items():
+    for name, spec in FORMATS[kind]["variables"].items():
         if spec.get("tracked") and name not in out.variables:
             listed.setdefault(name, "not_requested")
         if spec["kind"] == "data" and name in out.variables \
@@ -470,3 +532,15 @@ def _assemble(obs, plan, sampled, field, char, options, instrument, dropped=None
     })
     out.attrs = attrs
     return out
+
+
+def _per_footprint(values):
+    """A swath's per-measurement values reduced to one per footprint (the last
+    axis): the value of any level or channel that has one (they are equal:
+    times and angles are those of the footprint)."""
+    values = np.asarray(values)
+    if values.dtype.kind == "M":  # (NaT is the smallest int64)
+        return values.view(np.int64).max(axis=-1).view(values.dtype)
+    has = np.isfinite(values)
+    first = np.take_along_axis(values, np.argmax(has, axis=-1)[..., None], -1)[..., 0]
+    return np.where(has.any(axis=-1), first, np.nan)

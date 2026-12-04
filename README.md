@@ -40,6 +40,9 @@ waves = analyse_waves(detrend(model_g), "limb_1d")
 The model is sampled where the instrument measured, then gridded with exactly
 the observations' settings; `like=` refuses a model sampled anywhere else.
 Needs `atmosgw-curate` 0.9.0 or later (the gridders).
+AIRS 3-D and 2-D (`"airs-3d"`, `"airs-2d"`, native swaths from
+`load_nadir_sounders`, gridded with `grid_nadir_sounders(..., like=)`) are in
+progress: direct method only.
 Guide: [docs/usage.md](docs/usage.md).
 
 ## Differences from the MATLAB sampler

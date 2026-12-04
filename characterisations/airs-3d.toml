@@ -1,0 +1,35 @@
+# AIRS (Aqua) 3-D retrieved temperature: footprint, scan geometry and vertical resolution.
+# See docs/characterisations.md. Bump the integer in `id` whenever a value changes.
+id = "AIRS-3D-gaussian/1"
+instrument = "AIRS"
+product = "3d"
+kernel = "gaussian"
+vertical_kernel = "along_line_of_sight"  # the vertical sensitivity lies along the line of sight: the blob slants
+
+[widths_fwhm_km]  # full width at half maximum, km, at nadir: both grow with the slant range (atmosgw.sample.nadir)
+along = 13.5      # along the horizontal look direction (across track); also / cos(zenith angle)
+across = 13.5     # across it (along track)
+vertical = { file = "airs-3d-resolution.nc" }  # by day of year, latitude, day/night and altitude
+
+[scan]
+positions = 90           # footprints per scan (cross_track)
+centre_position = 45.5   # the nadir, between positions 45 and 46 (1-based)
+step_degrees = 1.1       # scan angle between footprints
+orbit_height_km = 705.0
+ifov_degrees = 1.1       # for the record: nadir FWHM ~ orbit height x IFOV (13.53 km); the widths use 13.5
+
+[line_of_sight]
+rule = "across_track"  # across track, away from the satellite, from the footprint positions
+
+[sampling]  # default integration (not an instrument value: the id is not bumped for it)
+fine_grid = [9, 9, 201]  # along, across the look direction; vertical nodes over altitude_range_km
+extent_sigma = 4.0
+altitude_range_km = [0.0, 100.0]
+source = "Horizontal: blob.fine_grid_required for the edge footprint (40.9 x 22.3 km FWHM) at the Nyquist wavenumber of a 0.25-degree model (pi / 28 km) with eps 1e-3, 9 each (nadir needs 7); vertical: 0.5 km over 0-100 km, the ZScale of oif_airs_2d.m; not checked by the automatic choice (AIRS stage 2)"
+
+[sources]
+along = "13.5 km FWHM at nadir, growing with slant range and divided by cos(zenith angle) across track: oif_airs.m (Model-Sampling CreateTracks, the maintainer's copy fixed 2026-12-02); 22.3 x 40.9 km at the edge; Wright and Hindley (2018, ACP 18, 13703), Sect. 2.2, as summarised in the planning notes (not re-checked against the PDF: UNVERIFIED): 13.5 km at nadir to about 40 km at the edges"
+across = "13.5 km FWHM at nadir, growing with slant range: oif_airs.m (as along); along track 22.3 km at the edge"
+vertical = "airs3d_resolution_e5.mat (group file) via airs_resolution.m format 3: resolution of the Hoffmann and Alexander (2009) retrieval, nearest cell in day of year and latitude, day or night, linear in altitude (15-63 km; NaN outside, so levels outside are not sampled); used as a FWHM (sigma = value / 2.355, maintainer 2026-12-02), possibly 1/A_ii (UNVERIFIED); how the e5 file was made UNVERIFIED; converted unchanged by make_airs_tables.py"
+line_of_sight = "D2' (maintainer, 2026-12-04): alpha the bearing at the footprint away from the sub-satellite point (taken as the midpoint of positions 45 and 46), beta the zenith angle at the footprint; WH2018 Sect. A1 instead names alpha 'directly below' and beta the signed scan angle (docs/quirks.md, P4)"
+scan = "Zenith angle asin((R + H) / R sin(1.1 (i - 45.5))), R 6371 km, H 705 km, and slant range: oif_airs.m; 90 footprints, 1.1 degree IFOV and orbit height 705 km are the AIRS instrument values as used there (primary AIRS documents not consulted: UNVERIFIED)"

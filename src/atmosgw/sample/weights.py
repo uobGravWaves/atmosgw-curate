@@ -118,6 +118,7 @@ Change log
 2026/12/03 [Claude] automatic node counts; settings["fine_grid_choice"]
 2026/12/03 [Claude] WeightTable.save (files.save_weights)
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
+2026/12/04 [Claude] nadir plans refused (AIRS stage 2)
 """
 
 import hashlib
@@ -152,6 +153,7 @@ from atmosgw.sample.engine import (
     pair_sum,
     prepare_plan,
     require_gridded,
+    require_method,
     require_vertical_view,
     sample_steps,
     separable_weights,
@@ -258,6 +260,7 @@ def build_weights(plan, field, *, fine_grid=None, extent_sigma=None,
                   fine_grid_tolerance=DEFAULT_TOLERANCE):
     """Build the weight table of a plan on a grid (see the module docstring)."""
     check_time(time)
+    require_method(plan, "table")
     require_gridded(field, "the weight table")
     n_cols = field.longitude.size * field.latitude.size
     n_levs = field.vertical.n_levels

@@ -117,6 +117,7 @@ Change log
 2026/12/03 [Claude] first version
 2026/12/03 [Claude] reduction below the verified counts (coarsen_margin)
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
+2026/12/04 [Claude] nadir plans: the characterisation's counts (no automatic choice yet)
 """
 
 import warnings
@@ -149,6 +150,9 @@ def choose_fine_grid(plan, field, *, start=None, extent_sigma=None, time="neares
     from atmosgw.sample.plan import check_plan
 
     check_plan(plan)
+    if plan.attrs.get("vertical_kernel") == "along_line_of_sight":
+        raise NotImplementedError("choose_fine_grid does not handle nadir sounders "
+                                  "yet (AIRS stage 2): give fine_grid.")
     start, extent_sigma = sampling_settings(plan, start, extent_sigma)
     tol_rms, tol_max = (float(t) for t in tolerance)
     if not (tol_rms > 0 and tol_max > 0):
@@ -266,8 +270,15 @@ def choose_fine_grid(plan, field, *, start=None, extent_sigma=None, time="neares
 def resolve_fine_grid(plan, field, fine_grid, extent_sigma, time, tolerance,
                       memory_budget, batch_points):
     """``(nodes, extent_sigma, report)``: ``fine_grid`` as given if it is a sequence,
-    else chosen by ``choose_fine_grid`` (report None for given counts)."""
-    if fine_grid is None or (isinstance(fine_grid, str) and fine_grid == "auto"):
+    else chosen by ``choose_fine_grid`` (report None for given counts). A nadir
+    plan (slanted blobs) has no automatic choice yet (AIRS stage 2): its
+    characterisation's counts are used, report None."""
+    automatic = fine_grid is None or (isinstance(fine_grid, str)
+                                      and fine_grid == "auto")
+    if automatic and plan.attrs.get("vertical_kernel") == "along_line_of_sight":
+        fine_grid, extent_sigma = sampling_settings(plan, None, extent_sigma)
+        return fine_grid, extent_sigma, None
+    if automatic:
         chosen, report = choose_fine_grid(plan, field, extent_sigma=extent_sigma,
                                       time=time, tolerance=tolerance,
                                       memory_budget=memory_budget,

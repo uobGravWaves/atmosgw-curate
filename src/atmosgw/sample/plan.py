@@ -7,7 +7,10 @@ Inputs and outputs
 ``make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular")``
 -> an ``xarray.Dataset`` on (``profile``, ``level``). ``obs``: a "profile"
 Dataset (``load_limb_sounders``) with ``latitude``, ``longitude``, ``time``,
-``altitude`` and ``pressure``. ``characterisation``: a mapping, a path or a
+``altitude`` and ``pressure``; or a native "swath" (``load_nadir_sounders``):
+the plan is then on the swath's own dimensions and holds what ``nadir``
+describes (``plan_dims(plan)`` gives the dimensions). ``characterisation``: a
+mapping, a path or a
 name (see ``characterisation``). ``line_of_sight`` (None): an optional array
 of azimuths in degrees, shape (profile,) or (profile, level), that replaces
 the characterisation's rule. ``lon_mean`` ("circular"): how the ``track_offset``
@@ -60,6 +63,8 @@ Line-of-sight rules (``line_of_sight.rule`` of the characterisation):
   three profiles, the last one's), then ``wrapTo180(bearing - offset_degrees)``
   (bearing MINUS offset), repeated over levels. With ``lon_mean="arithmetic"``
   the longitude mean is the arithmetic one, as MATLAB.
+- ``across_track`` (swaths): across track, away from the satellite
+  (``nadir.look_azimuth``).
 
 Science
 -------
@@ -96,6 +101,7 @@ Change log
 2026/12/03 [Claude] the plan carries the observation variables the output keeps
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
+2026/12/04 [Claude] native swaths (nadir sounders): plans on the swath's dimensions
 """
 
 import json
@@ -105,9 +111,16 @@ import xarray as xr
 from atmosgw.curate.geodesy import azimuth
 
 from atmosgw.sample.blob import DEFAULT_EXTENT_SIGMA, DEFAULT_FINE_GRID, fwhm_to_sigma
-from atmosgw.sample.characterisation import read_characterisation, widths_at
+from atmosgw.sample.characterisation import (
+    read_characterisation,
+    vertical_kernel,
+    widths_at,
+)
+from atmosgw.sample.nadir import swath_measurements
 
 PLAN_DIMS = ("profile", "level")
+SWATH_DIMS = (("along_track", "cross_track", "level"),
+              ("along_track", "cross_track", "channel"))
 LON_MEANS = ("circular", "arithmetic")
 _PLAN_FLOATS = ("latitude", "longitude", "pressure", "altitude",
                 "horizontal_viewing_angle", "vertical_viewing_angle", "sigma_x",
@@ -123,6 +136,10 @@ _PLAN_ATTRS = ("format", "plan_version", "instrument", "characterisation",
 OBSERVATION_KEEP = ("latitude", "longitude", "time", "altitude", "pressure",
                     "pressure_flag", "pressure_uncertainty", "source_profile",
                     "source_file", "original_files", "dx")
+# the same for swaths (no pressure in the AIRS files)
+SWATH_KEEP = ("latitude", "longitude", "time", "altitude", "granule", "granule_day",
+              "segment", "channel_name", "channel_wavenumber", "day_retrieval",
+              "source_file", "source_row", "original_files", "original_file_version")
 
 
 def make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular"):
@@ -131,13 +148,168 @@ def make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular")
         raise ValueError(f"lon_mean is {lon_mean!r}; available: "
                          f"{', '.join(LON_MEANS)}.")
     char = read_characterisation(characterisation)
-    if obs.attrs.get("format") != "profile":
-        raise ValueError("make_plan needs a 'profile' Dataset (load_limb_sounders); "
-                         f"its 'format' attribute is {obs.attrs.get('format')!r}.")
-    absent = [n for n in ("latitude", "longitude", "time", "altitude", "pressure")
-              if n not in obs.variables]
+    kind = obs.attrs.get("format")
+    if kind not in ("profile", "swath"):
+        raise ValueError("make_plan needs a 'profile' Dataset (load_limb_sounders) or "
+                         "a native 'swath' (load_nadir_sounders); its 'format' "
+                         f"attribute is {kind!r}.")
+    needed = ("latitude", "longitude", "time") + (
+        ("altitude", "pressure") if kind == "profile" else ())
+    absent = [n for n in needed if n not in obs.variables]
     if absent:
         raise ValueError(f"the observations lack {', '.join(absent)}.")
+    if kind == "swath":
+        dims, out, extra, rule_used = swath_measurements(obs, char, line_of_sight)
+    elif vertical_kernel(char) == "along_line_of_sight":
+        raise ValueError(f"characterisation {char['id']!r} is for a nadir sounder: "
+                         "it needs a native swath (load_nadir_sounders).")
+    else:
+        dims, extra = PLAN_DIMS, {"variables": {}, "attrs": {}}
+        out, rule_used = _profile_measurements(obs, char, line_of_sight, lon_mean)
+
+    plan = xr.Dataset(coords={d: obs[d] for d in dims if d in obs.coords})
+    for name in _PLAN_FLOATS:
+        plan[name] = (dims, out[name], {"units": _UNITS[name]})
+    plan["time"] = (dims, out["time"])
+    for name in ("source_profile", "source_file"):
+        if name in obs.variables and obs[name].dims == dims:
+            plan[name] = (dims, obs[name].transpose(*dims).values,
+                          dict(obs[name].attrs))
+    for name, variable in extra["variables"].items():
+        plan[name] = variable
+    plan.attrs = extra["attrs"]  # (read by plan_valid; ordered below)
+    plan["valid"] = (dims, plan_valid(plan), {
+        "comment": "True where the measurement is sampled: all of latitude, "
+                   "longitude, pressure, time, azimuth and the three sigmas are "
+                   "finite"})
+    plan.attrs = {
+        "format": "sampling_plan", "plan_version": 1,
+        "instrument": char["instrument"], "characterisation": char["id"],
+        "characterisation_sha256": char["sha256"], "line_of_sight_rule": rule_used,
+        "built_from": json.dumps(dict(obs.attrs), default=_json_default),
+        **extra["attrs"],
+    }
+    if "sampling" in char:
+        plan.attrs["fine_grid"] = [int(n) for n in char["sampling"]["fine_grid"]]
+        plan.attrs["extent_sigma"] = float(char["sampling"]["extent_sigma"])
+        if kind == "swath" and "altitude_range_km" in char["sampling"]:
+            plan.attrs["altitude_range_km"] = [
+                float(v) for v in char["sampling"]["altitude_range_km"]]
+    for name in OBSERVATION_KEEP if kind == "profile" else SWATH_KEEP:
+        if name in obs.variables:
+            plan[f"observation_{name}"] = obs[name].copy(deep=True)
+    plan.attrs["observation_data_vars"] = json.dumps(list(obs.data_vars))
+    return plan
+
+
+def plan_dims(plan):
+    """The dimensions of a plan's measurements: ``PLAN_DIMS`` for limb
+    sounders, one of ``SWATH_DIMS`` for nadir sounders."""
+    return tuple(plan["latitude"].dims)
+
+
+def along_line_of_sight(plan):
+    """True for a plan whose vertical sensitivity lies along the line of sight
+    (nadir sounders: the blob slants)."""
+    return plan.attrs.get("vertical_kernel") == "along_line_of_sight"
+
+
+def observations_from_plan(plan):
+    """``(obs, dropped)``: the observations' variables a plan carries
+    (``observation_*``) as a Dataset of the observations' format with their
+    attributes, and the names of the observations' other data variables (which
+    the sampled output lists as no longer present). ValueError for a plan made
+    without them."""
+    carried = [n for n in dict.fromkeys(OBSERVATION_KEEP + SWATH_KEEP)
+               if f"observation_{n}" in plan.variables]
+    if "observation_data_vars" not in plan.attrs or not carried:
+        raise ValueError("this plan does not carry the observations' variables "
+                         "(made by an earlier version, or edited): sample it with "
+                         "the observations, or make the plan again.")
+    obs = xr.Dataset({n: plan[f"observation_{n}"].copy(deep=True) for n in carried},
+                     coords={d: plan[d] for d in plan_dims(plan) if d in plan.coords})
+    obs.attrs = json.loads(plan.attrs["built_from"])
+    names = json.loads(plan.attrs["observation_data_vars"])
+    return obs, [n for n in names if n not in carried]
+
+
+def sampling_settings(plan, fine_grid=None, extent_sigma=None):
+    """``(nodes, extent_sigma)``: the arguments if given, else the plan's
+    attributes (from the characterisation's [sampling] table), else
+    ``DEFAULT_FINE_GRID`` and 4.0."""
+    if fine_grid is None:
+        fine_grid = plan.attrs.get("fine_grid", DEFAULT_FINE_GRID)
+    if extent_sigma is None:
+        extent_sigma = plan.attrs.get("extent_sigma", DEFAULT_EXTENT_SIGMA)
+    return tuple(int(n) for n in fine_grid), float(extent_sigma)
+
+
+def plan_valid(plan):
+    """Bool array (the plan's dimensions): measurements the plan lets be
+    sampled. A "tabulated" kernel needs finite coefficients instead of
+    ``sigma_z``; an along-line-of-sight one a finite beta."""
+    dims = plan_dims(plan)
+    tabulated = plan.attrs.get("kernel") == "tabulated"
+
+    def values(name):
+        return np.asarray(plan[name].transpose(*dims, ...).values)
+
+    with np.errstate(invalid="ignore"):
+        ok = ~np.isnat(values("time"))
+        for name in ("latitude", "longitude", "horizontal_viewing_angle"):
+            ok &= np.isfinite(values(name))
+        ok &= np.isfinite(values("pressure")) & (values("pressure") > 0)
+        for name in ("sigma_x", "sigma_y") + (() if tabulated else ("sigma_z",)):
+            ok &= np.isfinite(values(name)) & (values(name) > 0)
+        if tabulated:
+            ok &= (values("kernel_index") >= 0) & np.all(
+                np.isfinite(values("kernel_coefficients")), axis=-1)
+        if along_line_of_sight(plan):
+            ok &= np.isfinite(values("vertical_viewing_angle"))
+    return ok
+
+
+def check_plan(plan):
+    """Raise ValueError listing every way plan is not a valid sampling plan."""
+    bad = []
+    if plan.attrs.get("format") != "sampling_plan":
+        bad.append(f"attribute 'format' is {plan.attrs.get('format')!r}, not "
+                   "'sampling_plan'")
+    bad.extend(f"missing attribute {a!r}" for a in _PLAN_ATTRS
+               if a not in plan.attrs)
+    dims = plan_dims(plan) if "latitude" in plan.variables else PLAN_DIMS
+    if dims != PLAN_DIMS and dims not in SWATH_DIMS:
+        bad.append(f"the measurements have dimensions {dims}, not {PLAN_DIMS} or "
+                   f"one of {SWATH_DIMS}")
+    for name in _PLAN_FLOATS + ("time",):
+        if name not in plan.variables:
+            bad.append(f"missing variable {name!r}")
+            continue
+        if tuple(plan[name].dims) != dims:
+            bad.append(f"{name!r} has dimensions {plan[name].dims}, not {dims}")
+        elif name == "time":
+            if plan[name].dtype != np.dtype("datetime64[us]"):
+                bad.append(f"'time' is {plan[name].dtype}, not datetime64[us]")
+        elif plan[name].dtype != np.float64:
+            bad.append(f"{name!r} is {plan[name].dtype}, not float64")
+    if not bad:
+        valid = plan_valid(plan)
+        if "valid" in plan.variables and not np.array_equal(
+                plan["valid"].transpose(*dims).values, valid):
+            bad.append("'valid' does not match the finite values of the plan")
+        lat = plan["latitude"].values[valid]
+        if np.any(np.abs(lat) > 90):
+            bad.append("latitude outside [-90, 90] in a valid measurement")
+    if bad:
+        raise ValueError("Invalid sampling plan:\n- " + "\n- ".join(bad))
+
+
+# supporting functions
+
+
+def _profile_measurements(obs, char, line_of_sight, lon_mean):
+    """``(out, rule)``: the plan's arrays of a profile Dataset (limb
+    sounders), and the line-of-sight rule used."""
     shape = tuple(obs.sizes[d] for d in PLAN_DIMS)
 
     def get(name):
@@ -161,110 +333,7 @@ def make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular")
     out["sigma_x"] = fwhm_to_sigma(along)
     out["sigma_y"] = fwhm_to_sigma(across)
     out["sigma_z"] = fwhm_to_sigma(vertical)
-
-    plan = xr.Dataset(coords={d: obs[d] for d in PLAN_DIMS if d in obs.coords})
-    for name in _PLAN_FLOATS:
-        plan[name] = (PLAN_DIMS, out[name], {"units": _UNITS[name]})
-    plan["time"] = (PLAN_DIMS, out["time"])
-    for name in ("source_profile", "source_file"):
-        if name in obs.variables and obs[name].dims == PLAN_DIMS:
-            plan[name] = (PLAN_DIMS, get(name), dict(obs[name].attrs))
-    plan["valid"] = (PLAN_DIMS, plan_valid(plan), {
-        "comment": "True where the measurement is sampled: all of latitude, "
-                   "longitude, pressure, time, azimuth and the three sigmas are "
-                   "finite"})
-    plan.attrs = {
-        "format": "sampling_plan", "plan_version": 1,
-        "instrument": char["instrument"], "characterisation": char["id"],
-        "characterisation_sha256": char["sha256"], "line_of_sight_rule": rule_used,
-        "built_from": json.dumps(dict(obs.attrs), default=_json_default),
-    }
-    if "sampling" in char:
-        plan.attrs["fine_grid"] = [int(n) for n in char["sampling"]["fine_grid"]]
-        plan.attrs["extent_sigma"] = float(char["sampling"]["extent_sigma"])
-    for name in OBSERVATION_KEEP:
-        if name in obs.variables:
-            plan[f"observation_{name}"] = obs[name].copy(deep=True)
-    plan.attrs["observation_data_vars"] = json.dumps(list(obs.data_vars))
-    return plan
-
-
-def observations_from_plan(plan):
-    """``(obs, dropped)``: the observations' variables a plan carries
-    (``observation_*``) as a "profile" Dataset with the observations'
-    attributes, and the names of the observations' other data variables (which
-    the sampled output lists as no longer present). ValueError for a plan made
-    without them."""
-    carried = [n for n in OBSERVATION_KEEP if f"observation_{n}" in plan.variables]
-    if "observation_data_vars" not in plan.attrs or not carried:
-        raise ValueError("this plan does not carry the observations' variables "
-                         "(made by an earlier version, or edited): sample it with "
-                         "the observations, or make the plan again.")
-    obs = xr.Dataset({n: plan[f"observation_{n}"].copy(deep=True) for n in carried},
-                     coords={d: plan[d] for d in PLAN_DIMS if d in plan.coords})
-    obs.attrs = json.loads(plan.attrs["built_from"])
-    names = json.loads(plan.attrs["observation_data_vars"])
-    return obs, [n for n in names if n not in carried]
-
-
-def sampling_settings(plan, fine_grid=None, extent_sigma=None):
-    """``(nodes, extent_sigma)``: the arguments if given, else the plan's
-    attributes (from the characterisation's [sampling] table), else
-    ``DEFAULT_FINE_GRID`` and 4.0."""
-    if fine_grid is None:
-        fine_grid = plan.attrs.get("fine_grid", DEFAULT_FINE_GRID)
-    if extent_sigma is None:
-        extent_sigma = plan.attrs.get("extent_sigma", DEFAULT_EXTENT_SIGMA)
-    return tuple(int(n) for n in fine_grid), float(extent_sigma)
-
-
-def plan_valid(plan):
-    """Bool array (profile, level): measurements the plan lets be sampled."""
-    def values(name):
-        return np.asarray(plan[name].transpose(*PLAN_DIMS).values)
-
-    with np.errstate(invalid="ignore"):
-        ok = ~np.isnat(values("time"))
-        for name in ("latitude", "longitude", "horizontal_viewing_angle"):
-            ok &= np.isfinite(values(name))
-        ok &= np.isfinite(values("pressure")) & (values("pressure") > 0)
-        for name in ("sigma_x", "sigma_y", "sigma_z"):
-            ok &= np.isfinite(values(name)) & (values(name) > 0)
-    return ok
-
-
-def check_plan(plan):
-    """Raise ValueError listing every way plan is not a valid sampling plan."""
-    bad = []
-    if plan.attrs.get("format") != "sampling_plan":
-        bad.append(f"attribute 'format' is {plan.attrs.get('format')!r}, not "
-                   "'sampling_plan'")
-    bad.extend(f"missing attribute {a!r}" for a in _PLAN_ATTRS
-               if a not in plan.attrs)
-    for name in _PLAN_FLOATS + ("time",):
-        if name not in plan.variables:
-            bad.append(f"missing variable {name!r}")
-            continue
-        if tuple(plan[name].dims) != PLAN_DIMS:
-            bad.append(f"{name!r} has dimensions {plan[name].dims}, not {PLAN_DIMS}")
-        elif name == "time":
-            if plan[name].dtype != np.dtype("datetime64[us]"):
-                bad.append(f"'time' is {plan[name].dtype}, not datetime64[us]")
-        elif plan[name].dtype != np.float64:
-            bad.append(f"{name!r} is {plan[name].dtype}, not float64")
-    if not bad:
-        valid = plan_valid(plan)
-        if "valid" in plan.variables and not np.array_equal(
-                plan["valid"].transpose(*PLAN_DIMS).values, valid):
-            bad.append("'valid' does not match the finite values of the plan")
-        lat = plan["latitude"].values[valid]
-        if np.any(np.abs(lat) > 90):
-            bad.append("latitude outside [-90, 90] in a valid measurement")
-    if bad:
-        raise ValueError("Invalid sampling plan:\n- " + "\n- ".join(bad))
-
-
-# supporting functions
+    return out, rule_used
 
 
 def _line_of_sight(obs, char, out, shape, lon_mean="circular"):

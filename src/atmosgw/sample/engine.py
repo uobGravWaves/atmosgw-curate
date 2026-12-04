@@ -36,9 +36,12 @@ later; NaN likewise).
 
 ``plan``: from ``make_plan`` (checked). ``field``: any ``fields.base.Field``
 for the direct method; a ``GriddedField`` for the factored method (TypeError
-otherwise). Every method needs ``vertical_viewing_angle`` == 90 at every sampled
-measurement (limb geometry): oblique viewing is not implemented and raises
-NotImplementedError rather than being ignored. ``fine_grid``: (along, across,
+otherwise). A limb plan ("across_line_of_sight") needs
+``vertical_viewing_angle`` == 90 at every sampled measurement in every method
+(NotImplementedError otherwise). A nadir plan ("along_line_of_sight", see
+``nadir``) is sampled by the direct method only (``require_method``: the other
+methods raise NotImplementedError until AIRS stage 2); its counts are the
+characterisation's, with no automatic choice yet. ``fine_grid``: (along, across,
 vertical) odd node counts, used as given; None or "auto" (default): chosen for
 this plan and field by ``auto_fine_grid.choose_fine_grid`` so that the estimated
 quadrature error is within ``fine_grid_tolerance`` ((rms, largest) in K, default
@@ -97,6 +100,16 @@ column-dependent levels the centre needs vertical support: every column of its
 horizontal stencil that carries weight must support the centre pressure
 (``fields.gridded``, R7). Nothing similar applies horizontally.
 
+Nadir plans (slanted blobs). The vertical nodes are the plan's shared grid
+(``nadir.slant_setup``: ``fine_grid[2]`` nodes over ``altitude_range_km``),
+each measurement using those where its kernel is non-zero with the weights of
+``nadir.vertical_weights``; the horizontal nodes are a Gaussian product as
+above, at altitude z moved ``nadir.slant_offset(z, beta)`` along -x. Every node
+is interpolated separately (the horizontal position changes with height), and
+the weighted mean, fractions, centre rule and time handling are those of the
+direct method. Measurements are grouped by horizontal widths and vertical
+nodes used. A kernel with no node in the grid is not sampled.
+
 Factored method. On a grid with fixed pressure levels the horizontal nodes are
 the same at every height and trilinear interpolation is a product of a
 horizontal and a vertical stencil, so the sum over all nx ny nz nodes equals
@@ -153,23 +166,31 @@ Change log
 2026/12/03 [Claude] fine_grid=None/"auto": counts chosen from fine_grid_tolerance
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
+2026/12/04 [Claude] nadir plans: slanted blobs on a shared vertical grid (direct only)
 """
 
 import numpy as np
 import scipy.sparse as sp
 from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 
+from atmosgw.sample import nadir
 from atmosgw.sample.auto_fine_grid import DEFAULT_TOLERANCE, resolve_fine_grid
-from atmosgw.sample.blob import group_by_template, make_template, place_nodes
+from atmosgw.sample.blob import (
+    gaussian_axis,
+    group_by_template,
+    make_template,
+    place_nodes,
+)
 from atmosgw.sample.budget import (
     DEFAULT_MEMORY_BUDGET,
     P_BYTES,
     Shares,
     direct_bytes,
     factored_bytes,
+    slant_bytes,
     too_big,
 )
-from atmosgw.sample.plan import PLAN_DIMS, check_plan, plan_valid
+from atmosgw.sample.plan import along_line_of_sight, check_plan, plan_dims, plan_valid
 
 _FLAT_NAMES = ("latitude", "longitude", "pressure", "horizontal_viewing_angle",
                "vertical_viewing_angle", "sigma_x", "sigma_y", "sigma_z",
@@ -248,11 +269,22 @@ def prepare_plan(plan):
     """Check a plan; return ``(flat, shape)``: 1-D arrays of every plan
     variable the methods use (all measurements, profile-major) with ``valid``."""
     check_plan(plan)
-    shape = tuple(plan.sizes[d] for d in PLAN_DIMS)
-    flat = {n: np.asarray(plan[n].transpose(*PLAN_DIMS).values).reshape(-1)
+    dims = plan_dims(plan)
+    shape = tuple(plan.sizes[d] for d in dims)
+    flat = {n: np.asarray(plan[n].transpose(*dims).values).reshape(-1)
             for n in _FLAT_NAMES}
     flat["valid"] = plan_valid(plan).reshape(-1)
     return flat, shape
+
+
+def require_method(plan, method):
+    """NotImplementedError for a nadir plan and any method but the direct one
+    (factored, table and MATLAB modes for nadir sounders: AIRS stage 2)."""
+    if along_line_of_sight(plan) and method != "direct":
+        raise NotImplementedError(
+            f"the {method} method does not sample nadir sounders yet (slanted "
+            "blobs, vertical_kernel 'along_line_of_sight'): use method='direct' "
+            "(the others come with AIRS stage 2).")
 
 
 def require_vertical_view(flat, index):
@@ -311,17 +343,17 @@ def blend_linear(first, second, fraction):
 
 
 def run_flat(flat, index, field, method, fine_grid, extent_sigma, time,
-             memory_budget, batch_points):
+             memory_budget, batch_points, slant=None):
     """Sample the measurements ``index`` (flat positions) of a prepared plan;
     returns full-length 1-D result arrays (NaN elsewhere): the four of
     ``_STEP_NAMES``, ``model_time`` and ``model_time_offset_seconds`` and, for
     linear time, ``model_time_before``, ``model_time_after`` and
-    ``model_time_fraction``."""
+    ``model_time_fraction``. ``slant``: ``nadir.slant_setup`` of a nadir plan."""
     n_all = flat["valid"].size
     obs_time = flat["time"][index]
     before, after, fraction = time_steps(field, obs_time, time)
     nat = np.datetime64("NaT", "us")
-    args = (field, method, fine_grid, extent_sigma, memory_budget, batch_points)
+    args = (field, method, fine_grid, extent_sigma, memory_budget, batch_points, slant)
     first = sample_steps(flat, index, before, *args)
     result = {"model_time": np.full(n_all, nat, dtype="datetime64[us]"),
               "model_time_offset_seconds": np.full(n_all, np.nan)}
@@ -357,10 +389,14 @@ def linear_time_outputs(field, n_all, index, before, after, fraction):
 
 
 def sample_steps(flat, index, step, field, method, fine_grid, extent_sigma,
-                 memory_budget, batch_points):
+                 memory_budget, batch_points, slant=None):
     """Sample the measurements ``index`` at the model time step ``step`` (an
     int array aligned with ``index``; -1: not sampled). Returns the four
-    ``_STEP_NAMES`` arrays, full length, NaN where not sampled."""
+    ``_STEP_NAMES`` arrays, full length, NaN where not sampled. ``slant``: a
+    nadir plan's ``nadir.slant_setup`` (direct method only)."""
+    if slant is not None:
+        return _slanted_steps(flat, index, step, field, fine_grid, extent_sigma,
+                              memory_budget, batch_points, slant)
     require_vertical_view(flat, index)
     fine_grid = tuple(int(n) for n in fine_grid)
     shares = Shares(memory_budget)
@@ -414,6 +450,7 @@ def sample_steps(flat, index, step, field, method, fine_grid, extent_sigma,
 def _run(plan, field, method, fine_grid, extent_sigma, time, memory_budget,
          batch_points, fine_grid_tolerance=DEFAULT_TOLERANCE):
     check_time(time)
+    require_method(plan, method)
     if method == "factored":
         require_gridded(field, "the factored method")
     fine_grid, extent_sigma, _ = resolve_fine_grid(plan, field, fine_grid,
@@ -422,8 +459,9 @@ def _run(plan, field, method, fine_grid, extent_sigma, time, memory_budget,
                                            batch_points)
     flat, shape = prepare_plan(plan)
     index = np.flatnonzero(flat["valid"])
+    slant = nadir.slant_setup(plan, fine_grid) if along_line_of_sight(plan) else None
     result = run_flat(flat, index, field, method, fine_grid, extent_sigma, time,
-                      memory_budget, batch_points)
+                      memory_budget, batch_points, slant)
     return {name: values.reshape(shape) for name, values in result.items()}
 
 
@@ -675,6 +713,90 @@ def _direct_with_block(field, template, lat0, lon0, p0, az, time_index, block,
         temperature = np.where(valid_fraction > 0, numerator / valid_fraction,
                                np.nan)
     return temperature, None, on_fraction, valid_fraction
+
+
+# supporting functions: nadir plans (slanted blobs)
+
+
+def _slanted_steps(flat, index, step, field, fine_grid, extent_sigma, memory_budget,
+                   batch_points, slant):
+    """``sample_steps`` for a nadir plan (see the module docstring)."""
+    nx, ny, _ = (int(n) for n in fine_grid)
+    shares = Shares(memory_budget)
+    out = {name: np.full(flat["valid"].size, np.nan) for name in _STEP_NAMES}
+    lat0, lon0, p0, az, beta, sx, sy, sz = (flat[n][index] for n in (
+        "latitude", "longitude", "pressure", "horizontal_viewing_angle",
+        "vertical_viewing_angle", "sigma_x", "sigma_y", "sigma_z"))
+    z_centre = np.asarray(pressure_to_height(p0), dtype=np.float64)
+    k0, k1 = nadir.supports(slant, index, z_centre, sz, extent_sigma)
+    keys, group = np.unique(np.column_stack([np.round(sx, 9), np.round(sy, 9), k0, k1]),
+                            axis=0, return_inverse=True)
+    group = group.reshape(-1)
+    nh = nx * ny
+    widest = max(1, int((k1 - k0).max(initial=1)))
+    if batch_points is None:
+        chunk = max(1, shares.work // slant_bytes(1, nh, widest))
+    else:
+        chunk = max(1, int(batch_points) // (nh * widest))
+    with field.limit_cache(shares.cache, shares.block):
+        for t in np.unique(step[step >= 0]):
+            time_index = None if field.times is None else int(t)
+            in_step = step == t
+            for g in np.unique(group[in_step]):
+                g_sx, g_sy, g_k0, g_k1 = keys[g]
+                g_k0, g_k1 = int(g_k0), int(g_k1)
+                if g_k1 <= g_k0:  # no node of the kernel in the grid
+                    continue
+                members = np.flatnonzero(in_step & (group == g))
+                x, wx = gaussian_axis(g_sx, nx, extent_sigma)
+                y, wy = gaussian_axis(g_sy, ny, extent_sigma)
+                horizontal = (x, (wx[:, None] * wy[None, :]).reshape(-1), y)
+                z = slant.altitude[g_k0:g_k1]
+
+                def process(sel, horizontal=horizontal, z=z, k=(g_k0, g_k1),
+                            time_index=time_index):
+                    wz = nadir.vertical_weights(slant, index[sel], z_centre[sel],
+                                                sz[sel], extent_sigma, *k)
+                    results = _slanted_chunk(field, horizontal, z, wz, lat0[sel],
+                                             lon0[sel], p0[sel], az[sel], beta[sel],
+                                             slant.flat, time_index, shares)
+                    for name, values in zip(_STEP_NAMES, results):
+                        out[name][index[sel]] = values
+
+                chunk = _run_chunks(members, chunk, process, shares)
+    return out
+
+
+def _slanted_chunk(field, horizontal, z, wz, lat0, lon0, p0, az, beta, flat_shear,
+                   time_index, shares):
+    """One chunk of a nadir plan's measurements that share horizontal widths
+    and vertical nodes ``z`` (km), with vertical weights ``wz`` (m, nz):
+    temperature, point value, on-grid and valid weight fractions (all (m,))."""
+    x, wh, y = horizontal
+    m, nz = lat0.size, z.size
+    _check_work(slant_bytes(m, wh.size, nz), shares)
+    shift = nadir.slant_offset(z[None, :], beta[:, None], flat=flat_shear)  # (m, nz)
+    lat, lon = place_nodes(lat0[:, None, None, None], lon0[:, None, None, None],
+                           az[:, None, None, None],
+                           x[None, :, None, None] - shift[:, None, None, :],
+                           y[None, None, :, None])
+    del shift
+    pressure = np.asarray(height_to_pressure(z), dtype=np.float64)
+    block = _get_block(field, [(lon, lat, pressure), (lon0, lat0, p0)], time_index,
+                       shares)
+    value, on_grid = field.evaluate_layers(lon, lat, pressure, time_index, block)
+    del lat, lon
+    value = value.reshape(m, wh.size, nz)
+    has_value = ~np.isnan(value)
+    numerator = np.einsum("mhz,h,mz->m", np.where(has_value, value, 0.0), wh, wz)
+    valid_fraction = np.einsum("mhz,h,mz->m", has_value, wh, wz)
+    on_fraction = np.einsum("mhz,h,mz->m", on_grid.reshape(m, wh.size, nz), wh, wz)
+    del value, has_value, on_grid
+    with np.errstate(invalid="ignore", divide="ignore"):
+        temperature = np.where(valid_fraction > 0, numerator / valid_fraction,
+                               np.nan)
+    return _centre_rule(field, lon0, lat0, p0, time_index, block, temperature,
+                        on_fraction, valid_fraction)
 
 
 # supporting functions: stencils and sums, shared with weights.py

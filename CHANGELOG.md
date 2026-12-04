@@ -4,6 +4,18 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+- [Claude] Added: AIRS 3-D (retrieved temperature) and 2-D (channel groups 4mu,
+  15mu_low, 15mu_high), stage 1. `sample_model` takes native swaths from
+  `load_nadir_sounders` and returns native swaths that
+  `grid_nadir_sounders(model, like=obs_g)` grids. Blobs slant along the line of
+  sight (straight line, spherical Earth), footprints grow off nadir (13.5 km to
+  22.3 x 40.9 km), 3-D vertical widths and 2-D kernels per footprint
+  (characterisations `airs-3d.toml`, `airs-2d.toml`, tables made by
+  `characterisations/make_airs_tables.py`). Direct method only; factored,
+  table, MATLAB mode and automatic node counts refuse nadir plans (stage 2).
+  New characterisation key `vertical_kernel` ("across_line_of_sight", the
+  default, added to the limb files; limb results unchanged, bit for bit).
+  `GriddedField.evaluate_layers` for nodes sharing a pressure per level.
 - [Claude] Changed (behaviour change): limb sampling now at native levels, then
   gridded like the observations. With `atmosgw-curate` 0.9.0 (now the pinned
   dependency), whose `load_limb_sounders` returns native levels,

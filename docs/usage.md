@@ -31,6 +31,24 @@ The output is in the observations' native profile format and keeps their geoloca
 
 Load attributes (`source`, `files_read`, ...) describe the sampled data; the originals are kept as `observation_source`, `observation_files_read`, and so on. Measurements are sampled wherever their geolocation is valid, whatever the observed temperature (`docs/quirks.md`, K3).
 
+## AIRS (nadir sounders)
+
+Native swaths in, native swaths out (stage 1: direct method only):
+
+```python
+obs = load_nadir_sounders(None, "AIRS", product="3d", granules=[("2020-01-20", 100)])
+obs_g = grid_nadir_sounders(obs)
+model_g = grid_nadir_sounders(sample_model(obs, open_era5(obs), "airs-3d",
+                                           method="direct"), like=obs_g)
+```
+
+- `"airs-3d"`: retrieved temperature on levels; `"airs-2d"`: the channel groups 4mu, 15mu_low, 15mu_high. 8mu has no kernel: load the others with `load_nadir_sounders(..., product="2d", channels=["4mu", "15mu_low", "15mu_high"])`.
+- The output keeps the swath's dimensions, positions, times, granules and segments, so `like=` accepts it. The sampled value is `temperature` (3-D) or `brightness_temperature` (2-D, the name the swath format requires; it is a kernel average of kinetic temperature, not a radiative-transfer brightness temperature). Times and viewing angles are per footprint. 3-D outputs have no `temperature_simple` or weight fractions yet (`docs/quirks.md`, N2).
+- Geometry (`nadir` module): `horizontal_viewing_angle` points across track away from the satellite, `vertical_viewing_angle` is the zenith angle at the footprint (up to 56.9 degrees). Nodes at height z lie on the straight line of sight from the footprint towards the satellite. Footprints are 13.5 km at nadir and grow with slant range to 22.3 km along track x 40.9 km across at the edge.
+- Vertical: one altitude grid for every measurement (`[sampling]` `altitude_range_km`, `fine_grid[2]` nodes; 0-100 km every 0.5 km). 3-D: a Gaussian whose FWHM is the resolution table's at the footprint's latitude, day of year and day/night, linear in altitude; levels outside 15-63 km are not sampled, and the table's widths below 20 km are huge (321 km at 15 km), so `height_range=(20, 60)` in the loader matches MATLAB. 2-D: the regional kernels blended per footprint (`airs_resolution.m` format 4); the centre is the kernel's median height.
+- Node counts are the characterisation's (no automatic choice yet). Cost on ERA5, 2020-01-20 granule 100: 3-D 89 ms per footprint (18 min per granule), 2-D 35 ms (7 min), under 1.1 GB.
+- `method="auto"` gives the direct method; "factored", "table", `mode="matlab"` and `choose_fine_grid` raise `NotImplementedError` (stage 2).
+
 ## How this maps onto Wright and Hindley (2018)
 
 The names follow Wright and Hindley (2018, ACP 18, 13703; "WH2018"), Appendix A and Fig. A1, which divide the sampler into an observation import function (OIF), a model import function (MIF) and the core.
@@ -45,7 +63,7 @@ The names follow Wright and Hindley (2018, ACP 18, 13703; "WH2018"), Appendix A 
 | Core, C.iii-C.iv: weights in x, y, p, combined into a 3-D volume | the product of three Gaussian weights |
 | Core, C.v: points needed to reach ΣW = 0.99 | not done: every point is kept (`docs/quirks.md`, Q1) |
 | Core, C.vi: rotate to horizontal viewing angle α | `place_nodes` |
-| Core, C.vii: rotate to vertical viewing angle β | not implemented (limb sounders only; `docs/quirks.md`) |
+| Core, C.vii: rotate to vertical viewing angle β | limb: none; AIRS: a shear along the line of sight instead of the rotation (`docs/quirks.md`, P3, P4) |
 | Core, C.viii-C.x: to θ, φ, p, interpolate, multiply by weight and sum | the direct method (the factored method and the weight table give the same sum) |
 | "synthetic measurement" (A3.3) | `temperature` in the output |
 | single-point approximation, SPA (Sect. 5, App. C); ΔT_SPA | `temperature_simple`; ΔT_SPA = `temperature` - `temperature_simple` |

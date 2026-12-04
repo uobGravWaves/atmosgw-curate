@@ -42,17 +42,21 @@ Reference: `sampling_core_v3.m` and `common/gaussian_blob.m` of github.com/corwi
 
 ## Where the published description and the MATLAB code differ
 
-Wright and Hindley (2018, ACP 18, 13703; "WH2018"), Appendix A, differs from the code in three places. The MATLAB-matching mode follows the code; the default follows neither exactly (Q1, Q8).
+Wright and Hindley (2018, ACP 18, 13703; "WH2018"), Appendix A, differs from the code in the places below. The MATLAB-matching mode follows the code; the default follows neither exactly (Q1, Q8).
 
 **P1. Time.** WH2018 Sect. A2 interpolates linearly; the code takes the nearest step (K4). Here the default is nearest; `time="linear"` is the paper's choice.
 
 **P2. Weight cut.** WH2018 Sect. A3.2 and Fig. A1 (step C.v) keep a cumulative 99 % of the weight; the code's `MinSignal` is 0.97 (Q1). The MATLAB-matching mode uses 0.97 (`min_signal`); the default keeps every point.
 
-**P3. Vertical viewing angle.** WH2018 Sect. A1 defines beta "anticlockwise from instrument nadir" (90 degrees for limb sounders). The code's `ViewAngleZ` is the tilt of the weighting volume from the vertical (0 for limb tracks, `oif_mergedlimb.m` line 197; zenith angle for AIRS). The plan's `vertical_viewing_angle` is beta; the limb tilt is 90 - beta, converted in the MATLAB-matching mode. Nadir mapping to be settled with N1.
+**P3. Vertical viewing angle (settled).** WH2018 Sect. A1 defines beta "anticlockwise from instrument nadir". Here beta is measured locally: the angle of the look direction from the local downward vertical at the measurement, 0-90 (90 for limb sounders; for AIRS the zenith angle at the footprint, up to 56.9 degrees). Whether beta slants the blob depends on `vertical_kernel`: "across_line_of_sight" (limb) no slant; "along_line_of_sight" (nadir) nodes at height z move along the line of sight (`nadir`). The code's `ViewAngleZ` is the tilt from the vertical (0 for limb tracks, `oif_mergedlimb.m` line 197; the zenith angle for AIRS); the MATLAB-matching mode converts limb beta as 90 - beta.
+
+**P4. AIRS geometry.** WH2018 Sect. A1 gives AIRS alpha as "directly below" and beta as the signed cross-track angle from the travel axis (-49.5 to 49.5 degrees), and tilts by a density-weighted rotation (A3.2) with circular 13.5 km footprints (App. B). Here (maintainer's decisions D1-D5, 2026-12-04): alpha across track away from the satellite, beta the zenith angle at the footprint; a shear along the line of sight from the ground, traced as a straight line on a sphere (the flat shear of `sampling_core_v3.m`, z tan(beta), is 0.82 km more at 40 km and the edge zenith angle; kept as a private plan attribute `slant = "flat"` for the MATLAB comparison); footprints growing with slant range (`oif_airs.m`). Not compared with MATLAB yet (stage 2).
 
 ## Not implemented
 
-**N1. Oblique viewing (nadir sounders).** MATLAB shears each node by altitude x tan(`AngleZ`) (lines 664-671). Here any `vertical_viewing_angle` other than 90 raises `NotImplementedError`.
+**N1. Oblique viewing (closed for AIRS).** Nadir plans slant as P3 and P4; limb plans with beta other than 90 still raise `NotImplementedError`. Nadir plans are sampled by the direct method only: the factored and table methods, the MATLAB-matching mode and the automatic node counts refuse them until stage 2.
+
+**N2. AIRS 3-D per-level diagnostics.** `temperature_simple`, `on_grid_fraction` and `valid_weight_fraction` are left out of 3-D swath outputs: `grid_nadir_sounders` (atmosgw-curate 0.9.0) interpolates no level variable but the main one and fails on others. 2-D swaths keep them.
 
 ## Not yet compared
 

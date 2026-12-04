@@ -24,7 +24,10 @@ it: the engine calls ``evaluate_blobs(lon [m, h], lat [m, h], pressure [m, v],
 time_index, block)`` -> ``(value, on_grid)`` of shape (m, h, v), so that a
 gridded field computes its horizontal stencil m * h times and its vertical
 stencil m * v times, not m * h * v times. The default calls ``evaluate`` with
-shapes (m, h, 1) and (m, 1, v).
+shapes (m, h, 1) and (m, 1, v). For the slanted blobs of nadir plans it calls
+``evaluate_layers(lon [..., v], lat, pressure [v], time_index, block)``, points
+whose pressure depends only on their last index; the default calls
+``evaluate``.
 
 Optional, for fields read in blocks (``GriddedField``): ``block_request(points,
 time_index, with_values)`` (the model block the stencils of the ``(lon, lat,
@@ -53,6 +56,7 @@ Subclass ``Field`` and implement ``evaluate``.
 Change log
 ----------
 2026/12/02 [Claude] first version
+2026/12/04 [Claude] evaluate_layers (nadir plans)
 """
 
 from contextlib import nullcontext
@@ -77,6 +81,11 @@ class Field:
         ``pressure`` (m, nz) -> ``(value, on_grid)`` of shape (m, nh, nz)."""
         return self.evaluate(lon[:, :, None], lat[:, :, None], pressure[:, None, :],
                              time_index)
+
+    def evaluate_layers(self, lon, lat, pressure, time_index=None, block=None):
+        """Values at points whose pressure depends only on their last index:
+        ``lon``, ``lat`` (..., nz) and ``pressure`` (nz,)."""
+        return self.evaluate(lon, lat, pressure, time_index)
 
     def centre(self, lon, lat, pressure, time_index=None, block=None):
         """``(value, supported)`` at the measurement centres: ``supported`` is

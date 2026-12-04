@@ -20,34 +20,52 @@ also as ``HIRDLS-TEMPERATURE-gaussian-1.toml`` or
 
 ``widths_at(characterisation, altitude_km)`` -> ``(along, across, vertical)``
 FWHM in km, float64 arrays of the shape of ``altitude_km``; a width table (any axis)
-is interpolated linearly in altitude with its end values held outside.
+is interpolated linearly in altitude with its end values held outside. A
+vertical width or kernel given as a file (``{ file = ... }``, ``kernel_file``)
+is read by ``nadir``; ``widths_at`` gives NaN for it.
+
+``vertical_kernel(characterisation)`` -> "across_line_of_sight" (the default,
+limb sounders) or "along_line_of_sight" (nadir sounders).
+``table_path(characterisation, name)`` -> ``pathlib.Path`` of a table file named
+in a characterisation: beside its file, else in the folders
+``find_characterisation`` searches.
 
 The schema (every key is required unless marked)::
 
     id = "HIRDLS-TEMPERATURE-gaussian/2"   # ^[A-Za-z0-9_.-]+/\\d+$
     instrument = "HIRDLS"
     product = "temperature"
-    kernel = "gaussian"
+    kernel = "gaussian"      # or "tabulated" (with kernel_file)
+    vertical_kernel = "across_line_of_sight"   # optional (the default) or
+                                               # "along_line_of_sight"
+    kernel_file = "..."      # "tabulated" only: netCDF weighting functions
     [widths_fwhm_km]
     along = 150.0
     across = 20.0
     vertical = 1.0     # or { altitude_km = [ascending], fwhm_km = [...] }
+                       # or { file = "..." } (netCDF table; not for "tabulated")
+    [scan]             # along_line_of_sight only: the cross-track scan
+    positions = 90; centre_position = 45.5; step_degrees = 1.1
+    orbit_height_km = 705.0; ifov_degrees = 1.1
     [line_of_sight]
-    rule = "file_variable"   # "file_variable" | "saber_los" | "track_offset"
+    rule = "file_variable"   # | "saber_los" | "track_offset" | "across_track"
     variable = "ViewDirectionAtNominalAltitude"   # file_variable
     offset_degrees = 227.0                         # track_offset (else ignored)
     [sources]          # where each value comes from (or UNVERIFIED)
     along = "..."; across = "..."; vertical = "..."; line_of_sight = "..."
     [sampling]         # optional: the default integration for this instrument
-    nodes = [33, 9, 61]          # odd counts along, across, vertical
+    fine_grid = [33, 9, 61]      # odd counts along, across, vertical
     extent_sigma = 4.0           # the blob is cut at +/- this many sigma
+    altitude_range_km = [0.0, 100.0]  # along_line_of_sight: the vertical grid
     source = "..."               # where the values come from (e.g. a study)
 
 Science
 -------
 Widths are full widths at half maximum of the instrument's response (km);
 the sampler's Gaussian has sigma = FWHM / (2 sqrt(2 ln 2)). The sampler holds
-no instrument numbers: everything comes through this mapping.
+no instrument numbers: everything comes through this mapping. For
+"along_line_of_sight" kernels the horizontal widths are those at nadir and grow
+with the slant range (``nadir``).
 
 Origin
 ------
@@ -74,6 +92,7 @@ Change log
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] optional [sampling] table (per-instrument node counts and extent)
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
+2026/12/04 [Claude] nadir sounders: vertical_kernel, [scan], tabulated kernels, tables
 """
 
 import hashlib
@@ -85,9 +104,12 @@ from pathlib import Path
 import numpy as np
 
 ID_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/\d+$")
-RULES = ("file_variable", "saber_los", "track_offset")
+RULES = ("file_variable", "saber_los", "track_offset", "across_track")
 SOURCE_KEYS = ("along", "across", "vertical", "line_of_sight")
-KERNELS = ("gaussian",)
+KERNELS = ("gaussian", "tabulated")
+VERTICAL_KERNELS = ("across_line_of_sight", "along_line_of_sight")
+SCAN_KEYS = ("positions", "centre_position", "step_degrees", "orbit_height_km",
+             "ifov_degrees")
 
 
 def read_characterisation(path_or_name, folder=None):
@@ -139,14 +161,36 @@ def widths_at(characterisation, altitude_km):
     widths = characterisation["widths_fwhm_km"]
     out = []
     for axis in ("along", "across", "vertical"):
-        spec = widths[axis]
-        if isinstance(spec, dict):
+        spec = widths.get(axis)
+        if isinstance(spec, dict) and "altitude_km" in spec:
             fwhm = np.interp(altitude, np.asarray(spec["altitude_km"], float),
                              np.asarray(spec["fwhm_km"], float))  # ends held
+        elif isinstance(spec, dict) or spec is None:  # a file (nadir.py), or none
+            fwhm = np.full(altitude.shape, np.nan)
         else:
             fwhm = np.full(altitude.shape, float(spec))
         out.append(fwhm)
     return tuple(out)
+
+
+def vertical_kernel(characterisation):
+    """Where the vertical sensitivity lies: "across_line_of_sight" (default)
+    or "along_line_of_sight"."""
+    return characterisation.get("vertical_kernel", "across_line_of_sight")
+
+
+def table_path(characterisation, name):
+    """Path of a table file named in a characterisation (see the module
+    docstring)."""
+    folders = [Path(characterisation["path"]).parent] if characterisation.get(
+        "path") else []
+    folders += [_source_folder(), _packaged_folder()]
+    for folder in folders:
+        if (folder / name).is_file():
+            return folder / name
+    raise FileNotFoundError(f"the table {name!r} of characterisation "
+                            f"{characterisation.get('id')!r} is not in "
+                            + ", ".join(str(f) for f in folders))
 
 
 # supporting functions
@@ -210,12 +254,37 @@ def _check(char, where):
     if char.get("kernel") not in KERNELS and isinstance(char.get("kernel"), str):
         bad.append(f"kernel {char['kernel']!r} is not available; use one of "
                    + ", ".join(KERNELS))
+    tabulated = char.get("kernel") == "tabulated"
+    along_los = vertical_kernel(char) == "along_line_of_sight"
+    if vertical_kernel(char) not in VERTICAL_KERNELS:
+        bad.append(f"vertical_kernel {char['vertical_kernel']!r} is not one of "
+                   + ", ".join(VERTICAL_KERNELS))
+    if tabulated and not isinstance(char.get("kernel_file"), str):
+        bad.append("kernel 'tabulated' needs 'kernel_file'")
+    los = char.get("line_of_sight")
+    if (tabulated or (isinstance(los, dict) and los.get("rule") == "across_track")) \
+            and not along_los:
+        bad.append("kernel 'tabulated' and the 'across_track' line of sight need "
+                   "vertical_kernel = 'along_line_of_sight'")
+    if along_los:
+        scan = char.get("scan")
+        if not isinstance(scan, dict) or not all(_is_number(scan.get(k))
+                                                 for k in SCAN_KEYS):
+            bad.append("vertical_kernel 'along_line_of_sight' needs a table [scan] "
+                       "with numbers " + ", ".join(SCAN_KEYS))
     widths = char.get("widths_fwhm_km")
     if not isinstance(widths, dict):
         bad.append("missing table [widths_fwhm_km]")
     else:
         for axis in ("along", "across", "vertical"):
-            bad.extend(_check_width(axis, widths.get(axis, None), axis in widths))
+            if axis == "vertical" and tabulated:
+                continue  # (the kernel_file's weighting functions)
+            spec = widths.get(axis, None)
+            if axis == "vertical" and isinstance(spec, dict) and "file" in spec:
+                if not isinstance(spec["file"], str):
+                    bad.append("widths_fwhm_km.vertical file must be a file name")
+                continue
+            bad.extend(_check_width(axis, spec, axis in widths))
     los = char.get("line_of_sight")
     if not isinstance(los, dict):
         bad.append("missing table [line_of_sight]")
@@ -268,7 +337,11 @@ def _check_sampling(sampling):
     if not isinstance(sampling, dict):
         return ["[sampling] must be a table"]
     out = [f"[sampling] has an unknown key {key!r}" for key in sampling
-           if key not in ("fine_grid", "extent_sigma", "source")]
+           if key not in ("fine_grid", "extent_sigma", "altitude_range_km", "source")]
+    span = sampling.get("altitude_range_km", [0.0, 1.0])
+    if (not isinstance(span, list) or len(span) != 2
+            or not all(_is_number(v) for v in span) or not span[0] < span[1]):
+        out.append("sampling.altitude_range_km must be two ascending numbers (km)")
     fine_grid = sampling.get("fine_grid")
     if (not isinstance(fine_grid, (list, tuple)) or len(fine_grid) != 3
             or not all(isinstance(n, int) and not isinstance(n, bool) and n > 0
