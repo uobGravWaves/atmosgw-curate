@@ -4,24 +4,32 @@ Skipped (a skip is not a pass) if the data folder is not configured or the
 files are absent. Each test caps its address space at 8 GiB while it runs
 (``matlab_compare.limit_memory``, put back afterwards), opens the files lazily
 and uses every 20th profile of 2007-01-01 (every 40th for MERRA-2, whose 0.5
-degree grid is the slowest) of HIRDLS, SABER and MLS (``load_limb_sounders``;
-HIRDLS with ``ViewDirectionAtNominalAltitude``, SABER with ``saber_los=True``,
-MLS with ``LineOfSightAngle``).
+degree grid is the slowest) of HIRDLS, SABER and MLS (``load_limb_sounders``,
+native levels; HIRDLS with ``ViewDirectionAtNominalAltitude``, SABER with
+``saber_los=True``, MLS with ``LineOfSightAngle``).
 
 What is asserted, and why the bounds are what they are (the numbers observed on
-2026-12-02 are printed with ``-s`` and in ``docs/validation.md``):
+2026-12-02, on the 0.5 km grid the loader then returned, and on 2026-12-04, on
+native levels, are printed with ``-s`` and in ``docs/validation.md``):
 
 - the output passes ``atmosgw.curate.data.validate`` and every measurement
-  between 18 and 60 km has a value and ``on_grid_fraction`` 1 (the models' tops
-  are at 0.01 hPa and their bottoms below 10 km);
-- sampled minus point value (the blob's effect): rms below 1 K and largest
-  value below 8 K (observed 0.12-0.17 K rms for HIRDLS and 0.32-0.42 K for
-  SABER, whose blob is much deeper; up to 4.2 K at the steepest gradients);
-  for MLS, whose blob is 4 to 13 km deep, rms below 2.5 K and largest below
-  16 K (observed 1.43-1.65 K rms, largest 9.2-11.1 K, the five models alike),
-  and smooth in height (lag-1 correlation of the difference along the profile
-  above 0.3; observed 0.49 to 0.8: levels are 0.5 km apart and the blob's
-  vertical width 1 to 4 km);
+  between 18 and 60 km that the plan can sample (``valid``: points the loader
+  removed have no position) has a value and ``on_grid_fraction`` 1 (the
+  models' tops are at 0.01 hPa and their bottoms below 10 km); the output
+  grids like the observations (``grid_limb_sounders(..., like=)``) and the
+  result validates;
+- sampled minus point value (the blob's effect), over those 18-60 km
+  measurements (native levels reach further): rms below 1 K and largest
+  value below 8 K (observed on the grid 0.12-0.17 K rms for HIRDLS and
+  0.32-0.42 K for SABER, whose blob is much deeper, up to 4.2 K at the
+  steepest gradients; native 0.14-0.21 K and 0.32-0.42 K, up to 4.5 K); for
+  MLS, whose blob is 4 to 13 km deep, rms below 2.5 K and largest below 16 K
+  (observed on the grid 1.43-1.65 K rms, largest 9.2-11.1 K, the five models
+  alike; native 1.27-1.52 K, largest 7.4-8.2 K), and smooth in height (lag-1
+  correlation of the difference along the profile above 0.3; observed 0.49 to
+  0.8 on the grid, 0.41 to 0.86 native: the blob's vertical width is 1 to 4
+  km, and native levels are a median 0.4 (SABER), 0.7 (HIRDLS) and 1.4 km
+  (MLS) apart between 18 and 60 km);
 - the direct, factored and table methods agree on 4 profiles to 1e-4 K, which
   is the float32 resolution of the stored temperature (observed: identical);
 - nearest and linear time: rms difference below 1.5 K and largest below 12 K
@@ -36,6 +44,7 @@ import matlab_compare as mc
 import numpy as np
 import pytest
 from atmosgw.curate.data import validate
+from atmosgw.curate.grid import grid_limb_sounders
 from atmosgw.curate.obs import load_limb_sounders
 from builders import make_obs
 from test_methods import characterisation
@@ -100,7 +109,10 @@ def _subset(obs, stride):
 
 
 def _span(obs):
-    return obs["time"].values.min(), obs["time"].values.max()
+    # (native levels padded with NaT)
+    time = obs["time"].values
+    time = time[~np.isnat(time)]
+    return time.min(), time.max()
 
 
 @pytest.mark.parametrize("instrument", ["HIRDLS", "SABER", "MLS"])
@@ -115,11 +127,15 @@ def test_sampling_real_models(observations, model, instrument, record_property):
     out = sample_model(obs, field, CHAR[instrument], method="auto", **kw)
     seconds = time.time() - start
     validate(out, "profile")
-    inner = (out["altitude"].values >= 18.0) & (out["altitude"].values <= 60.0)
+    validate(grid_limb_sounders(out, like=grid_limb_sounders(obs)), "profile")
+    with np.errstate(invalid="ignore"):
+        inner = (out["altitude"].values >= 18.0) & (out["altitude"].values <= 60.0)
+    inner &= make_plan(obs, CHAR[instrument])["valid"].values
     temperature = out["temperature"].values.astype(np.float64)
     assert np.isfinite(temperature[inner]).all(), "a measurement has no value"
     assert (out["on_grid_fraction"].values[inner] >= 1 - 1e-6).all()
     diff = temperature - out["temperature_simple"].values.astype(np.float64)
+    diff[~inner] = np.nan  # (18-60 km, as the 0.5 km grid the bounds were set on)
     rms = float(np.sqrt(np.nanmean(diff ** 2)))
     largest = float(np.nanmax(np.abs(diff)))
     # smoothness: lag-1 correlation of the difference along each profile
@@ -154,14 +170,17 @@ def test_routes_and_time_interpolation_on_real_models(observations, model):
     lin = sample_model(obs, field, CHAR["HIRDLS"], method="auto", time="linear", **kw)
     d = lin["temperature"].values.astype(np.float64) - near["temperature"].values
     inside = np.isfinite(d)
+    # (share of the measurements that nearest time sampled: native levels are
+    # NaN padded)
+    covered = inside.sum() / np.isfinite(near["temperature"].values).sum()
     rms = float(np.sqrt(np.mean(d[inside] ** 2)))
     largest = float(np.abs(d[inside]).max())
     step = np.diff(field.times).astype("timedelta64[h]").max()
     print(f"{model}: direct-factored {diff_f:.2e} K, direct-table {diff_t:.2e} K "
-          f"(float32 output); nearest vs linear: {inside.mean():.4f} with a value, "
+          f"(float32 output); nearest vs linear: {covered:.4f} with a value, "
           f"rms {rms:.3f} K, max {largest:.2f} K, model step {step}")
     assert diff_f < 1e-4 and diff_t < 1e-4
-    assert inside.mean() > 0.95 and rms < 1.5 and largest < 12.0
+    assert covered > 0.95 and rms < 1.5 and largest < 12.0
 
 
 def test_new_format_era5_on_a_synthetic_track(capped):

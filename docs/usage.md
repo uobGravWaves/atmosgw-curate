@@ -5,20 +5,24 @@
 Quick start, SABER on ERA5:
 
 ```python
-obs = load_limb_sounders("2020-01-20", "SABER", saber_los=True)
-waves = analyse_waves(detrend(sample_model(obs, open_era5(obs), "saber")), "limb_1d")
+obs = load_limb_sounders("2020-01-20", "SABER", saber_los=True)  # native levels
+obs_g = grid_limb_sounders(obs)                                   # 18-60 km, 0.5 km
+model_g = grid_limb_sounders(sample_model(obs, open_era5(obs), "saber"), like=obs_g)
+waves = analyse_waves(detrend(model_g), "limb_1d")
 ```
+
+The model is sampled at the native levels, where the instrument measured, then gridded with exactly the settings the observations were gridded with (`atmosgw.curate.grid.grid_limb_sounders`), so any smoothing by the gridding is common to both. `like=` refuses a model whose latitude, longitude, time and altitude are not the observations' native ones. `detrend` needs gridded data.
 
 Main calls:
 
-- `sample_model(obs, model, characterisation)`: the whole job. `obs` comes from `load_limb_sounders` (HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`); `model` is a `GriddedField`; `characterisation` is an id, name or path.
+- `sample_model(obs, model, characterisation)`: the whole job. `obs` comes from `load_limb_sounders`, native levels (HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`); levels padded with NaN and points the loader removed are not sampled. `model` is a `GriddedField`; `characterisation` is an id, name or path.
 - `method` is `"direct"`, `"factored"`, `"table"` or `"auto"` (the default); all agree to rounding.
 - `make_plan`, `sample_direct`, `sample_factored`: the steps behind it.
 - `build_weights(plan, field)`, `apply_weights(table, field)`: build weights once per grid, apply to many fields.
 - `save_plan`, `load_plan`, `save_weights`, `load_weights`: see "Saving plans and weight tables".
 - `open_model`, `open_era5`, ..., `from_dataset`: lazy model files; `choose_fine_grid(plan, field)`: see "Things to know".
 
-The output keeps the observations' geolocation, times, pressure and source indices, and adds:
+The output is in the observations' native profile format and keeps their geolocation, times, pressure (with its flag, whose states the gridder gives the gridded model as it gives them to `obs_g`) and source indices, and adds:
 
 - `temperature`: the sampled value (state `derived`; `not_computed` where NaN).
 - `temperature_simple`: the model at the measurement centre, no blob (WH2018's single-point approximation).
@@ -33,7 +37,7 @@ The names follow Wright and Hindley (2018, ACP 18, 13703; "WH2018"), Appendix A 
 
 | WH2018 (Fig. A1) | Here |
 |---|---|
-| OIF, A.i: load original data | `atmosgw.curate.obs.load_limb_sounders` (not part of this package) |
+| OIF, A.i: load original data | `atmosgw.curate.obs.load_limb_sounders`, native levels (not part of this package); the sampled model is gridded afterwards with `atmosgw.curate.grid.grid_limb_sounders(..., like=obs_g)` |
 | OIF, A.ii: θ, φ, p, α, β of each point | `make_plan`: `longitude`, `latitude`, `pressure`, `horizontal_viewing_angle` (α, clockwise from north), `vertical_viewing_angle` (β, anticlockwise from nadir: 90 for limb sounders) |
 | OIF, A.iii: weighting parameters in x, y, p | `make_plan`: `sigma_x`, `sigma_y`, `sigma_z` (km) from the characterisation file's `along`, `across`, `vertical` FWHM |
 | MIF, B.i-B.ii: load model output, interpolant | `open_model`, `open_era5`, ..., `from_dataset`: a `GriddedField`, read in blocks and interpolated where needed |
@@ -60,6 +64,7 @@ from atmosgw.curate.analysis import analyse_waves, detrend
 from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.data import states, validate
 from atmosgw.curate.data.formats import FORMATS
+from atmosgw.curate.grid import grid_limb_sounders
 from atmosgw.sample import (
     PlaneWave,
     apply_weights,
@@ -70,8 +75,8 @@ from atmosgw.sample import (
     synthetic_field,
 )
 
-# 1. Observations: a minimal valid "profile" Dataset (in practice: the output
-#    of atmosgw.curate.obs.load_limb_sounders, loaded with
+# 1. Observations: a minimal valid "profile" Dataset (in practice: the native
+#    output of atmosgw.curate.obs.load_limb_sounders, loaded with
 #    additional_vars=["ViewDirectionAtNominalAltitude"] for HIRDLS).
 dims = ("profile", "level")
 height = np.arange(18.0, 60.1, 0.5)
@@ -114,14 +119,15 @@ field = field_on_grid(analytic, np.arange(0.0, 360.0, 2.5),
                       height_to_pressure(np.arange(0.0, 80.1, 1.0)))
 
 # 3. Sample it as HIRDLS would see it ("auto" uses the factored method for a
-#    gridded field), then analyse it like real data.
+#    gridded field), grid it as the observations, then analyse it like real data.
 sampled = sample_model(ds, field, "HIRDLS-TEMPERATURE-gaussian/2", method="auto")
 validate(sampled, "profile")
-waves = analyse_waves(detrend(sampled, fill_nan="zero", fill_ends=True), "limb_1d")
-control = sampled.assign(temperature=sampled["temperature_simple"])
+gridded = grid_limb_sounders(sampled, like=grid_limb_sounders(ds))
+waves = analyse_waves(detrend(gridded, fill_nan="zero", fill_ends=True), "limb_1d")
+control = gridded.assign(temperature=gridded["temperature_simple"])
 waves_point = analyse_waves(detrend(control, fill_nan="zero", fill_ends=True),
                             "limb_1d")
-inner = (sampled["altitude"].values[2] > 30) & (sampled["altitude"].values[2] < 48)
+inner = (gridded["altitude"].values[2] > 30) & (gridded["altitude"].values[2] < 48)
 ratio = (waves["amplitude_voice"].values[2][inner]
          / waves_point["amplitude_voice"].values[2][inner])
 print(f"amplitude kept by the 1 km blob: {ratio.mean():.3f} "
@@ -138,12 +144,12 @@ print(float(np.nanmax(np.abs(again["temperature"] - sampled["temperature"].value
 Printed output:
 
 ```
-amplitude kept by the 1 km blob: 0.957 (Gaussian prediction 0.965)
+amplitude kept by the 1 km blob: 0.958 (Gaussian prediction 0.965)
 {'not sampled': 0, 'separable': 425, 'exception': 0, 'unsupported': 0} 0.1 MB
-7.609213696468942e-06
+7.5452105647855205e-06
 ```
 
-The 0.957 is below the prediction because linear interpolation in log pressure between 1 km levels slightly damps a 10 km wave. The last number is float32 rounding.
+The levels here are already the default grid, so gridding changes no value. The 0.958 is below the prediction because linear interpolation in log pressure between 1 km levels slightly damps a 10 km wave. The last number is float32 rounding.
 
 ## MATLAB-matching mode
 

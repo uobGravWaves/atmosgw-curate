@@ -6,11 +6,17 @@ Inputs and outputs
 ``sample_model(obs, model, characterisation, *, method="auto",
 fine_grid=None, extent_sigma=None, time="nearest", instrument=None,
 mode="default", fine_spacing=None, blob_scale=3.0, min_signal=0.97)`` -> a
-"profile" ``xarray.Dataset`` that passes ``atmosgw.curate.data.validate`` and
-goes into ``detrend`` and ``analyse_waves`` unchanged.
+"profile" ``xarray.Dataset`` that passes ``atmosgw.curate.data.validate``, in
+the format of ``obs``: native observations give the sampled model on their
+native levels, which ``grid_limb_sounders(sampled, like=obs_g)`` grids exactly
+as the observations were gridded (``obs_g = grid_limb_sounders(obs)``), for
+``detrend`` and ``analyse_waves``.
 
-- ``obs``: the observations' "profile" Dataset (``load_limb_sounders``): its
-  geolocation, times and pressures say where and when to sample. Not altered.
+- ``obs``: the observations' "profile" Dataset (``load_limb_sounders``, native
+  levels): its geolocation, times and pressures say where and when to sample;
+  levels padded with NaN and points the loader removed (NaN positions) are not
+  sampled. Gridded observations are sampled at their grid points, as until
+  0.2.0 (the output then keeps their ``gridding`` attribute). Not altered.
   Or a sampling plan (``make_plan``, or ``files.load_plan``), which carries the
   observation variables the output keeps: the output is then the same as from
   the observations. ``characterisation`` may be None for a plan (the plan's
@@ -80,6 +86,13 @@ the ``availability`` attribute: winds ``not_requested``, uncertainties
 value are NaN with state ``not_computed`` (no observation flags are carried
 over: the sampled value does not depend on whether the observation was good).
 
+Gridding: ``latitude``, ``longitude``, ``time`` and ``altitude`` are the
+observations' own, so ``grid_limb_sounders(..., like=obs_g)`` accepts the
+output (it refuses data at other positions). The kept ``pressure_flag``
+carries the observations' states, which the gridder spreads to every variable,
+so the grid points that are NaN in ``obs_g`` because of points the loader
+removed are NaN in the gridded model too.
+
 Attributes: those of ``obs``, with ``instrument`` (imitated), ``data``
 "sampled", ``sampled_from`` (the model's description),
 ``characterisation`` (the id), ``characterisation_sha256``,
@@ -99,8 +112,11 @@ New code, after ``sampling_core_v3.m`` (Model-Sampling, commit 9e2c32b).
 
 Validation
 ----------
-``tests/test_output.py`` (``validate``, and a vertical-wave test through
-``detrend`` and ``analyse_waves``).
+``tests/test_output.py`` (``validate``; native observations through
+``grid_limb_sounders(..., like=)``, which refuses a model sampled elsewhere;
+a vertical-wave test through ``detrend`` and ``analyse_waves``).
+``docs/validation.md``: sampling at native levels then gridding against
+sampling at the gridded positions (HIRDLS, SABER, MLS; ERA5).
 
 Status
 ------
@@ -111,6 +127,8 @@ Usage
 >>> from atmosgw.sample import sample_model  # doctest: +SKIP
 >>> name = "HIRDLS-TEMPERATURE-gaussian/2"  # doctest: +SKIP
 >>> sampled = sample_model(obs, model_ds, name)  # doctest: +SKIP
+>>> obs_g = grid_limb_sounders(obs)  # doctest: +SKIP
+>>> model_g = grid_limb_sounders(sampled, like=obs_g)  # doctest: +SKIP
 
 Change log
 ----------
@@ -123,6 +141,7 @@ Change log
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
 2026/12/03 [Claude] method defaults to "auto" (was "direct"; same result to rounding)
+2026/12/04 [Claude] native observations in, native levels out; grid with like= (docs)
 """
 
 import json

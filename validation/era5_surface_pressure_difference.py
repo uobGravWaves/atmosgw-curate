@@ -5,8 +5,10 @@ The MATLAB loader gives every column the pressure axis of ln ps = 11.06059
 ``--stride``-th profile) from ERA5 opened with ``surface_pressure="file"`` and
 with ``"matlab"`` and reports the difference (real minus fixed) by altitude band:
 mean, rms and largest, and the number of measurements that have a value in one
-and not the other. Real files are read lazily; threads are capped at 4 and the
-address space at 8 GiB before numpy is imported.
+and not the other. The observations are gridded (``grid_limb_sounders``; default
+18-60 km every 0.5 km, or ``--heights``), as when Q9 was recorded. Real files are
+read lazily; threads are capped at 4 and the address space at 8 GiB before numpy
+is imported.
 
     python era5_surface_pressure_difference.py [--day 2007-01-01] [--stride 20]
         [--heights 5:0.5:60] [--fine-grid 33,9,61]
@@ -28,6 +30,7 @@ soft, hard = resource.getrlimit(resource.RLIMIT_AS)
 resource.setrlimit(resource.RLIMIT_AS, (8 * 1024 ** 3, hard))
 
 import numpy as np  # noqa: E402
+from atmosgw.curate.grid import grid_limb_sounders  # noqa: E402
 from atmosgw.curate.obs import load_limb_sounders  # noqa: E402
 
 from atmosgw.sample import open_era5, sample_model  # noqa: E402
@@ -43,13 +46,15 @@ def main():
     parser.add_argument("--fine-grid", default="33,9,61")
     args = parser.parse_args()
     fine_grid = tuple(int(n) for n in args.fine_grid.split(","))
-    kwargs = {"additional_vars": ["ViewDirectionAtNominalAltitude"]}
+    grid = {}
     if args.heights:
         a, s, b = (float(x) for x in args.heights.split(":"))
-        kwargs["height_scale"] = np.arange(a, b + s / 2, s)
+        grid["height_scale"] = np.arange(a, b + s / 2, s)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        obs = load_limb_sounders(args.day, "HIRDLS", **kwargs)
+        obs = grid_limb_sounders(load_limb_sounders(
+            args.day, "HIRDLS", additional_vars=["ViewDirectionAtNominalAltitude"]),
+            **grid)
     obs = obs.isel(profile=slice(None, None, args.stride))
     span = (obs["time"].values.min(), obs["time"].values.max())
     result = {}

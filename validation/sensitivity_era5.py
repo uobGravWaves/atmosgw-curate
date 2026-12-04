@@ -65,6 +65,7 @@ def worker(instrument, day, out, check, target, budget_gib):
     import warnings
 
     import numpy as np
+    from atmosgw.curate.grid import grid_limb_sounders
     from atmosgw.curate.obs import load_limb_sounders
 
     from atmosgw.sample import make_plan, open_era5, sample_factored
@@ -73,7 +74,8 @@ def worker(instrument, day, out, check, target, budget_gib):
              "MLS": {"additional_vars": ["LineOfSightAngle"]}}[instrument]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        obs = load_limb_sounders(day, instrument, **extra)
+        # on the 0.5 km grid, as the stage 4 runs (the loader then gridded)
+        obs = grid_limb_sounders(load_limb_sounders(day, instrument, **extra))
     per_profile = np.isfinite(obs["temperature"].values).sum(axis=1)
     stride = max(1, int(round(per_profile.sum() / target)))
     obs = obs.isel(profile=slice(None, None, stride))
