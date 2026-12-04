@@ -79,10 +79,10 @@ no support are flagged too if their outcome depends on the surface pressure.
 Dependent rows are valid only for the pressure field they were built with.
 
 Field-dependent missing values at apply time: every measurement whose stored
-weights touch a NaN value is recomputed with the direct route (so the result
-equals the direct route's); the others use the stored weights. The fixed mask
+weights touch a NaN value is recomputed with the direct method (so the result
+equals the direct method's); the others use the stored weights. The fixed mask
 is stored in the table and wins over the field: a cell the mask marks invalid is
-treated as missing everywhere (stored rows, the direct-route fallback and
+treated as missing everywhere (stored rows, the direct-method fallback and
 ``temperature_simple``) even where the field holds a finite value there, so a
 measurement gives the same answer whether or not another NaN sent it to the
 fallback.
@@ -97,7 +97,7 @@ New code.
 
 Validation
 ----------
-``tests/test_routes.py``, ``tests/test_weights.py``, ``tests/test_hybrid.py``,
+``tests/test_methods.py``, ``tests/test_weights.py``, ``tests/test_hybrid.py``,
 ``tests/test_time_linear.py``, ``tests/test_lazy.py``.
 
 Status
@@ -353,7 +353,7 @@ def _as_field(table, x):
 
 class _MaskedField(GriddedField):
     """A GriddedField whose values are NaN where a fixed mask is False: the
-    view of a field the table's rows (and its direct-route fallback) see."""
+    view of a field the table's rows (and its direct-method fallback) see."""
 
     def __init__(self, base, mask):
         self.__dict__.update(base.__dict__)
@@ -779,7 +779,7 @@ def _apply_part(table, field, flat, shares, batch_points):
                     ids.size, np.diff(table.simple_w.indptr)[ids], cell_limit, shares,
                     lambda a, b: _cell_rows(table.simple_w[ids[a:b]], field,
                                             time_index, shares))
-        # a NaN value under a stored weight: the direct route, for those rows
+        # a NaN value under a stored weight: the direct method, for those rows
         sampled = np.concatenate([table.separable_index, table.exception_index])
         redo = sampled[np.isnan(out["temperature"][sampled])]
         if redo.size:

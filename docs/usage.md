@@ -13,7 +13,7 @@ waves = analyse_waves(detrend(sample_model(obs, open_era5(obs), "saber")), "limb
 
 Main calls:
 
-- `sample_model(obs, model, characterisation)`: the whole job. `obs` comes from `load_limb_sounders` (HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`). `model` is a `GriddedField` (or an `xarray.Dataset` with `longitude`, `latitude`, `pressure` in hPa, `time`, `temperature`). `characterisation` is an id, name or path. `route` is `"direct"`, `"factored"`, `"table"` or `"auto"` (default: factored where valid, else direct); the results agree to rounding.
+- `sample_model(obs, model, characterisation)`: the whole job. `obs` comes from `load_limb_sounders` (HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`). `model` is a `GriddedField` (or an `xarray.Dataset` with `longitude`, `latitude`, `pressure` in hPa, `time`, `temperature`). `characterisation` is an id, name or path. `method` is `"direct"`, `"factored"`, `"table"` or `"auto"` (default: factored where valid, else direct); the results agree to rounding.
 - `make_plan`, `sample_direct`, `sample_factored`: the steps behind it.
 - `build_weights(plan, field)`, `apply_weights(table, field)`: build weights once for a grid, apply to many fields on it. `fixed_mask=mask_from_field(field)` marks cells missing at build time.
 - `save_plan`, `load_plan`, `WeightTable.save` (or `save_weights`), `load_weights`: see "Saving plans and weight tables". `sample_model` also accepts a loaded plan instead of the observations.
@@ -37,7 +37,7 @@ The names follow Wright and Hindley (2018, ACP 18, 13703; "WH2018"), Appendix A 
 | Core, C.v: points needed to reach ΣW = 0.99 | not done: every point is kept (`docs/quirks.md`, Q1) |
 | Core, C.vi: rotate to horizontal viewing angle α | `place_nodes` |
 | Core, C.vii: rotate to vertical viewing angle β | not implemented (limb sounders only; `docs/quirks.md`) |
-| Core, C.viii-C.x: to θ, φ, p, interpolate, multiply by weight and sum | the direct route (the factored route and the weight table give the same sum) |
+| Core, C.viii-C.x: to θ, φ, p, interpolate, multiply by weight and sum | the direct method (the factored method and the weight table give the same sum) |
 | "synthetic measurement" (A3.3) | `temperature` in the output |
 | single-point approximation, SPA (Sect. 5, App. C); ΔT_SPA | `temperature_simple`; ΔT_SPA = `temperature` - `temperature_simple` |
 
@@ -108,9 +108,9 @@ field = field_on_grid(analytic, np.arange(0.0, 360.0, 2.5),
                       np.arange(-90.0, 90.1, 2.5),
                       height_to_pressure(np.arange(0.0, 80.1, 1.0)))
 
-# 3. Sample it as HIRDLS would see it ("auto" uses the factored route for a
+# 3. Sample it as HIRDLS would see it ("auto" uses the factored method for a
 #    gridded field), then analyse it like real data.
-sampled = sample_model(ds, field, "HIRDLS-TEMPERATURE-gaussian/2", route="auto")
+sampled = sample_model(ds, field, "HIRDLS-TEMPERATURE-gaussian/2", method="auto")
 validate(sampled, "profile")
 waves = analyse_waves(detrend(sampled, fill_nan="zero", fill_ends=True), "limb_1d")
 control = sampled.assign(temperature=sampled["temperature_simple"])
@@ -142,7 +142,7 @@ The 0.957 is below the Gaussian prediction because the model's 1 km levels are i
 
 ## MATLAB-matching mode
 
-To compare with the MATLAB sampler (Model-Sampling, commit 9e2c32b), use `mode="matlab"`. It reproduces MATLAB node by node, slowly, and needs a `GriddedField` and limb geometry (`docs/quirks.md`, "MATLAB-matching mode"). `fine_spacing` (km along, km across, decades of pressure) defaults to MATLAB's HIRDLS/SABER entry (10, 2, 1/80); give `fine_spacing="limb_regions"` to compare with the merged-limb references. `blob_scale` (3) and `min_signal` (0.97) are MATLAB's `BlobScale` and `MinSignal`, and widths use MATLAB's sigma = FWHM / 2.355. `route`, `fine_grid`, `extent_sigma` and `time` are ignored.
+To compare with the MATLAB sampler (Model-Sampling, commit 9e2c32b), use `mode="matlab"`. It reproduces MATLAB node by node, slowly, and needs a `GriddedField` and limb geometry (`docs/quirks.md`, "MATLAB-matching mode"). `fine_spacing` (km along, km across, decades of pressure) defaults to MATLAB's HIRDLS/SABER entry (10, 2, 1/80); give `fine_spacing="limb_regions"` to compare with the merged-limb references. `blob_scale` (3) and `min_signal` (0.97) are MATLAB's `BlobScale` and `MinSignal`, and widths use MATLAB's sigma = FWHM / 2.355. `method`, `fine_grid`, `extent_sigma` and `time` are ignored.
 
 ```python
 sampled = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/2", mode="matlab")
@@ -223,7 +223,7 @@ field = GriddedField(lon, lat, None, temperature, times,
 
 ## Linear time
 
-`time="linear"` (default `"nearest"`; any route, `build_weights`, `sample_model`) samples the two model steps that bracket each observation and blends them by time fraction. A measurement outside the model's span, or missing at either step, gets NaN. The output has `model_time_before`, `model_time_after` and `model_time_fraction` (0 at the earlier step, 1 at the later); `model_time` and `model_time_offset_seconds` are NaT and NaN. A field without times raises `ValueError`. Linear blending smears the phase fronts of fast waves (`docs/theory/relations.md`, R10): keep "nearest" unless model steps are close in time.
+`time="linear"` (default `"nearest"`; any method, `build_weights`, `sample_model`) samples the two model steps that bracket each observation and blends them by time fraction. A measurement outside the model's span, or missing at either step, gets NaN. The output has `model_time_before`, `model_time_after` and `model_time_fraction` (0 at the earlier step, 1 at the later); `model_time` and `model_time_offset_seconds` are NaT and NaN. A field without times raises `ValueError`. Linear blending smears the phase fronts of fast waves (`docs/theory/relations.md`, R10): keep "nearest" unless model steps are close in time.
 
 ## Saving plans and weight tables
 
@@ -254,5 +254,5 @@ wind = apply_weights(table, open_era5(plan, variable="u"))
 
 - A `GriddedField` has regular longitude and latitude axes and fixed, hybrid or stored-pressure levels. A global grid wraps in longitude; a regional one does not.
 - A table is tied to one grid and one plan (both checked by hash; pass `plan=` to `apply_weights` to confirm the plan). `apply_weights` takes a `GriddedField` only, because a bare array's layout cannot be checked.
-- A `fixed_mask` is stored in the table and wins over the field: a cell it marks invalid is missing everywhere (stored rows, the direct-route fallback, `temperature_simple`) even if the field is finite there.
+- A `fixed_mask` is stored in the table and wins over the field: a cell it marks invalid is missing everywhere (stored rows, the direct-method fallback, `temperature_simple`) even if the field is finite there.
 - Fine-grid counts are chosen automatically (`fine_grid=None`): a ~2 % subsample is refined until the quadrature error is within `fine_grid_tolerance` (0.01 K rms, 0.1 K largest), then reduced where safe (`coarsen_margin`, default 0.5). Counts are in `options["fine_grid_choice"]`. Choose once with `fine_grid, report = choose_fine_grid(plan, field)` and pass `fine_grid=fine_grid`; explicit counts are used unchecked. The estimate is not a guarantee for every measurement (`docs/validation.md`).

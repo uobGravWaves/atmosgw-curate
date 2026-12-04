@@ -50,7 +50,7 @@ Wright and Hindley (2018, ACP 18, 13703; "WH2018"), Appendix A, differs from the
 
 ## Not implemented
 
-**N1. Oblique viewing (nadir sounders).** MATLAB shears each node by altitude x tan(`AngleZ`) (lines 664-671). No route here implements it: any measurement with `vertical_viewing_angle` other than 90 raises `NotImplementedError`. Only limb sounders are supported.
+**N1. Oblique viewing (nadir sounders).** MATLAB shears each node by altitude x tan(`AngleZ`) (lines 664-671). No method here implements it: any measurement with `vertical_viewing_angle` other than 90 raises `NotImplementedError`. Only limb sounders are supported.
 
 ## Not yet compared
 

@@ -1,13 +1,13 @@
 """Weight table: fixed masks, exception rows and field-dependent missing values.
 
-Tolerances as in test_routes.py: 1e-10 K between routes (rounding of sums of a
+Tolerances as in test_methods.py: 1e-10 K between methods (rounding of sums of a
 few thousand products in different orders is about 1e-13 K), 1e-12 for
 fractions and for sums of weights.
 """
 
 import numpy as np
 import pytest
-from test_routes import (
+from test_methods import (
     NODES,
     T_TOL,
     assert_same,
@@ -108,7 +108,7 @@ def test_non_separable_fixed_mask_needs_exception_rows():
     assert table.kind[1 * plan.sizes["level"] + 1] == EXCEPTION
     assert table.counts["exception"] >= 1
     # the field the table is applied to has NaN in the masked cell: the direct
-    # route sees the same missing node set
+    # method sees the same missing node set
     holed = with_nan_at(cross, [(k0, c0)])
     direct = sample_direct(plan, holed, fine_grid=NODES)
     applied = apply_weights(table, holed)
@@ -176,7 +176,7 @@ def test_fixed_mask_is_honoured_by_the_fallback_and_wins_over_finite_values():
     only_mask = with_nan_at(base, [cell])
     both = with_nan_at(base, [cell, neighbour])
     # the mask wins: the field is finite in the masked cell, yet the answer is the
-    # direct route's with that cell missing
+    # direct method's with that cell missing
     assert_same(sample_direct(plan, only_mask, fine_grid=NODES),
                 apply_weights(table, base))
     # a new NaN in another cell of the same row sends it to the fallback, which

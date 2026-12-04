@@ -55,11 +55,11 @@ On a grid with the same pressure levels in every column, trilinear interpolation
     sum_{n,j} w_n u_j sum_{c,k} b_{nc} l_{jk} T[k,c] = sum_{c,k} H[c] V[k] T[k,c],
     H[c] = sum_n w_n b_{nc},    V[k] = sum_j u_j l_{jk}
 
-with sums over on-grid nodes. The valid weight is (sum of w_n over on-grid n)(sum of u_j over on-grid j). This is the same discrete sum as the direct route, not an approximation.
+with sums over on-grid nodes. The valid weight is (sum of w_n over on-grid n)(sum of u_j over on-grid j). This is the same discrete sum as the direct method, not an approximation.
 
 - Assumptions: no missing values (else R6 node by node); fixed pressure levels (else R7, R8); view zenith angle zero.
 - Source: new derivation (algebra).
-- Checked: `tests/test_routes.py`; milestone run in `docs/validation.md`.
+- Checked: `tests/test_methods.py`; milestone run in `docs/validation.md`.
 
 ## R6 The missing-data rule
 
@@ -87,7 +87,7 @@ For the distinct columns c a blob touches, let H[c] = sum over horizontal nodes 
 
     sum_{n, j} w_n u_j T(n, j) = sum_c H[c] sum_k V[c, k] T[k, c].
 
-V depends on the column, so this is not a product of one horizontal and one vertical vector (R5); a weight-table row is the sparse vector H[c] V[c, k] over (level, column). It needs every column to support every vertical node with non-zero weight and no missing values under a weight; then it equals the direct route and the weights of nodes with a value sum to (sum_n w_n)(sum_j u_j). Other measurements (near the surface or model top, or a NaN under a weight) use the direct route (R6, R7).
+V depends on the column, so this is not a product of one horizontal and one vertical vector (R5); a weight-table row is the sparse vector H[c] V[c, k] over (level, column). It needs every column to support every vertical node with non-zero weight and no missing values under a weight; then it equals the direct method and the weights of nodes with a value sum to (sum_n w_n)(sum_j u_j). Other measurements (near the surface or model top, or a NaN under a weight) use the direct method (R6, R7).
 
 - Assumptions: as R5, with the nominal `pressure_range` (default none) the only vertical range condition outside the columns.
 - Source: new derivation (algebra).

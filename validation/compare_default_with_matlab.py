@@ -1,4 +1,4 @@
-"""The default route against MATLAB output, and the causes of the difference.
+"""The default method against MATLAB output, and the causes of the difference.
 
 Run from the repository root with the package's environment:
 
@@ -10,7 +10,7 @@ Run from the repository root with the package's environment:
 case (``global`` and ``regional`` for the synthetic files, ``era5``). ``--out``:
 where the JSON record is written (default: print only).
 
-What it measures. (1) The default mode (direct route, default node counts) is run on
+What it measures. (1) The default mode (direct method, default node counts) is run on
 a sampling plan rebuilt from the MATLAB track, with MATLAB's own sigmas and
 line-of-sight angles, for every ``--default-stride``-th profile (all levels), and
 compared with the MATLAB ``T`` and ``TSimple``: mean, rms, 95th percentile and

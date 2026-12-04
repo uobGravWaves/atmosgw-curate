@@ -1,15 +1,15 @@
-"""Every route stays inside ``memory_budget`` in adverse conditions.
+"""Every method stays inside ``memory_budget`` in adverse conditions.
 
 The models are generated lazily from the indices asked for (never realised): a
 0.25 degree global grid with 40 levels (fixed), 14 hybrid levels or a stored
 pressure. Adverse conditions: NaN in every 5th level of every 3rd column (the
-factored route and the table fall back to the direct route for almost every
+factored method and the table fall back to the direct method for almost every
 measurement), a fixed mask that makes every row an exception row, hybrid
 levels with the blobs partly below the surface in most measurements, and
-linear time (two steps). Each case runs the routes with ``memory_budget`` of
+linear time (two steps). Each case runs the methods with ``memory_budget`` of
 64 MiB at the default nodes and requires the traced peak above the start to be
 below the budget plus a 40 MiB margin (results, plan arrays and library
-overhead, as in test_lazy.py), and the results to equal the direct route's
+overhead, as in test_lazy.py), and the results to equal the direct method's
 (1e-9 K: the same sums in a different order).
 """
 
@@ -21,7 +21,7 @@ import pytest
 from atmosgw.curate.atmosphere import height_to_pressure
 from builders import make_obs
 from test_hybrid import A, B
-from test_routes import characterisation
+from test_methods import characterisation
 
 from atmosgw.sample import (
     DEFAULT_FINE_GRID,
@@ -159,9 +159,9 @@ def test_nan_laden_fields_stay_in_budget_in_every_route(kind, time):
     applied, peak = traced(table_route)
     check(f"{kind} {time} table", peak)
     assert_equal(applied, reference)
-    # sample_model "auto" (the factored route) from observations
+    # sample_model "auto" (the factored method) from observations
     model, peak = traced(lambda: sample_model(
-        obs, field, characterisation(), route="auto", time=time,
+        obs, field, characterisation(), method="auto", time=time,
         memory_budget=BUDGET, fine_grid=DEFAULT_FINE_GRID))
     check(f"{kind} {time} auto", peak)
     np.testing.assert_allclose(model["temperature"].values.astype(np.float64),
@@ -176,7 +176,7 @@ def test_the_automatic_node_choice_stays_in_budget():
     obs, plan = plan_of([30.0, 36.0, 42.0])
     with pytest.warns(UserWarning, match="could not be estimated"):
         model, peak = traced(lambda: sample_model(obs, field, characterisation(),
-                                                  route="auto", memory_budget=BUDGET))
+                                                  method="auto", memory_budget=BUDGET))
     check("automatic nodes", peak)
     choice = json.loads(model.attrs["options"])["fine_grid_choice"]
     print("node choice:", choice)

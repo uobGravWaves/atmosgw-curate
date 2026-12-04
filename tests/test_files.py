@@ -2,8 +2,8 @@
 
 Round trips are exact: every array of a loaded plan or table equals the
 original bit for bit, so results computed from them are identical (compared
-with assert_array_equal, or to 1e-10 K where a different route is the
-reference, as in test_routes.py).
+with assert_array_equal, or to 1e-10 K where a different method is the
+reference, as in test_methods.py).
 """
 
 import netCDF4
@@ -20,7 +20,7 @@ from test_hybrid import (
     linear_values,
     plan_at,
 )
-from test_routes import NODES, characterisation, global_field, plan_for
+from test_methods import NODES, characterisation, global_field, plan_for
 from test_time_linear import stepped_field
 
 from atmosgw.sample import (
@@ -151,7 +151,7 @@ def test_files_of_another_kind_or_version_are_refused(tmp_path):
 def test_a_table_with_a_non_separable_fixed_mask_round_trips_and_applies(tmp_path):
     """The test the plan asks for: a table built with a fixed mask whose rows
     are exception rows, saved, reloaded and applied to a non-constant field,
-    equals the direct route on that field (hybrid levels: the rows depend on
+    equals the direct method on that field (hybrid levels: the rows depend on
     the surface pressure, so the dependence record is round-tripped too)."""
     values = linear_values(PS)
     plan = plan_at([28.0, 33.0, 40.0], n=1)

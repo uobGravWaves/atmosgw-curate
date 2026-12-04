@@ -15,7 +15,7 @@ counts: subsample size, difference, partly supported difference, accepted),
 (rms, largest; K), ``estimated_error`` (rms and largest, K, of the chosen
 counts on the subsample), ``rounds`` (one entry per round: counts, per-axis
 and combined estimates), ``subsample`` (measurements checked),
-``check_route`` and ``converged``. ``converged`` is False, with a warning,
+``check_method`` and ``converged``. ``converged`` is False, with a warning,
 when the counts could not be shown to meet the tolerance: an axis reached
 ``MAX_NODES``; a check did not fit in ``memory_budget`` (the counts of that
 round are used: they fit, only their check does not; the previous round's
@@ -81,9 +81,9 @@ next odd count below failed (or is the floor); with non-monotone convergence
 a smaller one might pass too. The estimate reported for reduced counts is the
 first subsample's bound.
 
-The check uses the factored route on a ``GriddedField`` (the same
-discrete sum as the direct route, cheaper), else the direct route, so every
-route gets the same counts.
+The check uses the factored method on a ``GriddedField`` (the same
+discrete sum as the direct method, cheaper), else the direct method, so every
+method gets the same counts.
 
 Assumptions: the subsample (randomly chosen profiles) is representative of
 the plan, and its largest error may be below the plan's largest (the rms
@@ -157,11 +157,11 @@ def choose_fine_grid(plan, field, *, start=None, extent_sigma=None, time="neares
     if coarsen_margin is not None and not 0 <= float(coarsen_margin) <= 1:
         raise ValueError(f"coarsen_margin must be between 0 and 1, not "
                          f"{coarsen_margin!r}.")
-    route = "factored" if isinstance(field, GriddedField) else "direct"
+    method = "factored" if isinstance(field, GriddedField) else "direct"
     sub, n_checked, chosen = _subsample(plan, subsample)
 
     def sample(fine_grid):
-        out = _run(sub, field, route, fine_grid, extent_sigma, time, memory_budget,
+        out = _run(sub, field, method, fine_grid, extent_sigma, time, memory_budget,
                    batch_points)
         return out["temperature"], out["valid_weight_fraction"]
 
@@ -237,7 +237,7 @@ def choose_fine_grid(plan, field, *, start=None, extent_sigma=None, time="neares
             confirmation = {"subsample": n2}
             if n2:
                 def sample2(counts):
-                    out = _run(sub2, field, route, counts, extent_sigma, time,
+                    out = _run(sub2, field, method, counts, extent_sigma, time,
                                memory_budget, batch_points)
                     return out["temperature"], out["valid_weight_fraction"]
 
@@ -259,7 +259,7 @@ def choose_fine_grid(plan, field, *, start=None, extent_sigma=None, time="neares
               "tolerance": [tol_rms, tol_max], "coarsen_margin": coarsen_margin,
               "estimated_error": estimate, "rounds": rounds, "coarsened": coarsened,
               "confirmation": confirmation, "subsample": n_checked,
-              "check_route": route, "converged": converged}
+              "check_method": method, "converged": converged}
     return tuple(fine_grid), report
 
 
@@ -414,7 +414,7 @@ def _estimate(base, refined):
 
 def _subsample(plan, subsample, seed=SEED, exclude=None):
     """Whole profiles with valid measurements, chosen at random with a fixed
-    ``seed`` (the same for every call, so every route gets the same counts;
+    ``seed`` (the same for every call, so every method gets the same counts;
     random rather than every k-th, which can fall in step with an orbit): about
     ``subsample`` valid measurements (default 2 % of them, at least 300 and at
     most 2000). ``exclude``: profile positions not to use; if nothing is left,

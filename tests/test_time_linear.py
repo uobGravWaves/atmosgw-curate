@@ -4,9 +4,9 @@ Each of the two model steps that bracket an observation is sampled completely
 with its own vertical geometry, and the two sampled values are blended with the
 time fraction. Tolerances: the blend equals the same blend made by hand from two
 single-step samplings to 1e-12 relative (the arithmetic is the same
-(1 - f) a + f b on values near 250 K, so only the route's order of summation
-differs: 1e-13 K, 4e-16 relative; 1e-12 is 2500 times that); between routes 1e-10 K
-as in test_routes.py.
+(1 - f) a + f b on values near 250 K, so only the method's order of summation
+differs: 1e-13 K, 4e-16 relative; 1e-12 is 2500 times that); between methods 1e-10 K
+as in test_methods.py.
 """
 
 import json
@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 from builders import make_obs
 from test_hybrid import II, JJ, LAT, LON, PS, A, B, hybrid_field, linear_values, plan_at
-from test_routes import NODES, characterisation, global_field, plan_for
+from test_methods import NODES, characterisation, global_field, plan_for
 
 from atmosgw.sample import (
     GriddedField,
@@ -154,7 +154,7 @@ def test_outside_the_model_span_linear_has_no_value_and_nearest_keeps_the_step()
                                                           == TIMES[2]).all()
     assert near["model_time_offset_seconds"][0, 0] == -60 + 120.0
     assert "model_time_before" not in near
-    # every route agrees about the outside
+    # every method agrees about the outside
     for result in (sample_factored(plan, field, fine_grid=NODES, time="linear"),
                    apply_weights(build_weights(plan, field, fine_grid=NODES,
                                                time="linear"), field)):
@@ -229,9 +229,9 @@ def test_sample_model_linear_time_outputs_and_options():
     field, values, p = stepped_field()
     obs = make_obs(n_profiles=3, heights=np.array([30.0, 40.0]), start=(45.0, -10.0))
     obs["ViewDirectionAtNominalAltitude"] = (("profile",), np.array([0.0, 37.0, 90.0]))
-    results = {route: sample_model(obs, field, characterisation(), route=route,
+    results = {method: sample_model(obs, field, characterisation(), method=method,
                                    fine_grid=NODES, time="linear")
-               for route in ("direct", "factored", "table")}
+               for method in ("direct", "factored", "table")}
     for name in ("model_time_before", "model_time_after", "model_time_fraction"):
         assert name in results["direct"].variables
     assert np.isnat(results["direct"]["model_time"].values).all()

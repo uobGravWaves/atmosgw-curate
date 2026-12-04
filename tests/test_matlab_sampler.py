@@ -6,7 +6,7 @@ Tolerances (each stated where used, with its reason):
 - temperatures from float32 model values and float32 arithmetic: 1e-3 K (the
   spacing of float32 near 250 is 1.5e-5 K; weighted sums of about 2e4
   terms add a few units);
-- matching mode against the default route: see
+- matching mode against the default method: see
   ``test_matching_mode_agrees_with_the_default_route``.
 """
 
@@ -295,13 +295,13 @@ def test_sample_model_matlab_mode_output_and_options():
     out = sample_model(obs, field, SCALAR, mode="matlab", fine_spacing=FINE)
     validate(out, "profile")
     options = json.loads(out.attrs["options"])
-    assert options["mode"] == "matlab" and options["route_used"] == "matlab"
+    assert options["mode"] == "matlab" and options["method_used"] == "matlab"
     assert options["fine_spacing"] == list(FINE) and options["blob_scale"] == 3.0
     # only the settings this mode used (not the default mode's nodes, extent, ...)
-    assert not {"fine_grid", "extent_sigma", "time", "route"} & set(options)
+    assert not {"fine_grid", "extent_sigma", "time", "method"} & set(options)
     assert options["min_signal"] == 0.97
     default = json.loads(sample_model(obs, field, SCALAR).attrs["options"])
-    assert {"fine_grid", "extent_sigma", "time", "route"} <= set(default)
+    assert {"fine_grid", "extent_sigma", "time", "method"} <= set(default)
     assert "arithmetic longitude mean" in options["line_of_sight_rule"] or (
         "file_variable" in options["line_of_sight_rule"])
     assert out["temperature"].dtype == np.float32

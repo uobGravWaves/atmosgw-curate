@@ -39,7 +39,7 @@ Guide: [docs/usage.md](docs/usage.md).
 
 - One call on loaded observations; no track files. The single-point value
   (MATLAB's `TSimple`) is `temperature_simple`.
-- About 36 times faster on an ERA5 test day (direct route); weight tables can be
+- About 36 times faster on an ERA5 test day (direct method); weight tables can be
   reused across fields on one grid.
 - Points per blob chosen automatically to 0.01 K rms, every point used (no 97 %
   cut). Against MATLAB on ERA5: 0.02 K rms (HIRDLS), 0.03 K (SABER), 0.2 K (MLS).

@@ -29,7 +29,7 @@ each call until the estimated error is within the tolerance.
 -> ``BlobTemplate``, a named tuple holding the widths, the counts and, for
 each axis separately, 1-D offsets (km) and normalised 1-D weights: ``x``, ``wx``
 (along), ``y``, ``wy`` (across), ``z``, ``wz`` (vertical). The axes are kept
-separate because the product structure is what later routes exploit. Methods:
+separate because the product structure is what later methods exploit. Methods:
 
 - ``weights()``: the full product, shape (nx, ny, nz), summing to 1 (no pruning);
 - ``horizontal_weights()``: shape (nx * ny,), index ``ix * ny + iy``;

@@ -10,7 +10,7 @@ import json
 import numpy as np
 import pytest
 from builders import make_obs
-from test_routes import characterisation
+from test_methods import characterisation
 
 from atmosgw.sample import (
     DEFAULT_FINE_GRID,
@@ -108,7 +108,7 @@ def test_every_route_uses_the_plan_defaults():
 
 def test_defaults_in_every_sample_model_route_linear_time_and_the_table_fallback():
     """The values computed (not only the record) follow the defaults: every
-    route of sample_model, linear time, and apply_weights' direct-route
+    method of sample_model, linear time, and apply_weights' direct-method
     fallback for a NaN cell all equal the same call with explicit nodes."""
     obs = make_obs(n_profiles=3, heights=np.array([30.0, 40.0]))
     wave = PlaneWave(2.0, 0.004, 0.003, 2 * np.pi / 8.0, 0.4,
@@ -122,14 +122,14 @@ def test_defaults_in_every_sample_model_route_linear_time_and_the_table_fallback
     grid = field_on_grid(analytic, lon, lat, np.geomspace(100.0, 0.1, 60), times)
     chosen, _ = choose_fine_grid(make_plan(obs, with_sampling()), grid)
     explicit = {"fine_grid": chosen, "extent_sigma": 3.5}
-    for route in ("direct", "factored", "table", "auto"):
+    for method in ("direct", "factored", "table", "auto"):
         for time in ("nearest", "linear"):
-            a = sample_model(obs, grid, with_sampling(), route=route, time=time)
-            b = sample_model(obs, grid, with_sampling(), route=route, time=time,
+            a = sample_model(obs, grid, with_sampling(), method=method, time=time)
+            b = sample_model(obs, grid, with_sampling(), method=method, time=time,
                              **explicit)
             np.testing.assert_array_equal(a["temperature"].values,
-                                          b["temperature"].values, err_msg=route)
-    # a NaN cell under the blob sends rows to the direct route at apply time
+                                          b["temperature"].values, err_msg=method)
+    # a NaN cell under the blob sends rows to the direct method at apply time
     values = np.asarray(grid._values).copy()
     j = int(np.argmin(np.abs(lat - obs["latitude"].values[1, 0])))
     i = int(np.argmin(np.abs(lon - obs["longitude"].values[1, 0])))

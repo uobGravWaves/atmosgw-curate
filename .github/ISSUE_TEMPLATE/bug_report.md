@@ -6,7 +6,7 @@ labels: bug
 
 **What happened, and what you expected**
 A sentence or two. For a wrong value: which variable, where (time, position,
-height) and why you think it is wrong (e.g. another route, an analytic
+height) and why you think it is wrong (e.g. another method, an analytic
 answer, physical limits).
 
 **The call**
@@ -28,5 +28,5 @@ Operating system, Python version, and how the package was installed (uv,
 pip, which version or commit).
 
 **Anything else**
-Whether it happens for other instruments, times or numerical routes (direct,
+Whether it happens for other instruments, times or numerical methods (direct,
 factored, weight table), or only for one model file.

@@ -34,7 +34,7 @@ from reader_files import (
     write_merra2,
     write_pressure_levels,
 )
-from test_routes import characterisation
+from test_methods import characterisation
 
 import atmosgw.sample.fields.readers as readers
 from atmosgw.sample import (
