@@ -22,7 +22,20 @@ Decisions (the user's; where they differ from the paper this is said)
 ---------------------------------------------------------------------
 1. Kelvin, NOT normalised. The paper normalises the profiles (detrended and
    scaled by their standard deviation); here they are not scaled. DEPARTURE
-   from the paper. The floor has the units of the input.
+   from the paper. The floor has the units of the input. Two OPTIONS (not in
+   the paper): ``normalise=True``
+   divides each profile's spectrum by its standard deviation (ddof 0) over its
+   valid levels (``analyse_waves``' rule: not NaN, not filled), as the paper
+   says it normalised its profiles; the floor is then dimensionless (units
+   "1", attribute ``normalised``) and ``apply_noise_floor`` needs ``records``:
+   it takes the percentile of ``amplitude_covarying / sqrt(sigma_a sigma_b)``
+   and reports ``noise_floor`` in the waves' units (table value times
+   ``sqrt(sigma_a sigma_b)``). ``noise_std`` (a number in the variable's
+   units) replaces the records by synthetic white Gaussian noise: one profile
+   per real profile, N(0, noise_std) on its valid levels and 0 elsewhere, put
+   through ``analyse_waves`` with the same options; windows, pairing and
+   generator are unchanged (attributes ``null_source`` "white_noise",
+   ``noise_std``; otherwise "records"). Both together raise a ValueError.
 2. Two null pools from the same null pairs, both stored (dimension ``null``):
    ``"values"`` (the paper): the amplitude of every cospectrum value at each
    (level, scale); ``"peaks"`` (NEW, not in the paper): only the amplitudes
@@ -198,6 +211,7 @@ from atmosgw.curate.analysis.waves import (
     FLAG_BITS,
     FLAG_DTYPE,
     _pair_peaks,
+    _prepare,
     analyse_waves,
 )
 
@@ -229,25 +243,42 @@ def make_noise_floor(records, var=None, *, layout="sliding", lat_centres=None,
                      lon_half_width=30.0, day_half_width=15.5, per_year=False,
                      keys=None, partners=10, min_separation_hours=24.0,
                      paper_pairs=2500, min_tail=10, bootstrap=20, seed=0,
-                     verbose=False, **wave_options):
+                     normalise=False, noise_std=None, verbose=False, **wave_options):
     """Percentiles of the covarying amplitude of unrelated profile pairs; see
     the module docstring."""
     say = print if verbose else _noop
     start = perf_counter()
     if layout not in ("sliding", "paper"):
         raise ValueError(f"layout is {layout!r}; use 'sliding' or 'paper'.")
+    if normalise and noise_std is not None:
+        raise ValueError("normalise and noise_std cannot be used together: "
+                         "synthetic noise has no profile to normalise by.")
     var = var or "temperature"
     keys = list(keys or [])
     rng = np.random.default_rng(seed)
 
-    # 1 each profile's spectrum, by the transform of the real pairs
-    spectra = analyse_waves(records, "limb_pairs", var, full_spectrum=True,
+    # 1 each profile's spectrum, by the transform of the real pairs; with
+    # noise_std, of white noise on each profile's valid levels (0 elsewhere)
+    source = records
+    if noise_std is not None or normalise:
+        data = _prepare(records, var, True, {})  # analyse_waves' valid levels
+    if noise_std is not None:
+        name = f"{var}_perturbation"
+        white = rng.normal(0.0, noise_std, data["missing"].shape)
+        source = records.copy()
+        source[name] = (("profile", "level"), np.where(data["missing"], np.nan, white),
+                        records[name].attrs)
+    spectra = analyse_waves(source, "limb_pairs", var, full_spectrum=True,
                             **wave_options)
     analysis = json.loads(spectra.attrs["analysis"])
     opt = analysis["options"]
     spec = (spectra["spectrum_real"].values
             + 1j * spectra["spectrum_imag"].values).astype(np.complex64)
     spec = spec.transpose(0, 2, 1)  # [profile x scale x level]
+    if normalise:  # by each profile's standard deviation over its valid levels
+        sigma = _profile_std(data)
+        sigma = np.where(sigma > 0, sigma, np.nan).astype(np.float32)
+        spec = spec / sigma[:, None, None]
     wavenumber = spectra["spectrum_wavenumber"].values
     n_prof, n_scale, n_lev = spec.shape
     altitude = np.nanmean(records["altitude"].transpose("profile", "level").values,
@@ -308,7 +339,7 @@ def make_noise_floor(records, var=None, *, layout="sliding", lat_centres=None,
     # 4 the Dataset
     key_dims = tuple(keys)
     dims = ("day", "latitude", "longitude") + key_dims
-    units = records[f"{var}_perturbation"].attrs.get("units", "")
+    units = "1" if normalise else records[f"{var}_perturbation"].attrs.get("units", "")
     coords = {"null": ("null", list(NULLS)), "day": ("day", day_c),
               "latitude": ("latitude", lat_c, {"units": "degrees_north"}),
               "longitude": ("longitude", lon_c, {"units": "degrees_east"}),
@@ -339,7 +370,11 @@ def make_noise_floor(records, var=None, *, layout="sliding", lat_centres=None,
         "wave_options": json.dumps(wave_options, default=_json_default),
         "n_waves": opt["n_waves"], "peak_rule": opt["peak_rule"],
         "analysis": spectra.attrs["analysis"], "variable": var,
+        "normalised": int(normalise),
+        "null_source": "records" if noise_std is None else "white_noise",
         "atmosgw_curate_version": __version__, "status": "new and preliminary"})
+    if noise_std is not None:
+        floor.attrs["noise_std"] = float(noise_std)
     for key in ("instrument", "product", "characterisation", "data", "time_range",
                 "source"):
         if key in records.attrs:
@@ -349,6 +384,18 @@ def make_noise_floor(records, var=None, *, layout="sliding", lat_centres=None,
 
 
 # supporting functions: profiles and windows
+
+
+def _profile_std(data):
+    """Standard deviation (ddof 0) of each profile over its valid levels
+    (analyse_waves' rule: not NaN, not filled) from _prepare's data; NaN if
+    none."""
+    valid = ~data["missing"]
+    count = valid.sum(axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = (data["tp"] * valid).sum(axis=1) / count
+        return np.sqrt((((data["tp"] - mean[:, None]) * valid) ** 2).sum(axis=1)
+                       / count)
 
 
 def _profile_position(records):
@@ -565,6 +612,11 @@ def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
     key_names = json.loads(floor.attrs["keys"])
     if key_names and records is None:
         raise ValueError(f"the floor has keys {key_names}: pass records.")
+    normalised = bool(floor.attrs.get("normalised", 0))
+    if normalised and records is None:
+        raise ValueError("the floor is normalised (each profile divided by its "
+                         "standard deviation): pass records, the Dataset the waves "
+                         "came from.")
 
     amp = waves["amplitude_covarying"]
     dims = amp.dims
@@ -579,6 +631,14 @@ def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
     lat, lon, time = on_points("latitude"), on_points("longitude"), on_points("time")
     alt, wavenumber = on_points("altitude"), on_points("wavenumber_level")
     amplitude = amp.values.astype(float)
+    scale = np.ones(amplitude.shape)  # waves' units per unit of a normalised floor
+    if normalised:  # sqrt(sigma_a sigma_b) of the pair, profile_a and _b 1-based
+        sigma = _profile_std(_prepare(records, floor.attrs["variable"], True, {}))
+        sigma = np.where(sigma > 0, sigma, np.nan)
+        pair = {n: waves[n].broadcast_like(amp).transpose(*dims).values - 1
+                for n in ("profile_a", "profile_b")}
+        scale = np.sqrt(sigma[pair["profile_a"]] * sigma[pair["profile_b"]])
+        amplitude = amplitude / scale
     key_index = []
     for name in key_names:
         member_a = waves["profile_a"].broadcast_like(amp).transpose(*dims).values
@@ -620,7 +680,7 @@ def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
                    "above the highest (99.9); where the upper percentiles are NaN "
                    "(too few samples) the highest finite one, a lower bound; NaN "
                    "where there is no floor or the amplitude is NaN"})
-    out["noise_floor"] = (dims, at_floor.astype(np.float32), {
+    out["noise_floor"] = (dims, (at_floor * scale).astype(np.float32), {
         "long_name": f"noise floor: amplitude at the {floor_percentile} percentile",
         "units": amp.attrs.get("units", ""), "null": null})
     flag = out["wave_flag"].transpose(*dims).values.astype(FLAG_DTYPE)
@@ -645,7 +705,9 @@ def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
                                            else True),
         "threshold": threshold, "method": method, "floor": {
             k: floor.attrs[k] for k in ("layout", "per_year", "partners", "seed",
-                                        "min_tail", "bootstrap", "wave_options")}},
+                                        "min_tail", "bootstrap", "wave_options",
+                                        "normalised", "null_source")
+                  if k in floor.attrs}},
         default=_json_default)
     return out
 

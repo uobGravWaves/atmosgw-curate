@@ -11,7 +11,9 @@ reference outputs.
   Gille 2013, Sect. 3.2; Kelvin, not normalised; a second pool of detected
   peaks) by height, vertical wavenumber, place and season, and the percentile
   of each `limb_pairs` wave in it, with `wave_flag` bits 64 and 128 and an
-  optional mask. `analyse_waves` output is unchanged.
+  optional mask. `analyse_waves` output is unchanged. Options `normalise=True`
+  (each profile divided by its standard deviation; `apply_noise_floor` then
+  needs `records`) and `noise_std=` (null from synthetic white noise).
 - Changed (behaviour): `load_nadir_sounders` AIRS and IASI 3-D default to
   20-60 km, the trusted range of their retrievals; `height_range=(0, np.inf)`
   for all levels. The range used is recorded in the `options` attribute, so

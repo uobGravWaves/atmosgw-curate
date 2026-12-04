@@ -264,6 +264,95 @@ def test_default_sliding_centres():
     assert in_day[:, 0].sum() == 2  # day 161: centres 151 and 166 (|d| <= 15.5)
 
 
+def test_normalise_makes_the_percentile_independent_of_a_profile_scale():
+    sigma = 2.0
+    records = make(noise(200, 20, sigma))
+    options = dict(partners=10, bootstrap=0, min_tail=1, **ONE_CELL)
+    kelvin = make_noise_floor(records, **options)
+    unit = make_noise_floor(records, normalise=True, **options)
+    assert unit.attrs["normalised"] == 1
+    assert unit["noise_amplitude"].attrs["units"] == "1"
+    assert kelvin.attrs["normalised"] == 0
+    assert kelvin.attrs["null_source"] == "records"
+    # white noise: normalised floor times sigma is the kelvin floor. Each profile's
+    # own std scatters by 1/sqrt(2 * 61) = 9 %, so cells differ; the median over
+    # 1,400 interior cells is within 5 % (the 99th percentile of 4,000 pairs, 2 %)
+    ratio = (pool(unit, "values") * sigma / pool(kelvin, "values"))[INTERIOR]
+    print("normalised floor x sigma / kelvin floor: median", np.median(ratio))
+    assert np.median(ratio) == pytest.approx(1.0, abs=0.05)
+    # multiplying one profile by a constant leaves its waves' percentiles unchanged
+    track_records = make(noise(8, 21, sigma), dlat=0.05, dt_s=60.0)
+    scaled = track_records.copy(deep=True)
+    scaled["temperature_perturbation"].values[3] *= 5.0
+    w = apply_noise_floor(analyse_waves(track_records, "limb_pairs"), unit,
+                          records=track_records)
+    w5 = apply_noise_floor(analyse_waves(scaled, "limb_pairs"), unit, records=scaled)
+    assert np.isfinite(w["noise_percentile"].values).all()
+    # float32 amplitudes: 1e-3 percent
+    assert np.allclose(w["noise_percentile"].values, w5["noise_percentile"].values,
+                       atol=1e-3)
+    # the floor in the waves' units follows sqrt(sigma_a sigma_b): x sqrt(5) at pairs
+    # 2 and 3 (profiles 3 and 4, 1-based), unchanged elsewhere
+    factor = w5["noise_floor"].values / w["noise_floor"].values
+    assert np.allclose(factor[[2, 3]], np.sqrt(5.0), rtol=1e-4)
+    assert np.allclose(factor[[0, 1, 4, 5, 6]], 1.0, rtol=1e-4)
+    with pytest.raises(ValueError, match="normalised.*pass records"):
+        apply_noise_floor(w, unit)
+    with pytest.raises(ValueError, match="cannot be used together"):
+        make_noise_floor(records, normalise=True, noise_std=1.0, **options)
+
+
+@pytest.fixture(scope="module")
+def white_floor():
+    """Floor of synthetic white noise (std 1) for records that hold a strong wave."""
+    wave = 5 * np.cos(2 * np.pi * Z / LZ)
+    records = make(noise(400, 22, 3.0) + wave)  # std 3 + a wave: not what the null uses
+    return make_noise_floor(records, noise_std=1.0, partners=25, min_tail=2,
+                            bootstrap=0, **ONE_CELL)
+
+
+def test_noise_std_gives_the_white_noise_floor(white_floor):
+    assert white_floor.attrs["null_source"] == "white_noise"
+    assert white_floor.attrs["noise_std"] == 1.0
+    # the first draw of the generator (seed 0) is the synthetic noise
+    white = np.random.default_rng(0).normal(0.0, 1.0, (400, N_LEV))
+    spectra = analyse_waves(make(white), "limb_pairs", full_spectrum=True)
+    s = spectra["spectrum_real"].values + 1j * spectra["spectrum_imag"].values
+    power = (np.abs(s) ** 2).mean(axis=0)
+    u99 = brentq(lambda u: u * k1(u) - 0.01, 1, 20)
+    ratio = (pool(white_floor, "values") / np.sqrt(u99 * power / 2))[INTERIOR]
+    print("noise_std: empirical / analytic 99th percentile: median", np.median(ratio),
+          "min", ratio.min(), "max", ratio.max())
+    # as the records-based test: 10,000 pairs of 400 profiles
+    assert np.median(ratio) == pytest.approx(1.0, abs=0.02)
+    assert np.abs(ratio - 1).max() < 0.12
+    # independent noise of the same std: its picks pass the "peaks" 99th at about 1 %
+    w = analyse_waves(make(noise(400, 23), dlat=0.05, dt_s=60.0), "limb_pairs")
+    scale = np.abs(w["wavenumber_level"].values[..., None]
+                   - white_floor["wavenumber"].values).argmin(-1)
+    threshold = pool(white_floor, "peaks")[np.arange(N_LEV)[None, :], scale]
+    finite = np.isfinite(threshold)
+    picks = w["amplitude_covarying"].values
+    rate = (picks[finite] > threshold[finite]).mean()
+    print("noise_std: picks above the peaks 99th:", rate, "n", finite.sum())
+    # as in the false-positive test: 0.5-2.5 % (thresholds from 2-6 samples)
+    assert 0.005 < rate < 0.025
+
+
+def test_defaults_are_unchanged_by_the_new_options():
+    records = make(noise(40, 24))
+    options = dict(partners=4, bootstrap=2, min_tail=1, **ONE_CELL)
+    default = make_noise_floor(records, **options)
+    explicit = make_noise_floor(records, normalise=False, noise_std=None, **options)
+    for name in default.data_vars:
+        assert np.array_equal(default[name].values, explicit[name].values,
+                              equal_nan=True), name
+    assert default["noise_amplitude"].attrs["units"] == "K"
+    assert default.attrs["normalised"] == 0
+    assert default.attrs["null_source"] == "records"
+    assert "noise_std" not in default.attrs
+
+
 def test_keys_split_the_pairs_and_the_floor():
     orbit = np.arange(120) % 2
     records = make(noise(120, 8) * (1 + 2 * orbit)[:, None], extra={"orbit": orbit})

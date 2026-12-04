@@ -1078,6 +1078,10 @@ paper = make_noise_floor(d, layout="paper")              # the paper's 10 x 60 d
 - A floor describes only waves made with the same options
   (`c`, `pad`, `scales`, `taper`, wavelength limits, `n_waves`, `peak_rule`,
   `drop_first_scale`); other options raise a ValueError.
+- Other null distributions: `normalise=True` divides each profile by its
+  standard deviation (then `apply_noise_floor(..., records=d)`), and
+  `noise_std=1.0` takes the null from synthetic white noise of that standard
+  deviation; not together.
 - `mask=None` (default) changes no value; `wave_flag` gains 64
   (`below_noise_floor`) and 128 (`no_noise_floor`: no floor at the point, only
   flagged, never masked). `keys=["name"]` splits the floor by per-profile
