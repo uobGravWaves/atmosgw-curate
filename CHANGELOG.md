@@ -4,6 +4,8 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+- [Claude] Documentation trimmed again (about 13,500 to 10,300 words); the
+  validation record is now tables and short bullets.
 - [Claude] Changed (breaking rename): `sample_model(route=...)` is
   `sample_model(method=...)` ("auto", "direct", "factored", "table"); `options`
   records `method` and `method_used` (were `route`, `route_used`); the automatic
