@@ -29,8 +29,9 @@ single-precision transform):
   agree to 5 degrees [G53 2.0, G3 1.2: MATLAB's bearing is that of the start
   of each step, which turns by up to ~2 degrees per step at 74-90 N; a mirrored
   cross-track axis would give differences of tens of degrees. Away from the
-  middle they differ by up to 75 degrees: MATLAB's single centre-line bearing,
-  see docs/validation.md].
+  middle they differ by up to 75 degrees: the single centre-line bearing of
+  MATLAB before its 2026-12-04 fix, which made this reference; see
+  docs/validation.md and Q24].
 
 Skipped (not passed) if reference_dir is not set or a file is absent.
 """

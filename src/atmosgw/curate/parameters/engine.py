@@ -128,7 +128,9 @@ Science
 
 Differences from MATLAB (``options="legacy"`` reproduces them)
 --------------------------------------------------------------
-- Rotation (``gwanalyse_airs_3d.m`` lines 355-376): one bearing per along-track
+- Rotation (``gwanalyse_airs_3d.m`` before 2026-12-04, lines 355-376 at
+  corwin365/MatlabFunctions 670f33c; fixed there in 3d00f4d to match the
+  default here, to 1e-7): one bearing per along-track
   row, from the middle cross-track column (MATLAB index ``floor(n/2)``) to the
   next row, the last row repeating the one before; the cross-track direction
   taken as 90 degrees clockwise from it. Clean: both directions at each point,
@@ -146,7 +148,7 @@ Differences from MATLAB (``options="legacy"`` reproduces them)
   (line 231) is ``atan2d(-l, -k)``, a mathematical angle of -(k, l): not
   comparable without conversion.
 - ``wave_properties.m``'s ``ForceUp`` did not flip the wavevector before
-  2026-12-04 (fixed there); its Ep and flux were never affected.
+  2026-12-04 (fixed there in 1608864); its Ep and flux were never affected.
 
 Origin
 ------

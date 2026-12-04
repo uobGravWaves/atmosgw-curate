@@ -122,7 +122,8 @@ with versions, dates and what was not covered.
   Ep for HIRDLS and SABER pairs (2007-01-01) to 5e-6, and the rotated
   wavenumbers, Ep and signed flux of `gwanalyse_airs_3d` + `wave_properties`
   on two AIRS granules to float32 rounding. Its default rotation corrects
-  MATLAB's at the swath edges (Q24).
+  MATLAB's at the swath edges (Q24, since fixed in MATLAB too; the two now
+  agree to 1e-7).
 - `load_time_height` (new code) gives the same values, rows and states as
   `load_limb_sounders(..., "ALOMAR")` (native levels).
 - The newer readers (LIMS, ROMEX, Aeolus, CrIS and `load_trajectories`;

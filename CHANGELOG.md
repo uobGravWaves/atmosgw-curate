@@ -20,8 +20,9 @@ reference outputs.
   pressure and density replaceable (`parameters.background` holds the
   defaults). `options="legacy"` reproduces `gwanalyse_limb.m`'s MF and Ep and
   `gwanalyse_airs_3d.m` + `wave_properties.m`'s k, l, m, Ep, Mz, Mm to float32
-  rounding; the default rotation differs from MATLAB's at the swath edges
-  (Q24). Relations [R6]-[R8].
+  rounding; the default rotation corrects MATLAB's at the swath edges
+  (Q24; MATLAB fixed the same day, and `legacy` reproduces it before the
+  fix). Relations [R6]-[R8].
 
 ## [0.9.0] - 2026-12-04
 - Breaking (loader/gridder split, `docs/design/gridding.md`; limb part):
