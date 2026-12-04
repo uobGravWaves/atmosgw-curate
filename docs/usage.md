@@ -738,6 +738,16 @@ amplitude = w.amplitude_covarying.where(good)
 - The input's `detrending` attribute is passed through; `analysis` records
   the preset, every option (`boost` too), the `ndst` version and commit and the
   package version.
+- Limb only, as MATLAB (preliminary): `n_waves=2` (MATLAB `NPeaks`) reports
+  several waves per point on a last `wave` dimension, wave 1 the strongest
+  (`peak_rule`: "consistent", wave 1 is the single-wave result, or "findpeaks",
+  MATLAB's, the `matlab` set's); `taper=True` or `(bottom_km, top_km)` with
+  `taper_length_km` (MATLAB `PadandTaper`, `TaperLimits`, `TaperLength`) extends
+  each profile with zero levels and a linear ramp before the transform, the
+  outputs staying on the original levels; `full_spectrum=True` (MATLAB `FullST`)
+  adds each profile's whole transform as `spectrum_real`, `spectrum_imag` on
+  (profile, level, scale) with `spectrum_wavenumber`. Details in
+  `help(analyse_waves)`.
 
 ### Which amplitude (limb and swath presets)
 
@@ -755,8 +765,8 @@ then reported in two ways.
   there. It is closer to the amplitude of an isolated compact wave, as the MATLAB
   analyses report it, but it is partly the envelope of the whole input (noise and
   other waves included), it depends on what else is in the array (a strong wave
-  elsewhere changes it), and it is defined for the single dominant wave only: not
-  for more than one wave per point.
+  elsewhere changes it), and it is defined for the single dominant wave only: with
+  `n_waves` above 1 it stays on (profile, level), for the largest voice.
 
 Use `amplitude_boosted` for the amplitude of an isolated wave. Use
 `amplitude_voice` for anything that decides whether a wave is present (a

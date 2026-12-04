@@ -12,7 +12,8 @@ MATLAB, ``fill_nan="zero", fill_ends=True``, no tropopause kink mask) and
 ``analyse_waves(options="matlab")``, so the whole chain from raw profiles is
 compared. Cases: HIRDLS Analysis 1 (HIRDLS_A1), HIRDLS and SABER Analysis 2
 (HIRDLS_A2, SABER_A2), HIRDLS_nodist (NoDistDiscard), HIRDLS_options (MinLz 4,
-MaxLz 25, STc 0.5, SGLength 12, SGOrder 3, MaxdX 500, MindPhi 0.05).
+MaxLz 25, STc 0.5, SGLength 12, SGOrder 3, MaxdX 500, MindPhi 0.05). NPeaks 2,
+PadandTaper and FullST: see ``OPTION_CASES`` below.
 
 MATLAB gives NaN where a test fails; analyse_waves keeps the values and flags, so
 the comparison is made where MATLAB's FailReason is 0, the FailReason is
@@ -198,6 +199,111 @@ def test_against_gwanalyse_limb(reference, case):
     for out, key in (("latitude", "Lat"), ("longitude", "Lon")):
         g, w = got[out].values[good], sl[key][good]
         assert np.allclose(g, w, rtol=0, atol=ATOL_DEG), out
+
+
+# ------------------------------------------------- several waves, taper, spectrum
+#
+# The same reference holds NPeaks 2 (Analysis 1 and 2), PadandTaper and FullST
+# calls on the real inputs, and synthetic ones made in memory by
+# test_gwanalyse_limb.m make_synthetic (6 profiles on 15:1:65 km, quadratic
+# background, 2 K waves; rebuilt here exactly, no jitter). Mapping as above, with:
+# NPeaks -> n_waves (wave dimension last, as MATLAB's third); Analysis 1 with
+# NPeaks above 1 reports MATLAB's unboosted abs(ST) -> amplitude_voice; where a
+# pair has fewer peaks than NPeaks MATLAB leaves FailReason 0 (A NaN) and
+# analyse_waves flags no_peak, so those points are code 5 here; FullST ->
+# spectrum_real + 1j spectrum_imag where MATLAB is finite (MATLAB is NaN at
+# missing levels; values are kept here), Freqs -> spectrum_wavenumber. MATLAB's
+# FullST is not conjugated (nph_ndst.m's conjugating transpose is undone by
+# gwanalyse_limb.m's ST'), so it is compared with ndst's spectrum directly.
+# Tolerances as above (largest seen 2026-12-04: A 1.5e-6, Lz 5.8e-8, Lh 6.0e-6;
+# FailReason exact in all 8 cases); the spectrum: |difference| at most 2e-6 of
+# the profile's largest abs [3.5e-7], single-precision rounding; the wavenumbers
+# 1e-12 relative [6.9e-16].
+RTOL_SPECTRUM = 2e-6
+RTOL_FREQS = 1e-12
+D0 = 733043.0  # datenum(2007, 1, 1)
+
+
+def _synthetic(lz, step):
+    """make_synthetic of test_gwanalyse_limb.m without jitter: waves of vertical
+    wavelength lz (km), phase advancing 0.1 step cycle per profile."""
+    k, z = np.arange(6)[:, None], np.arange(15.0, 66.0)
+    alt = np.tile(z, (6, 1))
+    temp = 250 - 0.5 * (alt - 40) + 0.01 * (alt - 40) ** 2
+    for lz_j, step_j in zip(lz, step):
+        temp = temp + 2 * np.cos(2 * np.pi * alt / lz_j + k * 2 * np.pi * 0.1 * step_j)
+    return {"Alt": alt, "Lat": np.tile(k * 0.9, (1, z.size)), "Lon": np.zeros_like(alt),
+            "Time": np.tile(D0 + k * 60 / 86400, (1, z.size)), "Temp": temp}
+
+
+def _first_40(inp):
+    return {k: np.asarray(inp[k])[:40] for k in ("Lat", "Lon", "Alt", "Time", "Temp")}
+
+
+# name, input (from the reference's In, or built), preset, options, waves
+OPTION_CASES = [
+    ("HIRDLS_A1_NP2", lambda r: r["In"]["HIRDLS"], "limb_1d", {"n_waves": 2}, 2),
+    ("HIRDLS_A2_NP2", lambda r: r["In"]["HIRDLS"], "limb_pairs", {"n_waves": 2}, 2),
+    ("SABER_taper", lambda r: r["In"]["SABER"], "limb_pairs", {"taper": True}, 1),
+    ("HIRDLS_FullST", lambda r: _first_40(r["In"]["HIRDLS"]), "limb_pairs",
+     {"full_spectrum": True}, 1),
+    ("Syn_2waves_A1", lambda r: _synthetic([4, 9], [1, 2]), "limb_1d",
+     {"n_waves": 2}, 2),
+    ("Syn_2waves_A2", lambda r: _synthetic([4, 9], [1, 2]), "limb_pairs",
+     {"n_waves": 2}, 2),
+    ("Syn_FullST", lambda r: _synthetic([6], [1]), "limb_1d",
+     {"full_spectrum": True}, 1),
+    ("Syn_taper", lambda r: _synthetic([6], [1]), "limb_pairs", {"taper": True}, 1),
+]
+
+
+@pytest.mark.parametrize("case", OPTION_CASES, ids=[c[0] for c in OPTION_CASES])
+def test_waves_taper_and_spectrum_against_gwanalyse_limb(reference, case):
+    name, source, preset, options, n_waves = case
+    want = reference["Out"][name]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # (FilledValuesWarning)
+        detrended = detrend(_dataset(source(reference)), fill_nan="zero",
+                            fill_ends=True, mask_tropopause_kink=False)
+    got = analyse_waves(detrended, preset, options="matlab", **options)
+    missing = (~np.isfinite(detrended["temperature_perturbation"].values)) | \
+        states.has_state(detrended["temperature_perturbation_flag"].values, "filled")
+    fail = np.asarray(want["FailReason"], float)
+    amplitude = np.asarray(want["A"], float)
+    if preset == "limb_1d":
+        rows = slice(None)
+        amp = got["amplitude_voice" if n_waves > 1 else "amplitude_boosted"]
+    else:
+        assert (fail[-1] == 6).all()  # the last profile has no partner
+        rows = slice(0, got.sizes["pair"])
+        missing = missing[:-1]
+        amp = got["amplitude_covarying"]
+        fail = np.where((fail == 0) & np.isnan(amplitude), 5, fail)
+    if n_waves > 1:
+        assert got["wave_flag"].dims[-1] == "wave"
+        missing = np.repeat(missing[..., None], n_waves, axis=2)
+    fail = fail[rows]
+    assert np.array_equal(_fail_reason(got["wave_flag"].values, missing), fail)
+    good = fail == 0
+    assert good.sum() > (1000 if name[:3] != "Syn" else 200)
+    _close(amp, amplitude[rows], good, RTOL_A, "A")
+    _close(1 / got["wavenumber_level"].values.astype(float),
+           np.asarray(want["Lz"])[rows], good, RTOL_LZ, "Lz")
+    if preset == "limb_pairs":
+        _close(np.abs(1 / got["wavenumber_link"].values.astype(float)),
+               np.asarray(want["Lh"])[rows], good, RTOL_LH, "Lh")
+    if "FullST" in want:
+        full = np.asarray(want["FullST"])
+        spectrum = got["spectrum_real"].values + 1j * got["spectrum_imag"].values
+        assert spectrum.shape == full.shape
+        finite = np.isfinite(full)
+        assert finite.sum() > 5000
+        largest = np.nanmax(np.abs(full), axis=(1, 2), keepdims=True)
+        error = (np.abs(spectrum - full) / largest)[finite]
+        assert error.max() <= RTOL_SPECTRUM, error.max()
+        freqs = np.asarray(want["Freqs"], float).ravel()
+        assert np.allclose(got["spectrum_wavenumber"].values, freqs, rtol=RTOL_FREQS,
+                           atol=0)
 
 
 # ------------------------------------------------------------------ swaths

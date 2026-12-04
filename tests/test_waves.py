@@ -266,6 +266,185 @@ def test_input_unchanged_and_one_profile():
     xr.testing.assert_identical(ds, before)
 
 
+# ------------------------------------------- several waves, taper, full spectrum
+#
+# Two plane waves on exact scales 8 (2 K) and 20 (1 K) of the padded profile:
+# each wave's wavenumber is its scale's frequency to float32 rounding where both
+# are present (RTOL_EXACT); amplitudes within TWO_WAVE_RETAIN of the true ones
+# (observed 0.956-1.003 at MID, measured 2026-12-04: the other wave's window
+# leaks into each voice); phase differences of the pair to TWO_WAVE_PHASE_ATOL
+# (observed up to 6.2e-3 rad for the 2 K wave, 2.0e-3 for the 1 K one: the
+# leakage again, larger than for one wave). Taper: Z 15-65 km every 0.5 km
+# with the default limits 0-100 km gives 30 levels below, 70 above and a ramp of
+# round(5 / 0.5) = 10, made odd, 11 levels.
+K_8, K_20 = 8 / ((N_LEV + 40) * DZ), 20 / ((N_LEV + 40) * DZ)
+TWO_WAVE_RETAIN = (0.94, 1.02)
+TWO_WAVE_PHASE_ATOL = 1e-2
+
+
+def two_waves(dphi_8=0.0, dphi_20=0.0, n_prof=1):
+    p = np.arange(n_prof)[:, None]
+    return (2 * np.cos(2 * np.pi * K_8 * Z + p * dphi_8)
+            + np.cos(2 * np.pi * K_20 * Z + p * dphi_20))
+
+
+def test_findpeaks_follows_matlab():
+    fp = waves_module._findpeaks
+    assert fp(np.array([1.0, 3, 2, 5, 4])).tolist() == [1, 3]
+    assert fp(np.array([5.0, 1, 2, 1, 5])).tolist() == [2]  # never an end point
+    assert fp(np.array([1.0, 3, 3, 2])).tolist() == [1]  # a flat peak: its first point
+    assert fp(np.array([np.nan, 3, 1, 4, 2])).tolist() == [3]  # not next to a NaN
+    assert fp(np.array([1.0, 2, 2, 3])).tolist() == []  # a shelf is not a peak
+    size = np.array([[9.0, 1], [1, 2], [4, 3], [1, 2], [6, 1]])  # [scale x level]
+    assert waves_module._choose_peaks(size, 1, "findpeaks").tolist() == [[0, 2]]
+    assert waves_module._choose_peaks(size, 3, "consistent").tolist() == [
+        [0, 2], [2, -1], [-1, -1]]
+    assert waves_module._choose_peaks(size, 3, "findpeaks").tolist() == [
+        [2, 2], [-1, -1], [-1, -1]]
+
+
+@pytest.mark.parametrize("options", ["default", "matlab"])
+def test_two_waves_are_both_found(options):
+    w = analyse_waves(make(two_waves()), "limb_1d", n_waves=2, options=options)
+    assert w["wavenumber_level"].dims == ("profile", "level", "wave")
+    assert w["wave"].values.tolist() == [1, 2]
+    k = w["wavenumber_level"].values[0, MID]
+    assert np.allclose(k[:, 0], K_8, rtol=RTOL_EXACT, atol=0)
+    assert np.allclose(k[:, 1], K_20, rtol=RTOL_EXACT, atol=0)
+    a = w["amplitude_voice"].values[0, MID] / np.array([2.0, 1.0])
+    assert TWO_WAVE_RETAIN[0] < a.min() and a.max() < TWO_WAVE_RETAIN[1]
+    assert w["amplitude_boosted"].dims == PL  # the dominant voice only
+    assert json.loads(w.attrs["analysis"])["waves_per_point"] == 2
+    # pairs: each wave's own phase difference
+    p = analyse_waves(make(two_waves(0.8, -0.5, n_prof=2)), "limb_pairs", n_waves=2,
+                      options=options)
+    dphi = p["phase_difference"].values[0, MID]
+    assert np.allclose(dphi[:, 0], 0.8, atol=TWO_WAVE_PHASE_ATOL)
+    assert np.allclose(dphi[:, 1], -0.5, atol=TWO_WAVE_PHASE_ATOL)
+    assert p["separation"].dims == ("pair", "level")  # geometry has no wave dimension
+
+
+def test_first_wave_of_the_clean_set_is_the_single_wave_result():
+    rng = np.random.default_rng(3)
+    ds = make(two_waves(0.8, -0.5, n_prof=4) + rng.normal(0, 0.7, (4, N_LEV)))
+    for preset in ("limb_1d", "limb_pairs"):
+        one = analyse_waves(ds, preset)
+        three = analyse_waves(ds, preset, n_waves=3)
+        for name in one.data_vars:
+            if "wave" in three[name].dims:
+                assert np.array_equal(three[name].isel(wave=0).values,
+                                      one[name].values, equal_nan=True), name
+            else:
+                assert np.array_equal(three[name].values, one[name].values,
+                                      equal_nan=True), name
+
+
+def test_missing_waves_are_nan_and_flagged():
+    w = analyse_waves(make(waves([0.3])), "limb_1d", n_waves=40)
+    amp = w["amplitude_voice"].values
+    missing = np.isnan(amp)
+    assert missing.any() and np.isfinite(amp[..., 0]).all()
+    assert ((w["wave_flag"].values[missing] & 16) > 0).all()
+    assert np.isnan(w["wavenumber_level"].values[missing]).all()
+    assert np.isnan(w["phase"].values[missing]).all()
+
+
+def test_taper_levels_and_wave():
+    ds = make(waves([0.3]))
+    w = analyse_waves(ds, "limb_1d", taper=True)
+    info = json.loads(w.attrs["analysis"])
+    assert info["taper_levels_below_above_ramp"] == [30, 70, 11]
+    assert w.sizes["level"] == N_LEV
+    k = w["wavenumber_level"].values[0, MID]  # scales of the tapered length
+    assert np.all(np.abs(k - 1 / LZ) < 1 / ((N_LEV + 100 + 40) * DZ))
+    assert info["scales_used"][-1] == (N_LEV + 100 + 40) // 2
+    limited = json.loads(analyse_waves(ds, "limb_1d", taper=(10, 80),
+                                       taper_length_km=2).attrs["analysis"])
+    assert limited["taper_levels_below_above_ramp"] == [10, 30, 5]
+    inside = json.loads(analyse_waves(ds, "limb_1d", taper=(20, 100)).attrs["analysis"])
+    assert inside["taper_levels_below_above_ramp"] == [0, 70, 11]  # 20 km is inside
+    assert json.loads(analyse_waves(ds, "limb_1d").attrs["analysis"])[
+        "taper_levels_below_above_ramp"] is None
+
+
+def test_taper_ramp_counts_towards_valid_levels_in_the_matlab_set_only():
+    pert = np.zeros((1, N_LEV))
+    pert[0, -3:] = 1.0  # three valid levels at the top edge
+    ds = make(pert)
+    clean = analyse_waves(ds, "limb_1d", taper=True)
+    matlab = analyse_waves(ds, "limb_1d", taper=True, options="matlab")
+    assert ((clean["wave_flag"].values & 32) > 0).all()  # not analysed
+    assert ((matlab["wave_flag"].values & 32) == 0).all()  # the ramp levels count
+
+
+def test_full_spectrum():
+    ds = make(waves([0.3, 1.1]))
+    w = analyse_waves(ds, "limb_1d", full_spectrum=True)
+    re, im = w["spectrum_real"], w["spectrum_imag"]
+    assert re.dims == ("profile", "level", "scale") and re.dtype == np.float32
+    assert w["spectrum_wavenumber"].dims == ("scale",)
+    spectrum = re.values + 1j * im.values
+    peak = np.abs(spectrum[:, MID]).argmax(axis=2)
+    assert np.allclose(w["spectrum_wavenumber"].values[peak],
+                       w["wavenumber_level"].values[:, MID], rtol=RTOL_EXACT, atol=0)
+    chosen = np.take_along_axis(spectrum[:, MID], peak[..., None], axis=2)[..., 0]
+    assert np.allclose(np.abs(chosen), w["amplitude_voice"].values[:, MID], rtol=1e-6)
+    assert np.allclose(np.angle(chosen), w["phase"].values[:, MID], atol=1e-6)
+    # pairs: per profile; a profile that is not analysed is NaN
+    pert = waves([0.3, 1.1, 1.9])
+    pert[1] = 0.0
+    p = analyse_waves(make(pert), "limb_pairs", full_spectrum=True)
+    assert p["spectrum_real"].sizes["profile"] == 3 and p.sizes["pair"] == 2
+    assert np.isnan(p["spectrum_real"].values[1]).all()
+    assert np.isnan(p["spectrum_imag"].values[1]).all()
+    assert np.isfinite(p["spectrum_real"].values[[0, 2]]).all()
+    assert "spectrum_real" not in analyse_waves(ds, "limb_1d")
+    # wavelength limits: ndst keeps fewer scales, and only those are returned
+    limited = analyse_waves(ds, "limb_1d", full_spectrum=True, min_wavelength_km=4,
+                            max_wavelength_km=20)
+    k = limited["spectrum_wavenumber"].values
+    assert 0 < k.size < w.sizes["scale"]
+    assert (k >= 1 / 20 - 1e-12).all() and (k <= 1 / 4 + 1e-12).all()
+    assert limited["spectrum_real"].shape[2] == k.size
+
+
+def test_full_spectrum_record_saves_to_netcdf(tmp_path):
+    w = analyse_waves(make(waves([0.3, 1.1])), "limb_pairs", full_spectrum=True,
+                      n_waves=2)
+    file = tmp_path / "w.nc"
+    w.to_netcdf(file, engine="netcdf4")
+    back = xr.load_dataset(file, engine="netcdf4")
+    assert np.array_equal(back["spectrum_imag"].values, w["spectrum_imag"].values,
+                          equal_nan=True)
+
+
+def test_wave_taper_and_spectrum_options_and_errors():
+    ds = make(waves([0.3, 1.1]))
+    info = json.loads(analyse_waves(ds, "limb_1d", options="matlab",
+                                    n_waves=2).attrs["analysis"])["options"]
+    assert info["peak_rule"] == "findpeaks" and info["drop_first_scale"]
+    info = json.loads(analyse_waves(ds, "limb_1d", options="matlab").attrs[
+        "analysis"])["options"]
+    assert not info["drop_first_scale"]  # MATLAB drops it only with NPeaks above 1
+    info = json.loads(analyse_waves(ds, "limb_1d", n_waves=2).attrs["analysis"])
+    assert info["options"]["peak_rule"] == "consistent"
+    for bad in (0, 1.5, True):
+        with pytest.raises(ValueError, match="n_waves"):
+            analyse_waves(ds, "limb_1d", n_waves=bad)
+    with pytest.raises(ValueError, match="peak_rule"):
+        analyse_waves(ds, "limb_1d", peak_rule="other")
+    for bad in ((50, 40), (10,), "yes"):
+        with pytest.raises(ValueError, match="taper"):
+            analyse_waves(ds, "limb_1d", taper=bad)
+    with pytest.raises(ValueError, match="taper_length_km"):
+        analyse_waves(ds, "limb_1d", taper=True, taper_length_km=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN altitudes)
+        with pytest.raises(ValueError, match="finite altitudes"):
+            analyse_waves(ds.assign(altitude=ds["altitude"] * np.nan), "limb_1d",
+                          taper=True)
+
+
 # ------------------------------------------------------------------ swaths
 #
 # Setup: 24 along-track rows 18 km apart, 20 cross-track pixels 20 km apart,

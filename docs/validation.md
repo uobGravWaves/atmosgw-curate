@@ -700,9 +700,24 @@ amplitude (`amplitude_boosted` for Analysis 1, `amplitude_covarying` for the pai
 within 1.2e-6 relative, `Lz` 5.4e-8, `Lh` 4.7e-6 (single-precision
 rounding; the largest are near `MindPhi`), pair midpoints 3e-14 degrees. The
 sign of the phase difference is not in the reference (MATLAB keeps `Lh`
-unsigned). Not covered: `NPeaks` above 1, `PadandTaper`, `FullST`,
-`Hindley23` and `PWgrid` filters (not in this module), or descending or
-irregular heights (refused here).
+unsigned). Not covered: `Hindley23` and `PWgrid` filters (not in this
+module), or descending or irregular heights (refused here).
+
+`n_waves` (`NPeaks` 2), `taper` (`PadandTaper`) and `full_spectrum`
+(`FullST`), added 2026-12-04, against the same reference: HIRDLS Analysis 1
+and 2 with NPeaks 2, SABER pairs with PadandTaper, the first 40 HIRDLS
+profiles with FullST, and the reference's synthetic cases (two waves of 4 and
+9 km, Analysis 1 and 2; FullST; PadandTaper), rebuilt here as
+`test_gwanalyse_limb.m` makes them. FailReason matches at every point (8
+cases, up to 78,540 points; a pair wave MATLAB leaves at FailReason 0 with no
+peak is `no_peak` here). Where MATLAB has a value: amplitude within 1.5e-6
+relative, `Lz` 5.8e-8, `Lh` 6.0e-6; the spectrum within 3.5e-7 of each
+profile's largest value (MATLAB's FullST is not conjugated, as ndst's), its
+wavenumbers 6.9e-16. Not compared with MATLAB (no reference case):
+`limb_1d` with `taper`, and `taper` with `n_waves` above 1. With the options
+off the output data are identical to before: every case above and the clean
+set on HIRDLS and SABER, compared with the previous code by a one-off script
+on 2026-12-04 (not a permanent test).
 
 Known answers (`tests/test_waves.py`): a plane wave on an exact scale gives
 that scale's wavenumber to float32 rounding and 99.4-100 % of its amplitude

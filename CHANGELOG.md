@@ -5,6 +5,16 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- Added (preliminary): three limb options of `analyse_waves`, ports of
+  `gwanalyse_limb.m`. `n_waves` (`NPeaks`): several waves per point on a new
+  last `wave` dimension, chosen by `peak_rule` ("consistent": wave 1 is the
+  single-wave result; "findpeaks": MATLAB's, in the `matlab` set). `taper`
+  and `taper_length_km` (`PadandTaper`): zero levels and a linear ramp added
+  before the transform. `full_spectrum` (`FullST`): each profile's transform as
+  `spectrum_real`, `spectrum_imag` and `spectrum_wavenumber`. Checked against
+  the MATLAB reference (FailReason exact; values to single-precision
+  rounding). Without them the output is unchanged; the `analysis` record lists
+  the new options and the taper levels.
 
 ## [0.8.0] - 2026-12-01
 - Added: `verbose=True` for `detrend` and `analyse_waves`: progress lines and the

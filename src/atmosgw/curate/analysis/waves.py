@@ -66,9 +66,10 @@ option                 clean | matlab         meaning
                                               amplitude (``amplitude_boosted``, see
                                               "Amplitudes" below); False omits it.
                                               No effect on ``limb_pairs``
-``drop_first_scale``   False | pairs: True    ``limb_pairs``: ignore the first
-                                              (longest) scale, as MATLAB's
-                                              "drop modal frequency"
+``drop_first_scale``   False | pairs: True;   ignore the first (longest) scale,
+                       limb_1d: True if       as MATLAB's "drop modal
+                       n_waves is above 1     frequency": ``limb_pairs``, and
+                                              ``limb_1d`` with n_waves above 1
 ``min_valid_levels``   5 | 5                  profiles with fewer non-zero
                                               levels are not analysed
 ``max_distance_km``    300 | 300              ``limb_pairs``: a pair level
@@ -81,10 +82,74 @@ option                 clean | matlab         meaning
                                               flagged (MindPhi)
 ``check_link``         True | True            False: no distance or time
                                               checks (NoDistDiscard)
+``n_waves``            1 | 1                  waves per point (NPeaks); above 1
+                                              adds a ``wave`` dimension (below)
+``peak_rule``          "consistent" |         how waves 1 ... n_waves are chosen
+                       "findpeaks"            when n_waves is above 1 (below)
+``taper``              False | False          True: zero levels down to 0 km and
+                                              up to 100 km (widened to the data),
+                                              or (bottom_km, top_km); the first
+                                              of them ramp linearly from the
+                                              edge value to 0 (PadandTaper)
+``taper_length_km``    5 | 5                  length of the ramp (TaperLength)
+``full_spectrum``      False | False          also return each profile's whole
+                                              transform (FullST, below)
 =====================  =====================  ==================================
 
+Several waves (``n_waves`` above 1). The outputs that describe a wave gain a
+last dimension ``wave`` (coordinate 1 ... n_waves, 1 the strongest):
+``amplitude_voice``, ``amplitude_voice_b``, ``amplitude_covarying``,
+``wavenumber_level``, ``phase``, ``phase_difference``, ``wavenumber_link`` and
+``wave_flag``. Geometry (``separation``, ``time_difference``, position) and
+``amplitude_boosted`` / ``boost_factor`` (boosting is defined for the dominant
+voice only: the largest voice, whatever ``peak_rule`` is) keep their
+dimensions. Where a point has fewer waves than n_waves the rest are NaN and
+flagged ``no_peak``. A level whose dominant amplitude (unboosted or boosted) is
+0 or NaN is flagged ``no_peak`` in every wave. ``peak_rule`` (amplitudes:
+``abs(S)`` for ``limb_1d``, ``abs(S_a conj(S_b))`` for pairs, the first scale
+left out with ``drop_first_scale``):
+
+- ``"consistent"``: wave 1 is the largest voice, exactly the single-wave
+  result (for ``limb_1d`` unless ``drop_first_scale`` is set, which the
+  single-wave ``limb_1d`` ignores); waves 2 ... are the other local maxima over
+  scale, largest first.
+- ``"findpeaks"`` (MATLAB, NPeaks above 1): MATLAB ``findpeaks`` local maxima
+  only, largest first (stable on ties): never the first or last scale nor a
+  scale next to a left-out one, a flat peak gives its first scale. Wave 1 can
+  then differ from the single-wave result. In the ``matlab`` set ``limb_1d``
+  also leaves out the first scale when n_waves is above 1 (MATLAB's Analysis 1
+  does so only then), and pairs search ``sqrt(abs(S_a conj(S_b)))`` in single
+  precision, as MATLAB. With n_waves 1 the largest voice is taken in both rules.
+
+Taper (``taper``, PRELIMINARY, "in testing" in MATLAB). As gwanalyse_limb.m:
+the number of levels added below and above is ``ceil(distance / dz)`` from the
+data's lowest and highest altitude to the limits, with ``dz`` the mean level
+step (altitudes filled linearly along each profile first); a limit within the
+data adds nothing on that side (MATLAB fails there). The ramp is
+``round(taper_length_km / dz)`` levels, made odd, with weights ``linspace(1,
+0, ramp + 2)`` without its ends times the edge level's value; as MATLAB, the
+very top level is never ramped. The ``pad`` zero levels are added outside
+this, and the scales (``"all"`` or ``"matlab"``) are those of the tapered
+length. All outputs are on the original levels. A profile is analysed if it has
+``min_valid_levels`` non-zero levels among its original ones; the ``matlab``
+set counts the ramp levels too, as MATLAB. The ``analysis`` attribute records
+the levels added (below, above, ramp).
+
+Full spectrum (``full_spectrum``): ``spectrum_real`` and ``spectrum_imag``
+(float32, units of the input) on (profile, level, scale): each profile's
+transform on its original levels, ``spectrum_wavenumber`` (km^-1, on scale)
+the frequency of each scale. Two real variables, so that the record can be
+saved to netCDF. The voices are ndst's, not conjugated, as ``phase``; MATLAB's
+FullST is the same (nph_ndst.m's conjugating transpose is undone by
+gwanalyse_limb.m's ``ST'``). The voices are never boosted (boosting changes
+only ndst's dominant voice). With wavelength limits only the scales kept are
+returned. Pairs: each profile's own spectrum, on the input's
+``profile`` dimension. Values are kept at missing levels (MATLAB: NaN); a
+profile that is not analysed is NaN. As MATLAB, all profiles must share one
+frequency grid (to 1e-6 relative), or a ValueError is raised.
+
 Output variables, on (profile, level) for ``limb_1d`` and (pair, level) for
-``limb_pairs``. There is no ``wave`` dimension: one wave per point. Data types
+``limb_pairs`` (with ``n_waves`` above 1 also ``wave``, see above). Data types
 (computed in float64 and, as ndst, partly single precision): the wave
 quantities, including ``time_difference``, are float32; ``separation``,
 ``latitude``, ``longitude`` and ``altitude`` are float64; ``time`` is
@@ -198,9 +263,18 @@ Differences from MATLAB (``options="matlab"`` removes those under "set")
   (``nansum(Tp) == 0``, FailReason 6); ``analyse_waves`` does not.
 - MATLAB's boosted ``A`` of Analysis 1 is ``amplitude_boosted`` (``amplitude_voice``
   is the same voice unboosted).
-- Set: ``scales``, ``drop_first_scale`` (table above).
-- Not reproduced: ``PadandTaper``, ``NPeaks`` above 1, ``FullST``, the height
-  regularisation and the detrending (use ``detrend``).
+- Set: ``scales``, ``drop_first_scale``, ``peak_rule`` (table above).
+- NPeaks above 1: a missing pair wave is flagged ``no_peak`` (MATLAB leaves
+  FailReason 0 with A NaN); MATLAB's A of Analysis 1 is then unboosted, here
+  ``amplitude_voice``; a level whose dominant amplitude (unboosted or boosted)
+  is 0 or NaN is flagged ``no_peak`` in every wave (MATLAB flags only waves
+  with no peak).
+- PadandTaper: a taper limit within the data adds no levels (MATLAB fails);
+  the ramp and level counts are MATLAB's.
+- FullST is ``spectrum_real`` + i ``spectrum_imag``, values kept at missing
+  levels (MATLAB: NaN).
+- Not reproduced: the height regularisation and the detrending (use
+  ``detrend``).
 
 Nadir swaths: ``swath_3d``, ``swath_2dp1``, ``swath_2d`` (PRELIMINARY)
 ----------------------------------------------------------------------
@@ -435,6 +509,7 @@ Change log
 2026/11/30 [Claude] swath_3d, swath_2dp1, swath_2d (nadir swaths)
 2026/12/01 [Claude] amplitude_voice always unboosted; new amplitude_boosted; boost on
 2026/12/01 [Claude] verbose: progress lines
+2026/12/04 [Claude] limb: n_waves (NPeaks), taper (PadandTaper), full_spectrum (FullST)
 """
 
 import json
@@ -445,6 +520,7 @@ from time import perf_counter
 import numpy as np
 import xarray as xr
 from ndst import guided_fourier_scales, ndst
+from scipy.interpolate import interp1d
 
 from atmosgw.curate import __version__
 from atmosgw.curate.analysis.detrend import (
@@ -477,7 +553,11 @@ CLEAN = {
     "max_wavelength_km": None, "boost": True, "drop_first_scale": False,
     "min_valid_levels": 5, "max_distance_km": 300.0, "max_time_s": 900.0,
     "min_fraction": 0.5, "min_phase_cycles": 0.025, "check_link": True,
+    "n_waves": 1, "peak_rule": "consistent", "taper": False,
+    "taper_length_km": 5.0, "full_spectrum": False,
 }
+PEAK_RULES = ("consistent", "findpeaks")
+TAPER_DEFAULT_KM = (0.0, 100.0)  # gwanalyse_limb.m TaperLimits, widened to the data
 
 # swath presets (clean set); per-dimension values are in the Dataset's order
 # (along_track, cross_track, level) and a scalar applies to all three
@@ -515,9 +595,11 @@ def analyse_waves(ds, preset, var=None, *, verbose=False, **options):
     # 1 prepare: [profile x level] arrays, checks, valid-input mask
     data = _prepare(ds, var, pairs, opt)
     n_prof, n_lev = data["tp"].shape
+    # 1b optional taper: zero levels to the taper limits, linear ramp at the ends
+    _taper(data, opt, set_name)
 
-    # 2a choose voices: the same scales for every profile
-    scales = _choose_voices(opt, n_lev)
+    # 2a choose voices: the same scales for every profile (over the tapered length)
+    scales = _choose_voices(opt, data["tp"].shape[1])
     say(f"--> Analysing waves: {preset} on {var}, {n_prof} profiles x {n_lev} "
         f"levels, option set {set_name}, {scales.size} scales, boost {opt['boost']}")
 
@@ -565,13 +647,32 @@ def _resolve_options(preset, set_name, given):
         return opt
     opt = dict(CLEAN)
     if set_name == "matlab":
-        opt.update(scales="matlab", boost=True,
+        opt.update(scales="matlab", boost=True, peak_rule="findpeaks",
                    drop_first_scale=(preset == "limb_pairs"))
     unknown = sorted(set(given) - set(CLEAN))
     if unknown:
         raise ValueError(f"unknown option(s) {', '.join(unknown)}; known: "
                          f"{', '.join(CLEAN)}.")
     opt.update(given)
+    n_waves = opt["n_waves"]
+    if isinstance(n_waves, bool) or int(n_waves) != n_waves or n_waves < 1:
+        raise ValueError(f"n_waves is {n_waves!r}; it must be a whole number, 1 or "
+                         "more.")
+    opt["n_waves"] = int(n_waves)
+    # MATLAB Analysis 1 drops the first scale only with NPeaks above 1
+    if set_name == "matlab" and preset == "limb_1d" and "drop_first_scale" not in given:
+        opt["drop_first_scale"] = opt["n_waves"] > 1
+    if opt["peak_rule"] not in PEAK_RULES:
+        raise ValueError(f"peak_rule is {opt['peak_rule']!r}; use "
+                         f"{' or '.join(map(repr, PEAK_RULES))}.")
+    taper = opt["taper"]
+    if not (taper is False or taper is True or (
+            np.size(taper) == 2 and np.all(np.isfinite(np.asarray(taper, float)))
+            and float(taper[0]) < float(taper[1]))):
+        raise ValueError(f"taper is {taper!r}; use False, True or (bottom_km, "
+                         "top_km) with bottom below top.")
+    if not float(opt["taper_length_km"]) > 0:
+        raise ValueError("taper_length_km must be above 0.")
     return opt
 
 
@@ -628,6 +729,69 @@ def _prepare(ds, var, pairs, opt):
     return data
 
 
+def _taper(data, opt, set_name):
+    """PadandTaper of gwanalyse_limb.m, in place: extend tp [profile x level] with
+    zero levels down and up to the taper limits (km), the first few of them on
+    each side a linear ramp from the edge level's value to 0. Adds data["core"]
+    (the original levels within the extended array), data["count"] (the levels
+    counted for min_valid_levels: the original ones, or in the matlab set the
+    whole extended profile, as MATLAB) and data["taper_levels"] (added below,
+    added above, ramp length; None without taper)."""
+    tp = data["tp"]
+    n_prof, n_lev = tp.shape
+    data["core"] = data["count"] = slice(0, n_lev)
+    data["taper_levels"] = None
+    if opt["taper"] is False:
+        return
+    # as MATLAB: altitudes filled linearly along each profile, their range, mean step
+    alt = _fill_linear(data["altitude"])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN profiles)
+        low, high = np.nanmin(alt), np.nanmax(alt)
+        dz = np.nanmean(np.diff(alt, axis=1))
+        mean_alt = np.nanmean(data["altitude"], axis=0)
+    if not (np.isfinite(dz) and dz > 0):
+        raise ValueError("taper needs at least two finite altitudes in a profile.")
+    if opt["taper"] is True:  # MATLAB's default TaperLimits
+        bottom = min(TAPER_DEFAULT_KM[0], np.nanmin(mean_alt))
+        top = max(TAPER_DEFAULT_KM[1], np.nanmax(mean_alt))
+    else:
+        bottom, top = (float(v) for v in opt["taper"])
+    # (MATLAB fails if a limit is within the data; here that side gets no levels)
+    below = max(int(np.ceil((low - bottom) / dz)), 0)
+    above = max(int(np.ceil((top - high) / dz)), 0)
+    ramp = int(np.floor(float(opt["taper_length_km"]) / dz + 0.5))  # MATLAB round
+    ramp += 1 - ramp % 2  # make_odd: an even number goes up by one (0 -> 1)
+    weight = np.linspace(1, 0, ramp + 2)[1:-1]
+    n_ext = below + n_lev + above
+    ext = np.zeros((n_prof, n_ext))
+    ext[:, below:below + n_lev] = tp
+    first, last = below, below + n_lev - 1
+    for i in range(1, ramp + 1):
+        if first - i >= 0:
+            ext[:, first - i] = ext[:, first] * weight[i - 1]
+        if last + i < n_ext - 1:  # (as MATLAB: never the very top level)
+            ext[:, last + i] = ext[:, last] * weight[i - 1]
+    data["tp"] = ext
+    data["core"] = slice(below, below + n_lev)
+    data["count"] = slice(0, n_ext) if set_name == "matlab" else data["core"]
+    data["taper_levels"] = [below, above, ramp]
+
+
+def _fill_linear(alt):
+    """alt [profile x level] with the NaN of each profile filled by linear
+    interpolation and extrapolation along level (MATLAB fillmissing 'linear');
+    profiles with fewer than 2 values are left as they are."""
+    out = np.array(alt, dtype=np.float64)
+    index = np.arange(out.shape[1])
+    for row in out:
+        good = np.isfinite(row)
+        if 2 <= good.sum() < row.size:
+            row[~good] = interp1d(index[good], row[good],
+                                  fill_value="extrapolate")(index[~good])
+    return out
+
+
 def _choose_voices(opt, n_lev):
     """The scales (cycles over the padded profile) every profile is
     transformed with."""
@@ -645,12 +809,15 @@ def _choose_voices(opt, n_lev):
 # supporting functions: transform
 
 
-def _transform(tp, dz, scales, opt, boost):
+def _transform(tp, dz, scales, opt, boost, core=None, count=None):
     """ndst of one zero-padded profile (n_lev,), or None if it is not analysed.
+    core: the levels returned (None: all; a taper's added levels are cut off);
+    count: the levels counted for min_valid_levels (None: all).
     Returns a dict with ST [scale x level] (complex64), freqs [scale]
     (km^-1) and the dominant voice's C, A, F1 [level] (boosted if boost)."""
-    pad, n_lev = int(opt["pad"]), tp.size
-    n_valid = np.count_nonzero(np.abs(tp) > 0)
+    pad = int(opt["pad"])
+    core = core or slice(0, tp.size)
+    n_valid = np.count_nonzero(np.abs(tp[count or slice(None)]) > 0)
     if not np.isfinite(dz) or n_valid < opt["min_valid_levels"]:
         return None
     args = [np.pad(tp, pad), scales, [dz], [opt["c"]]]
@@ -661,7 +828,7 @@ def _transform(tp, dz, scales, opt, boost):
     if opt["max_wavelength_km"] is not None:
         args += ["maxwavelengths", [opt["max_wavelength_km"]]]
     st = ndst(*args)
-    cut = slice(pad, pad + n_lev)  # remove the zero-padding
+    cut = slice(pad + core.start, pad + core.stop)  # remove zero-padding and taper
     return {"ST": st["ST"][:, cut], "freqs": np.asarray(st["freqs"])[0],
             "C": st["C"][0, cut], "A": st["A"][0, cut], "F1": st["F1"][0, cut]}
 
@@ -679,6 +846,93 @@ def _ratio(boosted, voice):
                         np.nan)
 
 
+def _new_spectra(opt, n_prof, n_lev):
+    """Storage for full_spectrum (None without it): each profile's transform
+    [profile x level x scale] and its frequencies [profile x scale], made at
+    the first analysed profile (ndst leaves out scales beyond the wavelength
+    limits); NaN for profiles that are not analysed."""
+    if not opt["full_spectrum"]:
+        return None
+    return {"n_prof": n_prof, "n_lev": n_lev, "spectrum": None, "freqs": None}
+
+
+_GRID_ERROR = ("full_spectrum needs one frequency grid for all profiles, but the "
+               "level spacing differs between profiles.")
+
+
+def _add_spectrum(spectra, i, voice):
+    """Store profile i's transform (ST [scale x level], as ndst: not conjugated)."""
+    if spectra is None:
+        return
+    n_scale = voice["ST"].shape[0]
+    if spectra["spectrum"] is None:
+        spectra["spectrum"] = np.full((spectra["n_prof"], spectra["n_lev"], n_scale),
+                                      complex(np.nan, np.nan), np.complex64)
+        spectra["freqs"] = np.full((spectra["n_prof"], n_scale), np.nan)
+    if spectra["freqs"].shape[1] != n_scale:
+        raise ValueError(_GRID_ERROR)
+    spectra["spectrum"][i] = voice["ST"].T
+    spectra["freqs"][i] = voice["freqs"]
+
+
+def _spectrum_result(spectra):
+    """spectrum_real, spectrum_imag [profile x level x scale] and their
+    wavenumbers [scale] (km^-1, the mean over profiles). As MATLAB, the
+    profiles must share one frequency grid (to 1e-6 relative)."""
+    if spectra is None:
+        return {}
+    if spectra["spectrum"] is None:  # no profile analysed: no scales known
+        spectrum = np.full((spectra["n_prof"], spectra["n_lev"], 0), np.nan,
+                           np.complex64)
+        return {"spectrum_real": spectrum.real, "spectrum_imag": spectrum.imag,
+                "spectrum_wavenumber": np.zeros(0)}
+    freqs = spectra["freqs"]
+    analysed = np.isfinite(freqs).all(axis=1)
+    wavenumber = freqs[analysed].mean(axis=0)
+    if not np.allclose(freqs[analysed], wavenumber, rtol=1e-6, atol=0):
+        raise ValueError(_GRID_ERROR)
+    spectrum = spectra["spectrum"]
+    return {"spectrum_real": spectrum.real, "spectrum_imag": spectrum.imag,
+            "spectrum_wavenumber": wavenumber}
+
+
+def _findpeaks(y):
+    """Local maxima of y (1-D, float) as MATLAB findpeaks with default options,
+    in index order: never the first or last point nor a point next to a NaN; a
+    flat peak gives its first point."""
+    yt = np.concatenate(([np.nan], y, [np.nan]))  # bookended by NaN, as MATLAB
+    finite = np.isfinite(yt)
+    # keep the first of any run of equal values (and of NaNs)
+    keep = np.concatenate(([0], 1 + np.flatnonzero(
+        (yt[:-1] != yt[1:]) & (finite[:-1] | finite[1:]))))
+    with np.errstate(invalid="ignore"):
+        rise = np.sign(np.diff(yt[keep]))
+        top = 1 + np.flatnonzero(np.diff(rise) < 0)
+    return keep[top] - 1
+
+
+def _choose_peaks(size, n_waves, rule):
+    """Scale indices [n_waves x level] of the waves in size [scale x level]
+    (float64; a NaN scale is never chosen); -1 where there is none. One wave:
+    the largest (first on ties, as MATLAB max). More: "consistent", the largest
+    then the other local maxima, largest first; "findpeaks", MATLAB's local
+    maxima only (never the first or last scale), largest first (stable sort)."""
+    choosable = np.where(np.isnan(size), -1.0, size)
+    largest = np.argmax(choosable, axis=0)
+    if n_waves == 1:
+        return largest[None, :]
+    index = np.full((n_waves, size.shape[1]), -1)
+    for j in range(size.shape[1]):
+        column = size[:, j]
+        peaks = _findpeaks(column)
+        peaks = peaks[np.argsort(-column[peaks], kind="stable")]
+        if rule == "consistent":
+            peaks = np.concatenate(([largest[j]], peaks[peaks != largest[j]]))
+        peaks = peaks[:n_waves]
+        index[:len(peaks), j] = peaks
+    return index
+
+
 # supporting functions: limb_1d
 
 
@@ -688,30 +942,53 @@ def _single(data, scales, opt, faithful, say=_noop):
     the same either way; wavenumber, phase and peaks are those of the boosted
     transform if faithful (the matlab set), else of the unboosted one."""
     tp, missing = data["tp"], data["missing"]
-    n_prof, n_lev = tp.shape
-    amp = np.full((n_prof, n_lev), np.nan)
+    n_prof, n_lev = missing.shape
+    n_waves = opt["n_waves"]
+    shape = (n_prof, n_lev) if n_waves == 1 else (n_prof, n_lev, n_waves)
+    amp = np.full(shape, np.nan)
+    amp_dominant = np.full((n_prof, n_lev), np.nan)
     amp_boosted = np.full((n_prof, n_lev), np.nan)
-    wavenumber = np.full((n_prof, n_lev), np.nan)
-    phase = np.full((n_prof, n_lev), np.nan)
-    flag = np.zeros((n_prof, n_lev), dtype=FLAG_DTYPE)
+    wavenumber = np.full(shape, np.nan)
+    phase = np.full(shape, np.nan)
+    flag = np.zeros(shape, dtype=FLAG_DTYPE)
     flag[missing] |= _BIT["input_missing_or_filled"]
+    spectra = _new_spectra(opt, n_prof, n_lev)
+    level = np.arange(n_lev)
     began = perf_counter()
     for i in range(n_prof):
-        plain = _transform(tp[i], data["dz"][i], scales, opt, False)
+        plain = _transform(tp[i], data["dz"][i], scales, opt, False, data["core"],
+                           data["count"])
         if plain is None:
             flag[i] |= _BIT["not_analysed"]
             _progress(say, "profiles", i + 1, n_prof, began)
             continue
-        boosted = _transform(tp[i], data["dz"][i], scales, opt, True) \
-            if opt["boost"] else None
+        boosted = _transform(tp[i], data["dz"][i], scales, opt, True, data["core"],
+                             data["count"]) if opt["boost"] else None
         voice = boosted if faithful else plain
+        _add_spectrum(spectra, i, voice)
         a = plain["A"].astype(np.float64)
-        amp[i] = a
-        peak = _positive(voice["A"])
-        wavenumber[i] = np.where(peak, voice["F1"], np.nan)
-        phase[i] = np.where(peak, np.angle(voice["C"]), np.nan)
-        flag[i, ~peak] |= _BIT["no_peak"]
-        # an amplitude that is 0 or NaN is always flagged, values kept
+        amp_dominant[i] = a
+        if n_waves == 1:
+            amp[i] = a
+            peak = _positive(voice["A"])
+            wavenumber[i] = np.where(peak, voice["F1"], np.nan)
+            phase[i] = np.where(peak, np.angle(voice["C"]), np.nan)
+            flag[i, ~peak] |= _BIT["no_peak"]
+        else:  # several waves: chosen among the voices of ST [scale x level]
+            size = np.abs(voice["ST"]).astype(np.float64)
+            if opt["drop_first_scale"]:
+                size[0] = np.nan
+            index = _choose_peaks(size, n_waves, opt["peak_rule"]).T  # [level x wave]
+            found = index >= 0
+            safe = np.where(found, index, 0)
+            s = voice["ST"][safe, level[:, None]]
+            peak = found & (size[safe, level[:, None]] > 0)
+            amp[i] = np.where(found, np.abs(s), np.nan)
+            wavenumber[i] = np.where(peak, voice["freqs"][safe], np.nan)
+            phase[i] = np.where(peak, np.angle(s), np.nan)
+            flag[i][~peak] |= _BIT["no_peak"]
+        # an amplitude that is 0 or NaN is always flagged, values kept (several
+        # waves: the dominant voice's amplitudes, flagged in every wave)
         bad = ~_positive(a)
         if boosted is not None:
             amp_boosted[i] = boosted["A"]
@@ -721,8 +998,9 @@ def _single(data, scales, opt, faithful, say=_noop):
     out = {"amplitude_voice": amp}
     if opt["boost"]:
         out["amplitude_boosted"] = amp_boosted
-        out["boost_factor"] = _ratio(amp_boosted, amp)
+        out["boost_factor"] = _ratio(amp_boosted, amp_dominant)
     out.update(wavenumber_level=wavenumber, phase=phase, wave_flag=flag)
+    out.update(_spectrum_result(spectra))
     for n in ("latitude", "longitude", "time", "altitude"):  # the input's
         if n in data:
             out[n] = data[n]
@@ -735,12 +1013,22 @@ def _single(data, scales, opt, faithful, say=_noop):
 def _pairs(data, scales, opt, say=_noop):
     """limb_pairs: the cospectrum of adjacent profiles (a = i, b = i + 1)."""
     tp, missing = data["tp"], data["missing"]
-    n_prof, n_lev = tp.shape
+    n_prof, n_lev = missing.shape
     n_pair = max(n_prof - 1, 0)
+    n_waves = opt["n_waves"]
+    shape = (n_pair, n_lev) if n_waves == 1 else (n_pair, n_lev, n_waves)
     names = ("amplitude_voice", "amplitude_voice_b", "amplitude_covarying",
              "wavenumber_level", "phase_difference", "wavenumber_link")
-    out = {n: np.full((n_pair, n_lev), np.nan) for n in names}
-    flag = np.zeros((n_pair, n_lev), dtype=FLAG_DTYPE)
+    out = {n: np.full(shape, np.nan) for n in names}
+    flag = np.zeros(shape, dtype=FLAG_DTYPE)
+    spectra = _new_spectra(opt, n_prof, n_lev)
+
+    def transform(i):  # profile i, its spectrum stored if wanted
+        spec = _transform(tp[i], data["dz"][i], scales, opt, False, data["core"],
+                          data["count"])
+        if spec is not None:
+            _add_spectrum(spectra, i, spec)
+        return spec
 
     # geometry of every pair: separation (km), time difference (s)
     lat, lon, time = data["latitude"], data["longitude"], data["time"]
@@ -753,10 +1041,13 @@ def _pairs(data, scales, opt, say=_noop):
                                    step / np.timedelta64(1, "us") / 1e6)
         flag[missing[:-1] | missing[1:]] |= _BIT["input_missing_or_filled"]
 
-    previous = _transform(tp[0], data["dz"][0], scales, opt, False) if n_prof else None
+    previous = transform(0) if n_prof else None
+    level = np.arange(n_lev)
+    # per-level geometry, broadcast against waves when there are several
+    sep = separation if n_waves == 1 else separation[..., None]
     began = perf_counter()
     for p in range(n_pair):  # pair (p, p + 1)
-        this = _transform(tp[p + 1], data["dz"][p + 1], scales, opt, False)
+        this = transform(p + 1)
         spec_a, spec_b = previous, this
         previous = this
         if spec_a is None or spec_b is None:
@@ -764,31 +1055,42 @@ def _pairs(data, scales, opt, say=_noop):
             _progress(say, "pairs", p + 1, n_pair, began)
             continue
 
-        # 3 combine: cospectrum S_a conj(S_b); 4 select: the largest peak
+        # 3 combine: cospectrum S_a conj(S_b); 4 select: the largest peak(s)
         cospectrum = spec_a["ST"] * np.conj(spec_b["ST"])  # [scale x level]
         size = np.abs(cospectrum).astype(np.float64)
+        # MATLAB's findpeaks runs on sqrt(abs()) in single precision, whose
+        # rounding can make neighbouring values equal: use the same numbers
+        search = np.sqrt(np.abs(cospectrum)).astype(np.float64) if (
+            n_waves > 1 and opt["peak_rule"] == "findpeaks") else size.copy()
         if opt["drop_first_scale"]:
-            size[0] = -1.0  # never chosen
-        peak = np.argmax(size, axis=0)  # first maximum on ties, as MATLAB max
-        level = np.arange(n_lev)
+            search[0] = np.nan  # never chosen
+        # one wave: the first maximum on ties, as MATLAB max
+        index = _choose_peaks(search, n_waves, opt["peak_rule"])  # [wave x level]
+        found = index >= 0
+        peak = np.where(found, index, 0)
         s_a, s_b = spec_a["ST"][peak, level], spec_b["ST"][peak, level]
-        has_peak = size[peak, level] > 0
-        flag[p, ~has_peak] |= _BIT["no_peak"]
+        has_peak = found & (size[peak, level] > 0)
+        nan = ~found
+        if n_waves == 1:  # [level]
+            s_a, s_b, peak, has_peak, nan = s_a[0], s_b[0], peak[0], has_peak[0], nan[0]
+        else:  # [level x wave]
+            s_a, s_b, peak, has_peak, nan = s_a.T, s_b.T, peak.T, has_peak.T, nan.T
+        flag[p][~has_peak] |= _BIT["no_peak"]
 
-        # 5 measure
-        out["amplitude_voice"][p] = np.abs(s_a)
-        out["amplitude_voice_b"][p] = np.abs(s_b)
-        out["amplitude_covarying"][p] = np.sqrt(np.abs(s_a * np.conj(s_b)))
+        # 5 measure (NaN where a wave is missing)
+        out["amplitude_voice"][p] = np.where(nan, np.nan, np.abs(s_a))
+        out["amplitude_voice_b"][p] = np.where(nan, np.nan, np.abs(s_b))
+        out["amplitude_covarying"][p] = np.where(
+            nan, np.nan, np.sqrt(np.abs(s_a * np.conj(s_b))))
         out["wavenumber_level"][p] = np.where(has_peak, spec_a["freqs"][peak], np.nan)
         # phase of b minus phase of a (the voices are not conjugated)
         dphi = np.angle(np.conj(s_a) * s_b).astype(np.float64)
         out["phase_difference"][p] = np.where(has_peak, dphi, np.nan)
         with np.errstate(divide="ignore", invalid="ignore"):
-            k_link = dphi / (2 * np.pi) / separation[p]
-        out["wavenumber_link"][p] = np.where(has_peak & (separation[p] > 0), k_link,
-                                             np.nan)
+            k_link = dphi / (2 * np.pi) / sep[p]
+        out["wavenumber_link"][p] = np.where(has_peak & (sep[p] > 0), k_link, np.nan)
         small = has_peak & (np.abs(dphi / (2 * np.pi)) < opt["min_phase_cycles"])
-        flag[p, small] |= _BIT["phase_difference_too_small"]
+        flag[p][small] |= _BIT["phase_difference_too_small"]
 
         # screening of the link: flag, never remove
         if opt["check_link"]:
@@ -802,6 +1104,7 @@ def _pairs(data, scales, opt, say=_noop):
 
     out.update(separation=separation, time_difference=time_difference,
                wave_flag=flag)
+    out.update(_spectrum_result(spectra))
     lat_mid, lon_mid = _midpoint(lat[:-1], lon[:-1], lat[1:], lon[1:])
     out["latitude"], out["longitude"] = lat_mid, lon_mid
     out["time"] = time[:-1] + (time[1:] - time[:-1]) // 2
@@ -883,11 +1186,26 @@ def _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, dims):
         "latitude": ("latitude", "degrees_north"),
         "longitude": ("longitude", "degrees_east"),
         "altitude": ("altitude", "km"),
+        "spectrum_real": ("real part of each profile's S-transform (ndst, not "
+                          "conjugated)", units),
+        "spectrum_imag": ("imaginary part of each profile's S-transform (ndst, "
+                          "not conjugated)", units),
+        "spectrum_wavenumber": ("vertical wavenumber of each scale of the "
+                                "spectrum, 1/wavelength", "km-1"),
     }
+    spectrum_dims = ("profile", "level", "scale")
     result = xr.Dataset()
     for key, values in out_vars.items():
+        if key.startswith("spectrum_"):
+            long_name, unit = descriptions[key]
+            var_dims = ("scale",) if key == "spectrum_wavenumber" else spectrum_dims
+            dtype = np.float64 if key == "spectrum_wavenumber" else np.float32
+            result[key] = (var_dims, np.asarray(values, dtype=dtype),
+                           {"long_name": long_name, "units": unit})
+            continue
+        var_dims = dims + ("wave",) if np.ndim(values) == 3 else dims
         if key == "wave_flag":
-            result[key] = (dims, values, {
+            result[key] = (var_dims, values, {
                 "long_name": "wave flags (bit mask)", "flag_masks": masks,
                 "flag_meanings": meaning,
                 "comment": "bits map the MATLAB FailReason codes; values are "
@@ -903,7 +1221,15 @@ def _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, dims):
                 attrs["comment"] = _BOOST_COMMENT
             dtype = np.float64 if key in ("latitude", "longitude", "altitude",
                                           "separation") else np.float32
-            result[key] = (dims, np.asarray(values, dtype=dtype), attrs)
+            result[key] = (var_dims, np.asarray(values, dtype=dtype), attrs)
+    if "wave" in result.dims:
+        result = result.assign_coords(wave=("wave", np.arange(
+            1, result.sizes["wave"] + 1, dtype=np.int64), {
+                "long_name": "wave number at the point, 1 the strongest (see "
+                             "the analysis attribute's peak_rule)"}))
+    if "profile" in result.dims and "profile" in ds.coords and \
+            result.sizes["profile"] == ds.sizes["profile"] and "profile" not in dims:
+        result = result.assign_coords(profile=ds["profile"])  # (the spectrum's)
     if preset == "limb_pairs":
         n_pair = result.sizes["pair"]
         result["profile_a"] = (("pair",), np.arange(1, n_pair + 1, dtype=np.int64),
@@ -930,7 +1256,9 @@ def _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, dims):
                                          int(scales.size)],
         "level_spacing_km": [float(np.nanmin(data["dz"])),
                              float(np.nanmax(data["dz"]))],
-        "waves_per_point": 1, "ndst_version": ndst_version,
+        "waves_per_point": int(opt["n_waves"]),
+        "taper_levels_below_above_ramp": data.get("taper_levels"),
+        "ndst_version": ndst_version,
         "ndst_commit": _ndst_commit(), "atmosgw_curate_version": __version__,
     }
     for key in ("instrument", "product", "characterisation", "data", "time_range",
