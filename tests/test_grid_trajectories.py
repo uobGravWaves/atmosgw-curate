@@ -1,0 +1,265 @@
+"""grid_trajectories: sondes on an altitude axis, aircraft on a distance axis,
+the time axis, NaN outside each flight, data states, dx, the gridding record
+and like=, refusals; real DWDsondes and IAGOS files where present (skipped
+otherwise: a skip is not a pass).
+
+Synthetic flights from test_convert_trajectory.trajectory (valid native
+trajectory Datasets). Tolerances: values linear along the axis are
+reproduced to 1e-9 (K, m s-1, km; a + w (b - a) in float64 rounds to about
+1e-13 near 300); pressure, exponential in height and interpolated in
+log(pressure), to a relative 1e-12 (also on a sample: log and exp round);
+other values on a sample, the axis variable and everything else: exact.
+"""
+
+import json
+
+import numpy as np
+import pytest
+from test_convert_trajectory import START, ascent, lapse, trajectory
+from test_grid_time_height import series
+
+from atmosgw.curate.data import states, validate
+from atmosgw.curate.geodesy import EARTH_RADIUS_KM, haversine
+from atmosgw.curate.grid import grid_trajectories
+from atmosgw.curate.obs import load_trajectories
+from atmosgw.curate.paths import DataDirNotSetError, dataset_dir
+
+LINEAR = 1e-9  # (see the module docstring)
+LOG = 1e-12  # relative
+
+
+def padded(rows):
+    """Rows of different lengths as a [flight x sample] array, NaN-padded."""
+    out = np.full((len(rows), max(len(r) for r in rows)), np.nan)
+    for k, row in enumerate(rows):
+        out[k, :len(row)] = row
+    return out
+
+
+def sondes():
+    """Two ascents with irregular steps (the second shorter), each followed
+    by a descent with other temperatures, which the altitude axis leaves out."""
+    rows, temps = [], []
+    for top, seed in ((3.0, 0), (2.0, 1)):
+        z = ascent(top=top, seed=seed)
+        down = z[::-1][1:200]  # (the descent after burst)
+        rows.append(np.r_[z, down])
+        temps.append(np.r_[lapse(z), lapse(down) + 50.0])
+    return trajectory(padded(rows), padded(temps))
+
+
+def aircraft(n=400, seed=2):
+    """One flight north along 10 E, irregular steps (0.5-1.5 km), standing
+    still for its first 5 samples; temperature 250 K + 0.1 K/km of distance."""
+    steps = np.random.default_rng(seed).uniform(0.5, 1.5, n - 1)
+    steps[:4] = 0.0
+    distance = np.r_[0, np.cumsum(steps)]  # km
+    lat = 50.0 + np.rad2deg(distance / EARTH_RADIUS_KM)
+    ds = trajectory(np.full((1, n), 10.0), 250 + 0.1 * distance[None, :], lat=lat,
+                    instrument="IAGOS")
+    return ds.assign_attrs(product="flight"), distance
+
+
+def has(ds, state, name="temperature"):
+    return states.has_state(ds[f"{name}_flag"].values, state)
+
+
+# ------------------------------------------------------------- sondes
+
+
+def test_sondes_on_an_altitude_axis():
+    ds = sondes()
+    assert "gridding" not in ds.attrs
+    out = grid_trajectories(ds, spacing=0.05)
+    validate(out, "trajectory")
+    z = out.sample.values
+    # k * 0.05 km from the lowest to the highest usable height (0.1 to < 3 km)
+    np.testing.assert_array_equal(z, np.arange(2, 2 + z.size) * 0.05)
+    assert z[-1] <= np.nanmax(ds.altitude.values) < z[-1] + 0.05
+    assert out.sample.attrs["units"] == "km"
+    top = (3.0, 2.0)
+    for k in range(2):
+        inside = (z >= ds.altitude.values[k, 0]) & (z <= np.nanmax(
+            ds.altitude.values[k]))
+        assert inside.sum() > 0 and z[inside].max() <= top[k]
+        np.testing.assert_allclose(out.temperature.values[k, inside], lapse(z[inside]),
+                                   rtol=0, atol=LINEAR)  # (descent left out)
+        np.testing.assert_allclose(out.pressure.values[k, inside],
+                                   1000 * np.exp(-z[inside] / 7), rtol=LOG, atol=0)
+        np.testing.assert_array_equal(out.altitude.values[k, inside], z[inside])
+        for name in ("temperature", "altitude", "latitude"):
+            assert np.isnan(out[name].values[k, ~inside]).all()
+        assert np.isnat(out.time.values[k, ~inside]).all()
+        assert has(out, "no_observation")[k, ~inside].all()
+    record = json.loads(out.attrs["gridding"])
+    assert record["gridder"] == "grid_trajectories"
+    assert record["settings"] == {"axis": "altitude", "spacing": 0.05, "dx": False}
+    assert record["native"]["shape"] == list(ds.latitude.shape)
+    np.testing.assert_array_equal(out.flight_id.values, ds.flight_id.values)
+
+
+def test_default_spacing_is_the_median_native_step():
+    ds = sondes()
+    out = grid_trajectories(ds)
+    steps = np.r_[np.diff(ascent(top=3.0, seed=0)), np.diff(ascent(top=2.0, seed=1))]
+    assert json.loads(out.attrs["gridding"])["settings"]["spacing"] == np.median(steps)
+
+
+def test_time_interpolated_along_the_axis():
+    # samples 2 s apart, heights linear in time: the grid times are known
+    n = 300
+    alt = 0.1 + 0.01 * np.arange(n)  # km, 5 m/s
+    out = grid_trajectories(trajectory(alt, lapse(alt)), spacing=0.025)
+    z = out.sample.values
+    seconds = (z - 0.1) / 0.01 * 2
+    want = START + np.round(seconds * 1e6).astype(np.int64).astype("timedelta64[us]")
+    got = out.time.values[0]
+    finite = ~np.isnat(got)
+    assert np.abs((got[finite] - want[finite]) / np.timedelta64(1, "us")).max() <= 1
+
+
+# ----------------------------------------------------------- aircraft
+
+
+def test_aircraft_on_a_distance_axis():
+    ds, distance = aircraft()
+    out = grid_trajectories(ds, spacing=10.0)  # (the default axis: distance)
+    validate(out, "trajectory")
+    d = out.sample.values
+    np.testing.assert_array_equal(d, np.arange(0, distance[-1] // 10 + 1) * 10.0)
+    np.testing.assert_allclose(out.temperature.values[0], 250 + 0.1 * d, rtol=0,
+                               atol=LINEAR)
+    np.testing.assert_allclose(out.latitude.values[0],
+                               50.0 + np.rad2deg(d / EARTH_RADIUS_KM), rtol=0,
+                               atol=LINEAR)
+    assert json.loads(out.attrs["gridding"])["settings"]["axis"] == "distance"
+
+
+def test_time_axis_on_the_samples_is_exact():
+    ds, _ = aircraft()
+    out = grid_trajectories(ds, axis="time")  # (default spacing: 2 s, the samples)
+    assert json.loads(out.attrs["gridding"])["settings"]["spacing"] == 2.0
+    np.testing.assert_array_equal(out.sample.values, np.arange(400) * 2.0)
+    for name in ("temperature", "latitude"):
+        np.testing.assert_array_equal(out[name].values, ds[name].values)
+    np.testing.assert_array_equal(out.time.values, ds.time.values)
+    # (pressure goes through log and exp: to rounding)
+    np.testing.assert_allclose(out.pressure.values, ds.pressure.values, rtol=LOG,
+                               atol=0)
+
+
+def test_dx_is_the_distance_from_the_previous_grid_point():
+    ds, _ = aircraft()
+    out = grid_trajectories(ds, spacing=10.0, dx=True)
+    lat, lon = out.latitude.values[0], out.longitude.values[0]
+    np.testing.assert_array_equal(out.dx.values[0, 1:],
+                                  haversine(lat[:-1], lon[:-1], lat[1:], lon[1:]))
+    assert np.isnan(out.dx.values[0, 0]) and out.dx.attrs["units"] == "km"
+    np.testing.assert_allclose(out.dx.values[0, 1:], 10.0, rtol=1e-9)
+
+
+def test_dateline_crossing():
+    n = 50
+    lon = 179.0 + 0.05 * np.arange(n)  # (unwrapped: 179 to 181.45)
+    alt = 0.1 + 0.01 * np.arange(n)
+    ds = trajectory(alt, lapse(alt), lon=np.where(lon > 180, lon - 360, lon))
+    out = grid_trajectories(ds, spacing=0.025)
+    z = out.sample.values
+    got = out.longitude.values[0]
+    finite = np.isfinite(got)
+    want = 179.0 + 0.05 * (z - 0.1) / 0.01
+    want = np.where(want > 180, want - 360, want)
+    np.testing.assert_allclose(got[finite], want[finite], rtol=0, atol=LINEAR)
+    assert np.all(np.abs(got[finite]) <= 180)
+
+
+# -------------------------------------------------------------- states
+
+
+def test_states_of_the_samples_that_carry_weight():
+    alt = 0.1 + 0.01 * np.arange(40)
+    temp = lapse(alt)
+    ds = trajectory(alt, temp)
+    flag = ds.temperature_flag.values.copy()
+    ds["temperature"].values[0, 20] = np.nan  # removed as bad
+    states.set_state(flag[0], np.arange(40) == 20, "outside_physical_range")
+    ds["temperature_flag"] = (ds.temperature_flag.dims, flag, states.flag_attrs())
+    out = grid_trajectories(ds, spacing=0.005)  # (half the sample step)
+    z = out.sample.values
+    near = np.abs(z - alt[20]) < 0.01 - 1e-9  # (the grid points it carries weight in)
+    assert np.isnan(out.temperature.values[0, near]).all()
+    assert has(out, "outside_physical_range")[0, near].all()
+    assert np.isfinite(out.temperature.values[0, ~near]).all()
+    assert not has(out, "outside_physical_range")[0, ~near].any()
+    validate(out, "trajectory")
+
+
+# ------------------------------------------------------- like, refusals
+
+
+def test_like_reuses_the_settings():
+    obs = sondes()
+    obs_g = grid_trajectories(obs, spacing=0.1, dx=True)
+    model = obs.copy(deep=True)
+    model["temperature"] = model.temperature + 1.0
+    model_g = grid_trajectories(model, like=obs_g)
+    np.testing.assert_array_equal(model_g.sample.values, obs_g.sample.values)
+    np.testing.assert_allclose(model_g.temperature.values,
+                               obs_g.temperature.values + 1.0, rtol=0, atol=LINEAR)
+    assert "dx" in model_g
+    with pytest.raises(TypeError, match="like="):
+        grid_trajectories(model, like=obs_g, spacing=0.1)
+    moved = obs.copy(deep=True)
+    moved["altitude"] = moved.altitude + 0.001
+    with pytest.raises(ValueError, match="positions, times and heights"):
+        grid_trajectories(moved, like=obs_g)
+
+
+def test_refusals():
+    ds = sondes()
+    with pytest.raises(ValueError, match="already gridded"):
+        grid_trajectories(grid_trajectories(ds))
+    with pytest.raises(ValueError, match="no default axis"):
+        grid_trajectories(ds.assign_attrs(product="balloon"))
+    grid_trajectories(ds.assign_attrs(product="balloon"), axis="time")
+    with pytest.raises(ValueError, match="axis"):
+        grid_trajectories(ds, axis="pressure")
+    with pytest.raises(ValueError, match="spacing"):
+        grid_trajectories(ds, spacing=0)
+    with pytest.raises(ValueError, match="'trajectory'"):
+        grid_trajectories(series([0.0, 60.0], [1.0, 1.2], np.full((2, 2), 250.0)))
+
+
+# ------------------------------------------------------------ real data
+
+
+def _data_or_skip(name):
+    try:
+        if dataset_dir(name, must_exist=False).is_dir():
+            return
+    except DataDirNotSetError:
+        pass
+    pytest.skip(f"no {name} data")
+
+
+@pytest.mark.parametrize("day, instrument, axis", [("2020-01-02", "DWDsondes",
+                                                    "altitude"),
+                                                   ("2019-03-18", "IAGOS",
+                                                    "distance")])
+def test_real_flights(day, instrument, axis):
+    _data_or_skip(instrument)
+    ds = load_trajectories(day, instrument)
+    out = grid_trajectories(ds)
+    validate(out, "trajectory")
+    assert json.loads(out.attrs["gridding"])["settings"]["axis"] == axis
+    assert out.sizes["flight"] == ds.sizes["flight"]
+    native, gridded = ds.temperature.values, out.temperature.values
+    for k in range(ds.sizes["flight"]):  # (linear: within each flight's range)
+        if np.isfinite(gridded[k]).any():
+            assert np.nanmin(gridded[k]) >= np.nanmin(native[k])
+            assert np.nanmax(gridded[k]) <= np.nanmax(native[k])
+    if axis == "altitude":
+        inside = np.isfinite(out.altitude.values)
+        np.testing.assert_array_equal(
+            out.altitude.values[inside],
+            np.broadcast_to(out.sample.values, inside.shape)[inside])

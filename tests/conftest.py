@@ -1,15 +1,29 @@
 """Fixtures shared by the limb tests: the synthetic Misc files of
 test_limb_known.py (also used by test_grid_limb.py) and the one-profile Misc
-file writer of test_limb_selection.py (also used by test_grid_limb.py)."""
+file writer of test_limb_selection.py (also used by test_grid_limb.py).
+
+Helper (imported by tests as ``from conftest import mark_gridded``):
+mark_gridded, which marks a hand-built Dataset on a regular grid as gridded,
+for the tests of what comes after the gridders (detrend, analyse_waves,
+to_profiles)."""
 
 import numpy as np
 import pytest
 from scipy.io import savemat
 
 from atmosgw.curate.atmosphere import height_to_pressure
+from atmosgw.curate.grid._common import gridding_attr
 from atmosgw.curate.matlab_time import datenum
 
 SYN_LEV = np.arange(10, 52, 2, dtype=float)  # levels of the synthetic files, km
+
+
+def mark_gridded(ds):
+    """ds, a hand-built Dataset already on a regular grid, with a 'gridding'
+    attribute as the gridders write it (gridder "mark_gridded", no settings),
+    so that detrend and to_profiles take it; returns ds (changed in place)."""
+    ds.attrs["gridding"] = gridding_attr("mark_gridded", {}, {})
+    return ds
 
 
 @pytest.fixture(scope="module")

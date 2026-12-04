@@ -30,8 +30,9 @@ Limb presets. ``ds``: a "profile" Dataset (dimensions ``profile``, ``level``) ho
 ``<var>_perturbation`` and its flag from ``detrend`` (``fill_nan="zero",
 fill_ends=True`` reproduces what MATLAB does before its transform), and
 ``altitude``. ``limb_pairs`` also needs ``latitude``, ``longitude``, ``time``.
-Levels must be evenly spaced (spacing spread below 1 %, the test of
-``detrend``) and ascending, or a ValueError is raised; nothing is regridded.
+Levels must be evenly spaced (spacing spread below 1 %,
+``REGULAR_GRID_TOLERANCE``, as ``grid_limb_sounders`` gives them) and
+ascending, or a ValueError is raised; nothing is regridded.
 ``var`` (None: ``temperature``): the variable that was detrended.
 
 ``preset``:
@@ -200,19 +201,21 @@ Differences from MATLAB (``options="matlab"`` removes those under "set")
   is the same voice unboosted).
 - Set: ``scales``, ``drop_first_scale`` (table above).
 - Not reproduced: ``PadandTaper``, ``NPeaks`` above 1, ``FullST``, the height
-  regularisation and the detrending (use ``detrend``).
+  regularisation (use ``grid_limb_sounders``) and the detrending (use
+  ``detrend``).
 
 Nadir swaths: ``swath_3d``, ``swath_2dp1``, ``swath_2d`` (PRELIMINARY)
 ----------------------------------------------------------------------
 ``ds``: a "swath" Dataset (dimensions ``along_track``, ``cross_track``,
-``level``) on its regular grid, with ``<var>_perturbation`` and its flag from
+``level``) on its regular grid (``grid_nadir_sounders``), with
+``<var>_perturbation`` and its flag from
 ``detrend`` (use ``fill_nan="zero", fill_ends=True``: the transform cannot take
 NaN), ``altitude`` (one height per level), ``distance_along``,
 ``distance_cross`` (km) and ``segment``. Spacing is the mean step of those
 coordinates (along track within a segment, which restarts it). A ValueError is
 raised, as for limb, if the spacing along a dimension that is transformed or
 linked across (along and cross track always; ``level`` for ``swath_3d`` and
-``swath_2dp1``) varies by 1 % or more (the test of ``detrend``), if a
+``swath_2dp1``) varies by 1 % or more (``REGULAR_GRID_TOLERANCE``), if a
 coordinate is missing or descending, or if there are fewer than 2 cross-track
 points or 2 (``swath_2dp1``: 3) levels. Nothing is regridded or filled: NaN and
 ``filled`` values are zero in the transform and flagged. Each segment (a run of
@@ -332,7 +335,8 @@ float64 and, as ndst, partly single precision), ``wave_flag`` uint16:
   value is never removed because a test failed.
 - Attributes: ``format`` "wave_record_swath" (PRELIMINARY name), ``analysis``
   (JSON: option set, every option, spacing, height scaling, per-segment rows and
-  numbers of scales, ndst and package versions).
+  numbers of scales, ndst and package versions); the swath's ``gridding``
+  (and ``grid``, from versions before the gridders) and ``spatial_dims``.
 
 Sign convention (PRELIMINARY). 3-D and 2-D voices are built from the half of the
 spectrum with a positive last-axis wavenumber, so their phase advances along
@@ -435,6 +439,8 @@ Change log
 2026/11/30 [Claude] swath_3d, swath_2dp1, swath_2d (nadir swaths)
 2026/12/01 [Claude] amplitude_voice always unboosted; new amplitude_boosted; boost on
 2026/12/01 [Claude] verbose: progress lines
+2026/12/04 [Claude] keeps the gridding attribute; messages name the gridders;
+  its own spacing check (moved from detrend)
 """
 
 import json
@@ -449,9 +455,11 @@ from ndst import guided_fourier_scales, ndst
 from atmosgw.curate import __version__
 from atmosgw.curate.analysis.detrend import (
     REGULAR_GRID_TOLERANCE,
+    _heights,
+    _level_last,
     _noop,
     _progress,
-    _spacing_spread,
+    _spread,
 )
 from atmosgw.curate.data import states
 from atmosgw.curate.geodesy import haversine
@@ -459,6 +467,8 @@ from atmosgw.curate.geodesy import haversine
 LIMB_PRESETS = ("limb_1d", "limb_pairs")
 SWATH_PRESETS = ("swath_3d", "swath_2dp1", "swath_2d")
 PRESETS = LIMB_PRESETS + SWATH_PRESETS
+# the coordinates giving the spacing along the swath dimensions
+_SPACING_COORDS = {"cross_track": "distance_cross", "along_track": "distance_along"}
 
 # wave_flag bits (the MATLAB FailReason code in brackets); append only
 FLAG_BITS = (
@@ -581,7 +591,7 @@ def _prepare(ds, var, pairs, opt):
     profile), and for pairs latitude, longitude, time."""
     if ds.attrs.get("format") != "profile":
         raise ValueError("analyse_waves needs a limb 'profile' Dataset from "
-                         "load_limb_sounders and detrend.")
+                         "load_limb_sounders, grid_limb_sounders and detrend.")
     name = f"{var}_perturbation"
     need = [name, "altitude"] + (["latitude", "longitude", "time"] if pairs else [])
     absent = [n for n in need if n not in ds]
@@ -592,15 +602,16 @@ def _prepare(ds, var, pairs, opt):
     pert = np.asarray(ds[name].transpose(*dims).values, dtype=np.float64)
     alt = np.asarray(ds["altitude"].transpose(*dims).values, dtype=np.float64)
 
-    # regular, ascending levels (the test of detrend; no regridding here)
+    # regular, ascending levels (no regridding here)
     spread, _ = _spacing_spread(ds, dims, "level")
     if spread is not None and np.isfinite(spread) and not abs(spread) < \
             REGULAR_GRID_TOLERANCE:
         raise ValueError(
             f"analyse_waves needs evenly spaced levels, but the spacing of "
             f"altitude varies by {100 * abs(spread):.2g} % (std / mean of the "
-            f"steps; regular: below {100 * REGULAR_GRID_TOLERANCE:g} %). Load "
-            "the data on a regular height grid; nothing is regridded here.")
+            f"steps; regular: below {100 * REGULAR_GRID_TOLERANCE:g} %). Grid "
+            "the data on regular heights with grid_limb_sounders (an even "
+            "height_scale) before detrend; nothing is regridded here.")
     with np.errstate(invalid="ignore"):
         dz = np.array([np.nanmean(np.diff(a)) if np.isfinite(np.diff(a)).any()
                        else np.nan for a in alt])
@@ -640,6 +651,30 @@ def _choose_voices(opt, n_lev):
             return np.arange(1, np.floor(n_lev / 2) + 1, dtype=float)
         raise ValueError(f"scales is {scales!r}; use 'all', 'matlab' or an array.")
     return np.asarray(scales, dtype=float).ravel()
+
+
+def _spacing_spread(ds, dims, dim):
+    """(spread of the steps along dim, std / mean, and the coordinate used),
+    or (None, None) where no spacing is known. level: altitude, every
+    profile together; cross_track: distance_cross; along_track:
+    distance_along, the largest spread within one segment (it restarts at
+    each segment)."""
+    with warnings.catch_warnings(), np.errstate(invalid="ignore", divide="ignore"):
+        warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN, one step)
+        if dim == "level" and "altitude" in ds:
+            alt = _level_last(_heights(ds, dims), dims)[0]
+            return _spread(np.diff(alt, axis=1)), "altitude"
+        name = _SPACING_COORDS.get(dim)
+        if name is None or name not in ds or ds[name].dims != (dim,):
+            return None, None
+        steps = np.diff(np.asarray(ds[name].values, dtype=np.float64))
+        if dim == "along_track" and "segment" in ds and ds["segment"].dims == (dim,):
+            segment = np.asarray(ds["segment"].values)
+            spreads = [_spread(steps[(segment[1:] == s) & (segment[:-1] == s)])
+                       for s in np.unique(segment)]
+            spreads = [s for s in spreads if np.isfinite(s)]
+            return (max(spreads, key=abs) if spreads else np.nan), name
+        return _spread(steps), name
 
 
 # supporting functions: transform
@@ -1035,7 +1070,7 @@ def _prepare_swath(ds, var, preset, opt):
     along_track slices of the segments)."""
     if ds.attrs.get("format") != "swath":
         raise ValueError("analyse_waves needs a nadir 'swath' Dataset from "
-                         "load_nadir_sounders and detrend.")
+                         "load_nadir_sounders, grid_nadir_sounders and detrend.")
     name = f"{var}_perturbation"
     if name not in ds:
         raise ValueError(f"missing {name}: run analysis.detrend first.")
@@ -1058,13 +1093,15 @@ def _prepare_swath(ds, var, preset, opt):
                     "level": "altitude"}[dim]
             raise ValueError(f"analyse_waves needs the spacing along {dim!r} "
                              f"({need} on a regular grid) and cannot find it: "
-                             "load the swath on its regular grid (the default).")
+                             "grid the swath with grid_nadir_sounders before "
+                             "detrend.")
         if np.isfinite(spread) and not abs(spread) < REGULAR_GRID_TOLERANCE:
             raise ValueError(
                 f"analyse_waves needs evenly spaced data, but the spacing of "
                 f"{source} (along {dim}) varies by {100 * abs(spread):.2g} % "
                 f"(std / mean of the steps; regular: below "
-                f"{100 * REGULAR_GRID_TOLERANCE:g} %). Nothing is regridded or "
+                f"{100 * REGULAR_GRID_TOLERANCE:g} %). Grid the swath with "
+                "grid_nadir_sounders before detrend; nothing is regridded or "
                 "filled here.")
 
     # segments: runs of equal values of `segment` (one run if there is none)
@@ -1531,7 +1568,7 @@ def _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out, segments
         "atmosgw_curate_version": __version__,
     }
     for key in ("instrument", "product", "characterisation", "data", "time_range",
-                "source", "grid", "spatial_dims"):
+                "source", "grid", "gridding", "spatial_dims"):
         if key in ds.attrs:
             result.attrs[key] = ds.attrs[key]
     result.attrs.update({

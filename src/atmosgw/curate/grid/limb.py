@@ -152,6 +152,7 @@ Usage
 Change log
 ----------
 2026/12/04 [Claude] initial version: interpolation moved from obs/limb.py; like=
+2026/12/04 [Claude] dx and the whole-number test from grid/_common (shared; unchanged)
 
 """
 
@@ -162,12 +163,13 @@ import pandas as pd
 import xarray as xr
 
 from atmosgw.curate.data import states
-from atmosgw.curate.geodesy import haversine
 from atmosgw.curate.grid._common import (
     check_native,
+    distance_to_previous,
     gridding_attr,
     gridding_settings,
     interpolated_altitude_attrs,
+    is_whole_numbers,
     loader_options,
     native_record,
     warn_dropped_heights,
@@ -313,7 +315,7 @@ def _grid_arrays(data, masks, settings, keep_outliers=False, per_profile=()):
     for name, value in repeat.items():  # (one value per profile)
         data[name] = _repeat_levels(value, height_scale.size)
     if settings["dx"]:
-        data["dx"] = _distance_to_previous(data["Lat"], data["Lon"])
+        data["dx"] = distance_to_previous(data["Lat"], data["Lon"], 0)
     return data, masks
 
 
@@ -389,7 +391,7 @@ def _interpolate(name, value, alt, settings, extrap, plan):
     # (extras, by their names in the files, and MLS altitude_source)
     extra = name == "AltSource" or (name not in OUTPUT_NAMES
                                     and name != "PresEstimated")
-    if extra and _is_whole_numbers(value):
+    if extra and is_whole_numbers(value):
         method = "nearest"  # flags and counts keep valid values
     # pressure in log(pressure) [R3], except for methods that only pick
     # existing values; pressures <= 0 have no log: NaN
@@ -448,15 +450,6 @@ def _unwrap_crossing_rows(value):
     return out, rows
 
 
-def _is_whole_numbers(value):
-    """True if the finite values are all whole numbers (and there are some)."""
-    value = np.asarray(value)
-    if value.dtype.kind not in "biuf":
-        return False
-    finite = value[np.isfinite(value)]
-    return finite.size > 0 and bool(np.all(finite == np.round(finite)))
-
-
 def _repeat_levels(value, n_levels):
     """Each profile's value (its first level's) repeated over n_levels."""
     value = np.asarray(value)
@@ -464,15 +457,6 @@ def _repeat_levels(value, n_levels):
              np.full((value.shape[0], 1), np.nan if value.dtype.kind == "f" else 0,
                      dtype=value.dtype))
     return np.repeat(first, n_levels, axis=1)
-
-
-def _distance_to_previous(lat, lon):
-    """km from the previous profile at the same level (NaN for the first)."""
-    lat, lon = np.asarray(lat), np.asarray(lon)
-    distance = np.full(lat.shape, np.nan)
-    if lat.shape[0] > 1:
-        distance[1:] = haversine(lat[:-1], lon[:-1], lat[1:], lon[1:])
-    return distance
 
 
 def _origin(origin, value, estimated):

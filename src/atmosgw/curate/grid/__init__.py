@@ -12,9 +12,18 @@ interpolated to one height scale.
 ``grid_nadir_sounders``: a ``load_nadir_sounders`` swath with gaps filled
 along track, on a regular grid in distance and, for 3-D products, on
 regular heights.
+
+``grid_time_height`` (preliminary): a ``load_time_height`` series with
+repeated times merged, on a regular time axis and regular heights.
+
+``grid_trajectories`` (preliminary): each flight of a ``load_trajectories``
+Dataset on a regular axis (altitude, distance along the flight, or time).
 """
 
 from atmosgw.curate.grid.limb import grid_limb_sounders
 from atmosgw.curate.grid.nadir import grid_nadir_sounders
+from atmosgw.curate.grid.time_height import grid_time_height
+from atmosgw.curate.grid.trajectory import grid_trajectories
 
-__all__ = ["grid_limb_sounders", "grid_nadir_sounders"]
+__all__ = ["grid_limb_sounders", "grid_nadir_sounders", "grid_time_height",
+           "grid_trajectories"]

@@ -86,6 +86,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import xarray as xr
+from conftest import mark_gridded
 
 from atmosgw.curate.analysis import analyse_waves, detrend
 from atmosgw.curate.data import states
@@ -138,7 +139,7 @@ def _dataset(inp):
         "temperature_flag": (PL, flag, states.flag_attrs()),
     })
     ds.attrs["format"] = "profile"
-    return ds
+    return mark_gridded(ds)  # (MATLAB's inputs: on a regular height grid)
 
 
 def _fail_reason(flag, missing_first):

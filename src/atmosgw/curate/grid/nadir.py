@@ -228,6 +228,7 @@ Change log
 ----------
 2026/12/04 [Claude] initial version: gap fill and regridding moved from
   obs/nadir.py; dx, dy; like=
+2026/12/04 [Claude] dx, dy from grid/_common.distance_to_previous (shared; unchanged)
 
 """
 
@@ -239,9 +240,9 @@ import xarray as xr
 
 from atmosgw.curate import swath
 from atmosgw.curate.data import states
-from atmosgw.curate.geodesy import haversine
 from atmosgw.curate.grid._common import (
     check_native,
+    distance_to_previous,
     gridding_attr,
     gridding_settings,
     interpolated_altitude_attrs,
@@ -783,13 +784,9 @@ def _distances(lat, lon, segment):
     """(dx, dy) [cross x along] km: great-circle distance from the previous
     along-track row (NaN in the first row of each segment) and from the
     previous cross-track point (NaN in the first column)."""
-    dx, dy = np.full(lat.shape, np.nan), np.full(lat.shape, np.nan)
-    if lat.shape[1] > 1:
-        dx[:, 1:] = haversine(lat[:, :-1], lon[:, :-1], lat[:, 1:], lon[:, 1:])
+    dx, dy = distance_to_previous(lat, lon, 1), distance_to_previous(lat, lon, 0)
     if lat.shape[1]:
         dx[:, np.concatenate([[True], np.diff(segment) != 0])] = np.nan
-    if lat.shape[0] > 1:
-        dy[1:] = haversine(lat[:-1], lon[:-1], lat[1:], lon[1:])
     return dx, dy
 
 

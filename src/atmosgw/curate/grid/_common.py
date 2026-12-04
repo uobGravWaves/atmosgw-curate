@@ -14,7 +14,18 @@ gridder records its work and handles ``like=`` the same way
   attribute text) and ``read_gridding``;
 - ``warn_dropped_heights``: one warning when the grid reaches heights that
   the loader's ``height_range`` dropped;
-- ``interpolated_altitude_attrs``: the attributes of heights on a new grid.
+- ``interpolated_altitude_attrs``: the attributes of heights on a new grid;
+- ``distance_to_previous``: great-circle distance from the previous point
+  along one axis (the ``dx`` and ``dy`` options);
+- ``is_whole_numbers``: extras (flags, counts) interpolated by nearest;
+- linear interpolation between neighbouring samples, with data states
+  (``grid_time_height``, ``grid_trajectories``): ``increasing`` (the samples
+  usable as abscissa), ``linear_plan`` (neighbours and weights, optionally
+  not across a gap), ``interpolate``, ``interpolate_values`` and
+  ``interpolation_kind`` (pressure in log(pressure), whole-number extras by
+  nearest) and ``carry_flags`` (the states of the samples that carry
+  weight), ``flags_on_grid`` (the final flag: carried states, then
+  ``missing``/``no_observation`` by coverage).
 
 The ``gridding`` attribute (JSON): ``{"gridder": <name>, "version": 1,
 "settings": {...}, "native": {"geolocation_sha256": ..., "shape": [...],
@@ -29,8 +40,9 @@ New code (no MATLAB equivalent).
 
 Validation
 ----------
-``tests/test_grid_limb.py``, ``tests/test_grid_nadir.py`` (``like=``,
-refusals, the warning).
+``tests/test_grid_limb.py``, ``tests/test_grid_nadir.py``,
+``tests/test_grid_time_height.py``, ``tests/test_grid_trajectories.py``
+(``like=``, refusals, the warning, the linear interpolation and its states).
 
 Status
 ------
@@ -41,6 +53,7 @@ Change log
 ----------
 2026/12/04 [Claude] initial version (gridding record, like=, native hash)
 2026/12/04 [Claude] used by grid_nadir_sounders too
+2026/12/04 [Claude] linear interpolation with states, increasing, distances (new gridders)
 """
 
 import hashlib
@@ -49,7 +62,10 @@ import warnings
 
 import numpy as np
 
+from atmosgw.curate.data import states
+from atmosgw.curate.geodesy import haversine
 from atmosgw.curate.obs._common import options_json
+from atmosgw.curate.profiles import state_flags
 
 GRIDDING = "gridding"  # the attribute
 VERSION = 1  # of the gridding record
@@ -168,3 +184,130 @@ def interpolated_altitude_attrs(attrs):
     out["comment"] = "the height scale; the data were interpolated to it" + (
         f" from the file's heights ({origin})" if origin else "")
     return out
+
+
+def distance_to_previous(lat, lon, axis):
+    """km, the great-circle distance (geodesy.haversine) of each point of the
+    2-D arrays lat, lon (degrees) from the previous point along axis (0 or
+    1); NaN for the first."""
+    lat, lon = np.asarray(lat), np.asarray(lon)
+    distance = np.full(lat.shape, np.nan)
+    if lat.shape[axis] > 1:
+        here = (slice(None),) * axis + (slice(1, None),)
+        before = (slice(None),) * axis + (slice(None, -1),)
+        distance[here] = haversine(lat[before], lon[before], lat[here], lon[here])
+    return distance
+
+
+def is_whole_numbers(value):
+    """True if the finite values are all whole numbers (and there are some)."""
+    value = np.asarray(value)
+    if value.dtype.kind not in "biuf":
+        return False
+    finite = value[np.isfinite(value)]
+    return finite.size > 0 and bool(np.all(finite == np.round(finite)))
+
+
+# linear interpolation between neighbouring samples, with data states
+
+
+def increasing(x):
+    """[rows x samples] bool: the samples of each row of x whose value exceeds
+    every earlier finite value of the row (a strictly increasing running
+    maximum, so ending at the row's largest value; NaN never kept): the
+    samples usable as the abscissa of a linear interpolation."""
+    x = np.asarray(x, dtype=np.float64)
+    valid = np.isfinite(x)
+    running = np.maximum.accumulate(np.where(valid, x, -np.inf), axis=1)
+    earlier = np.concatenate([np.full((x.shape[0], 1), -np.inf),
+                              running[:, :-1]], axis=1)[:, :x.shape[1]]
+    return valid & (x > earlier)
+
+
+def linear_plan(x, new_x, max_step=None):
+    """
+    (lower, upper, weight, inside), each of new_x's shape, to interpolate
+    linearly from samples at x (1-D, finite, strictly increasing) to new_x:
+    the indices of the samples either side, the weight of the upper one, and
+    whether new_x lies within the samples (ends included) and, with
+    max_step, not between two samples more than max_step apart (a new_x on a
+    sample is always inside).
+    """
+    x, new_x = np.asarray(x, dtype=np.float64), np.asarray(new_x, dtype=np.float64)
+    zeros = np.zeros(new_x.shape, dtype=np.intp)
+    if x.size < 2:  # (one sample: only new_x exactly on it)
+        inside = (new_x == x[0]) if x.size else np.zeros(new_x.shape, dtype=bool)
+        return zeros, zeros, np.zeros(new_x.shape), inside
+    # sample j holds x[j] <= new_x < x[j + 1]; the last sample goes in the last
+    lower = np.clip(np.searchsorted(x, new_x, side="right") - 1, 0, x.size - 2)
+    upper = lower + 1
+    inside = (new_x >= x[0]) & (new_x <= x[-1])
+    weight = np.where(inside, (new_x - x[lower]) / (x[upper] - x[lower]), 0.0)
+    if max_step is not None:
+        inside &= ((x[upper] - x[lower] <= max_step) | (weight == 0)
+                   | (weight == 1))
+    return lower, upper, weight, inside
+
+
+def interpolate(values, plan):
+    """values [samples (x ...)] interpolated along their first axis by plan
+    (linear_plan): NaN outside, and where a sample that carries weight is
+    NaN (no bridging); on a sample exactly, its value."""
+    lower, upper, weight, inside = plan
+    values = np.asarray(values, dtype=np.float64)
+    shape = weight.shape + values.shape[1:]
+    if values.shape[0] == 0:
+        return np.full(shape, np.nan)
+    w = weight.reshape(weight.shape + (1,) * (values.ndim - 1))
+    a, b = values[lower], values[upper]
+    with np.errstate(invalid="ignore"):
+        out = np.where(w == 0, a, np.where(w == 1, b, a + w * (b - a)))
+    out[~np.broadcast_to(inside.reshape(w.shape), shape)] = np.nan
+    return out
+
+
+def interpolation_kind(name, values, extra):
+    """How a variable is interpolated by interpolate_values: "log" for
+    pressure, "nearest" for extras (extra True) of whole numbers (flags,
+    counts), otherwise "linear"."""
+    if name == "pressure":
+        return "log"
+    return "nearest" if extra and is_whole_numbers(values) else "linear"
+
+
+def interpolate_values(values, plan, kind):
+    """interpolate by kind: "linear"; "log": in log(values) (pressure [R3];
+    values <= 0 have no log: NaN); "nearest": the value of the sample with
+    the larger weight (the upper one at 0.5)."""
+    lower, upper, weight, inside = plan
+    if kind == "nearest":
+        return interpolate(values, (lower, upper, np.where(weight < 0.5, 0.0, 1.0),
+                                    inside))
+    if kind == "log":
+        with np.errstate(invalid="ignore", divide="ignore"):
+            logs = np.log(np.where(np.asarray(values) > 0, values, np.nan))
+        return np.exp(interpolate(logs, plan))
+    return interpolate(values, plan)
+
+
+def carry_flags(flags, plan):
+    """The state flags of the samples that carry weight in each interpolated
+    value (flags [samples (x ...)], ORed; none outside)."""
+    lower, upper, weight, inside = plan
+    shape = weight.shape + flags.shape[1:]
+    if flags.shape[0] == 0:
+        return np.zeros(shape, dtype=states.FLAG_DTYPE)
+    w = weight.reshape(weight.shape + (1,) * (flags.ndim - 1))
+    keep = inside.reshape(w.shape)
+    return (np.where(keep & (w < 1), flags[lower], 0)
+            | np.where(keep & (w > 0), flags[upper], 0)).astype(states.FLAG_DTYPE)
+
+
+def flags_on_grid(value, carried):
+    """The flag of a gridded variable [rows x samples]: the states carried
+    (carry_flags; qualified states only on values), then at every other NaN
+    missing between the row's first and last value (points removed as bad
+    count as measured) and no_observation outside (profiles.state_flags)."""
+    masks = {s.name: states.has_state(carried, s.name) for s in states.STATES}
+    return state_flags(value, value.shape, {name: mask for name, mask in masks.items()
+                                            if mask.any()})

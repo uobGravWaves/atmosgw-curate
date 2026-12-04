@@ -21,7 +21,7 @@ from test_nadir_known import D, seconds, write_granule
 from test_time_height_known import sessions_2007, write_year
 
 from atmosgw.curate.data import states, to_profiles, validate
-from atmosgw.curate.grid import grid_limb_sounders, grid_nadir_sounders
+from atmosgw.curate.grid import grid_limb_sounders, grid_nadir_sounders, grid_time_height
 from atmosgw.curate.matlab_time import datenum
 from atmosgw.curate.obs import load_limb_sounders, load_nadir_sounders, load_time_height
 
@@ -97,6 +97,7 @@ def all_outputs(limb_files, nadir_files, th_files):
         (series, "temperature"),
         (th(th_files, keep_outliers=True), "temperature"),
         (to_profiles(series), "temperature"),
+        (grid_time_height(series), "temperature"),
         (grid_limb_sounders(limb(limb_files)), "temperature"),
         (limb(limb_files), "temperature"),
         (grid_limb_sounders(limb(limb_files, keep_outliers=True), extrapolate=True),
@@ -105,7 +106,7 @@ def all_outputs(limb_files, nadir_files, th_files):
         (nadir(nadir_files, keep_outliers=True), "temperature"),
         (grid_nadir_sounders(nadir(nadir_files), height_scale=np.arange(0, 100.5, 3)),
          "temperature"),
-        (to_profiles(swath), "temperature"),
+        (to_profiles(grid_nadir_sounders(swath)), "temperature"),
     ]
 
 
@@ -213,7 +214,7 @@ def test_nadir_extrapolated_only_outside_a_segments_own_coverage(tmp_path):
 
 
 def test_to_profiles_keeps_each_points_states(nadir_files):
-    sw = nadir(nadir_files)
+    sw = grid_nadir_sounders(nadir(nadir_files))  # (to_profiles needs a gridded swath)
     prof = to_profiles(sw)
     n_al, n_x, n_z = sw.temperature_flag.shape
     np.testing.assert_array_equal(prof.temperature_flag.values,

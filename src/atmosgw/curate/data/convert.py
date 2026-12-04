@@ -1,8 +1,8 @@
 """
 Conversions between the common data formats.
 
-``to_profiles(ds)``: a 3-D swath (format "swath"), a time-height series
-(format "time_height") or radiosonde ascents (format "trajectory") as
+``to_profiles(ds)``: a gridded 3-D swath (format "swath"), a time-height
+series (format "time_height") or radiosonde ascents (format "trajectory") as
 profiles (format "profile"), so that tools written for profiles (the
 sampler, profile operations, Fuse, the vertical detrending filter) can use
 nadir-sounder, ground-based and radiosonde data too.
@@ -14,6 +14,9 @@ the profile format (its current version; absent winds keep the input's
 ``availability`` reason). ``dz_km`` (float, km) and ``height_range``
 ((low, high) in km, or None) apply to trajectories only: given (other than
 the defaults) for a swath or time_height Dataset they are a TypeError.
+
+From "swath": a gridded swath (from ``grid_nadir_sounders``, with its
+``gridding`` attribute); a native swath raises ``ValueError``.
 
 - Each (along_track, cross_track) point becomes a profile, in along-track
   order then cross-track (profile p = along * n_cross + cross, 0-based);
@@ -37,13 +40,14 @@ the defaults) for a swath or time_height Dataset they are a TypeError.
 - ``availability``: each tracked profile variable not in the output keeps
   the swath's reason if the swath lists it (e.g. ``not_in_files``), else
   ``not_requested``.
-- Attributes are kept, with ``format``, ``format_version``,
-  ``availability`` and ``state_counts`` set for the profile format, and
-  ``converted_from`` = "swath".
+- Attributes are kept (``gridding`` too), with ``format``,
+  ``format_version``, ``availability`` and ``state_counts`` set for the
+  profile format, and ``converted_from`` = "swath".
 
 2-D swaths have no levels and raise ``ValueError``.
 
-From "time_height" (``load_time_height``):
+From "time_height" (``load_time_height``, or ``grid_time_height``: a gridded
+series keeps its ``gridding`` attribute, so ``detrend`` takes the profiles):
 
 - Each time (row) becomes a profile, in the same order; ``level`` is kept.
 - ``latitude``, ``longitude`` (the site) and ``time`` are repeated over
@@ -110,9 +114,12 @@ From "trajectory" (``load_trajectories``; radiosondes only):
   ``not_provided`` (``flight_id`` and ``source_file`` identify the ascent).
 - ``availability`` as for swaths (the trajectory's reasons, e.g.
   ``upward_wind`` ``not_measured``; uncertainties ``not_provided``);
-  attributes kept, with ``converted_from`` = "trajectory" and
+  attributes kept, with ``converted_from`` = "trajectory",
   ``conversion`` (JSON: ``dz_km``, ``height_range``, the levels and the
-  rules).
+  rules) and ``gridding`` (JSON, as the gridders write it: ``{"gridder":
+  "to_profiles", "version": 1, "settings": {"dz_km": ..., "height_range":
+  ...}, "native": {"geolocation_sha256": ..., "shape": [flights,
+  samples]}}``), so that ``detrend`` takes the profiles.
 - Not carried: ``additional_vars`` (e.g. ``AE_RF``), which the profile
   format does not define, and any uncertainty variable.
 
@@ -150,8 +157,8 @@ Proposal. AI-originated (Claude); not yet reviewed line by line.
 Usage
 -----
 >>> from atmosgw.curate.data.convert import to_profiles  # doctest: +SKIP
->>> profiles = to_profiles(load_nadir_sounders(
-...     ["2007-01-01T00:00", "2007-01-01T01:00"], "AIRS"))  # doctest: +SKIP
+>>> profiles = to_profiles(grid_nadir_sounders(load_nadir_sounders(
+...     ["2007-01-01T00:00", "2007-01-01T01:00"], "AIRS")))  # doctest: +SKIP
 
 Change log
 ----------
@@ -161,6 +168,7 @@ Change log
 2026/11/28 [Claude] review: time_height file versions, pressure uncertainty, copies
 2026/11/28 [Claude] radiosonde trajectories to profiles on a regular height grid
 2026/11/28 [Claude] docstring: aliasing stated as a limitation
+2026/12/04 [Claude] swaths must be gridded; radiosonde profiles record a gridding
 
 """
 
@@ -174,6 +182,7 @@ from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import FORMATS, WIND_NAMES
 
 _PER_PROFILE = ("granule", "granule_day", "segment", "source_row")
+_GEOLOCATION = ("latitude", "longitude", "time", "altitude")  # of a trajectory
 
 DZ_KM = 0.05  # km: default radiosonde grid spacing (50 m; see the module docstring)
 _RANGE_TOLERANCE = 1e-9  # in grid steps: a given height_range end on a multiple
@@ -206,6 +215,10 @@ def to_profiles(ds, dz_km=DZ_KM, height_range=None):
 
 def _swath_to_profiles(ds):
     """A 3-D swath as profiles."""
+    if "gridding" not in ds.attrs:
+        raise ValueError("to_profiles needs a gridded swath (with a 'gridding' "
+                         "attribute): grid the native swath with "
+                         "atmosgw.curate.grid.grid_nadir_sounders first.")
     if "level" not in ds.dims or "temperature" not in ds:
         raise ValueError("to_profiles needs a 3-D swath (with levels).")
     n_along, n_cross = ds.sizes["along_track"], ds.sizes["cross_track"]
@@ -376,6 +389,9 @@ def _time_height_to_profiles(ds):
 def _trajectory_to_profiles(ds, dz_km, height_range):
     """Radiosonde ascents (trajectory format) as profiles on one regular
     height grid: one profile per flight."""
+    # (imported here: atmosgw.curate.grid imports this package)
+    from atmosgw.curate.grid._common import gridding_attr, increasing, native_record
+
     instrument = str(ds.attrs.get("instrument", ""))
     if not instrument.lower().endswith("sondes"):
         raise ValueError(f"to_profiles can put only radiosonde ascents on a height "
@@ -386,7 +402,7 @@ def _trajectory_to_profiles(ds, dz_km, height_range):
                          "requires it).")
     dz_km, height_range = _check_grid_options(dz_km, height_range)
     alt = np.asarray(ds["altitude"].values, dtype=np.float64)
-    keep = _ascent(alt)
+    keep = increasing(alt)  # (the ascent)
     grid = _height_grid(alt, keep, dz_km, height_range)
     lower, upper, weight, inside = _interpolation_plan(alt, keep, grid)
     n_prof, n_lev = alt.shape[0], grid.size
@@ -499,6 +515,10 @@ def _trajectory_to_profiles(ds, dz_km, height_range):
             "ascent": "samples above every earlier altitude (to the highest)",
             "interpolation": "linear in height; pressure linear in log(pressure); "
                              "no extrapolation; not across a missing sample"}),
+        # (the profiles are on a regular height grid: detrend takes them)
+        "gridding": gridding_attr("to_profiles", {"dz_km": dz_km,
+                                                  "height_range": height_range},
+                                  native_record(ds, _GEOLOCATION)),
         "availability": states.format_availability(availability),
         "state_counts": states.counts_text(
             {n: result[f"{n}_flag"].values for n in data_names}),
@@ -524,17 +544,6 @@ def _check_grid_options(dz_km, height_range):
         raise ValueError(f"height_range must be (low, high) in km with low < high, "
                          f"not {height_range!r}.")
     return dz_km, (low, high)
-
-
-def _ascent(alt):
-    """[flight x sample] bool: the ascent of each flight, the samples whose
-    altitude exceeds every earlier valid altitude (a strictly increasing
-    running maximum, so ending at the highest); NaN altitudes are dropped."""
-    valid = np.isfinite(alt)
-    running = np.maximum.accumulate(np.where(valid, alt, -np.inf), axis=1)
-    earlier = np.concatenate([np.full((alt.shape[0], 1), -np.inf),
-                              running[:, :-1]], axis=1)[:, :alt.shape[1]]
-    return valid & (alt > earlier)
 
 
 def _height_grid(alt, keep, dz_km, height_range):
