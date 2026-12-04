@@ -169,12 +169,12 @@ PRELIMINARY (minimal version). AI-written (Claude), 2026-12-04; equations
 
 Usage
 -----
->>> from atmosgw.curate.analysis import analyse_waves, detrend
->>> from atmosgw.curate.parameters import wave_parameters
->>> det = detrend(gridded, fill_nan="zero", fill_ends=True)
->>> rec = analyse_waves(det, "limb_pairs")
->>> par = wave_parameters(rec, det)                       # unboosted, N = 0.02
->>> par = wave_parameters(rec, det, buoyancy_frequency=n_from_model)
+>>> from atmosgw.curate.analysis import analyse_waves, detrend  # doctest: +SKIP
+>>> from atmosgw.curate.parameters import wave_parameters  # doctest: +SKIP
+>>> det = detrend(gridded, fill_nan="zero", fill_ends=True)  # doctest: +SKIP
+>>> rec = analyse_waves(det, "limb_pairs")  # doctest: +SKIP
+>>> par = wave_parameters(rec, det)  # doctest: +SKIP
+>>> par = wave_parameters(rec, det, buoyancy_frequency=n_model)  # doctest: +SKIP
 
 Change log
 ----------
