@@ -988,6 +988,46 @@ ws = analyse_waves(d, "swath_2dp1", height_scaling=7.0)  # scale height in km
   that of the boosted voice, as MATLAB's; it differs from the unboosted voice's
   by float32 rounding (up to 5e-7 rad), the wavenumbers not at all.
 
+## Wavelengths, directions, energy and momentum flux (new and preliminary)
+
+`parameters.wave_parameters` turns the wave records into physical
+quantities. Give it the records and the detrended Dataset they came from (for
+the smooth background temperature and, where present, pressure).
+
+```python
+from atmosgw.curate.parameters import wave_parameters
+
+p = wave_parameters(w3, d)                          # unboosted amplitude, N = 0.02 s^-1
+p = wave_parameters(w3, d, amplitude="boosted")     # flux goes as amplitude squared
+p = wave_parameters(w3, d, buoyancy_frequency=n_field, density=rho_field)  # your own state
+p = wave_parameters(wm, d, options="legacy")        # MATLAB's rotation (and pair background)
+p["momentum_flux_zonal"], p["momentum_flux_meridional"], p["direction"]
+```
+
+- Added: `potential_energy` (J kg^-1, every preset); `vertical_wavelength`
+  and `horizontal_wavelength` (km); for swaths `wavenumber_zonal`,
+  `wavenumber_meridional` (and, for `swath_3d` and `swath_2dp1`,
+  `wavenumber_vertical`) and `direction` (degrees clockwise from north);
+  `momentum_flux` (mPa: absolute and a lower limit for `limb_pairs`;
+  magnitude for `swath_3d`, `swath_2dp1`) and the signed
+  `momentum_flux_zonal`, `momentum_flux_meridional`; and the
+  `background_temperature`, `background_pressure` and `background_density`
+  used. Everything in the records is kept.
+- `swath_3d` and `swath_2dp1`: upward propagation is assumed and the whole
+  wavevector flipped to m <= 0; the attribute `parameters` says so.
+  `swath_2d` has no vertical wavenumber, so its directions stay ambiguous by
+  180 degrees and it gets no flux. `limb_1d` gets energy and vertical
+  wavelength only.
+- N (0.02 s^-1), g, temperature (the detrender's `<var>_background`, never the
+  raw temperature), pressure (the data's, else from height) and density (ideal
+  gas) are placeholders, each replaceable by a number or an array; the later
+  global context will supply them. Every wave is treated on its own and as a
+  point; no observational-filter or attenuation correction is applied.
+- The default rotation takes the along- and cross-track directions at each
+  point from the geolocation. `options="legacy"` uses MATLAB's single
+  centre-line bearing, which is wrong at the swath edges at high latitude (up
+  to 40 degrees at 81 N; Q24).
+
 ## Saving
 
 ```python

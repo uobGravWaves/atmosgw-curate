@@ -39,7 +39,8 @@ src/atmosgw/curate/
     context/      global context (GC) interface             (planned)
     analysis/     detrending and smoothing (detrend, smooth);
                   Stockwell wrappers                        (planned)
-    retrieval/    parameter engine                          (planned)
+    parameters/   parameter engine: wave_parameters; background
+                  state (N, g, density) to be replaced by the GC
     sampling/     sampler and synthetic observations        (planned)
 ```
 

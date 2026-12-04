@@ -969,6 +969,49 @@ number in this paragraph is unchanged. Swath `detrend` does not use the mask
 (the perturbation is bit-identical with `mask_tropopause_kink=True`, both
 granules).
 
+## `parameters.wave_parameters` (Parameter Engine; new and preliminary)
+
+Checked 2026-12-04 (MATLAB R2024b Update 6), `options="legacy"`:
+
+- Limb, against `gwanalyse_limb.m` (`gwanalyse_limb_reference.mat`, as
+  above), the whole chain `detrend` -> `analyse_waves` -> `wave_parameters`
+  from the real inputs, with the inputs' pressure, where MATLAB's FailReason
+  is 0: HIRDLS Analysis 1 Ep (39,270 points; boosted amplitude) largest
+  relative difference 1.1e-6; HIRDLS pairs (25,615) Ep 1.3e-6, MF 4.8e-6;
+  SABER pairs (9,321) Ep 8.1e-7, MF 3.1e-6. The backgrounds of `detrend` and
+  MATLAB agree to 6e-8 relative. The clean pair background (mean of the two
+  profiles; geometric mean of their pressures) changes MF by a factor
+  0.977-1.024 (1st-99th percentile; median 0.9998 HIRDLS, 0.9993 SABER).
+- Swaths, against `gwanalyse_airs_3d.m` (rotation) and `wave_properties.m`
+  (Ep, Mz, Mm; with its ForceUp fixed) on AIRS granules 53 and 3 of
+  2007-01-01, both routes (`wave_properties_airs_reference.mat`, made by
+  `tests/matlab/make_parameters_airs_reference.m`). Records are built from
+  MATLAB's A, F1-F3 and geolocation, so the engine alone is compared. k and l
+  agree to 8.8e-7 of the field's largest value, m exactly, Ep to 5.9e-8
+  relative, Mz and Mm of 2D+1 to 5.9e-8 relative (3-D: values near zero
+  follow k and l); the same with T 250 K and P 3 hPa and with P from height
+  (`height_to_pressure` against MATLAB `h2p`: 3.9e-8).
+- The default rotation differs from MATLAB's at the swath edges (Q24): on
+  these polar granules by 8.9 degrees at the median and up to 75.5 degrees in
+  direction, by under 1 % in flux magnitude. On the middle column the two
+  agree to 2.0 and 1.2 degrees, which confirms that the cross-track index runs
+  90 degrees clockwise from the flight direction, as MATLAB assumes.
+- The native AIRS geolocation has edge scan lines that nearly coincide
+  (along-track steps of about 28 km, then 1.4-3 km, then 27 km, where the
+  median is 18 km). A plain centred bearing put the two grid directions at up
+  to 85 degrees from perpendicular there; weighting each step by its length
+  brings the largest departure to 2.1 degrees. The gridded swaths that
+  `analyse_waves` takes are regular, so this affects only inputs like these.
+- Synthetic (`tests/test_parameters.py`): hand-computed Ep and MF; the
+  upward flip; east/north recovered on rotated, southward and non-orthogonal
+  grids and at 75 N (bearing to 0.01 degree where a start-point bearing is
+  off by 0.3 degree or more); segments not bridged; `analyse_waves` output
+  end to end; replaceable inputs and the record of them; errors.
+
+Not checked: the clean pair background and the default rotation against any
+independent data; N, density and temperature from a model (the global
+context does not exist yet).
+
 ## Changes since the MATLAB comparisons
 
 Every later change meant to leave values alone was checked old against new

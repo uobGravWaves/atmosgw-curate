@@ -13,7 +13,7 @@ level by level and measures the dominant wave at every point. It is signal
 processing only: no gravity, buoyancy frequency, density, east/north rotation
 or upward-propagation sign flip. Wavenumbers are reported as measured, as
 1/wavelength in km^-1; turning them into wavelengths, directions, energy and
-momentum flux is the job of a later step.
+momentum flux is the job of ``atmosgw.curate.parameters.wave_parameters``.
 
 Inputs and outputs
 ------------------
