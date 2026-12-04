@@ -48,6 +48,40 @@ reference outputs.
   outputs bit for bit on AIRS 3-D and 2-D, IASI and CrIS (20 cases), except
   near a box edge (the grid follows the boxed native rows) and the altitude's
   attributes with native levels (`comment` instead of `source_variable`).
+- Added (preliminary): `atmosgw.curate.grid.grid_time_height(ds, time_step=,
+  max_gap=, height_scale=, height_range=, like=)`: rows sharing a time stamp
+  averaged level by level, heights kept on the lattice they lie on (detected
+  from the data; otherwise `height_scale` is required), a regular time axis
+  (default step: the most common native step), linear in time but never
+  across a gap longer than `max_gap` (default 2 steps).
+- Added (preliminary): `atmosgw.curate.grid.grid_trajectories(ds, axis=,
+  spacing=, dx=, like=)`: each flight on a regular axis, "altitude" (default
+  for radiosondes; the ascent only), "distance" along the flight (default for
+  aircraft) or "time"; default spacing the median native step; NaN outside
+  each flight, no extrapolation.
+- Breaking (draft): `detrend` requires gridded data (the `gridding`
+  attribute) and names the gridder to use otherwise; its `require_regular`
+  option is removed (and `require_regular` from the `detrending` record).
+  Values are unchanged. Radiosonde profiles from `data.to_profiles` record
+  their height grid as `gridding`, so `detrend` takes them.
+- Breaking (draft): `data.to_profiles` requires a gridded swath
+  (`grid_nadir_sounders`).
+- Changed (breaking): `analyse_waves` option values renamed: `options="matlab"`
+  is now `options="legacy"`, `scales="matlab"` is `"unpadded"` and
+  `height_scaling="matlab"` is `"piecewise"`. The old names raise a
+  ValueError. Results are unchanged.
+- Added (preliminary): three limb options of `analyse_waves`, ports of
+  `gwanalyse_limb.m`. `n_waves` (`NPeaks`): several waves per point on a new
+  last `wave` dimension, chosen by `peak_rule` ("consistent": wave 1 is the
+  single-wave result; "findpeaks": local maxima only, in the `legacy` set).
+  `taper` and `taper_length_km` (`PadandTaper`): zero levels to the limits and
+  a linear ramp added before the transform; the tapered length depends only
+  on the limits and the level spacing, so profiles of different height ranges
+  tapered to the same limits share the same voices. `full_spectrum` (`FullST`):
+  each profile's transform as `spectrum_real`, `spectrum_imag` and
+  `spectrum_wavenumber`. Checked against the MATLAB reference (FailReason
+  exact; values to single-precision rounding). Without them the output is
+  unchanged; the `analysis` record lists the new options and the taper levels.
 
 ## [0.8.0] - 2026-12-01
 - Added: `verbose=True` for `detrend` and `analyse_waves`: progress lines and the

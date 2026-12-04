@@ -702,7 +702,7 @@ from atmosgw.curate.analysis import analyse_waves, detrend
 d = detrend(ds, fill_nan="zero", fill_ends=True)     # zeros where input is missing
 w1 = analyse_waves(d, "limb_1d")                     # (profile, level)
 wp = analyse_waves(d, "limb_pairs")                  # (pair, level), adjacent profiles
-wm = analyse_waves(d, "limb_pairs", options="matlab")  # gwanalyse_limb's choices
+wm = analyse_waves(d, "limb_pairs", options="legacy")  # the earlier analysis's choices
 wp.wavenumber_link                                   # horizontal, along the pair
 ```
 
@@ -738,6 +738,22 @@ amplitude = w.amplitude_covarying.where(good)
 - The input's `detrending` attribute is passed through; `analysis` records
   the preset, every option (`boost` too), the `ndst` version and commit and the
   package version.
+- Limb only (preliminary): `n_waves=2` reports several waves per point on a
+  last `wave` dimension, wave 1 the strongest (`peak_rule`: "consistent", wave
+  1 is the single-wave result, or "findpeaks", local maxima only, the `legacy`
+  set's); `full_spectrum=True` adds each profile's whole transform as
+  `spectrum_real`, `spectrum_imag` on (profile, level, scale) with
+  `spectrum_wavenumber`. Details in `help(analyse_waves)`.
+- `taper=(bottom_km, top_km)` (with `taper_length_km`) extends each profile with
+  zero levels to those limits, the first of them a linear ramp, before the
+  transform; the outputs stay on the original levels. Use it to compare
+  instruments with different height ranges voice by voice: put them on the same
+  level spacing and give every one the same limits, covering all of them (and
+  the same `pad` and `scales`); they then share the same voices
+  (`spectrum_wavenumber`). `taper=True` means 0 to 100 km, widened to any data
+  outside, so it gives the same voices only if every instrument lies within
+  0-100 km. The values at a shared height still differ somewhat, because the
+  longer voices also see heights only one instrument covers.
 
 ### Which amplitude (limb and swath presets)
 
@@ -755,14 +771,14 @@ then reported in two ways.
   there. It is closer to the amplitude of an isolated compact wave, as the MATLAB
   analyses report it, but it is partly the envelope of the whole input (noise and
   other waves included), it depends on what else is in the array (a strong wave
-  elsewhere changes it), and it is defined for the single dominant wave only: not
-  for more than one wave per point.
+  elsewhere changes it), and it is defined for the single dominant wave only: with
+  `n_waves` above 1 it stays on (profile, level), for the largest voice.
 
 Use `amplitude_boosted` for the amplitude of an isolated wave. Use
 `amplitude_voice` for anything that decides whether a wave is present (a
 threshold, a detection, a mask): noise alone gives a boosted amplitude above the
 voice amplitude at most points (median 1.4 to 2.4 times in the tests).
-Wavenumbers and the chosen voice never depend on `boost`; in the `matlab` set the
+Wavenumbers and the chosen voice never depend on `boost`; in the `legacy` set the
 phase comes from the boosted call and differs from the unboosted one by float32
 rounding (up to 5e-7 rad); a point is also flagged where the boosted amplitude is 0
 or NaN, so flags can differ from a `boost=False` run in such degenerate cases (none
@@ -790,7 +806,7 @@ d = d.isel(level=(d.altitude >= 20) & (d.altitude <= 60))    # MATLAB's ZRange
 w3 = analyse_waves(d, "swath_3d")           # 3-D S-transform: amplitude, 3 wavenumbers, phase
 wp = analyse_waves(d, "swath_2dp1")         # 2-D per level + phase difference between levels
 w2 = analyse_waves(d, "swath_2d")           # 2-D per level only
-wm = analyse_waves(d, "swath_3d", options="matlab")    # gwanalyse_airs_3d's choices
+wm = analyse_waves(d, "swath_3d", options="legacy")    # gwanalyse_airs_3d's choices
 ws = analyse_waves(d, "swath_2dp1", height_scaling=7.0)  # scale height in km
 ```
 
@@ -804,28 +820,28 @@ ws = analyse_waves(d, "swath_2dp1", height_scaling=7.0)  # scale height in km
   `amplitude_covarying` (both from the unboosted spectra). The default takes the sign of
   `wavenumber_level` from that phase difference and reports the horizontal
   wavevector with a positive along-track component, so the vertical sign is the
-  tilt of the wave; `vertical_sign="fft"` (the `matlab` set) takes it from the
+  tilt of the wave; `vertical_sign="fft"` (the `legacy` set) takes it from the
   3-D Fourier scale, which is always positive, and keeps that scale's horizontal
   signs. In `swath_3d` the vertical wavenumber is positive by construction.
 - `height_scaling` (`swath_3d` and `swath_2dp1`; off by default) multiplies the
   input by `exp(-(z - z_ref) / (2 H))` before the transform and divides the
-  amplitudes by it afterwards: give a scale height in km, `"matlab"` (the one
-  of `gwanalyse_airs_3d`, 7.29 km at its reference of 42 km) or one weight per
-  level. The output says whether amplitudes were scaled back
-  (`amplitude_scaled_back`). The `matlab` set scales on `swath_3d` only, as
-  `gwanalyse_airs_3d` does. PRELIMINARY.
+  amplitudes by it afterwards: give a scale height in km, `"piecewise"` (a
+  piecewise scale height from standard-atmosphere pressure levels, 7.29 km at
+  the reference of 42 km) or one weight per level. The output says whether
+  amplitudes were scaled back (`amplitude_scaled_back`). The `legacy` set
+  scales on `swath_3d` only. PRELIMINARY.
 - The spacing must be regular along every dimension the preset transforms or
   links across (checked as for `detrend`: 1 %), the levels ascending; otherwise
   a ValueError. NaN and `filled` values count as zero and get flag 8; nothing is
   regridded or filled. Short segments (under `min_segment_rows`, 4) are NaN with
   flag 32. Flags and options are as for the limb presets.
-- `options="matlab"` reproduces `gwanalyse_airs_3d`'s choices (ndst's guided
+- `options="legacy"` reproduces `gwanalyse_airs_3d`'s choices (ndst's guided
   scales, boosting, height scaling on the 3-D route, the MATLAB vertical sign
   and top level), but not its numbers exactly: `ndst` corrects the Hilbert mask
   of `nph_ndst`, so 1 to 10 % of the points choose another voice (see
   `docs/validation.md`). MATLAB's boosted amplitude `A` is `amplitude_boosted`
   (boosting is on by default here too); `amplitude_voice` is the same voice
-  unboosted. In the `matlab` set the phase (`swath_3d`, `swath_2d`, `limb_1d`) is
+  unboosted. In the `legacy` set the phase (`swath_3d`, `swath_2d`, `limb_1d`) is
   that of the boosted voice, as MATLAB's; it differs from the unboosted voice's
   by float32 rounding (up to 5e-7 rad), the wavenumbers not at all.
 

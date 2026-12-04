@@ -95,7 +95,7 @@ def test_plane_wave_exact_wavenumber_and_amplitude():
     assert w["amplitude_boosted"].attrs["amplitude_kind"] == "boosted"  # boost is on
     a = w["amplitude_boosted"].values[0, MID] / 2.0
     assert RETAIN_BOOSTED[0] < a.min() and a.max() < RETAIN_BOOSTED[1]
-    wm = analyse_waves(ds, "limb_1d", options="matlab")
+    wm = analyse_waves(ds, "limb_1d", options="legacy")
     a = wm["amplitude_voice"].values[0, MID] / 2.0  # unboosted in every set
     assert RETAIN[0] < a.min() and a.max() < RETAIN[1]
     a = wm["amplitude_boosted"].values[0, MID] / 2.0
@@ -127,7 +127,7 @@ def test_localised_packet():
 
 
 @pytest.mark.parametrize("sign", [1, -1])
-@pytest.mark.parametrize("options", ["default", "matlab"])
+@pytest.mark.parametrize("options", ["default", "legacy"])
 def test_pair_horizontal_wavenumber_and_sign(sign, options):
     """Phase advancing by 0.8 rad from each profile to the next, 1 degree of
     latitude apart: k_link = +-0.8 / (2 pi separation), positive when the
@@ -232,11 +232,11 @@ def test_small_phase_difference_is_flagged_not_nan():
 
 def test_options_attributes_and_errors():
     ds = make(waves([0.3, 1.1]))
-    w = analyse_waves(ds, "limb_pairs", options="matlab", c=0.5)
+    w = analyse_waves(ds, "limb_pairs", options="legacy", c=0.5)
     info = json.loads(w.attrs["analysis"])
-    assert info["preset"] == "limb_pairs" and info["option_set"] == "matlab"
+    assert info["preset"] == "limb_pairs" and info["option_set"] == "legacy"
     assert info["options"]["c"] == 0.5 and info["options"]["drop_first_scale"]
-    assert info["options"]["scales"] == "matlab"
+    assert info["options"]["scales"] == "unpadded"
     assert info["ndst_version"] and info["atmosgw_curate_version"]
     assert info["waves_per_point"] == 1
     assert json.loads(w.attrs["detrending"]) == {"variable": "temperature"}
@@ -252,8 +252,11 @@ def test_options_attributes_and_errors():
         analyse_waves(ds, "swath_3d")  # a profile Dataset is not a swath
     with pytest.raises(ValueError, match="unknown option"):
         analyse_waves(ds, "limb_1d", nonsense=1)
-    with pytest.raises(ValueError, match="options"):
-        analyse_waves(ds, "limb_1d", options="other")
+    for old in ("other", "matlab"):  # ("matlab": the name before 'legacy')
+        with pytest.raises(ValueError, match="options"):
+            analyse_waves(ds, "limb_1d", options=old)
+    with pytest.raises(ValueError, match="scales"):
+        analyse_waves(ds, "limb_1d", scales="matlab")  # now "unpadded"
     with pytest.raises(ValueError, match="detrend"):
         analyse_waves(ds.drop_vars("temperature_perturbation"), "limb_1d")
 
@@ -264,6 +267,206 @@ def test_input_unchanged_and_one_profile():
     w = analyse_waves(ds, "limb_pairs")
     assert w.sizes["pair"] == 0
     xr.testing.assert_identical(ds, before)
+
+
+# ------------------------------------------- several waves, taper, full spectrum
+#
+# Two plane waves on exact scales 8 (2 K) and 20 (1 K) of the padded profile:
+# each wave's wavenumber is its scale's frequency to float32 rounding where both
+# are present (RTOL_EXACT); amplitudes within TWO_WAVE_RETAIN of the true ones
+# (observed 0.956-1.003 at MID, measured 2026-12-04: the other wave's window
+# leaks into each voice); phase differences of the pair to TWO_WAVE_PHASE_ATOL
+# (observed up to 6.2e-3 rad for the 2 K wave, 2.0e-3 for the 1 K one: the
+# leakage again, larger than for one wave). Taper: Z 15-65 km every 0.5 km
+# with the default limits 0-100 km gives 30 levels below, 70 above and a ramp of
+# round(5 / 0.5) = 10, made odd, 11 levels.
+K_8, K_20 = 8 / ((N_LEV + 40) * DZ), 20 / ((N_LEV + 40) * DZ)
+TWO_WAVE_RETAIN = (0.94, 1.02)
+TWO_WAVE_PHASE_ATOL = 1e-2
+
+
+def two_waves(dphi_8=0.0, dphi_20=0.0, n_prof=1):
+    p = np.arange(n_prof)[:, None]
+    return (2 * np.cos(2 * np.pi * K_8 * Z + p * dphi_8)
+            + np.cos(2 * np.pi * K_20 * Z + p * dphi_20))
+
+
+def test_findpeaks_follows_matlab():
+    fp = waves_module._findpeaks
+    assert fp(np.array([1.0, 3, 2, 5, 4])).tolist() == [1, 3]
+    assert fp(np.array([5.0, 1, 2, 1, 5])).tolist() == [2]  # never an end point
+    assert fp(np.array([1.0, 3, 3, 2])).tolist() == [1]  # a flat peak: its first point
+    assert fp(np.array([np.nan, 3, 1, 4, 2])).tolist() == [3]  # not next to a NaN
+    assert fp(np.array([1.0, 2, 2, 3])).tolist() == []  # a shelf is not a peak
+    size = np.array([[9.0, 1], [1, 2], [4, 3], [1, 2], [6, 1]])  # [scale x level]
+    assert waves_module._choose_peaks(size, 1, "findpeaks").tolist() == [[0, 2]]
+    assert waves_module._choose_peaks(size, 3, "consistent").tolist() == [
+        [0, 2], [2, -1], [-1, -1]]
+    assert waves_module._choose_peaks(size, 3, "findpeaks").tolist() == [
+        [2, 2], [-1, -1], [-1, -1]]
+
+
+@pytest.mark.parametrize("options", ["default", "legacy"])
+def test_two_waves_are_both_found(options):
+    w = analyse_waves(make(two_waves()), "limb_1d", n_waves=2, options=options)
+    assert w["wavenumber_level"].dims == ("profile", "level", "wave")
+    assert w["wave"].values.tolist() == [1, 2]
+    k = w["wavenumber_level"].values[0, MID]
+    assert np.allclose(k[:, 0], K_8, rtol=RTOL_EXACT, atol=0)
+    assert np.allclose(k[:, 1], K_20, rtol=RTOL_EXACT, atol=0)
+    a = w["amplitude_voice"].values[0, MID] / np.array([2.0, 1.0])
+    assert TWO_WAVE_RETAIN[0] < a.min() and a.max() < TWO_WAVE_RETAIN[1]
+    assert w["amplitude_boosted"].dims == PL  # the dominant voice only
+    assert json.loads(w.attrs["analysis"])["waves_per_point"] == 2
+    # pairs: each wave's own phase difference
+    p = analyse_waves(make(two_waves(0.8, -0.5, n_prof=2)), "limb_pairs", n_waves=2,
+                      options=options)
+    dphi = p["phase_difference"].values[0, MID]
+    assert np.allclose(dphi[:, 0], 0.8, atol=TWO_WAVE_PHASE_ATOL)
+    assert np.allclose(dphi[:, 1], -0.5, atol=TWO_WAVE_PHASE_ATOL)
+    assert p["separation"].dims == ("pair", "level")  # geometry has no wave dimension
+
+
+def test_first_wave_of_the_clean_set_is_the_single_wave_result():
+    rng = np.random.default_rng(3)
+    ds = make(two_waves(0.8, -0.5, n_prof=4) + rng.normal(0, 0.7, (4, N_LEV)))
+    for preset in ("limb_1d", "limb_pairs"):
+        one = analyse_waves(ds, preset)
+        three = analyse_waves(ds, preset, n_waves=3)
+        for name in one.data_vars:
+            if "wave" in three[name].dims:
+                assert np.array_equal(three[name].isel(wave=0).values,
+                                      one[name].values, equal_nan=True), name
+            else:
+                assert np.array_equal(three[name].values, one[name].values,
+                                      equal_nan=True), name
+
+
+def test_missing_waves_are_nan_and_flagged():
+    w = analyse_waves(make(waves([0.3])), "limb_1d", n_waves=40)
+    amp = w["amplitude_voice"].values
+    missing = np.isnan(amp)
+    assert missing.any() and np.isfinite(amp[..., 0]).all()
+    assert ((w["wave_flag"].values[missing] & 16) > 0).all()
+    assert np.isnan(w["wavenumber_level"].values[missing]).all()
+    assert np.isnan(w["phase"].values[missing]).all()
+
+
+def test_taper_levels_and_wave():
+    ds = make(waves([0.3]))
+    w = analyse_waves(ds, "limb_1d", taper=True)
+    info = json.loads(w.attrs["analysis"])
+    assert info["taper_levels_below_above_ramp"] == [30, 70, 11]
+    assert w.sizes["level"] == N_LEV
+    k = w["wavenumber_level"].values[0, MID]  # scales of the tapered length
+    assert np.all(np.abs(k - 1 / LZ) < 1 / ((N_LEV + 100 + 40) * DZ))
+    assert info["scales_used"][-1] == (N_LEV + 100 + 40) // 2
+    limited = json.loads(analyse_waves(ds, "limb_1d", taper=(10, 80),
+                                       taper_length_km=2).attrs["analysis"])
+    assert limited["taper_levels_below_above_ramp"] == [10, 30, 5]
+    inside = json.loads(analyse_waves(ds, "limb_1d", taper=(20, 100)).attrs["analysis"])
+    assert inside["taper_levels_below_above_ramp"] == [0, 70, 11]  # 20 km: widened
+    assert json.loads(analyse_waves(ds, "limb_1d").attrs["analysis"])[
+        "taper_levels_below_above_ramp"] is None
+
+
+@pytest.mark.parametrize("dz, range_a, range_b", [
+    (0.5, (15, 60), (20, 100)), (0.1, (18, 60), (15, 80)), (0.3, (18, 60), (15, 80)),
+    (0.5, (15.25, 60.25), (20, 100))])  # (the last off the limits' lattice)
+def test_taper_to_the_same_limits_gives_the_same_voices(dz, range_a, range_b):
+    """Two height ranges of one wave, tapered to the same limits: the same voices
+    (spectrum_wavenumber) in both option sets."""
+    def run(z0, z1, taper, **options):
+        z = z0 + dz * np.arange(round((z1 - z0) / dz) + 1)
+        pert = 2 * np.cos(2 * np.pi * z / 6.0)[None]
+        return analyse_waves(make(pert, altitude=z[None].copy()), "limb_1d",
+                             taper=taper, full_spectrum=True, **options)
+    for options in ({}, {"options": "legacy"}):
+        a = run(*range_a, (0, 120), **options)["spectrum_wavenumber"].values
+        b = run(*range_b, (0, 120), **options)["spectrum_wavenumber"].values
+        assert np.array_equal(a, b)
+    # the default limits widen to data above 100 km, so the voices then differ
+    a = run(15, 60, True)["spectrum_wavenumber"].values
+    b = run(20, 110, True)["spectrum_wavenumber"].values
+    assert a.size != b.size
+
+
+def test_taper_ramp_counts_towards_valid_levels_in_the_legacy_set_only():
+    pert = np.zeros((1, N_LEV))
+    pert[0, -3:] = 1.0  # three valid levels at the top edge
+    ds = make(pert)
+    clean = analyse_waves(ds, "limb_1d", taper=True)
+    legacy = analyse_waves(ds, "limb_1d", taper=True, options="legacy")
+    assert ((clean["wave_flag"].values & 32) > 0).all()  # not analysed
+    assert ((legacy["wave_flag"].values & 32) == 0).all()  # the ramp levels count
+
+
+def test_full_spectrum():
+    ds = make(waves([0.3, 1.1]))
+    w = analyse_waves(ds, "limb_1d", full_spectrum=True)
+    re, im = w["spectrum_real"], w["spectrum_imag"]
+    assert re.dims == ("profile", "level", "scale") and re.dtype == np.float32
+    assert w["spectrum_wavenumber"].dims == ("scale",)
+    spectrum = re.values + 1j * im.values
+    peak = np.abs(spectrum[:, MID]).argmax(axis=2)
+    assert np.allclose(w["spectrum_wavenumber"].values[peak],
+                       w["wavenumber_level"].values[:, MID], rtol=RTOL_EXACT, atol=0)
+    chosen = np.take_along_axis(spectrum[:, MID], peak[..., None], axis=2)[..., 0]
+    assert np.allclose(np.abs(chosen), w["amplitude_voice"].values[:, MID], rtol=1e-6)
+    assert np.allclose(np.angle(chosen), w["phase"].values[:, MID], atol=1e-6)
+    # pairs: per profile; a profile that is not analysed is NaN
+    pert = waves([0.3, 1.1, 1.9])
+    pert[1] = 0.0
+    p = analyse_waves(make(pert), "limb_pairs", full_spectrum=True)
+    assert p["spectrum_real"].sizes["profile"] == 3 and p.sizes["pair"] == 2
+    assert np.isnan(p["spectrum_real"].values[1]).all()
+    assert np.isnan(p["spectrum_imag"].values[1]).all()
+    assert np.isfinite(p["spectrum_real"].values[[0, 2]]).all()
+    assert "spectrum_real" not in analyse_waves(ds, "limb_1d")
+    # wavelength limits: ndst keeps fewer scales, and only those are returned
+    limited = analyse_waves(ds, "limb_1d", full_spectrum=True, min_wavelength_km=4,
+                            max_wavelength_km=20)
+    k = limited["spectrum_wavenumber"].values
+    assert 0 < k.size < w.sizes["scale"]
+    assert (k >= 1 / 20 - 1e-12).all() and (k <= 1 / 4 + 1e-12).all()
+    assert limited["spectrum_real"].shape[2] == k.size
+
+
+def test_full_spectrum_record_saves_to_netcdf(tmp_path):
+    w = analyse_waves(make(waves([0.3, 1.1])), "limb_pairs", full_spectrum=True,
+                      n_waves=2)
+    file = tmp_path / "w.nc"
+    w.to_netcdf(file, engine="netcdf4")
+    back = xr.load_dataset(file, engine="netcdf4")
+    assert np.array_equal(back["spectrum_imag"].values, w["spectrum_imag"].values,
+                          equal_nan=True)
+
+
+def test_wave_taper_and_spectrum_options_and_errors():
+    ds = make(waves([0.3, 1.1]))
+    info = json.loads(analyse_waves(ds, "limb_1d", options="legacy",
+                                    n_waves=2).attrs["analysis"])["options"]
+    assert info["peak_rule"] == "findpeaks" and info["drop_first_scale"]
+    info = json.loads(analyse_waves(ds, "limb_1d", options="legacy").attrs[
+        "analysis"])["options"]
+    assert not info["drop_first_scale"]  # MATLAB drops it only with NPeaks above 1
+    info = json.loads(analyse_waves(ds, "limb_1d", n_waves=2).attrs["analysis"])
+    assert info["options"]["peak_rule"] == "consistent"
+    for bad in (0, 1.5, True):
+        with pytest.raises(ValueError, match="n_waves"):
+            analyse_waves(ds, "limb_1d", n_waves=bad)
+    with pytest.raises(ValueError, match="peak_rule"):
+        analyse_waves(ds, "limb_1d", peak_rule="other")
+    for bad in ((50, 40), (10,), "yes"):
+        with pytest.raises(ValueError, match="taper"):
+            analyse_waves(ds, "limb_1d", taper=bad)
+    with pytest.raises(ValueError, match="taper_length_km"):
+        analyse_waves(ds, "limb_1d", taper=True, taper_length_km=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN altitudes)
+        with pytest.raises(ValueError, match="finite altitudes"):
+            analyse_waves(ds.assign(altitude=ds["altitude"] * np.nan), "limb_1d",
+                          taper=True)
 
 
 # ------------------------------------------------------------------ swaths
@@ -277,7 +480,7 @@ def test_input_unchanged_and_one_profile():
 #   rounding (RTOL_EXACT) and amplitude to 1e-3 (observed 2.0000-2.0001 for 2):
 #   AMP_ATOL = 1e-3 of the amplitude.
 # - the boosted amplitude of a plane wave is 1 +- 2e-7 times the amplitude in the
-#   clean set; in the matlab set (height scaling on the 3-D route, which turns a
+#   clean set; in the legacy set (height scaling on the 3-D route, which turns a
 #   constant wave into a decaying one) neither amplitude is exact: only bounds,
 #   VOICE_3D_SCALED (observed 0.86-1.56 over both tilts) and BOOSTED_3D (0.65-1.72,
 #   as MATLAB).
@@ -345,7 +548,7 @@ def inside(w, name):
     return w[name].values[INTERIOR].astype(float)
 
 
-@pytest.mark.parametrize("options", ["default", "matlab"])
+@pytest.mark.parametrize("options", ["default", "legacy"])
 @pytest.mark.parametrize("tilt", [1, -1])
 def test_swath_3d_plane_wave_signs_and_amplitude(tilt, options):
     """cos(ka a + kc c + tilt kz z): ndst keeps the member with a positive
@@ -363,7 +566,7 @@ def test_swath_3d_plane_wave_signs_and_amplitude(tilt, options):
     if options == "default":
         assert np.allclose(amp, 1.0, atol=AMP_ATOL)
         assert np.allclose(boosted, 1.0, atol=AMP_ATOL)  # (observed 1 +- 2e-7)
-    else:  # the height scaling of the matlab set makes the plane wave a decaying one
+    else:  # the height scaling of the legacy set makes the plane wave a decaying one
         assert VOICE_3D_SCALED[0] < amp.min() and amp.max() < VOICE_3D_SCALED[1]
         assert BOOSTED_3D[0] < boosted.min() and boosted.max() < BOOSTED_3D[1]
     assert w["amplitude_voice"].attrs["amplitude_kind"] == "voice"
@@ -415,7 +618,7 @@ def test_swath_2dp1_fft_sign_follows_the_fourier_scale(tilt):
         assert np.allclose(inside(w, name), want, rtol=RTOL_EXACT, atol=0), name
     assert np.allclose(inside(w, "phase_difference"),
                        tilt * 2 * np.pi * KZ * 2 * DZS, atol=1e-5)
-    wm = analyse_waves(ds, "swath_2dp1", options="matlab", n_scales=50)
+    wm = analyse_waves(ds, "swath_2dp1", options="legacy", n_scales=50)
     assert np.array_equal(wm["wavenumber_level"].values[INTERIOR],
                           w["wavenumber_level"].values[INTERIOR])
     assert json.loads(wm.attrs["analysis"])["options"]["vertical_sign"] == "fft"
@@ -468,7 +671,7 @@ def test_localised_packet_swath_3d():
     assert abs(w["wavenumber_cross_track"].values[peak] - KC) <= 2 / (NC * DXC)
 
 
-@pytest.mark.parametrize("options", ["default", "matlab"])
+@pytest.mark.parametrize("options", ["default", "legacy"])
 @pytest.mark.parametrize("preset", SWATH_PRESETS)
 def test_segments_are_analysed_separately(preset, options):
     """Two segments in one Dataset give exactly what each gives alone."""
@@ -611,14 +814,14 @@ def test_height_scaling_options(preset):
             assert np.allclose(got, want, rtol=2e-3), name
     # wavenumbers do not depend on the scaling
     assert np.allclose(inside(on, "wavenumber_level"), inside(off, "wavenumber_level"))
-    # an array of weights = the same factors; "matlab" = its scale height
+    # an array of weights = the same factors; "piecewise" = its scale height
     weights = np.exp(-(ALT - 20.0) / (2 * scale_height))
     arr = analyse_waves(ds, preset, n_scales=50, height_scaling=weights)
     assert np.array_equal(arr["amplitude_voice"].values, on["amplitude_voice"].values)
     info = json.loads(arr.attrs["analysis"])
     assert info["height_scaling"]["mode"] == "weights" and info["amplitude_scaled_back"]
     h42 = 15 / np.log(8.6802 / 1.1091)  # H at 42 km, gwanalyse_airs_3d.m scale_height
-    m = analyse_waves(ds, preset, n_scales=50, height_scaling="matlab")
+    m = analyse_waves(ds, preset, n_scales=50, height_scaling="piecewise")
     g = analyse_waves(ds, preset, n_scales=50, height_scaling=h42)
     assert np.allclose(m["amplitude_voice"].values, g["amplitude_voice"].values,
                        rtol=1e-6)
@@ -626,7 +829,7 @@ def test_height_scaling_options(preset):
         pytest.approx(h42, rel=1e-12)
 
 
-def test_height_scaling_errors_and_matlab_defaults():
+def test_height_scaling_errors_and_legacy_defaults():
     ds = make_swath(plane(1))
     with pytest.raises(ValueError, match="swath_3d and swath_2dp1"):
         analyse_waves(ds, "swath_2d", height_scaling=7.0)
@@ -634,10 +837,13 @@ def test_height_scaling_errors_and_matlab_defaults():
         analyse_waves(ds, "swath_3d", height_scaling=np.ones(NL - 1))
     with pytest.raises(ValueError, match="positive"):
         analyse_waves(ds, "swath_3d", height_scaling=-3.0)
-    with pytest.raises(ValueError, match="height_scaling"):
-        analyse_waves(ds, "swath_3d", height_scaling="other")
+    for old in ("other", "matlab"):  # ("matlab": the name before 'piecewise')
+        with pytest.raises(ValueError, match="height_scaling"):
+            analyse_waves(ds, "swath_3d", height_scaling=old)
+    with pytest.raises(ValueError, match="options"):
+        analyse_waves(ds, "swath_3d", options="matlab")  # now "legacy"
     # gwanalyse_airs_3d.m scales on the 3-D route only
-    kinds = {p: json.loads(analyse_waves(ds, p, options="matlab", n_scales=20)
+    kinds = {p: json.loads(analyse_waves(ds, p, options="legacy", n_scales=20)
                            .attrs["analysis"])["height_scaling"]["mode"]
              for p in SWATH_PRESETS}
     assert kinds == {"swath_3d": "scale_height", "swath_2dp1": "off", "swath_2d": "off"}
@@ -646,10 +852,10 @@ def test_height_scaling_errors_and_matlab_defaults():
     assert not clean["amplitude_scaled_back"]
 
 
-def test_matlab_set_copies_the_top_level_clean_does_not():
+def test_legacy_set_copies_the_top_level_clean_does_not():
     rng = np.random.default_rng(5)
     ds = make_swath(rng.normal(0, 1, (NA, NC, NL)))
-    m = analyse_waves(ds, "swath_2dp1", options="matlab", n_scales=60)
+    m = analyse_waves(ds, "swath_2dp1", options="legacy", n_scales=60)
     c = analyse_waves(ds, "swath_2dp1", n_scales=60)
     for name in ("amplitude_voice", "wavenumber_level", "wavenumber_cross_track",
                  "amplitude_covarying"):
@@ -682,9 +888,9 @@ def test_wavelength_limits_c_and_scales_options():
 
 def test_swath_options_attributes_and_errors():
     ds = make_swath(plane(1))
-    w = analyse_waves(ds, "swath_2dp1", options="matlab", n_scales=30, c=0.5)
+    w = analyse_waves(ds, "swath_2dp1", options="legacy", n_scales=30, c=0.5)
     info = json.loads(w.attrs["analysis"])
-    assert info["preset"] == "swath_2dp1" and info["option_set"] == "matlab"
+    assert info["preset"] == "swath_2dp1" and info["option_set"] == "legacy"
     assert info["options"]["boost"] and info["options"]["copy_top_level"]
     assert info["options"]["c"] == 0.5 and info["waves_per_point"] == 1
     assert info["spacing_km"] == pytest.approx([DXA, DXC, DZS])
@@ -742,7 +948,7 @@ def test_swath_signs_of_all_eight_plane_waves(sk, sl, sm):
     wp = analyse_waves(ds, "swath_2dp1", n_scales=50)  # clean: measured signs
     assert is_triple_or_negative(wp, sk, sl, sm)
     assert (inside(wp, "wavenumber_along_track") > 0).all()
-    wm = analyse_waves(ds, "swath_2dp1", options="matlab", n_scales=50)
+    wm = analyse_waves(ds, "swath_2dp1", options="legacy", n_scales=50)
     assert is_triple_or_negative(wm, sk, sl, sm)
     assert (inside(wm, "wavenumber_level") > 0).all()
     if sm == 1:  # the 2-D voice has no vertical sign: test each (sk, sl) once
@@ -777,7 +983,7 @@ def test_top_level_copy_with_height_scaling_keeps_the_scaling_of_its_source():
 
 def test_amplitude_kind_is_boosted_for_amplitude_boosted_only():
     ds = make_swath(plane(1))
-    for options in ("default", "matlab"):
+    for options in ("default", "legacy"):
         w = analyse_waves(ds, "swath_2dp1", options=options, n_scales=30)
         assert w["amplitude_boosted"].attrs["amplitude_kind"] == "boosted"
         for name in ("amplitude_voice", "amplitude_voice_a", "amplitude_voice_b",
@@ -805,7 +1011,7 @@ def test_every_nan_amplitude_is_flagged_with_boosting_and_a_zero_level(preset):
 
 def test_zero_phase_difference_becomes_nan_only_with_zero_phase_nan(monkeypatch):
     """nph_2dst_plus1.m line 341: a phase difference of exactly 0 becomes NaN,
-    and so does the vertical wavenumber (matlab set); the clean default keeps 0.
+    and so does the vertical wavenumber (legacy set); the clean default keeps 0.
     The transform of identical levels is not exactly in phase through ndst
     (rounding of the complex products leaves about 1e-8 rad), so the transform is
     replaced here by its modulus (real spectra): the phase difference is then
@@ -829,7 +1035,7 @@ def test_zero_phase_difference_becomes_nan_only_with_zero_phase_nan(monkeypatch)
     assert np.isfinite(inside(nan, "wavenumber_along_track")).all()  # kept, as MATLAB
     assert (nan["wave_flag"].values[:, :, :] & 16).all()  # every NaN point is flagged
     assert json.loads(nan.attrs["analysis"])["options"]["zero_phase_nan"] is True
-    m = analyse_waves(ds, "swath_2dp1", options="matlab", n_scales=50)
+    m = analyse_waves(ds, "swath_2dp1", options="legacy", n_scales=50)
     assert json.loads(m.attrs["analysis"])["options"]["zero_phase_nan"] is True
     assert np.isnan(inside(m, "wavenumber_level")).all()
     # the helper alone: exact zeros only
@@ -858,7 +1064,7 @@ def test_zero_phase_difference_becomes_nan_only_with_zero_phase_nan(monkeypatch)
 #   and swath_2dp1: the second wave changes the Fourier scales chosen, and with them
 #   the voice itself; not used.)
 # - boost off vs on: wavenumbers, flags and amplitude_voice bit for bit in the
-#   clean set; in the matlab set the phase is that of the boosted voice, within
+#   clean set; in the legacy set the phase is that of the boosted voice, within
 #   PHASE_BOOST_ATOL (observed 4.8e-7 rad, float32 rounding).
 
 PACKET_VOICE_MAX = 0.7
@@ -987,12 +1193,12 @@ def test_boosted_amplitude_depends_on_the_rest_of_the_array_the_voice_does_not()
     assert np.median(change("amplitude_boosted")) > SURROUND_SWATH_BOOSTED  # (0.045)
 
 
-@pytest.mark.parametrize("options", ["default", "matlab"])
+@pytest.mark.parametrize("options", ["default", "legacy"])
 @pytest.mark.parametrize("preset", BOOST_PRESETS)
 def test_boost_off_removes_boosted_amplitude_and_changes_nothing_else(preset, options):
     """boost=False: no amplitude_boosted or boost_factor; the voice, its wavenumbers,
     flags and amplitude_voice are those of the boosted run (amplitude_voice and the
-    wavenumbers bit for bit; the phase of the matlab set is the boosted voice's, so
+    wavenumbers bit for bit; the phase of the legacy set is the boosted voice's, so
     within PHASE_BOOST_ATOL)."""
     rng = np.random.default_rng(7)
     shape = (4, N_LEV) if preset in LIMB else (NA, NC, NL)
@@ -1010,7 +1216,7 @@ def test_boost_off_removes_boosted_amplitude_and_changes_nothing_else(preset, op
     assert json.loads(on.attrs["analysis"])["boost"] is True
     assert json.loads(off.attrs["analysis"])["boost"] is False
     for name in VARIABLES[preset]:
-        if name.startswith("phase") and options == "matlab":
+        if name.startswith("phase") and options == "legacy":
             assert np.allclose(on[name].values, off[name].values, rtol=0,
                                atol=PHASE_BOOST_ATOL, equal_nan=True), name
         else:
@@ -1051,7 +1257,7 @@ def test_limb_pairs_has_no_boosted_amplitude_whatever_boost_is():
     rng = np.random.default_rng(7)
     pert = waves([0.3, 1.1, 1.9, 2.7]) + rng.normal(0, 0.5, (4, N_LEV))
     pert[:, 5:8] = 0.0
-    for options in ("default", "matlab"):
+    for options in ("default", "legacy"):
         runs = [run("limb_pairs", pert, options=options, **kw)
                 for kw in ({}, {"boost": True}, {"boost": False})]
         names = set(runs[0].data_vars)
