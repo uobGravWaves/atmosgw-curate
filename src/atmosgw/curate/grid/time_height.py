@@ -1,13 +1,13 @@
 """
-Grid time-height series: repeated times merged, a regular time axis
-(preliminary).
+Grid time-height series: rows averaged in regular time bins (preliminary).
 
 ``load_time_height`` returns every row as measured: times can repeat (ALOMAR:
-rows with the same time stamp and different values) and are not evenly
-spaced, and the heights are the union of the sessions'. ``grid_time_height``
-puts such a native Dataset on a regular time axis and regular heights, so
-that it can be analysed by ``detrend``. A model sampled at the observations'
-times and heights is gridded with exactly the observations' settings through
+rows with the same time stamp and different values), come in close pairs
+(ALOMAR: two rows 0.5-25 s apart every 5 minutes) and are not evenly spaced,
+and the heights are the union of the sessions'. ``grid_time_height`` puts
+such a native Dataset on a regular time axis and regular heights, so that it
+can be analysed by ``detrend``. A model sampled at the observations' times
+and heights is gridded with exactly the observations' settings through
 ``like=`` (``docs/design/gridding.md`` section 7.3). First version: the
 defaults and rules below are preliminary.
 
@@ -22,12 +22,16 @@ format, and gridded ones, are refused.
 Options (type, default; None, the default of each, gives the value in
 brackets):
 
-- ``time_step`` (seconds, or ``numpy.timedelta64``; [the most common step
-  between successive distinct native times; the smallest of equally common
-  steps]): the step of the time axis.
-- ``max_gap`` (seconds, or ``numpy.timedelta64``; [2 * time_step]): no value
-  is interpolated between two native times further apart than this, so
-  separate sessions are not bridged.
+- ``time_step`` (seconds, or ``numpy.timedelta64``; [from the data, below]):
+  the step of the time axis, and the width of each bin. Default: the most
+  common step between successive acquisitions (ties: the smallest), an
+  acquisition being a run of rows each less than a tenth of the upper
+  quartile (75th percentile) of the steps between distinct native times
+  after the one before, timed by its first row. So ALOMAR's pairs count as
+  one acquisition (default 300 s), and data without such close rows keep
+  their own most common step. (The upper quartile, not the median: in a
+  series of pairs half the steps are within pairs, so the median can be one
+  of those.)
 - ``height_scale`` (array, km, [the native heights]): heights to interpolate
   each row to. Without it the native heights are kept, if they lie on one
   regular lattice (every height within ``LATTICE_TOLERANCE`` of a step of
@@ -45,9 +49,9 @@ brackets):
 **Output**: an ``xarray.Dataset`` in the time_height format, dimensions
 ``time`` (the regular axis) and ``level``:
 
-- ``time``: from the first native time, every ``time_step``, to the last
-  native time (to 1e-9 of a step), ``datetime64[us]``; with fewer than two
-  distinct native times, those times;
+- ``time``: the bin centres, from the first native time every ``time_step``
+  to the bin of the last native time, ``datetime64[us]``; with fewer than
+  two distinct native times, those times;
 - ``altitude``: the native heights (with any lattice levels they lack), or
   ``height_scale``, clipped to ``height_range``; km;
 - every (time, level) variable of the input (data variables, their
@@ -59,38 +63,39 @@ brackets):
   several native rows. Those of the format are listed in ``availability`` as
   ``not_provided``.
 
-Data states: each grid value has every state of the native values that carry
-weight in it (with repeated times merged: of the rows with a value; where
-none has one, of every row). Points removed as bad by the loader are NaN, so
-a grid value interpolated from one is NaN, with its state. Every other NaN
-is ``missing`` between a row's first and last value along ``level``,
-``no_observation`` outside (so a whole row in a gap is ``no_observation``).
+Data states: each grid value has every state of the native values averaged
+into it (where none has a value, of every row in its bin); with
+``height_scale``, of the values that carry weight in the height
+interpolation. Points removed as bad by the loader are NaN, so they add
+their state but no value. Every other NaN is ``missing`` between a row's
+first and last value along ``level``, ``no_observation`` outside (so an
+empty bin is a row of ``no_observation``).
 
 Attributes: those of the input (``options`` stays the loader's call), with
 ``availability`` updated as above, ``state_counts`` recounted, and
 ``gridding`` (JSON): ``{"gridder": "grid_time_height", "version": 1,
-"settings": {"time_step": <s>, "max_gap": <s>, "height_scale": [...] or
-null (native heights kept), "height_range": [...] or null}, "native":
-{"geolocation_sha256": ..., "shape": [times, levels]}}``. The hash is of the
-native time (integer microseconds), altitude, latitude and longitude.
+"settings": {"time_step": <s>, "height_scale": [...] or null (native heights
+kept), "height_range": [...] or null}, "native": {"geolocation_sha256": ...,
+"shape": [times, levels]}}``. The hash is of the native time (integer
+microseconds), altitude, latitude and longitude.
 
 Science
 -------
-1. Repeated times (ALOMAR: about 29 % of rows; why is not stated in the
-   files, UNVERIFIED): the rows sharing a time stamp are averaged level by
-   level, NaN ignored (a level with one value keeps it exactly).
-   Uncertainties are averaged the same way, which assumes the errors of the
-   rows are fully correlated (they are not combined as independent errors:
-   what kind of uncertainty the files hold is not stated, UNVERIFIED).
+1. Time: grid time t is the average, level by level (NaN ignored; a level
+   with one value keeps it exactly), of every native row whose time lies in
+   [t - time_step / 2, t + time_step / 2) (half-open: a row exactly half a
+   step after t goes to the next bin). Rows sharing a time stamp (ALOMAR:
+   about 29 % of rows) and ALOMAR's pairs (two concurrent streams starting
+   at different heights, probably two beams, UNVERIFIED) are thus averaged
+   in one bin, so every native value counts once. Nothing is bridged: a bin
+   with no row is NaN. Uncertainties are averaged as values, which assumes
+   the errors of the rows are fully correlated (they are not combined as
+   independent errors: what kind of uncertainty the files hold is not
+   stated, UNVERIFIED); ``additional_vars`` are averaged too, whole numbers
+   included.
 2. Heights: kept, or with ``height_scale`` interpolated linearly in height
    (pressure in log(pressure) [R3]), not across a level without a value, no
    extrapolation.
-3. Time: linear in time between the two neighbouring native rows, only if
-   they are at most ``max_gap`` apart; not across a missing value (NaN if
-   either row that carries weight is NaN); a grid time on a native time
-   takes its values (pressure to rounding: through log and exp).
-   Uncertainties are interpolated as values (the same assumption as in 1);
-   ``additional_vars`` of whole numbers take the nearer row's value.
 
 Origin
 ------
@@ -98,10 +103,11 @@ New code (no MATLAB equivalent).
 
 Validation
 ----------
-``tests/test_grid_time_height.py``: repeated times averaged, the lattice
-detected from the data (and a non-lattice refused), the regular time axis, no
-bridging across a gap longer than ``max_gap``, states, ``like=``; real
-ALOMAR files (2007-01-23) where present.
+``tests/test_grid_time_height.py``: bins with known answers, half-open bin
+edges, paired and repeated rows in one bin, empty bins, the default step on
+paired and on regular series, the lattice detected from the data (and a
+non-lattice refused), states, ``like=``; real ALOMAR files (2007-01-23,
+2007-06-04, 2007-07-02) where present.
 
 Status
 ------
@@ -113,11 +119,12 @@ Usage
 >>> from atmosgw.curate.obs import load_time_height  # doctest: +SKIP
 >>> from atmosgw.curate.grid import grid_time_height  # doctest: +SKIP
 >>> th = load_time_height("2007-01-23", "ALOMAR")  # doctest: +SKIP
->>> th_g = grid_time_height(th, time_step=300)  # doctest: +SKIP
+>>> th_g = grid_time_height(th)  # (300 s bins)  # doctest: +SKIP
 
 Change log
 ----------
 2026/12/04 [Claude] initial version (preliminary)
+2026/12/04 [Claude] binned in time (no max_gap); default step from acquisitions
 
 """
 
@@ -127,6 +134,7 @@ import xarray as xr
 from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import FORMATS
 from atmosgw.curate.grid._common import (
+    average_groups,
     carry_flags,
     check_native,
     flags_on_grid,
@@ -143,17 +151,16 @@ from atmosgw.curate.grid._common import (
 _NAME = "grid_time_height"
 _GEOLOCATION = ("time", "altitude", "latitude", "longitude")  # hashed, for like=
 LATTICE_TOLERANCE = 1e-3  # of a step: heights this close to a lattice lie on it
-_END_TOLERANCE = 1e-9  # of a step: the last native time on the axis
 _TL = ("time", "level")
 _NO_OBSERVATION = states.FLAG_DTYPE(states.state("no_observation").bit)
 
 
-def grid_time_height(ds, *, time_step=None, max_gap=None, height_scale=None,
-                     height_range=None, like=None):
+def grid_time_height(ds, *, time_step=None, height_scale=None, height_range=None,
+                     like=None):
     # (the module docstring, so that help(grid_time_height) shows it all)
     check_native(ds, "time_height", _NAME)
     native = native_record(ds, _GEOLOCATION)
-    given = gridding_settings(_NAME, {"time_step": time_step, "max_gap": max_gap,
+    given = gridding_settings(_NAME, {"time_step": time_step,
                                       "height_scale": height_scale,
                                       "height_range": height_range}, like, native)
     times = ds["time"].values.astype("datetime64[us]")
@@ -167,27 +174,21 @@ def grid_time_height(ds, *, time_step=None, max_gap=None, height_scale=None,
 
 def _grid_arrays(times, altitude, data, flags, extra, settings):
     """
-    (time axis, heights, data, flags) on the grid: repeated times merged,
-    then heights, then the time axis (module docstring, Science).
+    (time axis, heights, data, flags) on the grid: rows averaged in time
+    bins, then put on the heights (module docstring, Science).
 
     times: datetime64[us] [time]; altitude: km [level]; data: {name: [time x
     level]}; flags: {name: flag} of the data variables; extra: names of the
     data entries that are extras (no flag, not an uncertainty); settings: as
     _resolve returns. The returned flags are final (flags_on_grid).
     """
-    times, data, flags = _merge_repeated(times, data, flags)
+    kinds = {name: interpolation_kind(name, value, name in extra)
+             for name, value in data.items()}
+    axis, group = _bins(times, settings["time_step"])
+    data, flags = average_groups(data, flags, group, axis.size)
     heights, to_heights = _heights(altitude, settings)
-    data = {name: to_heights(value, interpolation_kind(name, value, name in extra))
-            for name, value in data.items()}
-    flags = {name: to_heights(flag, "flag") for name, flag in flags.items()}
-
-    axis = _time_axis(times, settings["time_step"])
-    plan = linear_plan(_seconds_since(times, times[:1]),
-                       _seconds_since(axis, times[:1]), settings["max_gap"])
-    data = {name: interpolate_values(value, plan, interpolation_kind(name, value,
-                                                                     name in extra))
-            for name, value in data.items()}
-    flags = {name: flags_on_grid(data[name], carry_flags(flag, plan))
+    data = {name: to_heights(value, kinds[name]) for name, value in data.items()}
+    flags = {name: flags_on_grid(data[name], to_heights(flag, "flag"))
              for name, flag in flags.items()}
     return axis, heights, data, flags
 
@@ -198,16 +199,11 @@ def _grid_arrays(times, altitude, data, flags, extra, settings):
 def _resolve(options, times):
     """The gridding settings: options (those given) with the defaults filled
     in from the native times, and checked."""
-    options = {"time_step": None, "max_gap": None, "height_scale": None,
-               "height_range": None, **options}
+    options = {"time_step": None, "height_scale": None, "height_range": None,
+               **options}
     time_step = _seconds(options["time_step"], "time_step")
-    steps = np.diff(np.unique(times)).astype(np.int64)  # us
-    if time_step is None and steps.size:
-        values, counts = np.unique(steps, return_counts=True)
-        time_step = float(values[np.argmax(counts)]) / 1e6  # (ties: the smallest)
-    max_gap = _seconds(options["max_gap"], "max_gap")
-    if max_gap is None and time_step is not None:
-        max_gap = 2 * time_step
+    if time_step is None:
+        time_step = _default_step(times)
     height_scale = options["height_scale"]
     if height_scale is not None:
         height_scale = np.asarray(height_scale, dtype=float).ravel()
@@ -218,8 +214,22 @@ def _resolve(options, times):
         height_range = tuple(float(h) for h in height_range)
         if len(height_range) != 2:
             raise ValueError("height_range must be (min, max) in km.")
-    return {"time_step": time_step, "max_gap": max_gap, "height_scale": height_scale,
+    return {"time_step": time_step, "height_scale": height_scale,
             "height_range": height_range}
+
+
+def _default_step(times):
+    """The default time_step (s): the most common step between successive
+    acquisitions' first times (ties: the smallest), rows closer than a tenth
+    of the upper quartile of the steps between distinct times joined (module
+    docstring); None with fewer than two distinct times."""
+    unique = np.unique(times).astype(np.int64)  # us
+    if unique.size < 2:
+        return None
+    steps = np.diff(unique)
+    firsts = unique[np.r_[True, steps >= np.percentile(steps, 75) / 10]]
+    values, counts = np.unique(np.diff(firsts), return_counts=True)
+    return float(values[np.argmax(counts)]) / 1e6
 
 
 def _seconds(value, label):
@@ -235,12 +245,19 @@ def _seconds(value, label):
     return value
 
 
-def _seconds_since(times, start):
-    """Seconds (float) of datetime64[us] times since start (one element;
-    empty: times are empty too)."""
-    if times.size == 0:
-        return np.zeros(0)
-    return (times - start[0]).astype(np.int64) / 1e6
+def _bins(times, time_step):
+    """(axis, group): the bin centres (datetime64[us]), from the first time
+    every time_step seconds to the bin of the last, and each row's bin (row
+    in bin k if its time lies in [centre_k - step/2, centre_k + step/2)).
+    Without a step (fewer than two distinct times): the distinct times."""
+    if time_step is None or times.size == 0:
+        return np.unique(times, return_inverse=True)
+    step = time_step * 1e6  # us
+    start = times.min()
+    offset = (times - start).astype(np.int64)  # us
+    group = np.floor((offset + step / 2) / step).astype(np.intp)
+    offsets = np.round(np.arange(group.max() + 1) * step).astype(np.int64)
+    return start + offsets.astype("timedelta64[us]"), group
 
 
 def _from_dataset(ds):
@@ -256,33 +273,6 @@ def _from_dataset(ds):
     extra = {name for name in data if name not in flags
              and not (name.endswith("_uncertainty") and name[:-12] in flags)}
     return data, flags, extra
-
-
-def _merge_repeated(times, data, flags):
-    """Rows sharing a time stamp merged: values averaged level by level, NaN
-    ignored; flags ORed over the rows with a value (over every row where the
-    mean is NaN). Untouched if no time repeats."""
-    unique, inverse = np.unique(times, return_inverse=True)
-    if unique.size == times.size:
-        return times, data, flags
-    shape = (unique.size,) + next(iter(data.values())).shape[1:]
-    merged = {}
-    for name, value in data.items():
-        present = np.isfinite(value)
-        total, count = np.zeros(shape), np.zeros(shape)
-        np.add.at(total, inverse, np.where(present, value, 0.0))
-        np.add.at(count, inverse, present)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            merged[name] = np.where(count > 0, total / count, np.nan)
-    merged_flags = {}
-    for name, flag in flags.items():
-        with_value = np.zeros(shape, dtype=states.FLAG_DTYPE)
-        every = np.zeros(shape, dtype=states.FLAG_DTYPE)
-        np.bitwise_or.at(with_value, inverse, np.where(np.isfinite(data[name]), flag, 0)
-                         .astype(states.FLAG_DTYPE))
-        np.bitwise_or.at(every, inverse, flag)
-        merged_flags[name] = np.where(np.isfinite(merged[name]), with_value, every)
-    return unique, merged, merged_flags
 
 
 def _heights(altitude, settings):
@@ -345,19 +335,6 @@ def _lattice(altitude):
         "interpolate them to.")
 
 
-def _time_axis(times, time_step):
-    """The regular time axis (datetime64[us]): from the first time every
-    time_step seconds to the last (to _END_TOLERANCE of a step); the times
-    themselves if fewer than two or no step."""
-    if time_step is None or times.size < 2:
-        return times.copy()
-    step = time_step * 1e6  # us
-    span = float((times[-1] - times[0]).astype(np.int64))
-    count = int(np.floor(span / step + _END_TOLERANCE)) + 1
-    offsets = np.round(np.arange(count) * step).astype(np.int64)
-    return times[0] + offsets.astype("timedelta64[us]")
-
-
 def _to_dataset(ds, axis, heights, data, flags, settings, native):
     """The gridded arrays as a Dataset with the variables and attributes of
     ds (see the module docstring)."""
@@ -366,7 +343,8 @@ def _to_dataset(ds, axis, heights, data, flags, settings, native):
         target = coords if name in ds.coords else variables
         if name == "time":
             attrs = dict(var.attrs, comment="the regular time axis of "
-                         f"{_NAME}: from the first native time, every time_step")
+                         f"{_NAME}: bin centres from the first native time, every "
+                         "time_step")
             target[name] = (("time",), axis, attrs)
         elif name == "altitude":
             attrs = (dict(var.attrs) if settings["height_scale"] is None

@@ -13,8 +13,8 @@ interpolated to one height scale.
 along track, on a regular grid in distance and, for 3-D products, on
 regular heights.
 
-``grid_time_height`` (preliminary): a ``load_time_height`` series with
-repeated times merged, on a regular time axis and regular heights.
+``grid_time_height`` (preliminary): a ``load_time_height`` series averaged
+in regular time bins, on regular heights.
 
 ``grid_trajectories`` (preliminary): each flight of a ``load_trajectories``
 Dataset on a regular axis (altitude, distance along the flight, or time).

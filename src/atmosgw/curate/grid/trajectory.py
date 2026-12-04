@@ -28,7 +28,8 @@ brackets):
   or "time" (seconds since the flight's ``start_time``). Another product
   needs ``axis``.
 - ``spacing`` (km, or s for "time"; [the median step along the axis
-  between successive usable samples (below) of every flight]).
+  between successive distinct values of the usable samples (below) of every
+  flight]).
 - ``dx`` (bool, [False]): also return ``dx``, the great-circle distance (km)
   from the previous grid point of the same flight (NaN for the first).
 - ``like`` (Dataset, None): grid with exactly the settings ``like`` was
@@ -36,12 +37,15 @@ brackets):
   and ``ds`` must have exactly the native positions, times and heights that
   ``like`` was gridded from (same SHA-256 hash).
 
-Usable samples (the rule for every axis): a flight's samples whose value
-along the axis is finite and above every earlier one, in path order. For
-"altitude" this is the ascent, up to the flight's highest point (a sonde's
-burst; an aircraft's climb only): the descent and any dip below an earlier
-height are left out, as in ``data.to_profiles``. For "distance" and "time"
-it drops repeated values (a stationary aircraft, a repeated time stamp).
+Usable samples: on "distance" and "time", every sample with a finite value
+along the axis, so the whole flight counts (an aircraft's climb, cruise and
+descent); samples sharing a value (a stationary aircraft, a repeated time
+stamp) are averaged (below). On "altitude", the radiosondes' default, only
+the ascent: the samples whose height is finite and above every earlier
+one, in path order, up to the flight's highest point (a sonde's burst), as
+in ``data.to_profiles`` (height can only be an axis while it increases). It
+is the only axis that drops part of a flight: on it an aircraft keeps only
+its climb.
 
 **Output**: an ``xarray.Dataset`` in the trajectory format, dimensions
 ``flight`` (as the input) and ``sample`` (the regular axis):
@@ -58,7 +62,8 @@ it drops repeated values (a stationary aircraft, a repeated time stamp).
 - per-flight variables and the ``file`` variables: unchanged.
 
 Data states: each grid value has every state of the samples that carry
-weight in it. Points removed as bad by the loader are NaN, so a grid value
+weight in it (of samples sharing an axis value, those with a value, or all
+where none has one). Points removed as bad by the loader are NaN, so a grid value
 interpolated from one is NaN, with its state. Every other NaN is
 ``missing`` between a flight's first and last value of that variable,
 ``no_observation`` outside (so beyond the flight).
@@ -72,16 +77,20 @@ microseconds) and altitude.
 
 Science
 -------
-Linear interpolation along the axis between the two usable samples either
-side of each grid point; not across a missing value (NaN if either sample
-that carries weight is NaN); a grid point on a sample takes its values
-(pressure to rounding: through log and exp).
-Pressure in log(pressure) [R3]; longitudes unwrapped along the flight, so a
-flight crossing the dateline interpolates correctly, and wrapped back
-(MATLAB ``wrapToPi`` rules); ``additional_vars`` of whole numbers (flags,
-counts) take the nearer sample's value. Limitation (as ``data.to_profiles``):
-interpolating to a grid coarser than the samples neither averages nor
-filters them, so structure finer than the grid is aliased onto it.
+Samples sharing a value along the axis are first averaged, variable by
+variable (NaN ignored; one value kept exactly; whole-number
+``additional_vars`` too), their states ORed over those with a value, so
+every usable sample contributes. Then linear interpolation along the axis
+between the two (averaged) samples either side of each grid point; not
+across a missing value (NaN if either sample that carries weight is NaN); a
+grid point on a sample takes its values (pressure to rounding: through log
+and exp). Pressure in log(pressure) [R3]; longitudes unwrapped along the
+flight, so a flight crossing the dateline interpolates correctly, and
+wrapped back (MATLAB ``wrapToPi`` rules); ``additional_vars`` of whole
+numbers (flags, counts) take the nearer sample's value. Limitation (as
+``data.to_profiles``): interpolating to a grid coarser than the samples
+neither averages nor filters them, so structure finer than the grid is
+aliased onto it.
 
 Origin
 ------
@@ -91,8 +100,10 @@ follow ``data.to_profiles`` (radiosondes to profiles).
 Validation
 ----------
 ``tests/test_grid_trajectories.py``: synthetic sonde and aircraft flights
-with known answers, NaN outside each flight, states, ``dx``, ``like=``;
-real DWDsondes (2020-01-02) and IAGOS (2019-03-18) files where present.
+with known answers, stationary samples averaged on the distance axis, the
+altitude axis ascent only, NaN outside each flight, states, ``dx``,
+``like=``; real DWDsondes (2020-01-02), IAGOS (2019-03-18) and FAAM
+(2025-07-09) files where present.
 
 Status
 ------
@@ -109,6 +120,7 @@ Usage
 Change log
 ----------
 2026/12/04 [Claude] initial version (preliminary)
+2026/12/04 [Claude] distance and time keep every sample: shared axis values averaged
 
 """
 
@@ -117,6 +129,7 @@ import xarray as xr
 
 from atmosgw.curate.data import states
 from atmosgw.curate.grid._common import (
+    average_groups,
     carry_flags,
     check_native,
     distance_to_previous,
@@ -175,17 +188,27 @@ def _grid_arrays(x, start, data, flags, extra, settings):
     settings: as _resolve returns. The returned flags are final
     (flags_on_grid); with settings["dx"], data has "dx".
     """
-    usable = increasing(x)
+    usable = _usable(x, settings["axis"])
     grid = _axis_values(x[usable], settings["spacing"])
-    plans = [linear_plan(x[k, usable[k]], grid) for k in range(x.shape[0])]
     shape = (x.shape[0], grid.size)
+    kinds = {name: interpolation_kind(name, value, name in extra)
+             for name, value in data.items()}
     if "longitude" in data:  # (unwrapped along each flight, wrapped back below)
         data["longitude"] = _unwrap(data["longitude"], usable)
-    new = {}
-    for name, value in data.items():
-        kind = interpolation_kind(name, value, name in extra)
-        new[name] = np.array([interpolate_values(value[k, usable[k]], plan, kind)
-                              for k, plan in enumerate(plans)]).reshape(shape)
+    new = {name: np.full(shape, np.nan) for name in data}
+    carried = {name: np.zeros(shape, dtype=states.FLAG_DTYPE) for name in flags}
+    for k in range(x.shape[0]):  # (samples sharing an axis value averaged first)
+        axis_values, group = np.unique(x[k, usable[k]], return_inverse=True)
+        means, ored = average_groups({name: value[k, usable[k]]
+                                      for name, value in data.items()},
+                                     {name: flag[k, usable[k]]
+                                      for name, flag in flags.items()},
+                                     group, axis_values.size)
+        plan = linear_plan(axis_values, grid)
+        for name, value in means.items():
+            new[name][k] = interpolate_values(value, plan, kinds[name])
+        for name, flag in ored.items():
+            carried[name][k] = carry_flags(flag, plan)
     # the axis variable is exactly the axis, where the flight has values
     if settings["axis"] == "altitude":
         new["altitude"] = np.where(np.isfinite(new["altitude"]), grid, np.nan)
@@ -194,11 +217,7 @@ def _grid_arrays(x, start, data, flags, extra, settings):
                                np.nan)
     if "longitude" in new:
         new["longitude"] = _wrap(new["longitude"])
-    out_flags = {}
-    for name, flag in flags.items():
-        carried = np.array([carry_flags(flag[k, usable[k]], plan)
-                            for k, plan in enumerate(plans)]).reshape(shape)
-        out_flags[name] = flags_on_grid(new[name], carried)
+    out_flags = {name: flags_on_grid(new[name], flag) for name, flag in carried.items()}
     if settings["dx"]:
         new["dx"] = distance_to_previous(new["latitude"], new["longitude"], 1)
     return grid, new, out_flags
@@ -241,20 +260,27 @@ def _abscissa(ds, axis):
 
 def _resolve(options, axis, x):
     """The gridding settings: options (those given) with the defaults filled
-    in (spacing: the median step between successive usable samples), and
-    checked."""
+    in (spacing: the median step between successive distinct values of the
+    usable samples), and checked."""
     options = {"spacing": None, "dx": False, **options}
     check_flags(options, ("dx",))
     spacing = options["spacing"]
     if spacing is None:
-        usable = increasing(x)
-        steps = np.concatenate([np.diff(x[k, usable[k]]) for k in range(x.shape[0])]
-                               + [np.zeros(0)])
+        usable = _usable(x, axis)
+        steps = np.concatenate([np.diff(np.unique(x[k, usable[k]]))
+                                for k in range(x.shape[0])] + [np.zeros(0)])
         spacing = float(np.median(steps)) if steps.size else None
     elif not (np.isfinite(float(spacing)) and float(spacing) > 0):
         raise ValueError(f"spacing must be a positive number, not {spacing!r}.")
     return {"axis": axis, "spacing": None if spacing is None else float(spacing),
             "dx": bool(options["dx"])}
+
+
+def _usable(x, axis):
+    """[flight x sample] bool: the samples used (module docstring): on the
+    "altitude" axis the ascent (``increasing``), on the others every sample
+    with a finite value along the axis."""
+    return increasing(x) if axis == "altitude" else np.isfinite(x)
 
 
 def _axis_values(usable_values, spacing):

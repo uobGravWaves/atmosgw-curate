@@ -49,15 +49,17 @@ reference outputs.
   near a box edge (the grid follows the boxed native rows) and the altitude's
   attributes with native levels (`comment` instead of `source_variable`).
 - Added (preliminary): `atmosgw.curate.grid.grid_time_height(ds, time_step=,
-  max_gap=, height_scale=, height_range=, like=)`: rows sharing a time stamp
-  averaged level by level, heights kept on the lattice they lie on (detected
-  from the data; otherwise `height_scale` is required), a regular time axis
-  (default step: the most common native step), linear in time but never
-  across a gap longer than `max_gap` (default 2 steps).
+  height_scale=, height_range=, like=)`: rows averaged level by level in
+  regular time bins [t - step/2, t + step/2), so repeated rows and ALOMAR's
+  paired rows count once each and empty bins are NaN (no bridging); default
+  step the most common step between acquisitions, close rows taken together
+  (ALOMAR: 300 s); heights kept on the lattice they lie on (detected from the
+  data; otherwise `height_scale` is required).
 - Added (preliminary): `atmosgw.curate.grid.grid_trajectories(ds, axis=,
   spacing=, dx=, like=)`: each flight on a regular axis, "altitude" (default
   for radiosondes; the ascent only), "distance" along the flight (default for
-  aircraft) or "time"; default spacing the median native step; NaN outside
+  aircraft) or "time" (both keep the whole flight; samples sharing an axis
+  value are averaged); default spacing the median native step; NaN outside
   each flight, no extrapolation.
 - Breaking (draft): `detrend` requires gridded data (the `gridding`
   attribute) and names the gridder to use otherwise; its `require_regular`

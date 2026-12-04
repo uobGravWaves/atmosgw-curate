@@ -18,10 +18,13 @@ gridder records its work and handles ``like=`` the same way
 - ``distance_to_previous``: great-circle distance from the previous point
   along one axis (the ``dx`` and ``dy`` options);
 - ``is_whole_numbers``: extras (flags, counts) interpolated by nearest;
+- ``average_groups``: samples averaged in groups, states ORed (time bins of
+  ``grid_time_height``, samples sharing an axis value in
+  ``grid_trajectories``);
 - linear interpolation between neighbouring samples, with data states
   (``grid_time_height``, ``grid_trajectories``): ``increasing`` (the samples
-  usable as abscissa), ``linear_plan`` (neighbours and weights, optionally
-  not across a gap), ``interpolate``, ``interpolate_values`` and
+  usable as abscissa), ``linear_plan`` (neighbours and weights),
+  ``interpolate``, ``interpolate_values`` and
   ``interpolation_kind`` (pressure in log(pressure), whole-number extras by
   nearest) and ``carry_flags`` (the states of the samples that carry
   weight), ``flags_on_grid`` (the final flag: carried states, then
@@ -54,6 +57,7 @@ Change log
 2026/12/04 [Claude] initial version (gridding record, like=, native hash)
 2026/12/04 [Claude] used by grid_nadir_sounders too
 2026/12/04 [Claude] linear interpolation with states, increasing, distances
+2026/12/04 [Claude] average_groups added; linear_plan's max_step removed
 """
 
 import hashlib
@@ -224,14 +228,42 @@ def increasing(x):
     return valid & (x > earlier)
 
 
-def linear_plan(x, new_x, max_step=None):
+def average_groups(data, flags, group, size):
+    """
+    Samples averaged in groups (repeated samples, time bins): each entry of
+    data ({name: [samples (x ...)]}) averaged over the samples of each group
+    (group: [samples] int, 0 to size - 1), NaN ignored (one value: kept
+    exactly; none: NaN); each flag of flags ({name: flag} of data entries)
+    ORed over the group's samples with a value of that variable (over all
+    its samples where the mean is NaN; 0 in an empty group). Returns (data,
+    flags), the first axis of length size.
+    """
+    shape = (size,) + next(iter(data.values())).shape[1:]
+    means = {}
+    for name, value in data.items():
+        present = np.isfinite(value)
+        total, count = np.zeros(shape), np.zeros(shape)
+        np.add.at(total, group, np.where(present, value, 0.0))
+        np.add.at(count, group, present)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            means[name] = np.where(count > 0, total / count, np.nan)
+    ored = {}
+    for name, flag in flags.items():
+        with_value = np.zeros(shape, dtype=states.FLAG_DTYPE)
+        every = np.zeros(shape, dtype=states.FLAG_DTYPE)
+        np.bitwise_or.at(with_value, group, np.where(np.isfinite(data[name]), flag, 0)
+                         .astype(states.FLAG_DTYPE))
+        np.bitwise_or.at(every, group, flag)
+        ored[name] = np.where(np.isfinite(means[name]), with_value, every)
+    return means, ored
+
+
+def linear_plan(x, new_x):
     """
     (lower, upper, weight, inside), each of new_x's shape, to interpolate
     linearly from samples at x (1-D, finite, strictly increasing) to new_x:
     the indices of the samples either side, the weight of the upper one, and
-    whether new_x lies within the samples (ends included) and, with
-    max_step, not between two samples more than max_step apart (a new_x on a
-    sample is always inside).
+    whether new_x lies within the samples (ends included).
     """
     x, new_x = np.asarray(x, dtype=np.float64), np.asarray(new_x, dtype=np.float64)
     zeros = np.zeros(new_x.shape, dtype=np.intp)
@@ -243,9 +275,6 @@ def linear_plan(x, new_x, max_step=None):
     upper = lower + 1
     inside = (new_x >= x[0]) & (new_x <= x[-1])
     weight = np.where(inside, (new_x - x[lower]) / (x[upper] - x[lower]), 0.0)
-    if max_step is not None:
-        inside &= ((x[upper] - x[lower] <= max_step) | (weight == 0)
-                   | (weight == 1))
     return lower, upper, weight, inside
 
 

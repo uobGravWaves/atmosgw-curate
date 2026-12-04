@@ -1,6 +1,7 @@
-"""grid_trajectories: sondes on an altitude axis, aircraft on a distance axis,
-the time axis, NaN outside each flight, data states, dx, the gridding record
-and like=, refusals; real DWDsondes and IAGOS files where present (skipped
+"""grid_trajectories: sondes on an altitude axis, aircraft on a distance axis
+(stationary samples averaged), the time axis, the altitude axis ascent only,
+NaN outside each flight, data states, dx, the gridding record and like=,
+refusals; real DWDsondes, IAGOS and FAAM files where present (skipped
 otherwise: a skip is not a pass).
 
 Synthetic flights from test_convert_trajectory.trajectory (valid native
@@ -135,6 +136,42 @@ def test_aircraft_on_a_distance_axis():
     assert json.loads(out.attrs["gridding"])["settings"]["axis"] == "distance"
 
 
+def test_stationary_samples_averaged_on_the_distance_axis():
+    # the first 5 samples stand still (distance 0): averaged, states ORed
+    ds, distance = aircraft()
+    temp = ds.temperature.values.copy()
+    temp[0, :5] = [249.0, 251.0, np.nan, 250.5, 249.5]  # (mean 250 K)
+    flag = ds.temperature_flag.values.copy()
+    states.set_state(flag[0], np.arange(400) == 2, "outside_physical_range")
+    states.set_state(flag[0], np.arange(400) == 3, "a_priori_dominated")
+    ds["temperature"] = (ds.temperature.dims, temp, ds.temperature.attrs)
+    ds["temperature_flag"] = (ds.temperature_flag.dims, flag, states.flag_attrs())
+    out = grid_trajectories(ds, spacing=10.0)
+    assert out.sample.values[0] == 0.0
+    assert out.temperature.values[0, 0] == 250.0  # (the mean of the 4 values)
+    assert has(out, "a_priori_dominated")[0, 0]
+    assert not has(out, "outside_physical_range")[0, 0]  # (no value: not carried)
+    # the default spacing ignores the zero steps (km to rounding: through
+    # latitude and haversine)
+    spacing = json.loads(grid_trajectories(ds).attrs["gridding"])["settings"]["spacing"]
+    np.testing.assert_allclose(spacing, np.median(np.diff(distance[4:])), rtol=1e-9)
+
+
+def test_altitude_axis_keeps_only_the_ascent_of_an_aircraft():
+    # climb to 10 km, cruise, descend: on "altitude" only the climb is used
+    alt = np.r_[np.linspace(0.1, 10.0, 100), np.full(50, 10.0),
+                np.linspace(9.9, 0.1, 99)]
+    temp = lapse(alt)
+    temp[100:] += 20.0  # (cruise and descent warmer: must not appear)
+    ds = trajectory(alt, temp, instrument="IAGOS").assign_attrs(product="flight")
+    out = grid_trajectories(ds, axis="altitude", spacing=0.5)
+    z = out.sample.values
+    np.testing.assert_allclose(out.temperature.values[0], lapse(z), rtol=0,
+                               atol=LINEAR)
+    whole = grid_trajectories(ds, axis="time")  # (the whole flight)
+    assert np.isfinite(whole.temperature.values).sum() == alt.size
+
+
 def test_time_axis_on_the_samples_is_exact():
     ds, _ = aircraft()
     out = grid_trajectories(ds, axis="time")  # (default spacing: 2 s, the samples)
@@ -245,6 +282,8 @@ def _data_or_skip(name):
 @pytest.mark.parametrize("day, instrument, axis", [("2020-01-02", "DWDsondes",
                                                     "altitude"),
                                                    ("2019-03-18", "IAGOS",
+                                                    "distance"),
+                                                   ("2025-07-09", "FAAM",
                                                     "distance")])
 def test_real_flights(day, instrument, axis):
     _data_or_skip(instrument)

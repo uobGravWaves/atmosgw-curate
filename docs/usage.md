@@ -343,7 +343,7 @@ Times can repeat: over the whole archive about 29% of ALOMAR rows share
 their time stamp with another row, all of them in 2003-2010 (20-80 % of
 each year's rows; none from 2011 on), and the files do not say why. `ds.sel(time=slice(...))` works,
 but aligning or merging with another Dataset on `time` does not.
-`grid_time_height(ds)` merges them (Part 2). `to_profiles(ds)` gives one
+`grid_time_height(ds)` averages them in time bins (Part 2). `to_profiles(ds)` gives one
 profile per row (pressure estimated from height). A whole archive is about
 1.7 GB per variable.
 
@@ -624,28 +624,31 @@ warning.
 Their defaults and rules may change. `load_time_height` and
 `load_trajectories` never gridded; these gridders are new code.
 
-- `grid_time_height(ds, time_step=, max_gap=, height_scale=, height_range=,
-  like=)`: rows sharing a time stamp are averaged level by level; heights are
-  kept if they lie on one regular lattice (ALOMAR: 0.15 km; found from the
-  data, else `height_scale` is required); the time axis is regular
-  (`time_step`, default the most common native step), linear in time between
-  neighbouring rows but never across a gap longer than `max_gap` (default 2
-  steps), so separate sessions are not bridged.
+- `grid_time_height(ds, time_step=, height_scale=, height_range=, like=)`:
+  rows are averaged in regular time bins, not interpolated. Grid times run
+  from the first native time every `time_step`; each grid row is the mean,
+  level by level (NaN ignored), of the native rows whose time lies in
+  [t - step/2, t + step/2) (half-open), with their states. Rows sharing a
+  time stamp, and ALOMAR's pairs (two rows 0.5-25 s apart every 5 minutes),
+  fall in one bin, so every value counts once; an empty bin is NaN
+  (`no_observation`), so separate sessions are never bridged. The default
+  `time_step` is the most common step between acquisitions, rows closer than
+  a tenth of the upper quartile of the native steps counting as one (ALOMAR:
+  300 s). Heights are kept if they lie on one regular lattice (ALOMAR:
+  0.15 km; found from the data, else `height_scale` is required).
 - `grid_trajectories(ds, axis=, spacing=, dx=, like=)`: each flight on its own
-  regular axis, `"altitude"` (default for radiosondes; the ascent only),
-  `"distance"` along the flight (default for aircraft) or `"time"`; `spacing`
+  regular axis, `"distance"` along the flight (default for aircraft) or
+  `"time"`, which keep the whole flight (samples sharing an axis value, such
+  as a stationary aircraft, are averaged), or `"altitude"` (default for
+  radiosondes), which keeps only the ascent: it is the only axis that drops
+  part of a flight (on it an aircraft keeps only its climb). `spacing`
   defaults to the median native step. NaN outside each flight; nothing is
   extrapolated. Flights stay rows; `sample` becomes the regular axis.
 
 ```python
-th = grid_time_height(load_time_height("2007-01-23", "ALOMAR"))
+th = grid_time_height(load_time_height("2007-01-23", "ALOMAR"))   # 300 s bins
 sondes = grid_trajectories(load_trajectories("2010-01-15", "DWDsondes"))
 ```
-
-Open question for the maintainer: ALOMAR's rows come in pairs (two streams a
-few seconds apart, every 5 minutes). `grid_time_height` averages rows with
-the same time stamp but does not treat the pairs as one measurement; how they
-should be handled is not decided.
 
 ## Swaths, time-height series and radiosondes as profiles
 

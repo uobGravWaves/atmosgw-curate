@@ -1004,10 +1004,11 @@ on real data, default and option cases.
 - **Test suite** after the split: 1155 passed, 0 skipped; `ruff` clean.
 
 `grid_time_height` and `grid_trajectories` are new code (first versions,
-preliminary), checked by known-answer tests and, where present, real DWD and
-IAGOS files, not against an earlier version. How to handle ALOMAR's paired
-rows (two streams a few seconds apart, every 5 minutes) is an open question
-for the maintainer.
+preliminary), checked by known-answer tests and, where present, real DWD,
+IAGOS and FAAM files, not against an earlier version. On ALOMAR
+(2007-01-23, 2007-06-04, 2007-07-02) every grid row equals the mean of the
+native rows in its bin (to 1e-12 K), and there is a gridded value wherever
+a row of the bin has one, so both of ALOMAR's paired streams contribute.
 
 ## Formats, states and supporting modules
 

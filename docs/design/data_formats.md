@@ -243,7 +243,8 @@ coordinates (ALOMAR's time steps are irregular).
 
 `load_time_height` returns the native form (rows as measured, times that
 can repeat). `grid_time_height` (first version, preliminary) returns the
-gridded form: repeated times merged, a regular `time` axis, with `gridding`.
+gridded form: rows averaged in regular time bins (`time` the bin centres),
+with `gridding`.
 Per-row variables (`session`, `source_profile`, `source_file`) are not
 carried to it (listed as `not_provided` in `availability`).
 

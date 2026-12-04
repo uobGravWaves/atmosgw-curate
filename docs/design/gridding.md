@@ -62,7 +62,7 @@ src/atmosgw/curate/
                     grid_time_height, grid_trajectories
     limb.py         vertical interpolation of profiles, with data states
     nadir.py        gap fill, horizontal regridding, vertical grid
-    time_height.py  repeated times merged, regular time axis
+    time_height.py  rows averaged in regular time bins
     trajectory.py   one regular axis per flight
     _common.py      the gridding record, `like=`, the native-position check
   profiles.py       numerical building blocks (unchanged behaviour)
@@ -171,15 +171,28 @@ the "can this scan be placed" test are computed from the native Dataset
 (the loader already numbers segments on the native grid).
 
 ### 7.3 `grid_time_height` (new; preliminary)
-1. Rows with the same time stamp: averaged level by level (NaN ignored),
-   their states ORed.
-2. Heights: kept if the data's heights already lie on one regular lattice
+1. Time: binned, not interpolated (*settled 2026-12-04*). Grid times
+   t0 + k `time_step` from the first native time; each grid row is the
+   average, level by level (NaN ignored), of every native row whose time
+   lies in [t - step/2, t + step/2) (half-open), states ORed over the rows
+   that contribute a value. Empty bins are NaN (`no_observation`), so
+   nothing is bridged and no `max_gap` is needed. Rows with the same time
+   stamp are simply rows in the same bin, and so are ALOMAR's pairs (two
+   rows 0.5-25 s apart every 5 minutes, two concurrent streams starting at
+   different heights and differing by 3-13 K; probably two beams,
+   UNVERIFIED), which the earlier linear interpolation half lost (about
+   60 % of values on 2007-07-02). Uncertainties are averaged as values.
+2. Default `time_step` from the data: the most common step between
+   acquisitions, rows less than a tenth of the upper quartile of the steps
+   between distinct times apart being one acquisition (timed by its first
+   row). ALOMAR: 300 s; regular unpaired data keep their own step. The
+   maintainer's rule named the median step; the upper quartile is used
+   because in a series of pairs half the steps are within pairs, so the
+   median can be one of those (2007-01-23: median 111 s, pairs up to 25 s
+   apart).
+3. Heights: kept if the data's heights already lie on one regular lattice
    (ALOMAR: 0.15 km), taken from the data, not hard-coded; otherwise an
    error asking for `height_scale`.
-3. Time: a regular axis (`time_step`, default the most common native step),
-   linear in time between neighbouring rows, never across a gap longer than
-   `max_gap` (default 2 time steps, *agreed*), so separate sessions are not
-   bridged; NaN there.
 
 ### 7.4 `grid_trajectories` (new; preliminary)
 Each flight onto its own regular axis: `axis="altitude"` (default for
@@ -188,6 +201,15 @@ sondes) or `"distance"` along the flight (default for aircraft) or
 over the dataset (*agreed*: responds to the data, as 7.3); linear, NaN
 outside the flight, no extrapolation. Flights stay rows; the sample
 dimension becomes the regular axis.
+
+Aircraft keep the whole flight record, not just the climb (*settled
+2026-12-04*; the maintainer's reference for using the full flight:
+doi:10.1029/2020JD033445). On "distance" (cumulative path length) and
+"time", every sample with a finite axis value is used; samples sharing an
+axis value (a stationary aircraft, a repeated time stamp) are averaged,
+states ORed, not dropped. "altitude" keeps its ascent-only rule (height
+can only be an axis while it increases): it is the only axis that drops
+part of a flight, and it is the radiosondes' default, not the aircraft's.
 
 ### 7.5 Data states across the split
 The native Dataset carries each point's states in its `*_flag` variables.
@@ -246,8 +268,9 @@ option combination the old tests cover.
 3. **New tests**: `like=` (same settings reused; other options refused;
    different geolocation refused); native output has no `gridding`;
    `detrend` refuses native data with a message naming the gridder;
-   `grid_time_height` (repeated times averaged, lattice from data, no
-   bridging across sessions); `grid_trajectories` (sondes, aircraft).
+   `grid_time_height` (time bins, paired and repeated rows in one bin,
+   default step, lattice from data, empty bins NaN); `grid_trajectories`
+   (sondes, aircraft, shared axis values averaged).
 4. One independent review of the whole change, including a structure
    check against section 4.
 
@@ -286,6 +309,17 @@ mode is unchanged.
    trajectories `dx` (section 5).
 3. Box selection on native positions (8.1).
 4. `grid` and `heights` attributes replaced by `gridding`.
-5. `grid_time_height` `max_gap` default 2 time steps; `grid_trajectories`
-   default spacing = median native step.
+5. `grid_trajectories` default spacing = median native step. (The
+   `grid_time_height` `max_gap` default agreed here was dropped with
+   binning, point 7.)
 6. `convert.to_profiles` (swath to profiles) requires a gridded swath.
+
+Settled 2026-12-04, after the checkpoint:
+
+7. `grid_time_height` bins instead of interpolating (7.3): each grid row
+   the average of the native rows in [t - step/2, t + step/2); default step
+   from the data, with ALOMAR's pairs as one acquisition; `max_gap`
+   removed.
+8. `grid_trajectories`: aircraft keep the whole flight; on "distance" and
+   "time", samples sharing an axis value are averaged, not dropped (7.4);
+   "altitude" stays ascent-only.
