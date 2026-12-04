@@ -11,7 +11,7 @@ model_g = grid_limb_sounders(sample_model(obs, open_era5(obs), "saber"), like=ob
 waves = analyse_waves(detrend(model_g), "limb_1d")
 ```
 
-The model is sampled at the native levels, where the instrument measured, then gridded with exactly the settings the observations were gridded with (`atmosgw.curate.grid.grid_limb_sounders`), so any smoothing by the gridding is common to both. `like=` refuses a model whose latitude, longitude, time and altitude are not the observations' native ones. `detrend` needs gridded data.
+The model is sampled at the native levels, where the instrument measured, then gridded with exactly the settings the observations were gridded with (`atmosgw.curate.grid.grid_limb_sounders`), so any smoothing by the gridding is common to both. `like=` refuses a model whose latitude, longitude, time and altitude are not the observations' native ones. The kept `pressure_flag` carries only the observations' "no value" states, so the gridded model is NaN where the gridded observations are but does not inherit their qualifiers (`a_priori_dominated`, `derived` ...). `detrend` needs gridded data.
 
 Main calls:
 

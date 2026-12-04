@@ -119,8 +119,9 @@ def test_nan_values_get_not_computed_and_still_validate():
 def _native_obs():
     """Observations as load_limb_sounders returns them: each profile on its own
     irregular levels (15-62 km, about 1.1 km apart), the second profile's last
-    4 levels NaN padding (no_observation), and one point removed as bad (NaN in
-    every variable but altitude; outside_physical_range in every flag)."""
+    4 levels NaN padding (no_observation), one point removed as bad (NaN in
+    every variable but altitude; outside_physical_range in every flag), and one
+    point with a value but a_priori_dominated in every flag (a qualifier)."""
     obs = make_obs(n_profiles=5, heights=np.arange(15.0, 62.0, 1.1))
     shift = np.random.default_rng(1).uniform(-0.3, 0.3, obs["altitude"].shape)
     altitude = obs["altitude"].values + shift
@@ -130,6 +131,8 @@ def _native_obs():
     pad[1, -4:] = True
     removed = np.zeros(altitude.shape, dtype=bool)
     removed[2, 10] = True
+    qualified = np.zeros(altitude.shape, dtype=bool)
+    qualified[3, 20] = True
     for name in ("latitude", "longitude", "temperature", "pressure", "altitude"):
         obs[name].values[pad] = np.nan
     for name in ("latitude", "longitude", "temperature", "pressure"):
@@ -138,6 +141,7 @@ def _native_obs():
     for flag in ("temperature_flag", "pressure_flag"):
         states.set_state(obs[flag].values, pad, "no_observation")
         states.set_state(obs[flag].values, removed, "outside_physical_range")
+        states.set_state(obs[flag].values, qualified, "a_priori_dominated")
     return obs, pad | removed
 
 
@@ -149,13 +153,24 @@ def test_native_observations_through_the_gridder_like_the_observations():
     gridded model is compared with 250 - 0.5 z at the grid heights to 2e-4 K
     (float32 storage, 1.5e-5 K near 250 K, and quadrature with (9, 5, 7) nodes
     on a linear field: exact to rounding). NaN where obs_g is NaN (the removed
-    point), nowhere else."""
+    point), nowhere else. The observations' qualifier (a_priori_dominated) is
+    not carried to the model, by the observations or a plan; the "no value"
+    states are."""
     obs, unsampled = _native_obs()
     char = characterisation()
-    assert np.array_equal(make_plan(obs, char)["valid"].values, ~unsampled)
+    plan = make_plan(obs, char)
+    assert np.array_equal(plan["valid"].values, ~unsampled)
     model = synthetic_field([], background=lambda z: 250.0 - 0.5 * z)
     sampled = sample_model(obs, model, char, fine_grid=(9, 5, 7))
     validate(sampled, "profile")
+    pressure_flag = sampled["pressure_flag"].values
+    assert not states.has_state(pressure_flag, "a_priori_dominated").any()
+    assert np.array_equal(states.no_value_mask(pressure_flag), unsampled)
+    assert np.array_equal(pressure_flag, obs["pressure_flag"].values
+                          & ~states.FLAG_DTYPE(states.state("a_priori_dominated").bit))
+    assert states.has_state(obs["pressure_flag"].values, "a_priori_dominated").any()
+    from_plan = sample_model(plan, model, char, fine_grid=(9, 5, 7))
+    assert np.array_equal(from_plan["pressure_flag"].values, pressure_flag)
     t = sampled["temperature"].values
     assert np.isnan(t[unsampled]).all() and np.isfinite(t[~unsampled]).all()
     assert states.has_state(sampled["temperature_flag"].values[unsampled],
@@ -175,6 +190,13 @@ def test_native_observations_through_the_gridder_like_the_observations():
         assert np.array_equal(np.isnan(value), nan), name
         np.testing.assert_allclose(value[~nan], expected[~nan], rtol=0, atol=2e-4)
         assert states.has_state(model_g[f"{name}_flag"].values[~nan], "derived").all()
+    # the qualifier reaches obs_g but no flag of the gridded model
+    assert states.has_state(obs_g["temperature_flag"].values,
+                            "a_priori_dominated").any()
+    for name in model_g.data_vars:
+        if name.endswith("_flag"):
+            assert not states.has_state(model_g[name].values,
+                                        "a_priori_dominated").any(), name
 
 
 def test_the_gridder_refuses_a_model_sampled_elsewhere():

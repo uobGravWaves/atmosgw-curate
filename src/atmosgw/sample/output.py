@@ -88,10 +88,15 @@ over: the sampled value does not depend on whether the observation was good).
 
 Gridding: ``latitude``, ``longitude``, ``time`` and ``altitude`` are the
 observations' own, so ``grid_limb_sounders(..., like=obs_g)`` accepts the
-output (it refuses data at other positions). The kept ``pressure_flag``
-carries the observations' states, which the gridder spreads to every variable,
-so the grid points that are NaN in ``obs_g`` because of points the loader
-removed are NaN in the gridded model too.
+output (it refuses data at other positions). The kept ``pressure_flag`` (and
+any other kept ``*_flag``) carries only the observations' "no value" states
+(``states.state(name).no_value``: removed as bad, missing, no_observation ...),
+which the gridder spreads to every variable, so the grid points that are NaN in
+``obs_g`` because of points the loader removed are NaN in the gridded model
+too. The qualified states (``a_priori_dominated``, ``derived``, ``filled`` ...)
+are cleared: they describe the observation's retrieval, and the gridder would
+otherwise put them on the model temperature. (The plan keeps the flags
+unchanged; they are cleared here, so a saved plan gives the same output.)
 
 Attributes: those of ``obs``, with ``instrument`` (imitated), ``data``
 "sampled", ``sampled_from`` (the model's description),
@@ -142,6 +147,7 @@ Change log
 2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
 2026/12/03 [Claude] method defaults to "auto" (was "direct"; same result to rounding)
 2026/12/04 [Claude] native observations in, native levels out; grid with like= (docs)
+2026/12/04 [Claude] kept observation flags carry only "no value" states (not qualifiers)
 """
 
 import json
@@ -349,11 +355,24 @@ def _field_from(model):
                     f"{type(model).__name__}.")
 
 
+def _no_value_states(flags):
+    """A copy of flags with only its "no value" states (no_value True) set."""
+    kept = states.new_flags(np.shape(flags))
+    for s in states.STATES:
+        if s.no_value:
+            states.set_state(kept, states.has_state(flags, s.name), s.name)
+    return kept
+
+
 def _assemble(obs, plan, sampled, field, char, options, instrument, dropped=None):
     keep = [n for n in obs.variables if n in _KEEP or n in obs.dims]
     out = obs.drop_vars([n for n in obs.variables if n not in keep])
     if dropped is None:  # the observations' other data variables
         dropped = [n for n in obs.data_vars if n not in keep]
+    # kept observation flags: only the "no value" states (see the docstring)
+    for name in keep:
+        if name.endswith("_flag"):
+            out[name] = out[name].copy(data=_no_value_states(out[name].values))
     flags = {}
 
     def add(name, values, attrs, flagged=True):
