@@ -1,4 +1,4 @@
-"""analysis.waves (options="matlab") against gwanalyse_limb.m.
+"""analysis.waves (options="legacy") against gwanalyse_limb.m.
 
 Reference: ``gwanalyse_limb_reference.mat`` in reference_dir (SHA-256 pinned
 below), made by MatlabFunctions-Tests/test_gwanalyse_limb.m with MATLAB
@@ -9,7 +9,7 @@ gwanalyse_limb.m in use equals it). It holds the real inputs (HIRDLS and
 SABER 2007-01-01, [profile x level], the first 2 h and 6 h) and the outputs
 of each call. Here the same inputs go through ``detrend`` (Savitzky-Golay as
 MATLAB, ``fill_nan="zero", fill_ends=True``, no tropopause kink mask) and
-``analyse_waves(options="matlab")``, so the whole chain from raw profiles is
+``analyse_waves(options="legacy")``, so the whole chain from raw profiles is
 compared. Cases: HIRDLS Analysis 1 (HIRDLS_A1), HIRDLS and SABER Analysis 2
 (HIRDLS_A2, SABER_A2), HIRDLS_nodist (NoDistDiscard), HIRDLS_options (MinLz 4,
 MaxLz 25, STc 0.5, SGLength 12, SGOrder 3, MaxdX 500, MindPhi 0.05). NPeaks 2,
@@ -40,7 +40,7 @@ precision in both, so differences are single-precision rounding):
 
 Skipped (not passed) if reference_dir is not set or the file is absent.
 
-Swaths (swath_3d, swath_2dp1, swath_2d with options="matlab"):
+Swaths (swath_3d, swath_2dp1, swath_2d with options="legacy"):
 ``gwanalyse_airs_3d_reference.mat`` (SHA-256 below), made by
 tests/matlab/make_waves_airs_reference.m with MATLAB R2024b Update 6 on
 2026-11-30, from the AIRS granules 53 and 3 of 2007-01-01 as prepared
@@ -169,7 +169,7 @@ def test_against_gwanalyse_limb(reference, case):
         detrended = detrend(_dataset(reference["In"][source]), fill_nan="zero",
                             fill_ends=True, mask_tropopause_kink=False,
                             **det_options)
-    got = analyse_waves(detrended, preset, options="matlab", **options)
+    got = analyse_waves(detrended, preset, options="legacy", **options)
     flag = got["wave_flag"].values
     fail = np.asarray(want["FailReason"])
     pert = detrended["temperature_perturbation"]
@@ -265,7 +265,7 @@ def test_waves_taper_and_spectrum_against_gwanalyse_limb(reference, case):
         warnings.simplefilter("ignore")  # (FilledValuesWarning)
         detrended = detrend(_dataset(source(reference)), fill_nan="zero",
                             fill_ends=True, mask_tropopause_kink=False)
-    got = analyse_waves(detrended, preset, options="matlab", **options)
+    got = analyse_waves(detrended, preset, options="legacy", **options)
     missing = (~np.isfinite(detrended["temperature_perturbation"].values)) | \
         states.has_state(detrended["temperature_perturbation_flag"].values, "filled")
     fail = np.asarray(want["FailReason"], float)
@@ -398,7 +398,7 @@ def test_swath_against_gwanalyse_airs_3d(airs_reference, granule, case):
     ds, want = _case(airs_reference, granule, case)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        got = analyse_waves(ds, preset, options="matlab", **options)
+        got = analyse_waves(ds, preset, options="legacy", **options)
     assert got["wave_flag"].values.max() == 0
     amp = got["amplitude_boosted"].values.astype(float)  # MATLAB boosts
     a_ref = _along_first(want["A"]).astype(float)
@@ -431,7 +431,7 @@ def test_swath_against_gwanalyse_airs_3d(airs_reference, granule, case):
 @pytest.mark.parametrize("granule", ["G53", "G3"])
 def test_swath_2d_against_nph_ndst(airs_reference, granule):
     """swath_2d is nph_ndst on each level (guided, 1000 scales, c 0.25): with
-    boosting (matlab set) against MATLAB's boosted A, without (default) against
+    boosting (legacy set) against MATLAB's boosted A, without (default) against
     its 'noboost' call. Same vector: 0.985-1.0 observed (>= 0.95 required);
     |dA| / max(A): 99th percentile 0.002 observed (< 0.005), max 0.004 (< 0.01);
     phase at same-vector points, 99th percentile 0.016 (< 0.04)."""
@@ -442,7 +442,7 @@ def test_swath_2d_against_nph_ndst(airs_reference, granule):
     spacing = np.ravel(two["Spacing"])
     ds = _swath(np.asarray(airs_reference["In"][granule]["Tp"])[:, :, cut], z[cut],
                 [spacing[0], spacing[1], 3.0])
-    for options, suffix in (({"options": "matlab"}, ""), ({}, "n")):
+    for options, suffix in (({"options": "legacy"}, ""), ({}, "n")):
         got = analyse_waves(ds, "swath_2d", **options)
         # MATLAB's boosted A is amplitude_boosted, its 'noboost' A amplitude_voice
         a = got["amplitude_voice" if suffix else "amplitude_boosted"].values
@@ -568,14 +568,14 @@ def _tight_compare(got, want, granule, case):
 @pytest.mark.parametrize("case", list(SWATH_CASES))
 def test_swath_tight_against_gwanalyse_airs_3d(airs_reference, port, monkeypatch,
                                                granule, case):
-    """analyse_waves(options="matlab") with ndst replaced by the faithful port of
+    """analyse_waves(options="legacy") with ndst replaced by the faithful port of
     nph_ndst.m (and nph_finddomfreqs for 2D+1) against MATLAB, tightly."""
     preset, options = SWATH_CASES[case]
     ds, want = _case(airs_reference, granule, case)
     _install_port(monkeypatch, port)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        got = analyse_waves(ds, preset, options="matlab", **options)
+        got = analyse_waves(ds, preset, options="legacy", **options)
     f = lambda name: got[name].values.astype(float)  # noqa: E731
     w = lambda name: _along_first(want[name]).astype(float)  # noqa: E731
     g = {"A": f("amplitude_boosted"), "F1": f("wavenumber_cross_track"),
@@ -597,7 +597,7 @@ def test_swath_2d_tight_against_nph_ndst(airs_reference, port, monkeypatch, gran
     ds = _swath(np.asarray(airs_reference["In"][granule]["Tp"])[:, :, cut], z[cut],
                 [spacing[0], spacing[1], 3.0])
     _install_port(monkeypatch, port)
-    for options, suffix in (({"options": "matlab"}, ""), ({}, "n")):
+    for options, suffix in (({"options": "legacy"}, ""), ({}, "n")):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             got = analyse_waves(ds, "swath_2d", **options)

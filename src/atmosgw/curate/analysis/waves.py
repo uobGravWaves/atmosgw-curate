@@ -45,21 +45,22 @@ Levels must be evenly spaced (spacing spread below 1 %, the test of
   own ``pair`` dimension, (pair, level), length ``profile - 1``, with the
   midpoint of the pair as coordinates.
 
-``options``: ``options="matlab"`` reproduces ``gwanalyse_limb.m`` as exactly
-as the data format allows; ``options="default"`` (or none) is the clean set.
-Any other keyword overrides the set chosen. Defaults (clean | matlab):
+``options``: ``options="legacy"`` reproduces the group's earlier analysis
+(``gwanalyse_limb.m``) as exactly as the data format allows;
+``options="default"`` (or none) is the clean set. Any other keyword overrides
+the set chosen. Defaults (clean | legacy):
 
 =====================  =====================  ==================================
-option                 clean | matlab         meaning
+option                 clean | legacy         meaning
 =====================  =====================  ==================================
 ``c``                  1 | 1                  Gaussian window parameter (STc)
 ``pad``                20 | 20                zero levels added at each end
                                               before the transform (STPadSize)
-``scales``             "all" | "matlab"       "all": 1 ... half the padded
+``scales``             "all" | "unpadded"     "all": 1 ... half the padded
                                               length (cycles over the padded
-                                              profile); "matlab": 1 ... half
-                                              the unpadded length (MATLAB's
-                                              default); or an array
+                                              profile); "unpadded": 1 ... half
+                                              the unpadded (with ``taper``: the
+                                              tapered) length; or an array
 ``min_wavelength_km``  None | None            shortest / longest vertical
 ``max_wavelength_km``  None | None            wavelength kept (MinLz, MaxLz)
 ``boost``              True | True            ``limb_1d``: also report the boosted
@@ -116,24 +117,35 @@ left out with ``drop_first_scale``):
 - ``"findpeaks"`` (MATLAB, NPeaks above 1): MATLAB ``findpeaks`` local maxima
   only, largest first (stable on ties): never the first or last scale nor a
   scale next to a left-out one, a flat peak gives its first scale. Wave 1 can
-  then differ from the single-wave result. In the ``matlab`` set ``limb_1d``
+  then differ from the single-wave result. In the ``legacy`` set ``limb_1d``
   also leaves out the first scale when n_waves is above 1 (MATLAB's Analysis 1
   does so only then), and pairs search ``sqrt(abs(S_a conj(S_b)))`` in single
   precision, as MATLAB. With n_waves 1 the largest voice is taken in both rules.
 
-Taper (``taper``, PRELIMINARY, "in testing" in MATLAB). As gwanalyse_limb.m:
-the number of levels added below and above is ``ceil(distance / dz)`` from the
-data's lowest and highest altitude to the limits, with ``dz`` the mean level
-step (altitudes filled linearly along each profile first); a limit within the
-data adds nothing on that side (MATLAB fails there). The ramp is
-``round(taper_length_km / dz)`` levels, made odd, with weights ``linspace(1,
-0, ramp + 2)`` without its ends times the edge level's value; as MATLAB, the
-very top level is never ramped. The ``pad`` zero levels are added outside
-this, and the scales (``"all"`` or ``"matlab"``) are those of the tapered
-length. All outputs are on the original levels. A profile is analysed if it has
-``min_valid_levels`` non-zero levels among its original ones; the ``matlab``
-set counts the ramp levels too, as MATLAB. The ``analysis`` attribute records
-the levels added (below, above, ramp).
+Taper (``taper``, PRELIMINARY). Its purpose: profiles of different height
+ranges (two instruments, say) tapered to the same limits are transformed over
+the same length, so they share the same voices (scale frequencies) and their
+spectra can be compared voice by voice. The tapered profile spans the limits:
+``floor((top - bottom) / dz) + 1`` levels (to 1e-6 of a step), with ``dz`` the
+mean level step (altitudes filled linearly along each profile first); the data
+sit at the nearest of them and the rest are zero. So the voices are the same
+whenever the level step and the limits are: pass the same explicit
+``(bottom_km, top_km)``, covering every instrument, and the same ``pad`` and
+``scales``. ``taper=True`` (0 to 100 km) does the same only if every
+instrument lies within 0-100 km: it widens the limits to data beyond them,
+differently for each; so does an explicit limit within the data. The
+voices being the same does not make the values at a shared height the same:
+the windows of the longer voices also reach heights only one instrument covers
+(in a test, two ranges of one plane wave differed by up to 10 % in amplitude
+8 km inside the shorter range). The first ``round(taper_length_km / dz)``
+added levels on each side, made odd, ramp linearly from the edge level's value
+to 0 (weights ``linspace(1, 0, ramp + 2)`` without its ends); the very top
+level is never ramped. The ``pad`` zero levels are added outside this, and the
+scales (``"all"`` or ``"unpadded"``) are those of the tapered length. All
+outputs are on the original levels. A profile is analysed if it has
+``min_valid_levels`` non-zero levels among its original ones; the ``legacy``
+set counts the ramp levels too. The ``analysis`` attribute records the levels
+added (below, above, ramp).
 
 Full spectrum (``full_spectrum``): ``spectrum_real`` and ``spectrum_imag``
 (float32, units of the input) on (profile, level, scale): each profile's
@@ -211,7 +223,7 @@ Amplitudes: ``amplitude_voice`` and ``amplitude_boosted``
 ---------------------------------------------------------
 The dominant voice is chosen first, with no boosting, and is the same whether
 ``boost`` is on or off: wavenumbers and the chosen voice never depend on it. In the
-``matlab`` set the phase comes from the boosted call and differs from the unboosted
+``legacy`` set the phase comes from the boosted call and differs from the unboosted
 one by float32 rounding (up to 5e-7 rad); a point is also flagged where the boosted
 amplitude is 0 or NaN, so flags can differ from a ``boost=False`` run in such
 degenerate cases (none on the real data checked). The amplitude is reported in two
@@ -232,8 +244,8 @@ ways, neither of which replaces the other:
 
 How each is obtained. ``limb_1d``, ``swath_3d``, ``swath_2d``: ndst is called twice
 (``noboost`` and boosted); the unboosted call gives ``amplitude_voice`` and, unless
-the ``matlab`` set is used, the wavenumbers and phase (so they are bit for bit
-those of a run without boosting). The ``matlab`` set takes wavenumbers, phase and
+the ``legacy`` set is used, the wavenumbers and phase (so they are bit for bit
+those of a run without boosting). The ``legacy`` set takes wavenumbers, phase and
 peaks from the boosted call, as MATLAB (the same voice; the phase differs from the
 unboosted one by float32 rounding, up to 5e-7 rad). Dividing the boosted amplitude
 by ndst's ``BoostFactor`` agrees with the unboosted one to 6e-8 relative on real
@@ -250,7 +262,7 @@ profiles use ``limb_1d``. An amplitude that
 is 0 or NaN is flagged ``no_peak`` (values kept). With a height scaling (swaths) both
 amplitudes are divided by the same weights.
 
-Differences from MATLAB (``options="matlab"`` removes those under "set")
+Differences from MATLAB (``options="legacy"`` removes those under "set")
 -------------------------------------------------------------------------
 - Values are kept and flagged where MATLAB sets NaN (FailReason 1, 2, 3, 4);
   only not-analysed points are NaN. Apply the flags to mask as MATLAB does.
@@ -269,8 +281,10 @@ Differences from MATLAB (``options="matlab"`` removes those under "set")
   ``amplitude_voice``; a level whose dominant amplitude (unboosted or boosted)
   is 0 or NaN is flagged ``no_peak`` in every wave (MATLAB flags only waves
   with no peak).
-- PadandTaper: a taper limit within the data adds no levels (MATLAB fails);
-  the ramp and level counts are MATLAB's.
+- PadandTaper: the tapered length comes from the limits alone (MATLAB rounds
+  the levels added on each side up separately: the same counts when the levels
+  lie on the limits' lattice, one level more otherwise); a taper limit within
+  the data is widened to the data (MATLAB fails); the ramp is MATLAB's.
 - FullST is ``spectrum_real`` + i ``spectrum_imag``, values kept at missing
   levels (MATLAB: NaN).
 - Not reproduced: the height regularisation and the detrending (use
@@ -321,11 +335,11 @@ input's (along_track, cross_track, level) with its coordinates and
 ``latitude``, ``longitude``, ``time``, ``altitude``, ``distance_along``,
 ``distance_cross``, ``segment``, ``granule``, ``granule_day`` where it has them.
 
-Options (clean | matlab; a value per dimension is one number or three, in the
+Options (clean | legacy; a value per dimension is one number or three, in the
 order along_track, cross_track, level):
 
 =======================  ======================  =================================
-option                   clean | matlab          meaning
+option                   clean | legacy          meaning
 =======================  ======================  =================================
 ``c``                    0.25 | 0.25             Gaussian window parameter (STc)
 ``n_scales``             1000 | 1000             number of Fourier components
@@ -339,8 +353,8 @@ option                   clean | matlab          meaning
                                                  amplitude (``amplitude_boosted``);
                                                  False omits it. The cospectra never
                                                  use it; MATLAB's default is on
-``height_scaling``       None | "matlab" (3d)    off; "matlab": the scale height
-                                                 of gwanalyse_airs_3d.m at
+``height_scaling``       None | "piecewise"      off; "piecewise": the piecewise
+                         (3d)                    scale height (below) at
                                                  ``height_reference_km``; a scale
                                                  height in km; or an array of one
                                                  weight per level. The input is
@@ -421,7 +435,7 @@ cos(k.x + l.y - m z) is (k, l, -m), and cos(k.x + l.y + m z) is (k, l, +m),
 for l > 0. With ``"fft"`` (MATLAB) the horizontal wavevector is the scale's and
 the vertical one is +|m|: the same wave is then (-k, -l, +m).
 
-Differences from MATLAB (``options="matlab"`` removes those under "set"):
+Differences from MATLAB (``options="legacy"`` removes those under "set"):
 - Where nothing could be selected MATLAB sets ``Ph`` NaN (where it is exactly
   0) and gives ``F1``, ``F2`` the first scale; here every wavenumber and phase
   is NaN and the flag says 16 (MATLAB's exact-zero rule for ``Ph`` and ``F3``
@@ -468,7 +482,7 @@ Science
   the single-precision accumulation are nph_2dst_plus1.m's, kept for the match.
   The height scaling ``exp(-(z - z_ref) / (2 H))`` removes the growth of a wave
   amplitude as the square root of the inverse density (scale height H); the
-  default scale height of the ``matlab`` set is gwanalyse_airs_3d.m's piecewise
+  default scale height of the ``legacy`` set is gwanalyse_airs_3d.m's piecewise
   H from pressure levels (UNVERIFIED against the US Standard Atmosphere), 7.29
   km at 42 km. The 2D+1 method itself is UNVERIFIED against any publication
   (none read for this module): verified against the MATLAB code only.
@@ -485,7 +499,7 @@ new code.
 Validation
 ----------
 ``tests/test_waves.py`` (known answers); ``tests/test_waves_matlab.py``
-(``options="matlab"`` against ``gwanalyse_limb_reference.mat`` and, for swaths,
+(``options="legacy"`` against ``gwanalyse_limb_reference.mat`` and, for swaths,
 ``gwanalyse_airs_3d_reference.mat``, made by ``tests/matlab/
 make_waves_airs_reference.m``); see ``docs/validation.md``.
 
@@ -499,8 +513,8 @@ Usage
 -----
 >>> from atmosgw.curate.analysis import detrend, analyse_waves  # doctest: +SKIP
 >>> d = detrend(ds, fill_nan="zero", fill_ends=True)  # doctest: +SKIP
->>> w = analyse_waves(d, "limb_pairs", options="matlab")  # doctest: +SKIP
->>> w3 = analyse_waves(swath_d, "swath_3d", options="matlab")  # doctest: +SKIP
+>>> w = analyse_waves(d, "limb_pairs", options="legacy")  # doctest: +SKIP
+>>> w3 = analyse_waves(swath_d, "swath_3d", options="legacy")  # doctest: +SKIP
 >>> wp = analyse_waves(swath_d, "swath_2dp1", height_scaling=7.0)  # doctest: +SKIP
 
 Change log
@@ -558,6 +572,7 @@ CLEAN = {
 }
 PEAK_RULES = ("consistent", "findpeaks")
 TAPER_DEFAULT_KM = (0.0, 100.0)  # gwanalyse_limb.m TaperLimits, widened to the data
+TAPER_LATTICE_TOLERANCE = 1e-6  # of a level step: (top - bottom) / dz is whole
 
 # swath presets (clean set); per-dimension values are in the Dataset's order
 # (along_track, cross_track, level) and a scalar applies to all three
@@ -584,9 +599,9 @@ def analyse_waves(ds, preset, var=None, *, verbose=False, **options):
                          f"{', '.join(PRESETS)}.")
     set_name = options.pop("options", None) or "default"
     opt = _resolve_options(preset, set_name, options)
-    # the matlab set takes wavenumbers, phases and peaks from the boosted voice, as
+    # the legacy set takes wavenumbers, phases and peaks from the boosted voice, as
     # MATLAB; otherwise from the unboosted one (the same voice either way)
-    faithful = set_name == "matlab" and bool(opt["boost"])
+    faithful = set_name == "legacy" and bool(opt["boost"])
     if preset in SWATH_PRESETS:
         return _analyse_swath(ds, preset, var, set_name, opt, faithful, say, start)
     var = var or "temperature"
@@ -621,15 +636,15 @@ def analyse_waves(ds, preset, var=None, *, verbose=False, **options):
 
 def _resolve_options(preset, set_name, given):
     """The options of a set, with the caller's overrides; unknown names raise."""
-    if set_name not in ("default", "matlab"):
+    if set_name not in ("default", "legacy"):
         raise ValueError(f"options is {set_name!r}; it must be 'default' or "
-                         "'matlab'.")
+                         "'legacy'.")
     if preset in SWATH_PRESETS:
         opt = dict(CLEAN_SWATH)
-        if set_name == "matlab":  # gwanalyse_airs_3d.m: scaling on the 3-D route only
+        if set_name == "legacy":  # gwanalyse_airs_3d.m: scaling on the 3-D route only
             opt.update(boost=True, vertical_sign="fft", copy_top_level=True,
                        zero_phase_nan=True,
-                       height_scaling="matlab" if preset == "swath_3d" else None)
+                       height_scaling="piecewise" if preset == "swath_3d" else None)
         unknown = sorted(set(given) - set(CLEAN_SWATH))
         if unknown:
             raise ValueError(f"unknown option(s) {', '.join(unknown)}; known: "
@@ -646,8 +661,8 @@ def _resolve_options(preset, set_name, given):
                              "the other levels.")
         return opt
     opt = dict(CLEAN)
-    if set_name == "matlab":
-        opt.update(scales="matlab", boost=True, peak_rule="findpeaks",
+    if set_name == "legacy":
+        opt.update(scales="unpadded", boost=True, peak_rule="findpeaks",
                    drop_first_scale=(preset == "limb_pairs"))
     unknown = sorted(set(given) - set(CLEAN))
     if unknown:
@@ -660,7 +675,7 @@ def _resolve_options(preset, set_name, given):
                          "more.")
     opt["n_waves"] = int(n_waves)
     # MATLAB Analysis 1 drops the first scale only with NPeaks above 1
-    if set_name == "matlab" and preset == "limb_1d" and "drop_first_scale" not in given:
+    if set_name == "legacy" and preset == "limb_1d" and "drop_first_scale" not in given:
         opt["drop_first_scale"] = opt["n_waves"] > 1
     if opt["peak_rule"] not in PEAK_RULES:
         raise ValueError(f"peak_rule is {opt['peak_rule']!r}; use "
@@ -734,7 +749,7 @@ def _taper(data, opt, set_name):
     zero levels down and up to the taper limits (km), the first few of them on
     each side a linear ramp from the edge level's value to 0. Adds data["core"]
     (the original levels within the extended array), data["count"] (the levels
-    counted for min_valid_levels: the original ones, or in the matlab set the
+    counted for min_valid_levels: the original ones, or in the legacy set the
     whole extended profile, as MATLAB) and data["taper_levels"] (added below,
     added above, ramp length; None without taper)."""
     tp = data["tp"]
@@ -757,9 +772,15 @@ def _taper(data, opt, set_name):
         top = max(TAPER_DEFAULT_KM[1], np.nanmax(mean_alt))
     else:
         bottom, top = (float(v) for v in opt["taper"])
-    # (MATLAB fails if a limit is within the data; here that side gets no levels)
-    below = max(int(np.ceil((low - bottom) / dz)), 0)
-    above = max(int(np.ceil((top - high) / dz)), 0)
+    # the tapered length depends on the limits and dz only, so that profiles of
+    # different height ranges tapered to the same limits share their voices; the
+    # data sit at the nearest level (MATLAB rounds each side up instead, which
+    # gives the same counts when the levels lie on the limits' lattice). A limit
+    # within the data is widened to the data (MATLAB fails there).
+    bottom, top = min(bottom, low), max(top, high)
+    n_span = int(np.floor((top - bottom) / dz + TAPER_LATTICE_TOLERANCE)) + 1
+    below = max(int(np.floor((low - bottom) / dz + 0.5)), 0)
+    above = max(n_span - n_lev - below, 0)
     ramp = int(np.floor(float(opt["taper_length_km"]) / dz + 0.5))  # MATLAB round
     ramp += 1 - ramp % 2  # make_odd: an even number goes up by one (0 -> 1)
     weight = np.linspace(1, 0, ramp + 2)[1:-1]
@@ -774,7 +795,7 @@ def _taper(data, opt, set_name):
             ext[:, last + i] = ext[:, last] * weight[i - 1]
     data["tp"] = ext
     data["core"] = slice(below, below + n_lev)
-    data["count"] = slice(0, n_ext) if set_name == "matlab" else data["core"]
+    data["count"] = slice(0, n_ext) if set_name == "legacy" else data["core"]
     data["taper_levels"] = [below, above, ramp]
 
 
@@ -800,9 +821,9 @@ def _choose_voices(opt, n_lev):
     if isinstance(scales, str):
         if scales == "all":
             return np.arange(1, n_pad // 2 + 1, dtype=float)
-        if scales == "matlab":  # 1:1:size(Alt,2)/2, of the unpadded length
+        if scales == "unpadded":  # 1:1:size(Alt,2)/2, of the unpadded length
             return np.arange(1, np.floor(n_lev / 2) + 1, dtype=float)
-        raise ValueError(f"scales is {scales!r}; use 'all', 'matlab' or an array.")
+        raise ValueError(f"scales is {scales!r}; use 'all', 'unpadded' or an array.")
     return np.asarray(scales, dtype=float).ravel()
 
 
@@ -940,7 +961,7 @@ def _single(data, scales, opt, faithful, say=_noop):
     """limb_1d: the dominant voice of each profile at each level, unboosted
     (amplitude_voice) and, with boost, boosted (amplitude_boosted). The voice is
     the same either way; wavenumber, phase and peaks are those of the boosted
-    transform if faithful (the matlab set), else of the unboosted one."""
+    transform if faithful (the legacy set), else of the unboosted one."""
     tp, missing = data["tp"], data["missing"]
     n_prof, n_lev = missing.shape
     n_waves = opt["n_waves"]
@@ -1451,7 +1472,7 @@ def _per_dimension(value, name):
     return arr
 
 
-def _matlab_scale_height(altitude):
+def _piecewise_scale_height(altitude):
     """H (km) at altitude (km): scale_height in gwanalyse_airs_3d.m (piecewise
     from pressure levels of a standard atmosphere, constant above 71 km)."""
     p, z = zip(*_P_AT_SEA_LEVEL)
@@ -1467,14 +1488,14 @@ def _height_weights(altitude, opt):
     if scaling is None or scaling is False or altitude is None:
         return np.ones(0), {"mode": "off"}  # (no weights: the input is untouched)
     if scaling is True:
-        raise ValueError("height_scaling is None, 'matlab', a scale height in "
+        raise ValueError("height_scaling is None, 'piecewise', a scale height in "
                          "km or an array of weights per level.")
     if isinstance(scaling, str):
-        if scaling != "matlab":
-            raise ValueError(f"height_scaling {scaling!r}: use 'matlab', a "
+        if scaling != "piecewise":
+            raise ValueError(f"height_scaling {scaling!r}: use 'piecewise', a "
                              "scale height in km or an array.")
         reference = float(opt["height_reference_km"])
-        scale_height = _matlab_scale_height(reference)
+        scale_height = _piecewise_scale_height(reference)
     elif np.ndim(scaling) == 0:
         reference = float(opt["height_reference_km"])
         scale_height = float(scaling)
@@ -1490,7 +1511,7 @@ def _height_weights(altitude, opt):
     weights = np.exp(-(altitude - reference) / (2 * scale_height))
     return weights, {"mode": "scale_height", "scale_height_km": scale_height,
                      "reference_km": reference,
-                     "scale_height_from": "matlab" if isinstance(scaling, str)
+                     "scale_height_from": "piecewise" if isinstance(scaling, str)
                      else "given"}
 
 
@@ -1538,7 +1559,7 @@ def _transforms(args, opt, faithful):
     """ndst of the same input without and, with boost, with the Hilbert boosting:
     (the transform wavenumbers, phase and peaks come from, unboosted, boosted or
     None). The voice is chosen before boosting, so it is the same in both; the
-    unboosted one is used unless faithful (the matlab set, as MATLAB)."""
+    unboosted one is used unless faithful (the legacy set, as MATLAB)."""
     plain = ndst(*args, "noboost")
     boosted = ndst(*args) if opt["boost"] else None
     return (boosted if faithful else plain), plain, boosted
