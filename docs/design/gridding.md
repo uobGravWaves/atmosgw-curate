@@ -1,0 +1,271 @@
+# Design: loaders return native data; gridders grid it
+
+**Status:** design of 2026-12-04, for agreement before any code. Decisions
+marked *agreed* were agreed on 2026-12-04; anything marked *proposal* is
+for the maintainer to accept or change at this checkpoint.
+
+Companion documents: [`data_formats.md`](data_formats.md) (the formats),
+[`nadir_loader.md`](nadir_loader.md) (the nadir loader as it is now).
+
+## 1. Why
+
+Today `load_limb_sounders` interpolates every profile to a height grid and
+`load_nadir_sounders` regrids every swath to a regular distance grid. A model
+sampled as an instrument (atmosgw-sample) should be sampled where the
+instrument measured, then gridded exactly as the observations were, so that
+any smoothing the gridding adds is common to both. That needs the gridding as
+a separate, public step. It is also the more truthful description of the
+pipeline: reading and gridding are different operations.
+
+## 2. Decisions
+
+- *agreed* (F1): **loaders never grid.** Every loader returns the data where
+  they were measured. Breaking change; no compatibility switch.
+- *agreed* (E3): **four public gridders**, named after their loaders:
+  `grid_limb_sounders`, `grid_nadir_sounders`, `grid_time_height`,
+  `grid_trajectories`.
+- *agreed* (F2): a gridder takes `like=gridded` to grid a second dataset
+  (e.g. a sampled model) with exactly the settings another was gridded with.
+- *agreed* (G1): gap filling (`fill_gaps`, `fill_max_scans`) moves from the
+  nadir loader into `grid_nadir_sounders`, where it can be turned off.
+- *agreed* (G2): `grid_time_height`: regular time axis, linear in time inside
+  sessions, rows sharing a time averaged; heights from the data (no fixed
+  0.15 km).
+- *agreed* (G3): `grid_trajectories`: one regular axis per flight (altitude
+  for sondes, distance for aircraft; option to change), NaN outside the
+  flight, no extrapolation.
+- *agreed* (G4): `detrend` requires the `gridding` attribute; its
+  `require_regular` option is removed.
+- *agreed*: the code must stay clean (sections 4 and 9).
+
+## 3. The pipeline
+
+```
+observations:  load_*  ->  native  ->  grid_*  ->  gridded  ->  detrend  ->  analyse_waves
+model:         sample_model(native obs, field) -> native -> grid_*(..., like=gridded obs) -> ...
+```
+
+```python
+obs   = load_limb_sounders(day, "HIRDLS")              # native levels
+obs_g = grid_limb_sounders(obs)                        # 18-60 km every 0.5 km
+model   = sample_model(obs, era5)                      # atmosgw-sample, native levels
+model_g = grid_limb_sounders(model, like=obs_g)        # same grid, same settings
+```
+
+## 4. Layout (clean-code rules)
+
+```
+src/atmosgw/curate/
+  obs/              loaders: read, select, check, flag. Native output only.
+  grid/             NEW: one module per format, mirroring obs/
+    __init__.py     grid_limb_sounders, grid_nadir_sounders,
+                    grid_time_height, grid_trajectories
+    limb.py         vertical interpolation of profiles, with data states
+    nadir.py        gap fill, horizontal regridding, vertical grid
+    time_height.py  repeated times merged, regular time axis
+    trajectory.py   one regular axis per flight
+    _common.py      the gridding record, `like=`, the native-position check
+  profiles.py       numerical building blocks (unchanged behaviour)
+  swath.py          numerical building blocks (unchanged behaviour)
+  analysis/         detrend requires `gridding`
+```
+
+Rules, checked before the work is handed over:
+
+1. A loader contains no gridding code and no gridding option. The switches
+   `original_z` and `original_grid` disappear, and with them every
+   "grid or not" branch.
+2. A gridder reads only its input Dataset and its own options: no file
+   reading, no instrument readers, no loader settings passed through.
+   Instrument facts it needs (nominal swath width, default gap fill) come
+   from one table that the loader and gridder share, keyed by the
+   Dataset's `instrument` attribute.
+3. Shared logic lives once, in `grid/_common.py`, `profiles.py` or
+   `swath.py`; no copy-paste between gridders.
+4. Each gridder module is a thin public function plus a private array
+   layer (`_grid_arrays`) that the MATLAB comparison tests call, as the
+   loaders' `_load_*_arrays` are called now.
+5. Measured before and after: lines per module, and a search that no
+   gridding name (`interpolate_profiles`, `swath.regrid`, `height_scale`,
+   ...) is left in `obs/`.
+
+## 5. Which option goes where
+
+**Limb.**
+
+| Option | Now | After |
+|---|---|---|
+| `height_scale`, `interp_type`, `extrapolate` | loader | `grid_limb_sounders` |
+| `original_z` | loader | removed (loaders are always native) |
+| `height_range` | loader (clips the grid, or the data with `original_z`) | loader: clips the native levels; gridder: none (*proposal*: give the levels you want in `height_scale`) |
+| `dx` (distance to the previous profile, per level) | loader, on the grid | `grid_limb_sounders` (*proposal*: it is defined on grid levels) |
+| `lat_range`, `lon_range` | loader, on gridded positions | loader, on native positions (*proposal*; see 8.1) |
+| `keep_outliers` | loader | loader; the gridder follows what the loader did (recorded in the Dataset) |
+| everything else (`hindley_pws`, `saber_los`, `mls_height`, `instrument_qc`, `file_source`, ...) | loader | loader |
+
+**Nadir.**
+
+| Option | Now | After |
+|---|---|---|
+| `n_cross`, `n_along`, `dx_cross`, `dx_along`, `interp_type`, `extrapolate` | loader | `grid_nadir_sounders` |
+| `height_scale` (3-D vertical grid; None = regular 3 km from the lowest level) | loader | `grid_nadir_sounders` |
+| `fill_gaps`, `fill_max_scans` | loader | `grid_nadir_sounders` (G1; per-instrument default kept, `"none"` turns it off) |
+| `original_grid`, `original_z` | loader | removed |
+| `height_range` | loader | loader: clips native levels (as limb) |
+| `lat_range`, `lon_range` | loader, on regridded rows | loader, on native rows (*proposal*; 8.1) |
+| `keep_native_geolocation` | loader | removed: native output IS the native geolocation |
+| `screen`, `keep_outliers`, `day_night`, `channels`, `granules`, ... | loader | loader |
+
+**Time-height and trajectories:** no option moves (they never gridded).
+
+## 6. The gridding record and `like=`
+
+Every gridder writes one attribute, `gridding` (JSON):
+
+```json
+{"gridder": "grid_limb_sounders", "version": 1,
+ "settings": {"height_scale": [18.0, 18.5, ...], "interp_type": "linear", ...},
+ "native": {"geolocation_sha256": "...", "shape": [5553, 55]}}
+```
+
+- `settings` holds every setting **resolved to its values**: the actual
+  height grid, the actual cross-track axis and spacings of a swath (they
+  are derived from the swath's geometry), the gap fill used.
+- `native.geolocation_sha256` is a hash of the native latitude, longitude,
+  time (and, for profiles, altitude) arrays the grid was built from.
+- `grid_*(ds, like=gridded)` reuses `gridded`'s settings exactly (no other
+  gridding option may be given with `like`), and refuses unless `ds` has the
+  same native geolocation hash: the model must sit exactly where the
+  observations were measured.
+- `detrend` requires `gridding` (G4); `analyse_waves` already requires
+  regular grids and gets clearer messages that name the gridders.
+
+The old attributes `grid` ("native"/"regular") and `heights`
+("interpolated"/"original"/"none") are replaced: native data have no
+`gridding`; gridded data have it. `grid_spacing_km` and `spatial_dims` stay
+(set by the gridder). *Proposal.*
+
+## 7. What each gridder does
+
+All four: take a native Dataset of their format (from the loader, or from
+atmosgw-sample), refuse anything else (wrong format, already gridded), and
+return a new Dataset of the same format with `gridding` set, the data
+states carried through (7.5) and the input's other attributes kept.
+
+### 7.1 `grid_limb_sounders`
+Today's interpolation, moved unchanged in arithmetic: each profile in height
+onto `height_scale` (default 18-60 km every 0.5 km), pressure in
+log(pressure), longitudes unwrapped then wrapped, azimuths on the circle,
+whole-number extras by nearest; pchip/spline/makima only where linear gives a
+value (Q18); `extrapolate` marks `extrapolated`. Then the checks that belong
+on the grid: `outside_requested_range` (outside the height scale) and
+`outside_physical_range` on the interpolated temperatures, and `dx`.
+
+### 7.2 `grid_nadir_sounders`
+Today's steps 4-6, moved unchanged: gap fill along track within segments
+(per-instrument default; `fill_gaps="none"` off), horizontal regridding
+segment by segment on one cross-track axis (`swath.regrid`; CrIS
+`swath.regrid_footprints`), then for 3-D the vertical grid. Segments and
+the "can this scan be placed" test are computed from the native Dataset
+(the loader already numbers segments on the native grid).
+
+### 7.3 `grid_time_height` (new; preliminary)
+1. Rows with the same time stamp: averaged level by level (NaN ignored),
+   their states ORed.
+2. Heights: kept if the data's heights already lie on one regular lattice
+   (ALOMAR: 0.15 km), taken from the data, not hard-coded; otherwise an
+   error asking for `height_scale`.
+3. Time: a regular axis (`time_step`, default the most common native step),
+   linear in time between neighbouring rows, never across a gap longer than
+   `max_gap` (default 2 time steps: *proposal*), so separate sessions are not
+   bridged; NaN there.
+
+### 7.4 `grid_trajectories` (new; preliminary)
+Each flight onto its own regular axis: `axis="altitude"` (default for
+sondes) or `"distance"` along the flight (default for aircraft) or
+`"time"`; spacing `spacing`, default the median native step along that axis
+over the dataset (*proposal*: responds to the data, as 7.3); linear, NaN
+outside the flight, no extrapolation. Flights stay rows; the sample
+dimension becomes the regular axis.
+
+### 7.5 Data states across the split
+The native Dataset carries each point's states in its `*_flag` variables.
+A gridder decodes them into masks, spreads each through the same
+interpolation as the values (a grid point gets every state of the inputs
+that carry weight), as the loaders do now internally, and adds its own
+(`extrapolated`, `filled`, grid-level range checks). Points the loader
+removed as bad are already NaN unless `keep_outliers`, which the gridder
+reads from the input's recorded options.
+
+## 8. Where results will not be bit-identical
+
+The test harness (9.1) compares old `load_*` against new `load_*` +
+`grid_*` on real data. Expected differences, each measured and reported:
+
+1. **Box selection** (`lat_range`, `lon_range`) moves to native positions.
+   Profiles or rows near the box edge may enter or leave. Default calls
+   (whole globe) are unaffected.
+2. **Longitude round-off**: files in 0-360 are wrapped to -180..180 in the
+   native output before the gridder unwraps them again; a last-bit
+   difference is possible. Tolerance 1e-9 degree.
+3. **Time**: native times are datetime64[us]; converting back to datenums for
+   interpolation may differ in the last microsecond. Tolerance 1 us.
+
+Everything else is required to be bit-identical, every instrument, every
+option combination the old tests cover.
+
+## 9. Tests
+
+1. **Equivalence harness** (scratch, run once per change set): every limb
+   instrument and AIRS 3-D, AIRS 2-D, IASI, CrIS, 1-2 real days each, default
+   options and the option cases the old tests cover; old (main) against new
+   (branch); report per instrument: identical, or the differences of 8.
+2. **Existing tests** rewritten mechanically to `grid_*(load_*(...))`;
+   tests of gridding options move to `tests/test_grid_*.py`; MATLAB
+   comparison tests call `_load_*_arrays` then `grid/*._grid_arrays`.
+3. **New tests**: `like=` (same settings reused; other options refused;
+   different geolocation refused); native output has no `gridding`;
+   `detrend` refuses native data with a message naming the gridder;
+   `grid_time_height` (repeated times averaged, lattice from data, no
+   bridging across sessions); `grid_trajectories` (sondes, aircraft).
+4. One independent review of the whole change, including a structure
+   check against section 4.
+
+## 10. Documentation changes
+
+The inventory found gridding described in 8 documents (about 450-550
+lines of prose) and 27 test files (about 330 loader calls).
+
+| Document | Change |
+|---|---|
+| `docs/usage.md` (888 lines) | Restructure: a "Load" section (native) and a new "Grid" section (the four gridders, their options, `like=`); every example becomes load-then-grid; `fill_gaps` subsection moves to Grid; detrend section loses `require_regular`; options table updated. About 180 lines. |
+| `docs/design/nadir_loader.md` (419) | Becomes historical for the gridding parts: a status note at the top pointing here; its pipeline steps 4-6, option tables and signature block marked as moved. About 150 lines touched, mostly by moving. |
+| `docs/design/data_formats.md` (538) | Native and gridded forms of each format; the `gridding` attribute replaces `grid` and `heights`; `filled`/`extrapolated` states now set by gridders. About 40 lines. |
+| `docs/design/gridding.md` | This document, kept as the design record. |
+| `README.md` (217) | Quick-start becomes load-then-grid; detrend line. About 15 lines. |
+| `docs/validation.md` (979) | Past results stay; a new section for the equivalence harness (9.1); the few sentences stating current behaviour point to the gridders. About 40 lines. |
+| `docs/quirks.md` | Q6, Q13, Q14, Q18, Q20: "where" cells point to `grid/`. |
+| `docs/data_supply.md`, `CONTRIBUTING.md` | CrIS regridding sentence; module map gains `grid/`. A few lines. |
+| `CHANGELOG.md` | Unreleased: one "Breaking" entry (loaders native; gridders; `require_regular` removed) and "Added" (four gridders). |
+| docstrings | `detrend`, `convert.to_profiles`, `time_height`, the readers' comments that mention the loader's interpolation. |
+
+## 11. atmosgw-sample (after the split)
+
+`sample_model` takes native observations and returns the sampled model in
+the same native format (same dimensions, positions and attributes, plus
+`sampled_from`), so `grid_*(model, like=obs_g)` applies. Limb sampling
+therefore moves from the 0.5 km grid to the native levels; the size of
+that change is reported on HIRDLS, SABER and MLS. The MATLAB-matching
+mode is unchanged.
+
+## 12. Open points for the maintainer (proposals above)
+
+1. Limb `height_range` stays in the loader only (clips native levels); the
+   gridder takes just `height_scale`.
+2. `dx` moves to `grid_limb_sounders`.
+3. Box selection on native positions (8.1).
+4. `grid` and `heights` attributes replaced by `gridding`.
+5. `grid_time_height` `max_gap` default 2 time steps; `grid_trajectories`
+   default spacing = median native step.
+6. `convert.to_profiles` (swath to profiles): requires a gridded swath,
+   as now in practice.
