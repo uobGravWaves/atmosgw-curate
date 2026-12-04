@@ -5,6 +5,8 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+
+## [0.10.0] - 2026-12-04
 - Added: the pipeline functions can be imported from `atmosgw.curate`
   directly (`from atmosgw.curate import load_limb_sounders, grid_limb_sounders,
   detrend, analyse_waves, wave_parameters`, and the other loaders and
