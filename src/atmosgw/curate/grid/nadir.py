@@ -85,6 +85,9 @@ brackets; MATLAB name):
 ``(along_track, cross_track, level)`` on the regular grid: every per-pixel
 variable of the input regridded (``latitude``, ``longitude``, ``time``, the
 main variable and its flag, the producer's variables, ``additional_vars``;
+other ``datetime64`` variables, e.g. a sampled model's ``model_time``, by
+nearest whatever ``interp_type`` (model time steps: a blend of two is
+meaningless), as ``datetime64[us]``, NaT where there is no value;
 ``day_retrieval`` computed again at the output positions and times); the
 along-track variables (``granule``, ``granule_day``, ``source_file``,
 ``source_row``) from the nearest native row along track, ``segment`` the
@@ -101,11 +104,13 @@ and ``gridding`` (JSON): ``{"gridder": "grid_nadir_sounders", "version": 1,
 "n_along": ..., "dx_along": ..., "interp_type": ..., "extrapolate": ...,
 "height_scale": [...] (null for 2-D), "fill_gaps": ..., "fill_max_scans":
 ..., "dx": ..., "dy": ...}, "native": {"geolocation_sha256": ..., "shape":
-[along, cross], "keep_outliers": ...}}``; ``cross_axis`` is the cross-track
-axis used (km), ``n_cross`` and ``n_along`` are null where a spacing was
-given, ``height_scale`` is the grid after ``height_range`` (resolved into
-it, so not recorded), and an unlimited ``fill_max_scans`` is recorded as
-"inf".
+[along, cross], "keep_outliers": ...}}``; ``keep_outliers`` is the loader's
+(from the input's ``options``; with ``like``, the one ``like`` recorded, so
+a sampled model is masked as the observations were), ``cross_axis`` the
+cross-track axis used (km), ``n_cross`` and ``n_along`` are null where a
+spacing was given, ``height_scale`` is the grid after ``height_range``
+(resolved into it, so not recorded), and an unlimited ``fill_max_scans`` is
+recorded as "inf".
 
 Positions of a regridded swath (Q14 in ``docs/quirks.md``): each value's
 latitude and longitude are those of the native pixels it is interpolated
@@ -237,6 +242,7 @@ Change log
   obs/nadir.py; dx, dy; like=
 2026/12/04 [Claude] dx, dy from grid/_common.distance_to_previous (shared; unchanged)
 2026/12/04 [Claude] review: coordinates read; default vertical grid's anchor documented
+2026/12/04 [Claude] other datetime64 by nearest, kept as times; like's keep_outliers
 
 """
 
@@ -254,8 +260,11 @@ from atmosgw.curate.grid._common import (
     gridding_attr,
     gridding_settings,
     interpolated_altitude_attrs,
-    loader_options,
+    loader_keep_outliers,
     native_record,
+    numbers_to_times,
+    other_times,
+    times_to_numbers,
     warn_dropped_heights,
 )
 from atmosgw.curate.matlab_time import datenum_to_datetime, datetime_to_datenum
@@ -308,12 +317,13 @@ def grid_nadir_sounders(ds, *, n_cross=None, n_along=None, dx_cross=None,
     settings = _resolve(given, instrument, data.get("Alt"), recorded=like is not None)
     if three_d:
         warn_dropped_heights(ds, settings["height_scale"], stacklevel=2)
-    native["keep_outliers"] = bool(loader_options(ds).get("keep_outliers", False))
-    data, note = _grid_arrays(data, settings, instrument, stacklevel=2)
+    native["keep_outliers"] = loader_keep_outliers(ds, like)
+    data, note = _grid_arrays(data, settings, instrument, stacklevel=2,
+                              nearest=other_times(ds, ("along_track", "cross_track")))
     return _to_dataset(ds, main, data, settings, native, note)
 
 
-def _grid_arrays(data, settings, instrument, stacklevel=1):
+def _grid_arrays(data, settings, instrument, stacklevel=1, nearest=()):
     """
     Steps 4-6 of load_nadir_sounders before the split, step for step: gaps
     filled along track, horizontal regridding segment by segment, the
@@ -324,7 +334,9 @@ def _grid_arrays(data, settings, instrument, stacklevel=1):
     data: native arrays with MATLAB-like names, [cross x along (x level)],
     datenum times, Flags {"Temp": flags} and Segment, as _load_nadir_arrays
     returns them (consumed); settings: as _resolve returns (cross_axis is set
-    to the axis used); instrument: a key of GEOMETRY. Used by
+    to the axis used); instrument: a key of GEOMETRY; nearest: names of
+    the other per-pixel fields regridded by nearest (datetime64 variables
+    but time, as microseconds: other_times). Used by
     grid_nadir_sounders, and, after _load_nadir_arrays, compared directly
     with the MATLAB reference outputs by the tests.
     """
@@ -348,7 +360,8 @@ def _grid_arrays(data, settings, instrument, stacklevel=1):
     spacing = [np.nan, np.nan, np.nan]
     if n_rows and _regriddable(data["Segment"], good):
         regridder = _regrid_footprints if info["regrid"] == "footprints" else _regrid
-        data, flags, spacing[:2] = regridder(data, flags, settings, info, extra, good)
+        data, flags, spacing[:2] = regridder(data, flags, settings, info, extra, good,
+                                             nearest)
     else:
         if n_rows:
             warnings.warn("No two successive scans can be placed (positions or times "
@@ -470,7 +483,10 @@ def _from_dataset(ds):
     for name, var in ds.variables.items():  # (data variables or coordinates)
         if (var.dims[:2] == ("along_track", "cross_track")
                 and not name.endswith("_flag") and name not in known):
-            data[name] = _swap(var.values)
+            value = var.values
+            if value.dtype.kind == "M":  # (other times: microseconds, by nearest)
+                value = times_to_numbers(value)
+            data[name] = _swap(value)
     return data, main
 
 
@@ -525,8 +541,9 @@ def _fill_text(settings):
     return method if method == "none" else f"{method}(max_scans={_max_scans(settings)})"
 
 
-def _regrid(data, flags, settings, info, extra, placeable):
-    """Regrid every segment; returns (data, flags, (cross km, along km))."""
+def _regrid(data, flags, settings, info, extra, placeable, nearest=()):
+    """Regrid every segment; returns (data, flags, (cross km, along km)). The
+    extras named in nearest are regridded by nearest."""
     lat, lon = data["Lat"], data["Lon"]
     segment = data["Segment"]
     by_median = settings.get("_cross_axis", "median") != "first_scan"
@@ -561,7 +578,7 @@ def _regrid(data, flags, settings, info, extra, placeable):
         n_along = _rows_along(data, rows, settings, info, native_rows)
         xyz = swath._unit(lat[:, take], lon[:, take])
         fields = {"Temp": data["Temp"][:, take], "Time": data["Time"][:, take],
-                  **{n: data[n][:, take] for n in extra},
+                  **{n: data[n][:, take] for n in extra if n not in nearest},
                   "_X": xyz[0], "_Y": xyz[1], "_Z": xyz[2]}
         # this segment's own cross-track distances (used to interpolate and to
         # mark extrapolation alike)
@@ -579,6 +596,14 @@ def _regrid(data, flags, settings, info, extra, placeable):
                            extrapolate="linear" if settings["extrapolate"] else None,
                            cross_axis=cross_axis, flags=flags[:, take],
                            cross=seg_cross if by_median else None, cross_edge=edge)
+        timed = [n for n in extra if n in nearest]
+        if timed:  # (datetime64 extras, as microseconds: by nearest, same grid)
+            out["fields"].update(swath.regrid(
+                lat[:, take], lon[:, take], {n: data[n][:, take] for n in timed},
+                n_along=n_along, dx_along=settings["dx_along"], method="nearest",
+                extrapolate="linear" if settings["extrapolate"] else None,
+                cross_axis=cross_axis, cross=seg_cross if by_median else None,
+                cross_edge=edge)["fields"])
         # states: those of every input point used (swath.regrid), and
         # no_observation for NaN points outside the input
         new_flags = out["flags"]
@@ -612,7 +637,7 @@ def _regrid(data, flags, settings, info, extra, placeable):
     return _join(data, parts, cross_axis, spacing, steps)
 
 
-def _regrid_footprints(data, flags, settings, info, extra, placeable):
+def _regrid_footprints(data, flags, settings, info, extra, placeable, nearest=()):
     """
     Regrid every segment from the footprints' own positions
     (``swath.regrid_footprints``; CrIS); returns (data, flags, (cross km,
@@ -625,7 +650,8 @@ def _regrid_footprints(data, flags, settings, info, extra, placeable):
     columns in ``info["empty_columns"]`` (CrIS fields of regard 1 and 30) are
     left out of the axis and the triangles by that fixed rule, not by which
     values the requested channels hold, so the grid, the triangles and each
-    variable's NaNs do not depend on the channels asked for.
+    variable's NaNs do not depend on the channels asked for. The extras named
+    in nearest are regridded by nearest.
     """
     lat, lon = data["Lat"], data["Lon"]
     segment = data["Segment"]
@@ -662,7 +688,7 @@ def _regrid_footprints(data, flags, settings, info, extra, placeable):
         xyz = swath._unit(lat[:, take], lon[:, take])
         vertices = np.broadcast_to(column_used[:, None], lat[:, take].shape)
         fields = {"Temp": data["Temp"][:, take], "Time": data["Time"][:, take],
-                  **{n: data[n][:, take] for n in extra},
+                  **{n: data[n][:, take] for n in extra if n not in nearest},
                   "_X": xyz[0], "_Y": xyz[1], "_Z": xyz[2]}
         out = swath.regrid_footprints(lat[:, take], lon[:, take], fields,
                                       cross_axis, n_along=n_along,
@@ -671,6 +697,13 @@ def _regrid_footprints(data, flags, settings, info, extra, placeable):
                                       extrapolate=settings["extrapolate"],
                                       flags=flags[:, take], edge=edge,
                                       vertices=vertices)
+        timed = [n for n in extra if n in nearest]
+        if timed:  # (datetime64 extras, as microseconds: by nearest, same grid)
+            out["fields"].update(swath.regrid_footprints(
+                lat[:, take], lon[:, take], {n: data[n][:, take] for n in timed},
+                cross_axis, n_along=n_along, dx_along=settings["dx_along"],
+                method="nearest", extrapolate=settings["extrapolate"], edge=edge,
+                vertices=vertices)["fields"])
         new_flags = out["flags"]
         _drop_filled_where_nan(new_flags, out["fields"]["Temp"])
         unexplained = np.isnan(out["fields"]["Temp"]) & ~states.no_value_mask(new_flags)
@@ -930,6 +963,8 @@ def _to_dataset(ds, main, data, settings, native, note):
         attrs = dict(var.attrs)
         if var.dims[:2] == ("along_track", "cross_track"):
             value = pixel[name] if name in pixel else _swap(data[name])
+            if name not in pixel and var.dtype.kind == "M":
+                value = numbers_to_times(value)
         elif var.dims == ("along_track",):
             value = data[_ROWS[name]]
             if name != "granule_day":

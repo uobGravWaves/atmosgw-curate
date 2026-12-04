@@ -29,6 +29,7 @@ import numpy as np
 import pytest
 from test_nadir_airs2d import DAY as DAY_2D
 from test_nadir_airs2d import write as write_2d
+from test_nadir_cris import write_cris
 from test_nadir_iasi import DAY_SECONDS, Z, write_orbit
 from test_nadir_known import D, seconds, write_granule
 
@@ -37,6 +38,7 @@ from atmosgw.curate.analysis import detrend
 from atmosgw.curate.data import states, validate
 from atmosgw.curate.geodesy import EARTH_RADIUS_KM
 from atmosgw.curate.grid import grid_limb_sounders, grid_nadir_sounders
+from atmosgw.curate.grid._common import numbers_to_times, times_to_numbers
 from atmosgw.curate.grid.nadir import _fill_along_track, _grid_arrays, _resolve
 from atmosgw.curate.matlab_time import datenum_to_datetime
 from atmosgw.curate.obs import load_nadir_sounders
@@ -159,6 +161,48 @@ def test_like_refuses_other_options_and_other_geolocation(tmp_path):
     with pytest.raises(ValueError, match="needs a Dataset gridded by grid_nadir_"
                                          "sounders; this one is not gridded"):
         grid_nadir_sounders(obs, like=obs)
+
+
+def test_like_follows_like_keep_outliers_not_the_inputs_options(tmp_path):
+    # a sampled model's options are the sampler's: like='s record decides
+    obs = airs(tmp_path, keep_outliers=True)
+    obs_g = grid_nadir_sounders(obs)
+    model = obs.copy(deep=True)
+    model.attrs["options"] = json.dumps({"sampler": "synthetic"})
+    model_g = grid_nadir_sounders(model, like=obs_g)
+    assert json.loads(model_g.attrs["gridding"])["native"]["keep_outliers"] is True
+    assert json.loads(grid_nadir_sounders(model).attrs["gridding"])["native"][
+        "keep_outliers"] is False  # (without like: the input's options)
+
+
+@pytest.mark.parametrize("instrument", ["AIRS", "CrIS"])
+def test_other_datetime64_variables_by_nearest(tmp_path, instrument):
+    # a sampled model's model_time (datetime64[us], NaT where not sampled):
+    # by nearest whatever interp_type (the same values as a float copy
+    # regridded with interp_type="nearest"), kept as datetime64[us]
+    if instrument == "AIRS":
+        native = airs(tmp_path)
+    else:
+        write_cris(tmp_path)
+        native = load_nadir_sounders(None, "CrIS", product="2d", channels=["4mu"],
+                                     granules=[("2019-01-01", 1)], file_path=tmp_path)
+    shape = native.latitude.shape
+    model_time = (np.datetime64("2007-01-01T00:00", "us") + np.arange(
+        np.prod(shape)).reshape(shape) * np.timedelta64(1000001, "us"))
+    model_time[10:20] = np.datetime64("NaT", "us")
+    dims = ("along_track", "cross_track")
+    native["model_time"] = (dims, model_time)
+    native["model_us"] = (dims, times_to_numbers(model_time))
+    linear = grid_nadir_sounders(native)
+    nearest = grid_nadir_sounders(native, interp_type="nearest")
+    assert linear.model_time.dtype == np.dtype("datetime64[us]")
+    want = numbers_to_times(nearest.model_us.values)
+    np.testing.assert_array_equal(linear.model_time.values, want)
+    np.testing.assert_array_equal(nearest.model_time.values, want)
+    got = linear.model_time.values
+    assert np.isnat(got).any() and (~np.isnat(got)).any()
+    assert np.all(np.isin(got[~np.isnat(got)], model_time))
+    validate(linear, "swath")
 
 
 def test_refusals(tmp_path):

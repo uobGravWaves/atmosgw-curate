@@ -74,6 +74,15 @@ reference outputs.
   native variables that are coordinates are gridded too; a gridded value of
   `grid_time_height` or `grid_trajectories` has at most one of `missing` and
   `no_observation`, and neither with a "removed as bad" state.
+- Fixed (all gridders): `datetime64` variables other than `time` (e.g. a
+  sampled model's `model_time`) came back as float64 raw integers (NaT as
+  -9.2e18); they are now gridded by nearest and returned as `datetime64[us]`,
+  NaT where there is no value.
+- Fixed (`grid_limb_sounders`, `grid_nadir_sounders`): with `like=`, the
+  gridder follows the `keep_outliers` recorded in `like`'s `gridding` record,
+  not the input's `options` (a sampled model's options are the sampler's, so
+  a model gridded like observations loaded with `keep_outliers=True` was
+  masked where the observations kept values).
 - Breaking (draft): `detrend` requires gridded data (the `gridding`
   attribute) and names the gridder to use otherwise; its `require_regular`
   option is removed (and `require_regular` from the `detrending` record).

@@ -61,8 +61,10 @@ brackets):
   ``height_scale``, clipped to ``height_range``; km;
 - every (time, level) variable of the input (data variables, their
   uncertainties, ``additional_vars``) on the new grid (see Science), a
-  floating one in its own type, any other as float64 (NaN where there is no
-  value); ``latitude``, ``longitude`` and the ``file`` variables unchanged;
+  floating one in its own type, a ``datetime64`` one (e.g. a sampled model's
+  ``model_time``) as ``datetime64[us]`` (NaT where there is no value), any
+  other as float64 (NaN where there is no value); ``latitude``,
+  ``longitude`` and the ``file`` variables unchanged;
 - per-row variables (``session``, ``source_profile``, ``source_file``,
   per-row ``additional_vars``) are not carried: a gridded row can come from
   several native rows. Those of the format are listed in ``availability`` as
@@ -101,8 +103,9 @@ Science
    stated, UNVERIFIED). ``additional_vars`` of whole numbers (flags, counts)
    are not averaged: each takes the value of the row nearest the bin centre
    among those with a value at that level (ties: the earlier row), as the
-   other gridders take whole-number extras by nearest; other
-   ``additional_vars`` are averaged. Known limitation (the averaging of
+   other gridders take whole-number extras by nearest; so do ``datetime64``
+   variables (model time steps: a blend of two is meaningless), in height
+   too; other ``additional_vars`` are averaged. Known limitation (the averaging of
    ALOMAR's two streams is pending with the maintainer): the streams differ
    by 3-13 K, so the gridded profile has a step at the lowest height of the
    stream that starts higher (one stream below it, the mean of both above).
@@ -142,6 +145,7 @@ Change log
 2026/12/04 [Claude] binned in time (no max_gap); default step from acquisitions
 2026/12/04 [Claude] review: median step; NaT refused; one coverage state; extras by
   nearest; integers as float64; coordinates read
+2026/12/04 [Claude] datetime64 variables by nearest, kept as times
 
 """
 
@@ -164,6 +168,8 @@ from atmosgw.curate.grid._common import (
     linear_plan,
     native_record,
     nearest_extras,
+    other_times,
+    times_to_numbers,
     warn_dropped_heights,
 )
 
@@ -288,16 +294,17 @@ def _bins(times, time_step):
 
 def _from_dataset(ds):
     """({name: [time x level] float64} of every (time, level) variable but the
-    flags, data variables or coordinates; {name: flag} of the data
-    variables; the names of the whole-number extras, nearest_extras)."""
+    flags, data variables or coordinates (datetime64 ones as microseconds);
+    {name: flag} of the data variables; the names of those taken by nearest:
+    whole-number extras and datetime64 variables, nearest_extras)."""
     data, flags = {}, {}
     for name, var in ds.variables.items():
         if var.dims == _TL and not name.endswith("_flag"):
-            data[name] = np.asarray(var.values, dtype=np.float64)
+            data[name] = times_to_numbers(var.values)
     for name in data:
         if f"{name}_flag" in ds:
             flags[name] = np.asarray(ds[f"{name}_flag"].values, dtype=states.FLAG_DTYPE)
-    return data, flags, nearest_extras(data, flags)
+    return data, flags, nearest_extras(data, flags, times=other_times(ds, _TL))
 
 
 def _heights(altitude, settings):

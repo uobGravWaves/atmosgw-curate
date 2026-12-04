@@ -46,7 +46,9 @@ brackets):
   ``gridding``), e.g. a model sampled at the observations' positions.
 
 Removed points: the gridder follows the loader's ``keep_outliers`` (from the
-input's ``options`` attribute; False if not recorded). Without it, a grid
+input's ``options`` attribute; False if not recorded; with ``like``, the one
+recorded in ``like``'s ``gridding``, so a sampled model is masked exactly as
+the observations were, whatever its own ``options``). Without it, a grid
 point that a removed native point contributes to, or that fails a check on
 the grid, is NaN in every variable (positions and ``altitude`` too); with
 it, values are kept and the states set.
@@ -58,7 +60,9 @@ it, values are kept and the states set.
   names the native heights it was interpolated from;
 - every other (profile, level) variable of the input interpolated to the
   height scale (see Science); ``time`` as ``datetime64[us]``, to the
-  nearest millisecond; ``longitude`` in [-180, 180];
+  nearest millisecond; other ``datetime64`` variables (e.g. a sampled
+  model's ``model_time``) by nearest, as ``datetime64[us]`` (NaT where there
+  is no value); ``longitude`` in [-180, 180];
 - SABER ``line_of_sight_azimuth`` and ``yaw_mode`` (``saber_los``), one value
   per profile: repeated over the grid's levels, not interpolated or removed
   (the instrument's ``per_profile`` in ``obs.limb.INSTRUMENTS``, the table
@@ -159,6 +163,7 @@ Change log
 2026/12/04 [Claude] initial version: interpolation moved from obs/limb.py; like=
 2026/12/04 [Claude] dx and the whole-number test from grid/_common (shared; unchanged)
 2026/12/04 [Claude] review: coordinates read; SABER, Aeolus facts in the loader's table
+2026/12/04 [Claude] other datetime64 by nearest, kept as times; like's keep_outliers
 
 """
 
@@ -176,8 +181,11 @@ from atmosgw.curate.grid._common import (
     gridding_settings,
     interpolated_altitude_attrs,
     is_whole_numbers,
-    loader_options,
+    loader_keep_outliers,
     native_record,
+    numbers_to_times,
+    other_times,
+    times_to_numbers,
     warn_dropped_heights,
 )
 from atmosgw.curate.matlab_compat import unwrap_rows, wrap_to_pi
@@ -221,14 +229,16 @@ def grid_limb_sounders(ds, *, height_scale=None, height_range=None, interp_type=
     if "height_scale" not in given and "default_grid_warning" in info:
         warnings.warn(info["default_grid_warning"], UserWarning, stacklevel=2)
     warn_dropped_heights(ds, settings["height_scale"], stacklevel=2)
-    native["keep_outliers"] = bool(loader_options(ds).get("keep_outliers", False))
+    native["keep_outliers"] = loader_keep_outliers(ds, like)
     data, masks = _from_dataset(ds)
     data, masks = _grid_arrays(data, masks, settings, native["keep_outliers"],
-                               info.get("per_profile", ()))
+                               info.get("per_profile", ()),
+                               other_times(ds, ("profile", "level")))
     return _to_dataset(ds, data, masks, settings, native)
 
 
-def _grid_arrays(data, masks, settings, keep_outliers=False, per_profile=()):
+def _grid_arrays(data, masks, settings, keep_outliers=False, per_profile=(),
+                 nearest=()):
     """
     The interpolation of load_limb_sounders before the split, step for step:
     returns (data, masks) on the height scale.
@@ -238,7 +248,9 @@ def _grid_arrays(data, masks, settings, keep_outliers=False, per_profile=()):
     interpolated, to save memory); masks: their state masks ({state:
     [profiles x levels] bool}; those of _SPREAD are used); settings: as
     _resolve returns; keep_outliers: as the loader did; per_profile: names of
-    variables of one value per profile, repeated over levels. Used by
+    variables of one value per profile, repeated over levels; nearest: names
+    of variables interpolated by nearest whatever their values (datetime64
+    variables but time, as microseconds: other_times). Used by
     grid_limb_sounders, and, after _load_limb_arrays, compared directly with
     the MATLAB reference outputs by the tests.
     """
@@ -295,7 +307,8 @@ def _grid_arrays(data, masks, settings, keep_outliers=False, per_profile=()):
         elif name == "Alt":
             new[name] = np.tile(height_scale, (lat_shape[0], 1))
         else:
-            new[name] = _interpolate(name, value, alt, settings, extrap, plan)
+            new[name] = _interpolate(name, value, alt, settings, extrap, plan,
+                                     name in nearest)
     data = new
     data["Lon"] = np.rad2deg(wrap_to_pi(data["Lon"]))
     for name, rows in crossing.items():
@@ -373,6 +386,8 @@ def _from_dataset(ds):
             value = var.values
             if name == "time":
                 value = datetime_to_datenum(value)
+            elif value.dtype.kind == "M":  # (other times: microseconds, by nearest)
+                value = times_to_numbers(value)
             data[_MATLAB_NAMES.get(name, name)] = value
     masks = {}
     for state in _SPREAD:
@@ -386,15 +401,15 @@ def _from_dataset(ds):
     return data, masks
 
 
-def _interpolate(name, value, alt, settings, extrap, plan):
+def _interpolate(name, value, alt, settings, extrap, plan, nearest=False):
     """One variable [profiles x levels (x ...)] interpolated to the height
-    scale, as described in Science."""
+    scale, as described in Science (by nearest if nearest)."""
     height_scale = settings["height_scale"]
     method = settings["interp_type"]
     # (extras, by their names in the files, and MLS altitude_source)
     extra = name == "AltSource" or (name not in OUTPUT_NAMES
                                     and name != "PresEstimated")
-    if extra and is_whole_numbers(value):
+    if nearest or (extra and is_whole_numbers(value)):
         method = "nearest"  # flags and counts keep valid values
     # pressure in log(pressure) [R3], except for methods that only pick
     # existing values; pressures <= 0 have no log: NaN
@@ -496,6 +511,8 @@ def _to_dataset(ds, data, masks, settings, native):
         value = data[_MATLAB_NAMES.get(name, name)]
         if name == "time":
             value = datenum_to_datetime(value, "ms")
+        elif var.dtype.kind == "M":
+            value = numbers_to_times(value)
         attrs = (interpolated_altitude_attrs(var.attrs) if name == "altitude"
                  else dict(var.attrs))
         target[name] = (var.dims, value, attrs)

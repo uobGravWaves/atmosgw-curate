@@ -25,6 +25,7 @@ from test_new_loaders import iagos_file
 from atmosgw.curate.data import states, validate
 from atmosgw.curate.geodesy import EARTH_RADIUS_KM, haversine
 from atmosgw.curate.grid import grid_trajectories
+from atmosgw.curate.grid._common import numbers_to_times, times_to_numbers
 from atmosgw.curate.obs import load_trajectories
 from atmosgw.curate.paths import DataDirNotSetError, dataset_dir
 
@@ -318,6 +319,31 @@ def test_whole_number_extras_of_shared_axis_values_not_averaged():
     out = grid_trajectories(ds, spacing=10.0)
     assert out["count"].values[0, 0] == 4.0
     assert out["ratio"].values[0, 0] == 1.5
+
+
+def test_other_datetime64_variables_by_nearest():
+    # a sampled model's model_time (datetime64[us], NaT where not sampled):
+    # of the stationary samples the first with a value (path order), then
+    # by nearest along the axis (as a whole-number copy in microseconds),
+    # kept as datetime64[us] to the microsecond
+    ds, _ = aircraft()
+    model_time = START + np.arange(400)[None, :] * np.timedelta64(60000001, "us")
+    model_time[0, 0] = np.datetime64("NaT", "us")
+    ds["model_time"] = (_FS, model_time)
+    ds["model_us"] = (_FS, times_to_numbers(model_time))
+    out = grid_trajectories(ds, spacing=10.0)
+    validate(out, "trajectory")
+    got = out.model_time.values
+    assert got.dtype == np.dtype("datetime64[us]")
+    assert got[0, 0] == model_time[0, 1]
+    np.testing.assert_array_equal(got, numbers_to_times(out.model_us.values))
+    assert np.all(np.isin(got[~np.isnat(got)], model_time))
+    sondes_ds = sondes()  # (NaT beyond each flight)
+    sondes_ds["model_time"] = (_FS, np.where(np.isnan(sondes_ds.altitude.values),
+                                             np.datetime64("NaT", "us"), START))
+    out = grid_trajectories(sondes_ds, spacing=0.05)
+    np.testing.assert_array_equal(np.isnat(out.model_time.values),
+                                  np.isnan(out.temperature.values))
 
 
 def test_integer_variables_become_float64_with_nan():

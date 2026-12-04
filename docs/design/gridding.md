@@ -227,7 +227,9 @@ interpolation as the values (a grid point gets every state of the inputs
 that carry weight), as the loaders do now internally, and adds its own
 (`extrapolated`, `filled`, grid-level range checks). Points the loader
 removed as bad are already NaN unless `keep_outliers`, which the gridder
-reads from the input's recorded options.
+reads from the input's recorded options (with `like=`, from `like`'s
+gridding record, `native.keep_outliers`: a sampled model's options are the
+sampler's, and it must be masked exactly as the observations were).
 
 ## 8. Where results will not be bit-identical
 

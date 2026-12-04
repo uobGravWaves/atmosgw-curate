@@ -6,7 +6,9 @@ gridder records its work and handles ``like=`` the same way
 (``docs/design/gridding.md`` section 6):
 
 - the input: ``check_native`` (the right format, not gridded already),
-  ``loader_options`` (the loader's options, as recorded in the input);
+  ``loader_options`` (the loader's options, as recorded in the input),
+  ``loader_keep_outliers`` (the loader's keep_outliers, with ``like`` the
+  one like's record holds);
 - the ``gridding`` record: ``native_record`` (a SHA-256 hash of the native
   geolocation, and its shape), ``gridding_settings`` (the options given, or,
   with ``like``, the settings another Dataset was gridded with, after
@@ -20,8 +22,12 @@ gridder records its work and handles ``like=`` the same way
 - ``is_whole_numbers``: extras (flags, counts) interpolated by nearest;
   ``nearest_extras``: which entries of a gridder's data are such extras
   (``grid_time_height``, ``grid_trajectories``);
+- ``times_to_numbers``, ``numbers_to_times``: datetime64 variables gridded
+  as float microseconds and turned back; ``other_times``: those other than
+  ``time``, gridded by nearest (e.g. a sampled model's ``model_time``: they
+  identify model time steps, a blend of two is meaningless);
 - ``in_own_type``: a gridded variable in its input's floating type (float64
-  for integer inputs: NaN has no integer form);
+  for integer inputs: NaN has no integer form; datetime64[us] for times);
 - ``average_groups``: samples averaged in groups, states ORed (time bins of
   ``grid_time_height``, samples sharing an axis value in
   ``grid_trajectories``); whole-number extras take one sample's value;
@@ -64,6 +70,7 @@ Change log
 2026/12/04 [Claude] average_groups added; linear_plan's max_step removed
 2026/12/04 [Claude] review: one coverage state per value; nearest_extras; record
   version checked
+2026/12/04 [Claude] datetime64 variables kept as times; like's keep_outliers
 """
 
 import hashlib
@@ -108,6 +115,17 @@ def loader_options(ds):
     """The options of the call that made ds, from its ``options`` attribute
     (JSON; {} if absent or empty)."""
     return json.loads(ds.attrs.get("options") or "{}")
+
+
+def loader_keep_outliers(ds, like):
+    """The loader's keep_outliers, which the gridder follows: without like,
+    from ds's options (False if not recorded); with like, the one recorded
+    in like's gridding record (native), so that a model sampled at the
+    observations' positions, whose options are the sampler's, is masked
+    exactly as the observations were."""
+    if like is None:
+        return bool(loader_options(ds).get("keep_outliers", False))
+    return bool(read_gridding(like)["native"].get("keep_outliers", False))
 
 
 def native_record(ds, names):
@@ -224,23 +242,60 @@ def is_whole_numbers(value):
     return finite.size > 0 and bool(np.all(finite == np.round(finite)))
 
 
-def nearest_extras(data, flags, skip=()):
-    """The names of the entries of data ({name: array}) that are extras of
-    whole numbers (flags, counts), which take one sample's value (nearest)
-    instead of being averaged or interpolated: those without a state flag
-    (not in flags), not an uncertainty (name ending "_uncertainty"), not in
-    skip (e.g. the geolocation), whose values are whole numbers
-    (is_whole_numbers)."""
-    return {name for name, value in data.items()
-            if name not in flags and name not in skip
-            and not name.endswith("_uncertainty") and is_whole_numbers(value)}
+def nearest_extras(data, flags, skip=(), times=()):
+    """The names of the entries of data ({name: array}) that take one
+    sample's value (nearest) instead of being averaged or interpolated:
+    those named in times (datetime64 variables but time, as numbers:
+    times_to_numbers), and the extras of whole numbers (flags, counts):
+    those without a state flag (not in flags), not an uncertainty (name
+    ending "_uncertainty"), not in skip (e.g. the geolocation), whose values
+    are whole numbers (is_whole_numbers)."""
+    return set(times) | {name for name, value in data.items()
+                         if name not in flags and name not in skip
+                         and not name.endswith("_uncertainty")
+                         and is_whole_numbers(value)}
+
+
+def times_to_numbers(value):
+    """value as float64; datetime64 values as microseconds since 1970 (NaN
+    for NaT; exact: whole numbers far below 2**53), to be gridded as numbers
+    and turned back by numbers_to_times."""
+    value = np.asarray(value)
+    if value.dtype.kind != "M":
+        return np.asarray(value, dtype=np.float64)
+    value = value.astype("datetime64[us]")
+    return np.where(np.isnat(value), np.nan, value.view(np.int64).astype(np.float64))
+
+
+def other_times(ds, dims):
+    """The names of the datetime64 variables of ds (data variables or
+    coordinates) whose first dimensions are dims, other than time (e.g. a
+    sampled model's model_time): gridded by nearest, as numbers
+    (times_to_numbers), and returned as datetime64[us]."""
+    return {name for name, var in ds.variables.items()
+            if var.dims[:len(dims)] == tuple(dims) and var.dtype.kind == "M"
+            and name != "time"}
+
+
+def numbers_to_times(value):
+    """Microseconds since 1970 (float) as datetime64[us], rounded to the
+    microsecond (NaT for NaN)."""
+    value = np.asarray(value, dtype=np.float64)
+    out = np.full(value.shape, np.datetime64("NaT", "us"))
+    finite = np.isfinite(value)
+    out[finite] = np.round(value[finite]).astype(np.int64).astype("datetime64[us]")
+    return out
 
 
 def in_own_type(value, dtype):
     """A gridded variable (float64) in the input's dtype if that is a floating
-    type (e.g. float32 kept), else float64: integers and booleans have no NaN
-    for the grid points without a value."""
-    return value.astype(dtype) if np.dtype(dtype).kind == "f" else value
+    type (e.g. float32 kept), datetime64[us] if a datetime64 one (from
+    microseconds, numbers_to_times), else float64: integers and booleans have
+    no NaN for the grid points without a value."""
+    kind = np.dtype(dtype).kind
+    if kind == "M":
+        return numbers_to_times(value)
+    return value.astype(dtype) if kind == "f" else value
 
 
 # linear interpolation between neighbouring samples, with data states

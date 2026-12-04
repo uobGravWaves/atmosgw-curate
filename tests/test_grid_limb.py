@@ -204,6 +204,58 @@ def test_follows_the_loaders_keep_outliers(tmp_path):
                                   kept.temperature_flag.values)
 
 
+@pytest.mark.parametrize("keep_outliers", [True, False])
+def test_like_follows_like_keep_outliers_not_the_inputs_options(tmp_path,
+                                                               keep_outliers):
+    # a sampled model's options are the sampler's: with like= the gridder
+    # follows the keep_outliers the observations were loaded with
+    _write(tmp_path)
+    content = {k: v for k, v in loadmat(tmp_path / "mine_2007d001.mat").items()
+               if not k.startswith("__")}
+    content["Temp"][0, 5] = 50.0  # (26 km, profile 0)
+    savemat(tmp_path / "mine_2007d001.mat", content)
+    obs = load_limb_sounders("2007-01-01", "Misc", misc_path=tmp_path,
+                             misc_identifier="mine", keep_outliers=keep_outliers)
+    obs_g = grid_limb_sounders(obs, height_scale=np.arange(20.0, 33.0, 0.5))
+    model = obs.copy(deep=True)  # (identical geolocation)
+    model["temperature"] = model.temperature + 5.0
+    model.attrs["options"] = json.dumps({"keep_outliers": not keep_outliers,
+                                         "sampler": "synthetic"})
+    model_g = grid_limb_sounders(model, like=obs_g)
+    assert json.loads(model_g.attrs["gridding"])["native"]["keep_outliers"] is \
+        keep_outliers
+    masked = np.isnan(obs_g.temperature.values)
+    assert masked.any() != keep_outliers  # (the bad point: kept, or masked)
+    np.testing.assert_array_equal(np.isnan(model_g.temperature.values), masked)
+    np.testing.assert_array_equal(np.isnan(model_g.latitude.values),
+                                  np.isnan(obs_g.latitude.values))
+    np.testing.assert_array_equal(model_g.temperature_flag.values,
+                                  obs_g.temperature_flag.values)
+
+
+@pytest.mark.parametrize("interp_type", ["linear", "pchip"])
+def test_other_datetime64_variables_by_nearest(tmp_path, interp_type):
+    # a sampled model's model_time (datetime64[us], NaT where not sampled):
+    # by nearest, kept as datetime64[us] to the microsecond, NaT kept
+    native = _native(tmp_path)
+    steps = (np.datetime64("2007-01-01T00:00", "us")
+             + np.arange(LEVELS.size) * np.timedelta64(3600000001, "us"))
+    model_time = np.tile(steps, (2, 1))
+    model_time[:, 0] = np.datetime64("NaT", "us")
+    native["model_time"] = (("profile", "level"), model_time)
+    heights = np.array([16.4, 17.8, 27.2, 29.4, 50.0])  # (no ties)
+    ds = grid_limb_sounders(native, height_scale=heights, interp_type=interp_type)
+    assert ds.model_time.dtype == np.dtype("datetime64[us]")
+    alt = native.altitude.values
+    for k in range(2):  # (nearest native level; NaT beyond the profile)
+        nearest = np.argmin(np.abs(alt[k][None, :] - heights[:, None]), axis=1)
+        want = model_time[k, nearest]
+        want[heights > alt[k].max()] = np.datetime64("NaT", "us")
+        np.testing.assert_array_equal(ds.model_time.values[k], want)
+    assert np.isnat(ds.model_time.values[:, 0]).all()  # (the NaT level)
+    validate(ds, "profile")
+
+
 # gridding options (moved from test_limb_known.py, test_limb_selection.py,
 # test_states_conformance.py)
 

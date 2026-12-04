@@ -65,8 +65,9 @@ samples; the rule guards sampled or hand-made inputs.)
   where there is no value): ``latitude``, ``longitude`` (in [-180, 180]),
   ``time`` (``datetime64[us]``, to the microsecond), ``altitude`` (on the
   "altitude" axis: the axis itself), the data variables with their flags,
-  ``additional_vars``; NaN (NaT) outside each flight's usable samples:
-  nothing is extrapolated;
+  ``additional_vars``; other ``datetime64`` variables (e.g. a sampled
+  model's ``model_time``) as ``datetime64[us]``, by nearest (Science); NaN
+  (NaT) outside each flight's usable samples: nothing is extrapolated;
 - ``dx`` (with ``dx``), km;
 - per-flight variables and the ``file`` variables: unchanged.
 
@@ -90,19 +91,23 @@ Science
 Samples sharing a value along the axis are first averaged, variable by
 variable (NaN ignored; one value kept exactly), their states ORed over
 those with a value, so every usable sample contributes; ``additional_vars``
-of whole numbers (flags, counts) are not averaged but take the value of the
-first such sample (in path order) with a value. Then linear interpolation
-along the axis between the two (averaged) samples either side of each grid
-point; not across a missing value (NaN if either sample that carries weight
-is NaN); a grid point on a sample takes its values (pressure and longitude
-to rounding: through log and exp, and through radians). Pressure in
-log(pressure) [R3]; longitudes unwrapped along the flight, so a flight
-crossing the dateline interpolates correctly, and wrapped back
+of whole numbers (flags, counts) and ``datetime64`` variables other than
+``time`` (e.g. a sampled model's ``model_time``) are not averaged but take
+the value of the first such sample (in path order) with a value. Then
+linear interpolation along the axis between the two (averaged) samples
+either side of each grid point; not across a missing value (NaN if either
+sample that carries weight is NaN); a grid point on a sample takes its
+values (pressure and longitude to rounding: through log and exp, and
+through radians). Pressure in log(pressure) [R3]; longitudes unwrapped
+along the flight, so a flight crossing the dateline interpolates correctly,
+and wrapped back
 (``matlab_compat.unwrap_rows`` and ``wrap_to_pi``, in radians, as
 ``grid_limb_sounders``); ``additional_vars`` of whole numbers take the
-nearer sample's value. Limitation (as ``data.to_profiles``): interpolating
-to a grid coarser than the samples neither averages nor filters them, so
-structure finer than the grid is aliased onto it.
+nearer sample's value, and so do ``datetime64`` variables other than
+``time`` (model time steps: a blend of two is meaningless). Limitation (as
+``data.to_profiles``): interpolating to a grid coarser than the samples
+neither averages nor filters them, so structure finer than the grid is
+aliased onto it.
 
 Origin
 ------
@@ -136,6 +141,7 @@ Change log
 2026/12/04 [Claude] distance and time keep every sample: shared axis values averaged
 2026/12/04 [Claude] review: bad positions not used; one coverage state; extras by
   nearest; integers as float64; matlab_compat unwrap and wrap
+2026/12/04 [Claude] other datetime64 variables by nearest, kept as times
 
 """
 
@@ -158,6 +164,8 @@ from atmosgw.curate.grid._common import (
     linear_plan,
     native_record,
     nearest_extras,
+    other_times,
+    times_to_numbers,
 )
 from atmosgw.curate.matlab_compat import unwrap_rows, wrap_to_pi
 from atmosgw.curate.obs._common import check_flags
@@ -189,8 +197,8 @@ def grid_trajectories(ds, *, axis=None, spacing=None, dx=None, like=None):
     data, flags, nearest = _from_dataset(ds)
     x = _abscissa(ds, name, data["latitude"], data["longitude"])
     settings = _resolve(given, name, x)
-    grid, data, flags = _grid_arrays(x, _microseconds(ds["start_time"].values), data,
-                                     flags, nearest, settings)
+    grid, data, flags = _grid_arrays(x, times_to_numbers(ds["start_time"].values),
+                                     data, flags, nearest, settings)
     return _to_dataset(ds, grid, data, flags, settings, native)
 
 
@@ -318,8 +326,7 @@ def _from_dataset(ds):
     data, flags = {}, {}
     for name, var in ds.variables.items():
         if var.dims == _FS and not name.endswith("_flag"):
-            value = _microseconds(var.values) if name == "time" else var.values
-            data[name] = np.asarray(value, dtype=np.float64)
+            data[name] = times_to_numbers(var.values)
     for name in data:
         if f"{name}_flag" in ds:
             flags[name] = np.asarray(ds[f"{name}_flag"].values, dtype=states.FLAG_DTYPE)
@@ -331,13 +338,8 @@ def _from_dataset(ds):
         bad |= states.has_state(flag, "bad_geolocation")
     data["latitude"], data["longitude"] = (np.where(bad, np.nan, lat),
                                            np.where(bad, np.nan, lon))
-    return data, flags, nearest_extras(data, flags, skip=_GEOLOCATION)
-
-
-def _microseconds(times):
-    """datetime64 times as float microseconds since 1970 (NaN for NaT)."""
-    times = np.asarray(times).astype("datetime64[us]")
-    return np.where(np.isnat(times), np.nan, times.view(np.int64).astype(np.float64))
+    return data, flags, nearest_extras(data, flags, skip=_GEOLOCATION,
+                                       times=other_times(ds, _FS))
 
 
 def _to_dataset(ds, grid, data, flags, settings, native):
@@ -350,14 +352,7 @@ def _to_dataset(ds, grid, data, flags, settings, native):
             target[name] = var  # (per flight, per file: unchanged)
         elif name.endswith("_flag") and name[:-5] in flags:
             target[name] = (_FS, flags[name[:-5]], dict(var.attrs))
-        elif name == "time":
-            micro = data[name]
-            time = np.full(micro.shape, np.datetime64("NaT", "us"))
-            finite = np.isfinite(micro)
-            time[finite] = np.round(micro[finite]).astype(np.int64).astype(
-                "datetime64[us]")
-            target[name] = (_FS, time, dict(var.attrs))
-        else:
+        else:  # (datetime64, time too: from microseconds, in_own_type)
             target[name] = (_FS, in_own_type(data[name], var.dtype), dict(var.attrs))
     coords["sample"] = (("sample",), grid, dict(_AXIS_ATTRS[settings["axis"]]))
     if settings["dx"]:

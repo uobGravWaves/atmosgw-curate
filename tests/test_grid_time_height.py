@@ -188,6 +188,27 @@ def test_whole_number_extras_take_the_row_nearest_the_bin_centre():
     np.testing.assert_array_equal(out["ratio"].values[:, 0], [0.75, 1.75, 2.75])
 
 
+def test_other_datetime64_variables_by_nearest():
+    # a sampled model's model_time (datetime64[us], NaT where not sampled):
+    # the row nearest the bin centre with a value (as whole-number extras),
+    # by nearest in height too, kept as datetime64[us] to the microsecond
+    t = [0.0, 20.0, 50.0, 60.0, 110.0, 130.0]  # (bins as the test above)
+    ds = series(t, Z, linear(t, Z))
+    rows = T0 + np.arange(6) * np.timedelta64(3600000001, "us")
+    model_time = np.tile(rows[:, None], (1, Z.size))
+    model_time[0, 0] = np.datetime64("NaT", "us")
+    ds["model_time"] = (TL, model_time)
+    out = grid_time_height(ds, time_step=60)
+    assert out.model_time.dtype == np.dtype("datetime64[us]")
+    want = rows[[[1, 0, 0, 0], [3, 3, 3, 3], [4, 4, 4, 4]]]
+    np.testing.assert_array_equal(out.model_time.values, want)
+    out = grid_time_height(ds, time_step=60, height_scale=[1.05, 1.35])
+    np.testing.assert_array_equal(out.model_time.values, want[:, [0, 2]])
+    gap = grid_time_height(ds, time_step=30)  # (empty bins: NaT)
+    assert np.isnat(gap.model_time.values).any()
+    validate(gap, "time_height")
+
+
 def test_integer_variables_become_float64_with_nan():
     t = [0.0, 20.0, 180.0]  # (bins 1 and 2 empty)
     ds = series(t, Z, linear(t, Z))
