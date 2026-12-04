@@ -2,8 +2,11 @@
 Load ground-based time-height data (lidars, later radars) in a common format.
 
 Load the measurements of an instrument at a fixed site as one [time x level]
-grid, in the common "time_height" format (``docs/design/data_formats.md``),
-so that time series of profiles are not treated as satellite profiles.
+array, as measured (native: repeated, irregular times), in the common
+"time_height" format (``docs/design/data_formats.md``), so that time series
+of profiles are not treated as satellite profiles.
+``atmosgw.curate.grid.grid_time_height`` (preliminary) puts it on a regular
+time axis.
 First instrument: the ALOMAR lidar (Andoya, Norway). The format also defines
 wind variables, for radars, but no radar reader is written yet.
 

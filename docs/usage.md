@@ -1,18 +1,33 @@
-# Using the loaders
+# Using the loaders and gridders
 
 How to load limb-sounder and other profiles, nadir-sounder swaths,
 ground-based time-height series and in-situ trajectories (radiosondes,
-aircraft), how to read what comes back, and how to detrend it. Every
-option is listed in the loaders' docstrings (`help(load_limb_sounders)`,
-`help(load_nadir_sounders)`, `help(load_time_height)`,
-`help(load_trajectories)`) and in `help(atmosgw.curate.analysis.detrend)`.
+aircraft), how to grid them, how to read what comes back, and how to detrend
+it. Loaders and gridders are separate steps (`docs/design/gridding.md`):
 
-| Loader | Format, dimensions | Instruments |
-|---|---|---|
-| `load_limb_sounders` | profile, (profile, level) | ACE, GNSS, HIRDLS, MIPAS, MLS, SABER, SOFIE, ALOMAR; LIMS, ROMEX, Aeolus (winds); Sampler, Misc |
-| `load_nadir_sounders` | swath, (along_track, cross_track, level) | AIRS (3-D, 2-D), IASI, CrIS (2-D); model data in the AIRS layout |
-| `load_time_height` | time_height, (time, level) | ALOMAR |
-| `load_trajectories` | trajectory, (flight, sample) | DWDsondes, IAGOS, FAAM |
+1. **Load** (`load_*`): the data as measured, on their native levels and
+   pixels, with bad points removed and flagged. Loaders never grid.
+2. **Grid** (`grid_*`, named after the loaders): interpolate to regular
+   heights, distances or times, so that `detrend` and `analyse_waves` can use
+   the data.
+
+```python
+obs = load_limb_sounders("2007-01-01", "HIRDLS")     # native levels
+obs_g = grid_limb_sounders(obs)                      # 18-60 km every 0.5 km
+det = detrend(obs_g)
+waves = analyse_waves(det, "limb_1d")
+```
+
+Every option is listed in the docstrings (`help(load_limb_sounders)`,
+`help(grid_limb_sounders)` and so on) and in
+`help(atmosgw.curate.analysis.detrend)`.
+
+| Loader | Gridder | Format, dimensions | Instruments |
+|---|---|---|---|
+| `load_limb_sounders` | `grid_limb_sounders` | profile, (profile, level) | ACE, GNSS, HIRDLS, MIPAS, MLS, SABER, SOFIE, ALOMAR; LIMS, ROMEX, Aeolus (winds); Sampler, Misc |
+| `load_nadir_sounders` | `grid_nadir_sounders` | swath, (along_track, cross_track, level) | AIRS (3-D, 2-D), IASI, CrIS (2-D); model data in the AIRS layout |
+| `load_time_height` | `grid_time_height` (preliminary) | time_height, (time, level) | ALOMAR |
+| `load_trajectories` | `grid_trajectories` (preliminary) | trajectory, (flight, sample) | DWDsondes, IAGOS, FAAM |
 
 Install the package and set the data root first (`README.md`, "Quick
 start" and "Where the data are"); the files each loader reads, how to lay
@@ -22,9 +37,13 @@ below use:
 ```python
 from atmosgw.curate.obs import (load_limb_sounders, load_nadir_sounders,
                                 load_time_height, load_trajectories)
+from atmosgw.curate.grid import (grid_limb_sounders, grid_nadir_sounders,
+                                 grid_time_height, grid_trajectories)
 from atmosgw.curate.data import validate, availability, to_profiles
 from atmosgw.curate.data import states
 ```
+
+# Part 1: Load
 
 ## Times
 
@@ -78,18 +97,15 @@ MATLAB-parity path and gives a warning: for a time series, use
 `load_time_height` (below).
 
 ```python
-# default: interpolated to 18-60 km every 0.5 km, outliers removed
+# default: the file's own levels, outliers removed
 ds = load_limb_sounders("2007-01-01", "HIRDLS")
 ds.temperature                     # (profile, level), K
 
 # the file's own levels, 20-80 km only
-ds = load_limb_sounders("2007-01-01", "HIRDLS", original_z=True,
-                        height_range=(20, 80))
+ds = load_limb_sounders("2007-01-01", "HIRDLS", height_range=(20, 80))
 
-# your own height scale, a region, and where each profile came from
-import numpy as np
-ds = load_limb_sounders("2007-01-01", "SABER", height_scale=np.arange(20, 100.5, 1),
-                        lat_range=(-30, 30), file_source=True, dx=True)
+# a region (selected on the native positions), and where each profile came from
+ds = load_limb_sounders("2007-01-01", "SABER", lat_range=(-30, 30), file_source=True)
 
 # planetary-wave-filtered data (temperature_residual, temperature_pw)
 ds = load_limb_sounders("2007-01-01", "HIRDLS", hindley_pws=True)
@@ -100,10 +116,15 @@ ds = load_limb_sounders("2007-01-01", "Misc", misc_path="/path/to/files",
 ```
 
 Output dimensions are `profile` and `level` (and `mode` for
-`temperature_pw`). `altitude` is the height scale (or the file heights with
-`original_z`). `pressure` is in hPa; its `origin` attribute says whether it
-was read or estimated from height. `additional_vars=["name", ...]` adds
-other file variables.
+`temperature_pw`). `altitude` holds the file's own heights, which differ from
+profile to profile; a point removed as bad keeps its `altitude` (the other
+variables are NaN there). `height_range` (default None: every native level,
+also below 0 km) clips the native levels; `lat_range` and `lon_range` keep
+profiles with a level whose native position is in the box. Heights on a common
+scale (`height_scale`, `interp_type`, `extrapolate`, `dx`) are options of
+`grid_limb_sounders` (Part 2). `pressure` is in hPa; its `origin` attribute
+says whether it was read or estimated from height. `additional_vars=["name",
+...]` adds other file variables.
 
 **MLS heights** (`mls_height`, Q23). The file has no heights, so they are
 estimated:
@@ -123,7 +144,7 @@ ds = load_limb_sounders("2007-01-01", "MLS", mls_height="pressure")  # as before
   a point that fails the MLS screening rules (precision <= 0, i.e. a priori
   dominated, or outside 261-0.00046 hPa, or a failing profile), 4 hydrostatic
   through a temperature that fails them. Every level where the product (or
-  the temperature) has a value has a height: `original_z=True` returns all
+  the temperature) has a value has a height: the loader returns all
   55 levels, on the same pressure axis, in all three modes. The ML2GPH files go beside the
   temperature files (`docs/data_supply.md`); the loader tells the products
   apart by name.
@@ -148,7 +169,7 @@ the "pressure" height has median -0.05 km at 10 hPa, -0.1 km at 1 hPa and
 -0.5 km at 0.1 hPa, with polar 5th-95th percentiles -4.0 to +0.9 km at
 10 hPa; on the default 18-60 km grid the temperature at a fixed height
 changes by an rms of 1.2 K at 20 km, 3.7 K at 30 km, 6.3 K at 40 km, 3.9 K
-at 50 km and 5.2 K at 60 km (`docs/validation.md`). Use
+at 50 km and 5.2 K at 60 km, after `grid_limb_sounders` (`docs/validation.md`). Use
 `mls_height="pressure"` to reproduce earlier results. With
 `hindley_pws=True` the default is `"pressure"` (those files were made so) and
 "gph" or "hydrostatic" is an error. The heights do not change which
@@ -162,10 +183,11 @@ lower in the hydrostatic integration, or no latitude) is `instrument_flag`
 (`instrument_qc`), or NaN without it. A missing temperature stays `missing`
 (a gap, not bridged over on the height grid: it gets a placeholder height
 between its neighbours', with no `altitude_source`). Keeping a priori
-dominated temperatures applies in every mode, "pressure" included. With
-`original_z=True` the 1000 hPa level's product height is below zero for 14 to
-25 % of profiles (4 days; lowest -0.4 to -1.2 km), which the default
-`height_range` (0, inf) marks `outside_requested_range`; those points fail
+dominated temperatures applies in every mode, "pressure" included. The
+1000 hPa level's product height is below zero for 14 to
+25 % of profiles (4 days; lowest -0.4 to -1.2 km). The loader keeps those
+levels (its `height_range` default keeps every native level); the gridder's
+default `height_range` (0, inf) leaves them off its grid. Those points fail
 the useful-range rule (261-0.00046 hPa) anyway.
 The attributes
 `height_source`, `gph_files_read` and `gph_files_not_found` record the
@@ -185,12 +207,14 @@ occultations for those months. Profiles the files mark `is_bad` are
 **Aeolus** gives winds, not temperature: `hlos_wind` (horizontal
 line-of-sight wind, m s-1), `hlos_wind_uncertainty` and
 `line_of_sight_azimuth`, as the product "hlos_wind". Most Aeolus winds lie
-below 18 km, the bottom of the default height scale (a warning says so),
-so pass your own:
+below 18 km, the bottom of `grid_limb_sounders`'s default height scale (a
+warning says so), so pass your own there:
 
 ```python
-ds = load_limb_sounders("2019-01-07", "Aeolus", height_scale=np.arange(0, 25.5, 0.5))
-ds = load_limb_sounders("2019-01-07", "Aeolus", aeolus_channel="mie", original_z=True)
+import numpy as np
+ds = load_limb_sounders("2019-01-07", "Aeolus")
+ds_g = grid_limb_sounders(ds, height_scale=np.arange(0, 25.5, 0.5))
+ds = load_limb_sounders("2019-01-07", "Aeolus", aeolus_channel="mie")
 ```
 
 `aeolus_channel` is "rayleigh" (Rayleigh-clear, the default) or "mie"
@@ -218,14 +242,13 @@ files), `"IASI"` (3-D) and `"CrIS"` (2-D brightness temperature,
 `product="2d"`; new code).
 
 ```python
-# two hours of AIRS, regridded to a regular distance grid (135 along-track x 90
+# two hours of AIRS on the native pixels and levels (135 along-track x 90
 # cross-track per granule)
 ds = load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T02:00"], "AIRS")
 ds.temperature                     # (along_track, cross_track, level), K, float32
 
-# particular granules (day, granule number), on the instrument's own grid
-ds = load_nadir_sounders(None, "AIRS", granules=[("2007-01-01", 5), ("2007-01-01", 6)],
-                         original_grid=True)
+# particular granules (day, granule number)
+ds = load_nadir_sounders(None, "AIRS", granules=[("2007-01-01", 5), ("2007-01-01", 6)])
 
 # IASI, with the day/night retrieval flag
 ds = load_nadir_sounders(["2010-07-01T00:00", "2010-07-01T03:00"], "IASI",
@@ -240,14 +263,21 @@ ds = load_nadir_sounders(["2020-01-20T00:00", "2020-01-20T01:00"], "AIRS",
 The swath is split into `segment`s wherever successive scans are more than
 180 s apart for AIRS (a missing granule, or separate times) or 12 s for
 IASI and CrIS (1.5 scans, so a single missing scan splits it), or rows
-were left out by a box. Each value's `latitude` and `longitude` are those of the native
-pixels it comes from (`ds.attrs["geolocation"]`); `distance_along` and
-`distance_cross` are the grid's swath coordinates, for spectral analysis. Each segment is
-regridded on its own, and `distance_along` restarts at each. `granule` and
-`granule_day` say where each along-track row came from. Scans with a missing
-position or time (fill values in the files) form segments of their own:
-with `original_grid=True` they are kept, as `bad_geolocation`; a regridded
-swath leaves them out.
+were left out by a box. Native swaths have no `distance_along` or
+`distance_cross`; `grid_nadir_sounders` adds them (the grid's swath
+coordinates, for spectral analysis) and regrids each segment on its own, so
+`distance_along` restarts at each. `ds.attrs["geolocation"]` is "native pixel
+positions". `granule` and `granule_day` say where each along-track row came
+from. Scans with a missing position or time (fill values in the files) form
+segments of their own: the loader keeps them, as `bad_geolocation`; the
+gridded swath leaves them out.
+
+Options of the loader beyond those above: `height_range` (3-D: clips the
+native levels; default none), `lat_range` and `lon_range` (keep the
+along-track rows with any native pixel in the box, before any gridding),
+`keep_outliers`, `channels`, `day_night`, `additional_vars`, `file_source`.
+The regridding and gap-fill options are options of `grid_nadir_sounders`
+(Part 2).
 
 **CrIS** reads L. Hoffmann's daily files for SNPP (the default) or, with
 `satellite="NOAA-20"`, NOAA-20, in pseudo-granules of 6 minutes (45 scans;
@@ -259,15 +289,14 @@ ds = load_nadir_sounders(["2019-01-01T00:00", "2019-01-01T01:00"], "CrIS",
 ```
 
 Each field of regard holds 3 x 3 fields of view, a regular grid at nadir
-but rotated by up to about 50 degrees towards the swath edges. So the
-regridded swath is interpolated from every footprint's own position, not
-along scan lines: the median value lies within about 1 km of its grid
-point even in the outer columns, though 5 % lie more than 23 km away there
-(the scan-line method would put the median about 50 km away;
-`docs/validation.md`). With
-`original_grid=True` the footprints are laid out in rows and columns (3 x
-field of regard + column across), each with its own position. The outermost
-fields of regard, 1 and 30, hold no values in these files.
+but rotated by up to about 50 degrees towards the swath edges. The loader lays
+the footprints out in rows and columns (3 x field of regard + column
+across), each with its own position. `grid_nadir_sounders` interpolates from
+every footprint's own position, not along scan lines: the median value lies
+within about 1 km of its grid point even in the outer columns, though 5 % lie
+more than 23 km away there (the scan-line method would put the median about
+50 km away; `docs/validation.md`). The outermost fields of regard, 1 and 30,
+hold no values in these files.
 
 Model data sampled as AIRS, in the AIRS granule layout, load with
 `file_path` and `sampled_from` (as for the limb loader):
@@ -283,42 +312,14 @@ within a 10-minute window, day and night separately); AIRS has none. Choose
 another with `screen=` (`"none"`, `"pooled"` as MATLAB, or a function); the
 choice is recorded in the `screen` attribute.
 
-IASI gaps (screened points, and NaNs in the files) are filled along track
-by default, before regridding, at the stage where MATLAB fills them (MATLAB
-takes the nearest value, with no limit): `fill_gaps="linear"` (linear in
-along-track row number between the nearest values either side, the
-nearest value at a segment's ends), within segments, for runs of up to
-`fill_max_scans=5` missing along-track rows. The limit counts rows of the
-loaded array, not 8-s scans: IASI has 2 rows per scan, CrIS 3, AIRS 1.
-Values with `bad_geolocation` are not filled. Filled values have the state
-`filled` (and no "no value" state, so `states.no_value_mask` keeps them);
-their number, split into values removed as bad and values missing, is in
-the temperature's `comment`, and the choice in the `gap_fill` attribute;
-more than 5 % of all the values loaded filled gives a warning. AIRS and
-CrIS are not filled unless asked. `fill_gaps="nearest", fill_max_scans=None`
-matches MATLAB's fill to rounding (1e-12 K) where the load is one segment
-(as in the three reference cases): MATLAB fills across the whole loaded
-array, this within segments of placeable scans.
-
-```python
-ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-06", 100)])
-ds.attrs["gap_fill"]                                       # "linear(max_scans=5)"
-states.has_state(ds.temperature_flag.values, "filled")     # where values were filled
-ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-06", 100)],
-                         fill_gaps="none")                 # gaps left as NaN
-ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-06", 100)],
-                         fill_gaps="nearest", fill_max_scans=None)   # as MATLAB
-```
-
-With `dx_cross` (km), the cross-track axis is centred on the middle of the
-swath's cross-track range (not the reference pixel), with one point on it,
-for every nadir instrument (MATLAB starts at the edge pixel; Q20 in
-`docs/quirks.md`); the default `n_cross` axis runs from edge to edge.
+The loader does not fill gaps: IASI's screened points and NaNs in the files
+are NaN, with their states. Gap filling is a step of `grid_nadir_sounders`
+(Part 2).
 
 ## Ground-based time-height series
 
 Instruments: `"ALOMAR"` (the lidar at Andoya). The data stay on their own
-heights at the site, with no interpolation: every ALOMAR session's heights
+heights and times at the site, with no interpolation: every ALOMAR session's heights
 lie on one 0.15 km lattice, and the number of levels depends on the days
 loaded (765 for 2007-01-23, 766 for 2007-06-01).
 
@@ -342,8 +343,9 @@ Times can repeat: over the whole archive about 29% of ALOMAR rows share
 their time stamp with another row, all of them in 2003-2010 (20-80 % of
 each year's rows; none from 2011 on), and the files do not say why. `ds.sel(time=slice(...))` works,
 but aligning or merging with another Dataset on `time` does not.
-`to_profiles(ds)` gives one profile per row (pressure estimated from
-height). A whole archive is about 1.7 GB per variable.
+`grid_time_height(ds)` merges them (Part 2). `to_profiles(ds)` gives one
+profile per row (pressure estimated from height). A whole archive is about
+1.7 GB per variable.
 
 ## In-situ trajectories: radiosondes and aircraft
 
@@ -400,7 +402,7 @@ docstrings (`help(atmosgw.curate.obs._traj_dwd_sondes)`, `_traj_iagos`,
 Each loader returns an `xarray.Dataset` in a named format: `"profile"` for
 `load_limb_sounders`, `"swath"` for `load_nadir_sounders`, `"time_height"`
 for `load_time_height`, `"trajectory"` for `load_trajectories` (defined in
-`docs/design/data_formats.md`).
+`docs/design/data_formats.md`). The gridders return the same format, gridded.
 
 ```python
 ds.attrs["format"]                 # "profile", "swath", "time_height" or "trajectory"
@@ -412,7 +414,7 @@ validate(ds, ds.attrs["format"])   # raises FormatError listing any problem
 shape: one bit per data state, zero for a plain good value.
 
 ```python
-ds = load_limb_sounders("2007-01-01", "HIRDLS", original_z=True)
+ds = load_limb_sounders("2007-01-01", "HIRDLS")
 flag = ds.temperature_flag.values
 states.has_state(flag, "outside_physical_range")   # bool array
 states.no_value_mask(flag)                         # True wherever there is no value
@@ -423,13 +425,13 @@ ds.attrs["state_counts"]                           # e.g. "temperature: no_obser
 |---|---|---|
 | `no_observation` | NaN | nothing measured here: outside the swath, above or below a profile's values, padding between profiles |
 | `missing` | NaN | a gap inside what was measured: a fill value at a scanned point, or between a profile's first and last value |
-| `outside_requested_range` | NaN | outside the heights asked for |
+| `outside_requested_range` | NaN | outside the heights asked for (loader or gridder `height_range`; the gridder's height scale) |
 | `bad_geolocation` | NaN | position out of range (nadir: also NaN, time missing, or a scan of implausible width; limb and trajectories: out of range only) |
 | `outside_physical_range` | NaN | temperature < 100 K (IASI: also exactly 100 K, the retrieval's lower bound), or > 400 K (limb, time-height and trajectories: only below 100 km; nadir: at any height) |
 | `statistical_outlier` | NaN | marked by the instrument's screen (IASI) |
 | `derived` | value | computed, not measured or retrieved (e.g. pressure from height) |
-| `filled` | value | filled along track from neighbouring along-track rows (nadir `fill_gaps`; IASI by default) |
-| `extrapolated` | value | outside the data's own coverage, with `extrapolate=True` (nadir: also edge columns given a segment's edge value, Q14) |
+| `filled` | value | filled along track from neighbouring along-track rows (set by `grid_nadir_sounders`, `fill_gaps`; IASI by default), or by `detrend(fill_nan=...)` |
+| `extrapolated` | value | outside the data's own coverage, with `extrapolate=True` of a gridder (nadir: also edge columns given a segment's edge value, Q14) |
 | `instrument_flag` | NaN | failed the provider's own screening (below) |
 | `a_priori_dominated` | value | mostly a priori, as the provider marks it (HIRDLS negative precision; MLS precision <= 0 where no other rule fails) |
 | `qc_incomplete` | value | the provider's screening could not be completed (an MLS file missing a quality field) |
@@ -463,7 +465,8 @@ position itself is bad. The value states (`derived`, `filled`,
 `extrapolated`) are set only on values that exist. To judge coverage, use `missing` and
 `no_observation` together, not `no_observation` alone. With
 `keep_outliers=True` (every loader) the values removed as bad are kept,
-with their states still set. The full list is `states.STATES`.
+with their states still set; the gridders follow what the loader did (the
+`keep_outliers` recorded in the input). The full list is `states.STATES`.
 
 **Not raw data.** `ds.attrs["data"]` is "preprocessed" when the files were
 altered before loading, and `ds.attrs["preprocessing"]` says how. This
@@ -494,15 +497,166 @@ or flight with more than one candidate, and the one used),
 and per variable `source_variable` and `comment`. All are text, so they
 survive saving.
 
-## Swaths, time-height series and radiosondes as profiles
+# Part 2: Grid
 
-`to_profiles` turns a 3-D swath (one profile per swath point), a
-time-height series (one profile per time) or radiosonde ascents (one
-profile per flight) into the profile format, so profile tools can use them
-too:
+A gridder takes the native Dataset of its loader (or a model sampled at the
+same positions, by `atmosgw-sample`), refuses another format or data already
+gridded, and returns a new Dataset of the same format with the data states
+carried through, the input's attributes kept, and a `gridding` attribute.
+
+## The gridding record and `like=`
+
+Every gridder writes the attribute `gridding` (JSON): the gridder's name, a
+version, every setting resolved to its values (the height grid, the cross-track
+axis and spacings of a swath, the gap fill used) and the native data it
+gridded (shape and a SHA-256 hash of the native latitude, longitude, time and,
+where the format has them, altitude). Native data have no `gridding`; gridded
+data have it. `detrend` and `to_profiles` (swaths) require it.
+
+`like=gridded` grids another dataset with exactly the settings `gridded` was
+gridded with. No other gridding option may be given with it, and the dataset
+must sit at exactly the same native positions (the hash must match), else the
+gridder refuses. This is how a sampled model is gridded as the observations
+were, so that any smoothing the gridding adds is common to both:
 
 ```python
-prof = to_profiles(load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T01:00"], "AIRS"))
+obs = load_limb_sounders("2007-01-01", "HIRDLS")
+obs_g = grid_limb_sounders(obs)
+det = detrend(obs_g)
+waves = analyse_waves(det, "limb_1d")
+
+model = sample_model(obs, field)                 # atmosgw-sample: native levels
+model_g = grid_limb_sounders(model, like=obs_g)  # same grid, same settings
+```
+
+```python
+import json
+json.loads(obs_g.attrs["gridding"])["settings"]["interp_type"]    # "linear"
+```
+
+## `grid_limb_sounders`
+
+Interpolates each profile in height to one scale: the arithmetic of the
+earlier loader (linear; pressure in log(pressure); longitudes unwrapped and
+wrapped back; pchip, spline and makima only where linear gives a value, Q18).
+
+- `height_scale` (km, default 18 to 60 every 0.5 km), `height_range`
+  (default (0, inf); clips the grid, and warns if the grid reaches heights
+  the loader's `height_range` dropped).
+- `interp_type` ("linear"), `extrapolate` (False: beyond each profile's
+  values; marks `extrapolated`).
+- `dx=True` adds `dx`, the distance to the previous profile at each grid
+  level.
+- `like`, as above.
+
+```python
+import numpy as np
+obs_g = grid_limb_sounders(load_limb_sounders("2007-01-01", "SABER"),
+                           height_scale=np.arange(20, 100.5, 1), dx=True)
+```
+
+After gridding, a grid point has every state of the native points it was
+interpolated from; `outside_requested_range` and `outside_physical_range` are
+checked again on the grid.
+
+## `grid_nadir_sounders`
+
+Three steps, in this order, for each segment: gap filling along track,
+regridding to a regular distance grid, and, for 3-D products, a regular
+vertical grid.
+
+- `n_cross`, `n_along` (points; defaults 90 across track and 135 along track
+  per granule), or `dx_cross`, `dx_along` (km; they override the numbers).
+  With `dx_cross`, the cross-track axis is centred on the middle of the
+  swath's cross-track range (not the reference pixel), with one point on it,
+  for every nadir instrument (MATLAB starts at the edge pixel; Q20 in
+  `docs/quirks.md`); the default `n_cross` axis runs from edge to edge.
+- `interp_type` ("linear" or "nearest", horizontal only), `extrapolate`
+  (horizontal only).
+- `height_scale` (3-D: default a 3 km grid from the lowest native level;
+  give the native `altitude` to keep the native levels), `height_range`
+  (default (0, inf); clips the grid and warns, as for limb).
+- `fill_gaps` and `fill_max_scans`, below.
+- `dx`, `dy`: also return the distance (km) to the previous along-track row
+  and to the previous cross-track point.
+- `like`, as above.
+
+```python
+ds = load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T02:00"], "AIRS")
+airs_g = grid_nadir_sounders(ds)                          # 135 x 90 per granule
+airs_g = grid_nadir_sounders(ds, dx_cross=20, dx_along=20)  # 20 km spacing
+airs_g.attrs["grid_spacing_km"]                           # [along, cross, vertical]
+```
+
+**Gap filling.** IASI gaps (screened points, and NaNs in the files) are
+filled along track by default, before regridding, at the stage where MATLAB
+fills them (MATLAB takes the nearest value, with no limit): `fill_gaps="linear"`
+(linear in along-track row number between the nearest values either side, the
+nearest value at a segment's ends), within segments, for runs of up to
+`fill_max_scans=5` missing along-track rows. The limit counts rows of the
+native swath, not 8-s scans: IASI has 2 rows per scan, CrIS 3, AIRS 1.
+Values with `bad_geolocation` are not filled. Filled values have the state
+`filled` (and no "no value" state, so `states.no_value_mask` keeps them);
+their number, split into values removed as bad and values missing, is in
+the temperature's `comment`, and the choice in the `gap_fill` attribute;
+more than 5 % of all the values gridded filled gives a warning. AIRS and
+CrIS are not filled unless asked; `fill_gaps="none"` turns it off. An
+unlimited run is `fill_max_scans=np.inf` (None means the default, 5).
+`fill_gaps="nearest", fill_max_scans=np.inf` matches MATLAB's fill to
+rounding (1e-12 K) where the load is one segment (as in the three reference
+cases): MATLAB fills across the whole loaded array, this within segments of
+placeable scans.
+
+```python
+ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-06", 100)])
+ds_g = grid_nadir_sounders(ds)
+ds_g.attrs["gap_fill"]                                      # "linear(max_scans=5)"
+states.has_state(ds_g.temperature_flag.values, "filled")    # where values were filled
+ds_g = grid_nadir_sounders(ds, fill_gaps="none")            # gaps left as NaN
+ds_g = grid_nadir_sounders(ds, fill_gaps="nearest", fill_max_scans=np.inf)   # as MATLAB
+```
+
+A swath with no two placeable scans gives an empty gridded Dataset, with a
+warning.
+
+## `grid_time_height` and `grid_trajectories` (first versions, preliminary)
+
+Their defaults and rules may change. `load_time_height` and
+`load_trajectories` never gridded; these gridders are new code.
+
+- `grid_time_height(ds, time_step=, max_gap=, height_scale=, height_range=,
+  like=)`: rows sharing a time stamp are averaged level by level; heights are
+  kept if they lie on one regular lattice (ALOMAR: 0.15 km; found from the
+  data, else `height_scale` is required); the time axis is regular
+  (`time_step`, default the most common native step), linear in time between
+  neighbouring rows but never across a gap longer than `max_gap` (default 2
+  steps), so separate sessions are not bridged.
+- `grid_trajectories(ds, axis=, spacing=, dx=, like=)`: each flight on its own
+  regular axis, `"altitude"` (default for radiosondes; the ascent only),
+  `"distance"` along the flight (default for aircraft) or `"time"`; `spacing`
+  defaults to the median native step. NaN outside each flight; nothing is
+  extrapolated. Flights stay rows; `sample` becomes the regular axis.
+
+```python
+th = grid_time_height(load_time_height("2007-01-23", "ALOMAR"))
+sondes = grid_trajectories(load_trajectories("2010-01-15", "DWDsondes"))
+```
+
+Open question for the maintainer: ALOMAR's rows come in pairs (two streams a
+few seconds apart, every 5 minutes). `grid_time_height` averages rows with
+the same time stamp but does not treat the pairs as one measurement; how they
+should be handled is not decided.
+
+## Swaths, time-height series and radiosondes as profiles
+
+`to_profiles` turns a gridded 3-D swath (one profile per swath point), a
+time-height series (one profile per time) or radiosonde ascents (one
+profile per flight) into the profile format, so profile tools can use them
+too. A native swath is refused (grid it first):
+
+```python
+swath = grid_nadir_sounders(load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T01:00"], "AIRS"))
+prof = to_profiles(swath)
 prof.temperature                   # (profile, level)
 prof.pressure                      # estimated from altitude, marked derived
 prof = to_profiles(load_time_height("2007-01-23", "ALOMAR"))
@@ -527,8 +681,9 @@ float64.
 `analysis.detrend` removes the background with the group's current
 methods and returns a copy of the Dataset with two variables added,
 `<var>_perturbation` and `<var>_background` (float32, each with a `_flag`;
-`var` is `temperature`, or `brightness_temperature` for 2-D swaths). The
-method is chosen from the data: a Savitzky-Golay filter in height for
+`var` is `temperature`, or `brightness_temperature` for 2-D swaths). It needs
+gridded data (the `gridding` attribute): given native data it raises an error
+naming the gridder to use. The method is chosen from the data: a Savitzky-Golay filter in height for
 profiles and time-height series (18 km, order 2; 5 km for radiosondes,
 as Wright et al. 2016 are understood to have used; confirmed by the group
 (2026-11-28)), a 4th-order polynomial across track for swaths, and
@@ -539,19 +694,19 @@ option.
 import json
 from atmosgw.curate.analysis import detrend, TropopauseKinkWarning
 
-ds = load_limb_sounders("2007-01-01", "HIRDLS")
+ds = grid_limb_sounders(load_limb_sounders("2007-01-01", "HIRDLS"))
 out = detrend(ds)                              # Savitzky-Golay, 18 km, order 2
 out.temperature_perturbation                   # (profile, level), K, float32
 out.temperature_background
 out = detrend(ds, length_km=10, order=3)       # any number can be changed
 
 # AIRS: smooth 3 x 3 (cross x along track), then the polynomial across track
-airs = load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T01:00"], "AIRS")
+airs = grid_nadir_sounders(load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T01:00"], "AIRS"))
 out = detrend(airs, steps=[("smooth", {"size": {"cross_track": 3, "along_track": 3}}),
                            "polynomial"])
 
-# planetary-wave-filtered files: load them, then use them as the background
-pw = load_limb_sounders("2007-01-01", "HIRDLS", hindley_pws=True)
+# planetary-wave-filtered files: load and grid them, then use them as the background
+pw = grid_limb_sounders(load_limb_sounders("2007-01-01", "HIRDLS", hindley_pws=True))
 out = detrend(pw, method="hindley23")          # (also the default for these data)
 out = detrend(pw, steps=["hindley23", ("savgol", {"length_km": 18})])
 
@@ -559,7 +714,10 @@ out = detrend(pw, steps=["hindley23", ("savgol", {"length_km": 18})])
 out = detrend(to_profiles(load_trajectories("2010-01-15", "DWDsondes")))
 
 # time-height series
-out = detrend(load_time_height("2007-01-23", "ALOMAR"))
+out = detrend(grid_time_height(load_time_height("2007-01-23", "ALOMAR")))
+
+# native data are refused:
+# detrend(load_limb_sounders("2007-01-01", "HIRDLS"))   # ValueError: grid it first
 ```
 
 In a chain each step acts on what the previous one left, the backgrounds
@@ -578,25 +736,14 @@ so only the missing values stay missing. Values the input has but the
 output could not compute are `not_computed` in the output's flags. The
 input's other states are kept (e.g. `filled` on gap-filled IASI values).
 
-**Regular spacing.** The Savitzky-Golay filter, the polynomial in pixel
-index and smoothing work in index, not distance, so by default
-(`require_regular=True`) they refuse data whose spacing varies by 1 % or
-more (standard deviation over mean of the steps): `altitude` along
-`level`, `distance_cross`, and `distance_along` within each segment.
-Along `time` or `channel`, and on native-grid swaths (no distance
-coordinates), nothing is checked. The loaders' default grids, `to_profiles`
-for radiosondes and `load_time_height` are regular; a file's own heights
-usually are not:
-
-```python
-hirdls = load_limb_sounders("2007-01-01", "HIRDLS", original_z=True)
-# detrend(hirdls) raises ValueError: the spacing (altitude) varies by 11 %
-out = detrend(hirdls, require_regular=False)   # a frame per profile, from its mean spacing
-```
-
-MATLAB's `gwanalyse_limb` interpolates to a regular height grid itself
-before filtering; `detrend` does not, so load on a regular grid instead
-(the default, or `height_scale`).
+**Gridded data only.** The Savitzky-Golay filter, the polynomial in pixel
+index and smoothing work in index, not distance, so they need regular
+spacing, which the gridders give. `detrend` requires the `gridding`
+attribute and raises a `ValueError` naming the gridder for native data (the
+file's own heights are irregular). Its option `require_regular` is removed
+(since 2026-12-04): there is no way to detrend native data. MATLAB's
+`gwanalyse_limb` interpolates to a regular height grid itself before
+filtering; here `grid_limb_sounders` does (default grid, or `height_scale`).
 
 **Tropopause kink mask (off by default).** A tropopause kink is a sharp
 reversal of the temperature gradient, cooling with height below and warming
@@ -679,8 +826,7 @@ out = detrend(ds)
 json.loads(out.temperature_perturbation.attrs["detrending"])
 # {'variable': 'temperature', 'steps': [{'method': 'savgol', 'order': 2,
 #   'length_km': 18.0, ..., 'frame_levels': [37, 37], 'frame_km': 18.5}],
-#  'skip_nan': False, 'require_regular': True,
-#  'tropopause_kink_mask': None}
+#  'skip_nan': False, 'tropopause_kink_mask': None}
 ```
 
 The output still passes `validate` in its format.
@@ -733,7 +879,7 @@ amplitude = w.amplitude_covarying.where(good)
 ```
 
 - The levels must be evenly spaced and ascending, or a ValueError is raised;
-  nothing is regridded. Fill the perturbation first (`fill_nan`):
+  nothing is regridded here (use `grid_limb_sounders`). Fill the perturbation first (`fill_nan`):
   `analyse_waves` treats `filled` values as missing input, flags them and does not fill.
 - The input's `detrending` attribute is passed through; `analysis` records
   the preset, every option (`boost` too), the `ndst` version and commit and the
@@ -792,8 +938,8 @@ both amplitudes are divided by the same weights.
 
 ## Waves in nadir swaths (new and preliminary)
 
-The same function takes a detrended swath (`load_nadir_sounders` on its regular
-grid, then `detrend`) with three more presets. Each along-track `segment` is
+The same function takes a detrended swath (`load_nadir_sounders`, then
+`grid_nadir_sounders`, then `detrend`) with three more presets. Each along-track `segment` is
 transformed on its own; the outputs are on the input's (along_track,
 cross_track, level) with its coordinates and geolocation. Dominant wave only,
 one per point; wavenumbers are 1/wavelength in km^-1, signed as measured; no
@@ -833,7 +979,7 @@ ws = analyse_waves(d, "swath_2dp1", height_scaling=7.0)  # scale height in km
 - The spacing must be regular along every dimension the preset transforms or
   links across (checked as for `detrend`: 1 %), the levels ascending; otherwise
   a ValueError. NaN and `filled` values count as zero and get flag 8; nothing is
-  regridded or filled. Short segments (under `min_segment_rows`, 4) are NaN with
+  regridded (use `grid_nadir_sounders`) or filled. Short segments (under `min_segment_rows`, 4) are NaN with
   flag 32. Flags and options are as for the limb presets.
 - `options="legacy"` reproduces `gwanalyse_airs_3d`'s choices (ndst's guided
   scales, boosting, height scaling on the 3-D route, the MATLAB vertical sign
@@ -867,17 +1013,18 @@ text. Use packing for archives, not where a result must be reproduced
 bit for bit. (`ds.to_netcdf` from xarray works too, but writes invalid
 Datasets as well, and times come back as `datetime64[ns]`.)
 
-A regridded day of AIRS is 0.6 GB returned and needs about 2.6 GB while
+A gridded day of AIRS is 0.6 GB returned and needs about 2.6 GB while
 loading (2007-01-01); IASI is similar. Save large outputs to a data disk
 with room, not to your home folder.
 
 ## Same option, different behaviour
 
-| Option | `load_limb_sounders` | `load_nadir_sounders` | `load_trajectories` |
+| Option | limb | nadir | trajectories |
 |---|---|---|---|
-| `lat_range`, `lon_range` | keeps profiles with a level inside the box | keeps along-track rows with any point in the box | not available |
-| default heights | 18-60 km every 0.5 km (as MATLAB) | a 3 km grid from the lowest file level (as MATLAB) | none: samples at their own heights |
-| `extrapolate` | vertical, beyond each profile | horizontal, in the regridding | not available |
+| `lat_range`, `lon_range` (loaders) | keeps profiles with a native level inside the box | keeps along-track rows with any native pixel in the box | not available |
+| `height_range` (loaders) | clips the native levels (default none) | the same | not available |
+| default heights (gridders) | 18-60 km every 0.5 km (as MATLAB) | a 3 km grid from the lowest native level (as MATLAB) | none: `grid_trajectories` uses an axis (altitude for sondes) |
+| `extrapolate` (gridders) | vertical, beyond each profile | horizontal, in the regridding | not available |
 
 ## Things to know
 

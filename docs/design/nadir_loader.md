@@ -7,6 +7,17 @@ filling as the loader's `fill_gaps` and `detrend`'s `fill_nan`.
 Decisions marked *agreed* were agreed on 2026-11-25; anything else was a
 proposal at the time.
 
+**Status note (2026-12-04): the gridding parts moved.** Gap filling,
+horizontal regridding, the vertical grid and their options (`original_grid`,
+`original_z`, `n_cross`, `n_along`, `dx_cross`, `dx_along`, `height_scale`,
+`interp_type`, `extrapolate`, `fill_gaps`, `fill_max_scans`,
+`keep_native_geolocation`) are no longer options of `load_nadir_sounders`,
+which returns the native swath. They are options of `grid_nadir_sounders`;
+see [`gridding.md`](gridding.md) and `help(grid_nadir_sounders)`. This
+document is kept as the record of the design: the signature block (§6), its
+option rows and the pipeline steps 3 (gap fill), 5 and 6 (§9) describe the
+loader before the split and are marked *moved* below.
+
 Companion document: [`data_formats.md`](data_formats.md), which defines the
 output format this loader produces.
 
@@ -156,6 +167,9 @@ registry entry's `"regrid": "footprints"`) instead of along scan lines
 
 ## 6. Public interface
 
+*Before 2026-12-04; the gridding options below moved to
+`grid_nadir_sounders`, and `keep_native_geolocation` was dropped.*
+
 ```python
 load_nadir_sounders(time_range, instrument, *,
     product="3d",
@@ -188,18 +202,18 @@ defaults (`time_handling`, `lat_range`, `lon_range`, `original_z`,
 | `time_range`, `time_handling` | Which data: whole granules whose mean time is in range (as limb selects whole profiles) | `DateNum`, `GranuleId` |
 | `granules` | Explicit granules: a list of `(day, number)`; overrides `time_range` selection | `DateNum`, `GranuleId` |
 | `product` | `"3d"` or `"2d"` | — (3-D only) |
-| `lat_range`, `lon_range` | Keep rows of the swath that enter the box (whole rows, so the grid stays rectangular) | — |
-| `original_grid` | Return the native geometry, no horizontal regridding | `LoadOnly` (also skips vertical) |
-| `n_cross`, `n_along` / `dx_cross`, `dx_along` | Regular grid: number of points, or spacing in km (spacing overrides number). The `dx_cross` axis is centred on the middle of the swath's cross-track range (not the reference pixel), with a point on it, for CrIS too (MATLAB: from the first scan's edge pixel; `docs/quirks.md` Q20) | `NXT`, `NAT`, `dXT`, `dAT` |
-| `original_z`, `height_scale`, `height_range` | Vertical grid; default: regular 3 km grid from the lowest native level, as MATLAB (its comment says "from the middle outwards", but the code starts at the bottom) | `VerticallyInterpolate`, `VerticalSpacing` |
-| `interp_type`, `extrapolate` | Horizontal and vertical interpolation | `Interpolant`, `Extrapolant` |
+| `lat_range`, `lon_range` | Keep rows of the swath that enter the box (whole rows, so the grid stays rectangular). Since 2026-12-04 on native pixels, before gridding | — |
+| `original_grid` | *Removed 2026-12-04: the loader is always native.* Return the native geometry, no horizontal regridding | `LoadOnly` (also skips vertical) |
+| `n_cross`, `n_along` / `dx_cross`, `dx_along` | *Moved to `grid_nadir_sounders`.* Regular grid: number of points, or spacing in km (spacing overrides number). The `dx_cross` axis is centred on the middle of the swath's cross-track range (not the reference pixel), with a point on it, for CrIS too (MATLAB: from the first scan's edge pixel; `docs/quirks.md` Q20) | `NXT`, `NAT`, `dXT`, `dAT` |
+| `original_z`, `height_scale`, `height_range` | *`original_z` removed; `height_scale` moved to `grid_nadir_sounders`; `height_range` in both (the loader clips native levels, default none).* Vertical grid; default: regular 3 km grid from the lowest native level, as MATLAB (its comment says "from the middle outwards", but the code starts at the bottom) | `VerticallyInterpolate`, `VerticalSpacing` |
+| `interp_type`, `extrapolate` | *Moved to `grid_nadir_sounders` (horizontal only).* Horizontal and vertical interpolation | `Interpolant`, `Extrapolant` |
 | `keep_outliers` | Do not set flagged points to NaN (flags are always returned) | — |
 | `screen` | Statistical outlier screen; None: the instrument's default (IASI rolling, AIRS none) | MATLAB's pooled IASI screen is `"pooled"` |
-| `fill_gaps`, `fill_max_scans` | Fill NaN values along track before regridding, within segments: `"linear"`, `"nearest"` or `"none"`; None: the instrument's default (IASI `"linear"`, others `"none"`); runs of more than `fill_max_scans` (5; None: no limit) missing along-track rows are left (rows of the loaded array, not 8-s scans: IASI has 2 rows per scan, CrIS 3, AIRS 1). Filled values have the state `filled` only; counts in the variable's `comment`, the choice in the attribute `gap_fill`; a warning when more than 5 % of all the values loaded are filled (MATLAB's `IasiFracBad` is also over the whole call, but counts NaN values before filling). `"nearest"` with no limit matches MATLAB's IASI fill to rounding (1e-12 K) where the load is one segment (the three reference cases); MATLAB fills across the whole loaded array, this within segments of placeable scans | `fillmissing(..., 'nearest', 3)`, `IasiFracBad` |
+| `fill_gaps`, `fill_max_scans` | *Moved to `grid_nadir_sounders` (2026-12-04); the loader no longer fills, so native IASI has NaN where the old output was `filled`; an unlimited run is `np.inf` there.* Fill NaN values along track before regridding, within segments: `"linear"`, `"nearest"` or `"none"`; None: the instrument's default (IASI `"linear"`, others `"none"`); runs of more than `fill_max_scans` (5; None: no limit) missing along-track rows are left (rows of the loaded array, not 8-s scans: IASI has 2 rows per scan, CrIS 3, AIRS 1). Filled values have the state `filled` only; counts in the variable's `comment`, the choice in the attribute `gap_fill`; a warning when more than 5 % of all the values loaded are filled (MATLAB's `IasiFracBad` is also over the whole call, but counts NaN values before filling). `"nearest"` with no limit matches MATLAB's IASI fill to rounding (1e-12 K) where the load is one segment (the three reference cases); MATLAB fills across the whole loaded array, this within segments of placeable scans | `fillmissing(..., 'nearest', 3)`, `IasiFracBad` |
 | `channels` | 2-D products: which channels or channel groups, in that order (AIRS "4mu", "8mu", "15mu_low", "15mu_high"; CrIS also "10mu"); None: all | — |
 | `satellite` | CrIS only: "SNPP" (None, the default) or "NOAA-20"; recorded in the attribute `satellite` | — |
 | `day_night` | Add `day_retrieval` (solar zenith angle < 96 deg, the angle at which L. Hoffmann's retrieval switches between its day and night set-ups, as stated by the group) | `DayNightFlag` |
-| `keep_native_geolocation` | Also return native latitude, longitude and time before regridding (for the sampler and CPs) | `KeepOldTime` (time only) |
+| `keep_native_geolocation` | *Removed 2026-12-04: the loader's output is the native geolocation.* Also return native latitude, longitude and time before regridding (for the sampler and CPs) | `KeepOldTime` (time only) |
 | `additional_vars` | Extra file variables | — |
 | `file_source` | Also return `source_file`, `source_row` per row and `original_files` | `Source` |
 | `sampled_from` | The files are a model sampled as the instrument (e.g. SWANS, read with `file_path`); names the model: `data` "sampled", attribute `sampled_from`, values `derived` | — |
@@ -243,9 +257,11 @@ pixel numbers 1..N, as `airs_4dp_detrend`, and adds
 matching MATLAB, `docs/validation.md`). `PreSmooth` is a smoothing step
 before it, box or Gaussian (`analysis.smooth_array`, our own code written from
 `smoothn`'s documented behaviour). As both work in pixel index, the
-spacing must be regular (`require_regular=True`, the default): it is
-checked on `distance_cross` and `distance_along` of regridded swaths, and
-not at all on the native grid, which has no distance coordinates.
+spacing must be regular: since 2026-12-04 `detrend` requires gridded swaths
+(the `gridding` attribute; native swaths have no distance coordinates) and
+its option `require_regular` is removed. (Before: `require_regular=True`, the
+default, checked `distance_cross` and `distance_along` of regridded swaths,
+and nothing on the native grid.)
 
 ```python
 from atmosgw.curate.analysis import detrend
@@ -293,7 +309,7 @@ value (`data_formats.md` §6). The group's AIRS files had `l1_sat_*`
 removed to save space; re-fetching the raw files will let the AIRS reader
 fill them.
 `scan_position` (the native cross-track index) is always available and is
-returned with `keep_native_geolocation`.
+returned with `keep_native_geolocation` (option removed 2026-12-04).
 
 ## 9. Processing order
 
@@ -309,7 +325,8 @@ As MATLAB, so the step-by-step core can be compared with it:
    positions and times are then `bad_geolocation`; scans with any such
    position or time are their own segments, not regridded;
 3. IASI screen (`obs._screen`; default rolling 5 x IQR) and the 100-400 K range check, setting
-   their states; flagged points become NaN. Then segments are found and, with
+   their states; flagged points become NaN. Then segments are found. *Moved
+   to `grid_nadir_sounders` (2026-12-04), as steps 5 and 6:* with
    `fill_gaps` (IASI default `"linear"`, runs of up to 5 along-track rows),
    NaN values are filled along track within each segment, flagged `filled`
    (never values with `bad_geolocation`). (MATLAB refills every IASI NaN from
@@ -319,10 +336,10 @@ As MATLAB, so the step-by-step core can be compared with it:
    `tests/test_nadir_matlab.py`.)
 4. missing heights: the AIRS fallback height grid, as MATLAB (flagged in a
    variable note);
-5. split into segments; regrid each horizontally (distance space, dateline
-   unwrap) unless `original_grid`;
-6. vertical grid unless `original_z` (5 km native levels above 60 km are
-   interpolated to 3 km, as MATLAB);
+5. *Moved to `grid_nadir_sounders`:* split into segments; regrid each
+   horizontally (distance space, dateline unwrap) unless `original_grid`;
+6. *Moved to `grid_nadir_sounders`:* vertical grid unless `original_z` (5 km
+   native levels above 60 km are interpolated to 3 km, as MATLAB);
 7. outliers to NaN unless `keep_outliers`; geographic selection;
 8. day/night, file source, attributes; validate against the swath format.
 

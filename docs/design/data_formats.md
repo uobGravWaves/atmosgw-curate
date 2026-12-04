@@ -10,6 +10,14 @@ state `not_computed` (§6.2), radiosondes to profiles (§8) and
 planned, not implemented: the Stockwell wrappers. Points
 marked *agreed* were agreed on 2026-11-25.
 
+On 2026-12-04 the loaders were split from the gridders
+([`gridding.md`](gridding.md)): every format has a **native** form (what the
+loader returns: the data where they were measured) and a **gridded** form
+(what `grid_limb_sounders`, `grid_nadir_sounders`, `grid_time_height` or
+`grid_trajectories` returns). Both are valid in the same format; the
+gridded form has the attribute `gridding` (§5) and the native form does not.
+The attributes `grid` and `heights` are gone.
+
 The Curate plan gives "common interfaces and data structures" very high
 priority: every loader's output must be usable by the same Detrender,
 Stockwell wrappers, Parameter Engine, sampler and Fuse. This document defines
@@ -57,8 +65,8 @@ The specification lives in code in `atmosgw/curate/data/`: `formats.py`
   by `mls_height`, or from pressure). Pressure: hPa. Temperature: K.
 - No value: NaN (NaT for times), always with a state saying why (§6). Bad
   points are NaN in every loader (*agreed*). The one exception is the nadir
-  loader's along-track gap filling (`fill_gaps`; on by default for IASI
-  only, as MATLAB fills IASI): a filled value has the state `filled` and no
+  nadir gridder's along-track gap filling (`grid_nadir_sounders`,
+  `fill_gaps`; on by default for IASI only, as MATLAB fills IASI): a filled value has the state `filled` and no
   "no value" state, and the numbers filled are in the variable's `comment`.
   The same rule holds for `analysis.detrend(fill_nan=...)` (off by
   default), which fills NaN between two values in its outputs (with
@@ -127,14 +135,20 @@ version:
 | `dx` | (profile, level) | km | optional |
 
 This is the `load_limb_sounders` output since 2026-11-25 (values unchanged by
-the format; data variables may be float32 or float64). States it sets:
-`bad_geolocation`, `outside_physical_range`, `outside_requested_range` (with
-`original_z`), `instrument_flag` (MLS, SOFIE, ROMEX, Aeolus, with
-`instrument_qc`), `a_priori_dominated` (HIRDLS, MLS), `qc_incomplete` (MLS, with
-`instrument_qc`), `missing` (a NaN between a
-profile's first and last value), `no_observation` (every other NaN),
-`extrapolated` (with `extrapolate`), `derived` (estimated pressure, point by
-point; planetary-wave data, sampled data).
+the format; data variables may be float32 or float64). **Native form**
+(`load_limb_sounders`): each profile on its own levels, so `altitude` differs
+from profile to profile; a point removed as bad is NaN in every variable but
+`altitude`. **Gridded form** (`grid_limb_sounders`): every profile on one
+height scale, with `gridding` and, with `dx=True`, the optional `dx`. States
+the loader sets: `bad_geolocation`, `outside_physical_range`,
+`outside_requested_range` (with the loader's `height_range`), `instrument_flag`
+(MLS, SOFIE, ROMEX, Aeolus, with `instrument_qc`), `a_priori_dominated`
+(HIRDLS, MLS), `qc_incomplete` (MLS, with `instrument_qc`), `missing` (a NaN
+between a profile's first and last value), `no_observation` (every other NaN),
+`derived` (estimated pressure, point by point; planetary-wave data, sampled
+data). The gridder carries these through and sets `extrapolated` (with
+`extrapolate`) and, on its grid, `outside_requested_range` and
+`outside_physical_range`.
 
 *Implemented:* `product` "temperature" and `characterisation`
 `<instrument>-TEMPERATURE-placeholder/0` for every limb instrument but
@@ -161,7 +175,7 @@ fixed. `along_track` may have length 0.
 |---|---|---|---|
 | `latitude`, `longitude` | (along_track, cross_track) | degrees | yes |
 | `time` | (along_track, cross_track) | — | yes |
-| `altitude` | (level) | km | 3-D; on the native grid, (along_track, cross_track, level) if heights vary by point |
+| `altitude` | (level) | km | 3-D; native: the file's levels (after the loader's `height_range`); gridded: the height scale. (along_track, cross_track, level) if heights vary by point |
 | `temperature` | (along_track, cross_track, level) | K | 3-D; else tracked (v2) |
 | `pressure`, `eastward_wind`, `northward_wind`, `upward_wind` | (along_track, cross_track, level) | hPa, m s-1 | optional, tracked (v2) |
 | `brightness_temperature` | (along_track, cross_track[, channel]) | K | 2-D |
@@ -171,17 +185,28 @@ fixed. `along_track` may have length 0.
 | `<variable>_flag` | as `<variable>` | — | yes, for each data variable (§6) |
 | `granule`, `granule_day` | (along_track) | — | yes: the granule each row came from, and its day |
 | `segment` | (along_track) | — | yes: 1-based number of the unbroken stretch the row is in |
-| `distance_along`, `distance_cross` | (along_track), (cross_track) | km | yes on a regular grid |
+| `distance_along`, `distance_cross` | (along_track), (cross_track) | km | gridded form only (set by `grid_nadir_sounders`) |
 | `source_file`, `source_row` | (along_track) | — | optional |
 | `original_files` | (file) | — | optional |
 | `day_retrieval` | (along_track, cross_track) | — | optional |
-| native geolocation: `native_latitude`, `native_longitude`, `native_time`; `scan_position` | (native_along, native_cross); `scan_position` (native_cross) | — | optional |
+| native geolocation: `native_latitude`, `native_longitude`, `native_time`; `scan_position` | (native_along, native_cross); `scan_position` (native_cross) | — | optional; no loader sets them since 2026-12-04 (the native form is the native geolocation) |
+| `dx`, `dy` | (along_track, cross_track) | km | optional, gridded form: distance to the previous along-track row and cross-track point |
 | viewing geometry: `satellite_latitude`, `satellite_longitude`, `satellite_altitude` (km), `view_zenith_angle`, `view_azimuth_angle` (degrees) | (along_track, cross_track) | — | optional; if not in the files, recorded in `availability` (§6.1) |
 
+**Native and gridded forms.** `load_nadir_sounders` returns the native form:
+the native rows and pixels (AIRS 135 x 90 per granule; IASI 2 x 60 per scan;
+CrIS 3 x 90 per scan) and levels, `geolocation = "native pixel positions"`,
+no `distance_along`/`distance_cross`. `grid_nadir_sounders` returns the
+gridded form: the regular grid, with `distance_along`, `distance_cross`,
+`gap_fill`, and the attribute `gridding`.
+
 **Dimensionality metadata** (dataset attributes): `spatial_dims =
-"along_track cross_track level"`, `grid_spacing_km = [dx_along, dx_cross,
-dz]` (NaN where not regular; MATLAB's `Spacing`, reordered), `grid =
-"regular"` or `"native"`.
+"along_track cross_track level"` (`"along_track cross_track"` for 2-D),
+set by the loader and kept by the gridder. `grid_spacing_km = [dx_along,
+dx_cross, dz]` (MATLAB's `Spacing`, reordered; NaN for a vertical step that
+is not regular) is set by `grid_nadir_sounders` only: native swaths have
+none. The attribute `grid` ("regular"/"native") no longer exists: gridded
+means `gridding` is present.
 
 ## 4a. Format "time_height", version 1
 
@@ -215,6 +240,12 @@ Data variables may be float32 or float64. Required attributes: §5 plus
 `site_name`. No dimension or spacing attributes: the format fixes the names
 `time` and `level`, and the spacing follows from the `time` and `altitude`
 coordinates (ALOMAR's time steps are irregular).
+
+`load_time_height` returns the native form (rows as measured, times that
+can repeat). `grid_time_height` (first version, preliminary) returns the
+gridded form: repeated times merged, a regular `time` axis, with `gridding`.
+Per-row variables (`session`, `source_profile`, `source_file`) are not
+carried to it (listed as `not_provided` in `availability`).
 
 ALOMAR (`load_time_height(..., "ALOMAR")`): the union of the sessions'
 heights (all on a 0.15 km lattice, so no interpolation), `temperature` from
@@ -251,6 +282,11 @@ Data variables may be float32 or float64, and the required attributes are
 those of §5. Instruments may add per-flight variables (dimension `flight`)
 and per-sample extras. A flight is selected by its `start_time`, so
 flights are never split.
+
+`load_trajectories` returns the native form (samples at their own positions,
+times and heights). `grid_trajectories` (first version, preliminary) returns
+the gridded form: `sample` becomes a regular axis (altitude, distance along
+the flight or time), NaN outside each flight, with `gridding`.
 
 *Flagged for long flights:* superpressure balloons fly for weeks, so they
 will need the samples inside the requested times instead, with the flight
@@ -312,7 +348,7 @@ name; `detrend` replaces it only with `overwrite=True`. Details:
 | `characterisation` | `"AIRS-3D-placeholder/0"` | id and version of the instrument's characterisation package (CP). *Agreed:* placeholders, `<INSTRUMENT>-<PRODUCT>-placeholder/0`, until the CP work sets the naming; the validator accepts them, and changing them later is compatible |
 | `data` | `"raw"` / `"preprocessed"` / `"planetary-wave-filtered"` / `"sampled"` | "preprocessed" when the files were altered before loading (values interpolated, rounded ...); "sampled" for a model sampled as the instrument (with an attribute `sampled_from` naming it) |
 | `preprocessing` | `"daily files merged from ... granule files: temperatures rounded to whole kelvin"` | what was done to the files before loading; `""` for the provider's data as distributed. Written by every loader; not required by `validate` |
-| `heights` | `"interpolated"` / `"original"` / `"none"` | the vertical grid (`"none"`: 2-D products). Written by every loader but `load_trajectories`; not required by `validate` |
+| `gridding` | JSON: `{"gridder": "grid_limb_sounders", "version": 1, "settings": {...}, "native": {"geolocation_sha256": "...", "shape": [...]}}` | gridded data only; written by the four gridders, absent from loader output. `settings` holds every setting resolved to its values (the height grid, a swath's cross-track axis and spacings, the gap fill); `native` holds a hash of the native latitude, longitude, time (and altitude) and the shape. `like=` reuses `settings` and refuses data with another hash. Required by `detrend`, and by `to_profiles` for swaths. Replaces the attributes `grid` and `heights` (removed 2026-12-04) |
 | `time_range` | ISO times | as expanded by `time_handling` |
 | `availability` | `"satellite_latitude: not_in_files; view_zenith_angle: not_in_files"` | every optional variable of the format that is not in the Dataset, and why (§6.1) |
 | `source`, `atmosgw_curate_version`, `options` | | as limb |
@@ -374,8 +410,8 @@ The registry (`data/states.py`), in four groups:
 | 64 | `instrument_flag` | NaN | the instrument's own QC marks it bad (limb, with `instrument_qc`: MLS, its data quality documents' rules; SOFIE, outside the endorsed 15-88 km; ROMEX `is_bad`; Aeolus `valid` 0. Trajectories, always: IAGOS validity flags 3 and 7, FAAM non-zero flags) |
 | | **Value present, but qualified** | | |
 | 128 | `derived` | value | computed, not measured or retrieved (e.g. pressure from height) |
-| 256 | `filled` | value | filled from neighbours after loading (nadir `fill_gaps`: along track, before regridding; IASI by default), or by `analysis.detrend(fill_nan=...)` in its outputs (linear between two values, or 0 in the perturbation; with `fill_ends`, also 0 in the perturbation beyond a row's first or last value). Carries no "no value" state, so `states.no_value_mask` keeps it; for the nadir loader's `fill_gaps`, how many filled values had been removed as bad and how many were missing is in the variable's `comment`; for `detrend`, the `comment` gives the totals filled and left. A NaN `detrend` output never has it |
-| 512 | `extrapolated` | value | outside the source data's coverage (with `extrapolate`; nadir: also cross-track edge columns taking a segment's edge value) |
+| 256 | `filled` | value | filled from neighbours by a gridder (`grid_nadir_sounders`, `fill_gaps`: along track, before regridding; IASI by default), or by `analysis.detrend(fill_nan=...)` in its outputs (linear between two values, or 0 in the perturbation; with `fill_ends`, also 0 in the perturbation beyond a row's first or last value). Carries no "no value" state, so `states.no_value_mask` keeps it; for `grid_nadir_sounders`'s `fill_gaps`, how many filled values had been removed as bad and how many were missing is in the variable's `comment`; for `detrend`, the `comment` gives the totals filled and left. A NaN `detrend` output never has it |
+| 512 | `extrapolated` | value | outside the source data's coverage, set by a gridder (with `extrapolate`; nadir: also cross-track edge columns taking a segment's edge value) |
 | 1024 | `a_priori_dominated` | value | the retrieval has little information here, as the provider marks it (with `instrument_qc`: HIRDLS negative precision, MLS precision <= 0 where no other rule fails); later perhaps also from the CPs' averaging kernels |
 | 2048 | `qc_incomplete` | value | the provider's quality control could not be completed: a quality field it needs is missing from the file (with `instrument_qc`: MLS); the other rules were applied (added 2026-11-28) |
 | | **No value: not computed** | | |
