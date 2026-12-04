@@ -146,7 +146,9 @@ mask=None, records=None, method=None)``: ``waves`` is ``limb_pairs`` output of
   longitude (default "nearest" for ``layout="paper"``, which looks the month up
   from the time, else "linear"). A NaN in a table cell needed at a point
   means no floor there. With ``keys`` pass ``records`` (key value of member a,
-  ``profile_a`` is 1-based). The options of ``waves`` and ``floor`` that affect
+  ``profile_a`` is 1-based). ``records`` must be the Dataset given to
+  ``analyse_waves`` for ``waves``, unchanged (``profile_a``/``profile_b`` index
+  it). The options of ``waves`` and ``floor`` that affect
   the spectrum or the peaks must agree (``c``, ``pad``, ``scales``, ``taper``,
   ``taper_length_km``, wavelength limits, ``n_waves``, ``peak_rule``,
   ``drop_first_scale``) or a ValueError is raised. The attribute ``noise_floor``
