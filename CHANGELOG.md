@@ -5,7 +5,9 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
-- Breaking (draft, limb part of the gridding split, `docs/design/gridding.md`):
+
+## [0.9.0] - 2026-12-04
+- Breaking (loader/gridder split, `docs/design/gridding.md`; limb part):
   `load_limb_sounders` returns the native levels only. Its options
   `original_z`, `height_scale`, `interp_type`, `extrapolate` and `dx` are
   removed; `height_range` clips the native levels; `lat_range` and `lon_range`
@@ -22,11 +24,10 @@ reference outputs.
   settings. `load_limb_sounders(...)` then `grid_limb_sounders(...)` gives the
   old outputs, except: longitude in the last bits (1.4e-13 degrees) where the
   files use 0-360, times by 1 ms at a few points (native times are rounded to
-  the millisecond before interpolation; 7 of 121,465 SABER points), and
-  profiles with fewer than three levels at or above 0 km (the default
-  `height_range` now drops lower levels before gridding; 5 Aeolus profiles on
-  2019-01-10).
-- Breaking (draft, nadir part of the gridding split): `load_nadir_sounders`
+  the millisecond before interpolation; 7 of 121,465 SABER points). The
+  loader's default `height_range` keeps every native level, so gridding uses
+  the levels the old interpolation used.
+- Breaking (nadir part of the split): `load_nadir_sounders`
   returns swaths on their native pixels and levels only. Its options
   `original_grid`, `original_z`, `n_cross`, `n_along`, `dx_cross`, `dx_along`,
   `interp_type`, `extrapolate`, `height_scale`, `fill_gaps`, `fill_max_scans`
@@ -90,12 +91,12 @@ reference outputs.
   not the input's `options` (a sampled model's options are the sampler's, so
   a model gridded like observations loaded with `keep_outliers=True` was
   masked where the observations kept values).
-- Breaking (draft): `detrend` requires gridded data (the `gridding`
+- Breaking: `detrend` requires gridded data (the `gridding`
   attribute) and names the gridder to use otherwise; its `require_regular`
   option is removed (and `require_regular` from the `detrending` record).
   Values are unchanged. Radiosonde profiles from `data.to_profiles` record
   their height grid as `gridding`, so `detrend` takes them.
-- Breaking (draft): `data.to_profiles` requires a gridded swath
+- Breaking: `data.to_profiles` requires a gridded swath
   (`grid_nadir_sounders`).
 - Changed (breaking): `analyse_waves` option values renamed: `options="matlab"`
   is now `options="legacy"`, `scales="matlab"` is `"unpadded"` and
