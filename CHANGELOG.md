@@ -5,6 +5,11 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- Changed (behaviour): `load_nadir_sounders` AIRS and IASI 3-D default to
+  20-60 km, the trusted range of their retrievals; `height_range=(0, np.inf)`
+  for all levels. The range used is recorded in the `options` attribute, so
+  `grid_nadir_sounders`'s default grid (from the lowest level kept) gives no
+  dropped-heights warning. 2-D products are unchanged.
 
 ## [0.10.0] - 2026-12-04
 - Added: the pipeline functions can be imported from `atmosgw.curate`

@@ -39,7 +39,9 @@ brackets; MATLAB name):
   MATLAB): heights to interpolate to (3-D only). Give the native
   ``altitude`` to keep the native levels (the values are then those of the
   levels, unchanged). The default grid is anchored on the lowest level the
-  input has, so a loader ``height_range`` that drops levels moves it: e.g.
+  input has, so a loader ``height_range`` that drops levels moves it (the
+  loader's default keeps AIRS and IASI 3-D at 20-60 km, so the grid then
+  starts at the lowest level kept, at or above 20 km): e.g.
   native levels 0.5 km and every 1.3 km to 19.7 km, then 20 km and every
   2.7 km: loader ``height_range=(20, 60)`` gives 20, 23, 26, ... km, the
   gridder's ``height_range=(20, 60)`` gives 21.5, 24.5, ... km, as the
@@ -243,6 +245,7 @@ Change log
 2026/12/04 [Claude] dx, dy from grid/_common.distance_to_previous (shared; unchanged)
 2026/12/04 [Claude] review: coordinates read; default vertical grid's anchor documented
 2026/12/04 [Claude] other datetime64 by nearest, kept as times; like's keep_outliers
+2026/12/04 [Claude] docstring: default grid after the loader's trusted height range
 
 """
 

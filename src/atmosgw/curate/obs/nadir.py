@@ -40,7 +40,10 @@ Options (type, default; MATLAB name):
   360 degrees or wider is the whole globe. A new segment starts wherever
   rows were left out between kept rows (Q14).
 - ``height_range`` ((min, max), km, None): 3-D: keep only the native levels
-  within it; None keeps every level.
+  within it. None: the instrument's trusted range
+  (``obs._nadir_common.TRUSTED_HEIGHT_KM``: AIRS and IASI 20-60 km), or
+  every level for an instrument with none; ``(0, np.inf)`` keeps every
+  level. The range used is recorded in the ``options`` attribute.
 - ``keep_outliers`` (bool, False): keep values whose state marks them bad
   (the states are recorded either way).
 - ``channels`` (list of str, None): 2-D products: which channels or channel
@@ -201,6 +204,7 @@ Change log
 2026/11/28 [Claude] fill_gaps (IASI default linear, state filled); centred dx_cross axis
 2026/12/04 [Claude] native output only: gap fill and regridding moved to
   grid_nadir_sounders; height_range clips native levels; boxes on native rows
+2026/12/04 [Claude] 3-D height_range defaults to the trusted range (AIRS, IASI 20-60 km)
 
 """
 
@@ -245,6 +249,7 @@ from atmosgw.curate.obs._common import (
 )
 from atmosgw.curate.obs._nadir_common import (
     GEOMETRY,
+    TRUSTED_HEIGHT_KM,
     derived_variable,
     placeable,
     plausible_width,
@@ -544,6 +549,8 @@ def _prepare(time_range, instrument, options):
         expanded, scalar = expand_time_range(raw, options["time_handling"])
 
     height_range = options["height_range"]
+    if height_range is None and product == "3d":  # (the instrument's trusted range)
+        height_range = TRUSTED_HEIGHT_KM.get(name)
     settings = dict(options, instrument=name, product=product, granules=granules,
                     time_range=expanded, scalar_time=scalar,
                     height_range=(None if height_range is None
@@ -743,6 +750,8 @@ def _to_dataset(data, settings, call=None):
         availability[f"{out}_uncertainty"] = "not_provided"
     flags_by_variable = {main: flags, **{out: v[f"{out}_flag"][1]
                                          for out in derived_outputs}}
+    if three_d and call is not None:  # (the height_range used, default resolved)
+        call = dict(call, height_range=settings["height_range"])
     common = load_attrs(settings, call, "atmosgw.curate.obs.load_nadir_sounders")
     # what was done to the files before loading, as the readers record it
     preprocessing = "; ".join(sorted(settings["record"].get("preprocessing", ())))

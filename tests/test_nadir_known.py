@@ -1,7 +1,8 @@
 """Known-answer and format tests for load_nadir_sounders (AIRS).
 
 Synthetic granule files (written to a temporary folder) need no real data:
-data states, outlier handling, missing granules and the swath format.
+data states, outlier handling, missing granules, the default (trusted)
+height range and the swath format.
 Real-data checks (AIRS 2007-01-01/02) are skipped if those files are absent.
 
 Tolerances: positions and distances 1e-6 km or degrees where stated; states
@@ -9,6 +10,8 @@ and counts exact.
 """
 
 import inspect
+import json
+import warnings
 
 import netCDF4
 import numpy as np
@@ -75,7 +78,8 @@ def test_states_outliers_and_format(tmp_path):
     temp[60, 45, 8] = 50.0     # outside the physical range
     temp[100, 20, 4] = -999.0  # fill value: missing
     write_granule(tmp_path, 53, seconds(53), temp)
-    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
+                                 height_range=(0, np.inf))
     ds = grid_nadir_sounders(native, height_scale=native.altitude.values)
     validate(ds, "swath")
     flag = ds.temperature_flag.values
@@ -87,7 +91,7 @@ def test_states_outliers_and_format(tmp_path):
     assert np.all(level0 == np.float32(220))
     # keep_outliers: the 50 K point is used (values near it are below 220 + 4)
     kept = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
-                               keep_outliers=True)
+                               keep_outliers=True, height_range=(0, np.inf))
     kept = grid_nadir_sounders(kept, height_scale=kept.altitude.values)
     near = states.has_state(kept.temperature_flag.values, "outside_physical_range")
     assert np.all(np.isfinite(kept.temperature.values[near]))
@@ -100,10 +104,31 @@ def test_airs_keeps_exactly_100k(tmp_path):
                            (135, 90, 27)).astype(np.float32).copy()
     temp[60, 45, 8] = 100.0
     write_granule(tmp_path, 53, seconds(53), temp)
-    ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
+    ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
+                             height_range=(0, np.inf))
     assert ds.temperature.values[60, 45, 8] == 100
     flag = ds.temperature_flag.values
     assert not states.has_state(flag, "outside_physical_range").any()
+
+
+def test_default_height_range_is_the_trusted_range(tmp_path):
+    # AIRS 3-D: 20-60 km by default (the trusted range), recorded in options;
+    # the default grid starts at the lowest level kept, with no warning about
+    # heights the loader dropped; (0, inf) keeps every level
+    write_granule(tmp_path, 53, seconds(53))
+    z = np.r_[0:61:3, 65:91:5]
+    ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
+    np.testing.assert_array_equal(ds.altitude.values, z[(z >= 20) & (z <= 60)])
+    assert ds.temperature.shape[-1] == 14
+    assert json.loads(ds.attrs["options"])["height_range"] == [20.0, 60.0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        grid = grid_nadir_sounders(ds)
+    np.testing.assert_array_equal(grid.altitude.values, np.arange(21.0, 61.0, 3.0))
+    every = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
+                                height_range=(0, np.inf))
+    np.testing.assert_array_equal(every.altitude.values, z)
+    assert json.loads(every.attrs["options"])["height_range"] == [0.0, "inf"]
 
 
 def test_missing_granule_gives_two_segments(tmp_path):
@@ -228,9 +253,26 @@ def test_real_midnight_is_one_segment(airs):
     assert list(days) == ["2007-01-01", "2007-01-02"]
 
 
+def test_real_default_height_range_grids_without_warning(airs):
+    # real AIRS 3-D levels: 20-60 km by default; the default gridder call warns
+    # of no dropped heights; (0, inf) keeps every native level
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)])
+    z = native.altitude.values
+    assert z.size and z.min() >= 20 and z.max() <= 60
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        grid = grid_nadir_sounders(native)
+    assert grid.altitude.values[0] == z.min() and grid.altitude.values[-1] <= z.max()
+    every = load_nadir_sounders(None, "AIRS", granules=[(D, 53)],
+                                height_range=(0, np.inf))
+    assert every.altitude.size > z.size
+    np.testing.assert_array_equal(
+        every.altitude.values[(every.altitude >= 20) & (every.altitude <= 60)], z)
+
+
 def test_real_signature_matches_documented_defaults():
     defaults = {k: p.default for k, p in
                 inspect.signature(load_nadir_sounders).parameters.items()
                 if p.default is not inspect.Parameter.empty}
     assert defaults["product"] == "3d" and defaults["time_handling"] == "fuzzy"
-    assert defaults["keep_outliers"] is False
+    assert defaults["keep_outliers"] is False and defaults["height_range"] is None

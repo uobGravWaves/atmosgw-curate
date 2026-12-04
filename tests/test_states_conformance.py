@@ -84,8 +84,9 @@ def limb(folder, **options):
 
 
 def nadir(folder, **options):
+    # (every level unless height_range is given)
     return load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=folder,
-                               **options)
+                               **{"height_range": (0, np.inf), **options})
 
 
 def has(ds, name, state):

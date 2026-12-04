@@ -1,9 +1,12 @@
-"""Known-answer tests for the IASI reader and screen (synthetic files).
+"""Known-answer tests for the IASI reader, screen and default height range
+(synthetic files).
 
 Synthetic orbit files are written to a temporary folder in the layout the
 reader expects; no real data are needed. Tolerances: exact (states, row
 counts, values that are passed through unchanged).
 """
+
+import json
 
 import netCDF4
 import numpy as np
@@ -120,7 +123,8 @@ def test_screen_removes_spike_keeps_wave(tmp_path):
     temp[200, 45, 13] += 100
     write_orbit(tmp_path, DAY_SECONDS, 900, temp)
     wanted = [("2007-11-07", k) for k in (1, 2, 3)]
-    ds = load_nadir_sounders(None, "IASI", granules=wanted, file_path=tmp_path)
+    ds = load_nadir_sounders(None, "IASI", granules=wanted, file_path=tmp_path,
+                             height_range=(0, np.inf))
     flag = ds.temperature_flag.values
     outlier = states.has_state(flag, "statistical_outlier")
     assert outlier.sum() == 1 and outlier[200, 45, 13]
@@ -219,16 +223,31 @@ def test_exactly_100k_is_outside_physical_range(tmp_path):
     temp[70, 20, 12] = np.float32(100.001)
     write_orbit(tmp_path, DAY_SECONDS, 270, temp)
     ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 1)],
-                             file_path=tmp_path, screen="none")
+                             file_path=tmp_path, screen="none",
+                             height_range=(0, np.inf))
     bad = states.has_state(ds.temperature_flag.values, "outside_physical_range")
     assert bad[50, 10, :].all() and bad.sum() == Z.size
     assert np.all(np.isnan(ds.temperature.values[50, 10, :]))
     assert ds.temperature.values[70, 20, 12] == np.float32(100.001)
 
 
+def test_default_height_range_is_the_trusted_range(tmp_path):
+    # IASI 3-D: 20-60 km by default (the trusted range), recorded; (0, inf): all
+    write_orbit(tmp_path, DAY_SECONDS, 90)
+    args = dict(granules=[("2007-11-07", 1)], file_path=tmp_path, screen="none")
+    ds = load_nadir_sounders(None, "IASI", **args)
+    np.testing.assert_array_equal(ds.altitude.values, Z[(Z >= 20) & (Z <= 60)])
+    assert ds.temperature.shape[-1] == ds.altitude.size == 14
+    assert json.loads(ds.attrs["options"])["height_range"] == [20.0, 60.0]
+    every = load_nadir_sounders(None, "IASI", height_range=(0, np.inf), **args)
+    np.testing.assert_array_equal(every.altitude.values, Z)
+    assert json.loads(every.attrs["options"])["height_range"] == [0.0, "inf"]
+
+
 def test_screen_is_swappable(tmp_path):
     write_orbit(tmp_path, DAY_SECONDS, 900)
-    args = dict(granules=[("2007-11-07", 2)], file_path=tmp_path)
+    args = dict(granules=[("2007-11-07", 2)], file_path=tmp_path,
+                height_range=(0, np.inf))
 
     def bottom_level(temp, time, lat, lon):
         out = np.zeros(np.shape(temp), dtype=bool)
