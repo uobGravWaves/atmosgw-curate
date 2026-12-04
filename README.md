@@ -97,17 +97,15 @@ with versions, dates and what was not covered.
 - `load_nadir_sounders` matches MATLAB [`prep_airs_3d`][prep_airs_3d] for
   AIRS 3-D and IASI 3-D in 11 reference cases and in 878 real-data calls
   (AIRS 2002-2025, IASI 2007-2018; 0.4.1; the regridding and gap fill are
-  now `grid_nadir_sounders`, which gives the same outputs: `docs/validation.md`).
-  MATLAB fills in every missing
-  and screened IASI point from the nearest along-track row; Python fills
-  IASI gaps of up to 5 along-track rows linearly by default (`fill_gaps` of
-  `grid_nadir_sounders`, state `filled`; rows of the native swath: IASI has 2
-  per 8-s scan), and
-  with `fill_gaps="nearest", fill_max_scans=np.inf` matches MATLAB everywhere
+  now `grid_nadir_sounders`, which gives the same outputs:
+  `docs/validation.md`). MATLAB fills every missing and screened IASI point
+  from the nearest along-track row; Python by default fills IASI gaps of up
+  to 5 along-track rows linearly (`fill_gaps` of `grid_nadir_sounders`, state
+  `filled`; rows of the native swath: IASI has 2 per 8-s scan). With
+  `fill_gaps="nearest", fill_max_scans=np.inf` it matches MATLAB everywhere
   to rounding (1e-12 K) in the 3 IASI reference cases (each one segment;
-  MATLAB fills across the
-  whole loaded array, Python within segments). AIRS 2-D is not compared
-  with MATLAB.
+  MATLAB fills across the whole loaded array, Python within segments). AIRS
+  2-D is not compared with MATLAB.
 - These MATLAB comparisons check internal arrays (MATLAB names, datenum
   times), not the public Dataset.
 - `analysis.detrend` matches the MATLAB Savitzky-Golay, Hindley23 and

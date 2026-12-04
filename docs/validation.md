@@ -7,9 +7,9 @@ tests' docstrings. The MATLAB runs used R2024b Update 6, on Linux.
 The MATLAB comparisons use the loaders' private layer (`_load_limb_arrays`,
 `_load_nadir_arrays`): MATLAB names, array layout and datenum times, before
 conversion to the public Dataset. Since 2026-12-04 the loaders no longer
-grid: the tests call the loader's private layer and then the gridder's
+grid: the tests call the loader's private layer, then the gridder's
 (`grid.limb._grid_arrays`, `grid.nadir._grid_arrays`), so the comparisons
-below still cover the whole of what the old loaders did. The MATLAB tests (`test_get_limbsounders.m`,
+still cover all the old loaders did. The MATLAB tests (`test_get_limbsounders.m`,
 `test_prep_airs_3d.m`) are in corwin365/MatlabFunctions-Tests, a private
 repository.
 
@@ -175,7 +175,7 @@ on 2), each with a temperature file of the same version.
 
 0.5.1 is the last release that reproduces `get_limbsounders`. Later changes
 made in Python only (Q9-Q11, ACE and GNSS; Q12, boxes; Q13 with
-`original_z` (removed 2026-12-04: the loader is always native), file longitudes below -180 made NaN) are applied to the
+`original_z` (removed 2026-12-04), file longitudes below -180 made NaN) are applied to the
 MATLAB output in `tests/test_limb_matlab.py` before the comparison, and MLS
 and SOFIE run there with `instrument_qc` off (Q15, Q17), so the rest is
 still checked against MATLAB; to reproduce a MATLAB-era result, install
@@ -194,7 +194,7 @@ with `fill_gaps="nearest", fill_max_scans=None` everywhere (MATLAB's fill
 where the load is one segment, as in the three cases: MATLAB fills across
 the whole loaded array, Python within segments). Since 2026-12-04 the
 options below are those of `grid_nadir_sounders` (and an unlimited run is
-`fill_max_scans=np.inf`); the loader does not fill.
+`fill_max_scans=np.inf`); the loader no longer fills.
 
 - **`tests/test_nadir_matlab.py`** (run when the reference files and data are
   installed), reference made
@@ -544,8 +544,8 @@ then polynomial; native grid), ALOMAR 2007-01-23 and January 2007, and the
 DWD radiosondes of 2010-01-15 through `to_profiles`. HIRDLS on its original
 heights (spacing spread 11 %) is refused; with `require_regular=False` it
 matches the previous result bit for bit. Since 2026-12-04 the option is
-removed: `detrend` requires gridded data (the `gridding` attribute) and
-refuses native data with a message naming the gridder.
+removed: `detrend` requires the `gridding` attribute and refuses native
+data, naming the gridder.
 
 `fill_nan` (2026-11-28, new code). Known answers in `tests/test_detrend.py`
 (linear and zero, ends not filled, the run limit, no fill across a
@@ -978,37 +978,24 @@ microseconds after the faster regridding (PR #25).
 
 ## Loader/gridder split (2026-12-04)
 
-The loaders now return native data and `grid_limb_sounders` and
-`grid_nadir_sounders` grid them (`docs/design/gridding.md`). The old
-`load_*` on `main` was compared with the new `load_*` followed by `grid_*`
-on real data, default and option cases.
+The loaders return native data; `grid_limb_sounders` and
+`grid_nadir_sounders` grid them (`docs/design/gridding.md`). Old `load_*`
+(`main`) against new `load_*` + `grid_*` on real data, default and option
+cases:
 
-- **Limb**, 40 real-data cases (HIRDLS, SABER, MLS, MIPAS, GNSS, ACE, SOFIE,
-  LIMS, Aeolus, ROMEX, Sampler). Identical except:
-  (a) `time` differs by 1 ms at 6-23 points of a day (SABER, Aeolus: the
-  loader rounds native times to the millisecond before gridding);
-  (b) longitude round-off up to 1.5e-13 degree (SABER, SOFIE, LIMS);
-  (c) latitude/longitude boxes select on native positions: HIRDLS 517 -> 519
-  profiles, SABER 136 -> 140, the common profiles identical;
-  (d) the native altitude is now kept at points removed as bad (the old
-  `original_z` output had NaN);
-  (e) the loader's default `height_range` keeps every native level (the old
-  `original_z` output clipped at 0 km).
-- **Nadir**, 20 real-data cases (AIRS 3-D 2007-01-01, AIRS 2-D 2020-01-20,
-  IASI 2007-11-06, CrIS 2016-01-01): 18 identical in every variable, time and
-  longitude. Native IASI output is no longer gap-filled: 717,480 values, all
-  previously marked `filled`, are now NaN with their own states (the
-  gridded output is the same). AIRS with `lat_range=(-30, 30)`: the box
-  selects native rows before gridding, so the rows go from 11,496 to 11,459
-  and `distance_cross` differs by 0.02-7.5 km (median 3.6).
-- **Test suite** after the split: 1155 passed, 0 skipped; `ruff` clean.
+| Instruments | Cases | Result |
+|---|---|---|
+| Limb: HIRDLS, SABER, MLS, MIPAS, GNSS, ACE, SOFIE, LIMS, Aeolus, ROMEX, Sampler | 40 | Identical except: (a) `time` 1 ms off at 6-23 points of a day (SABER, Aeolus; native times rounded to the millisecond); (b) longitude round-off up to 1.5e-13 degree (SABER, SOFIE, LIMS); (c) boxes select on native positions: HIRDLS 517 -> 519 profiles, SABER 136 -> 140, common profiles identical; (d) native altitude kept at points removed as bad (old `original_z`: NaN); (e) default `height_range` keeps every native level (old `original_z` clipped at 0 km) |
+| Nadir: AIRS 3-D 2007-01-01, AIRS 2-D 2020-01-20, IASI 2007-11-06, CrIS 2016-01-01 | 20 | 18 identical in every variable, time and longitude. IASI native: 717,480 values, all marked `filled` before, now NaN with their own states; gridded output the same. AIRS `lat_range=(-30, 30)`: box applied to native rows, 11,496 -> 11,459 rows, `distance_cross` differs by 0.02-7.5 km (median 3.6) |
 
-`grid_time_height` and `grid_trajectories` are new code (first versions,
-preliminary), checked by known-answer tests and, where present, real DWD,
-IAGOS and FAAM files, not against an earlier version. On ALOMAR
-(2007-01-23, 2007-06-04, 2007-07-02) every grid row equals the mean of the
-native rows in its bin (to 1e-12 K), and there is a gridded value wherever
-a row of the bin has one, so both of ALOMAR's paired streams contribute.
+Test suite after the split: 1155 passed, 0 skipped; `ruff` clean.
+
+`grid_time_height` and `grid_trajectories` are new (first, preliminary
+versions), checked by known-answer tests and, where present, real DWD, IAGOS
+and FAAM files, not against an earlier version. On ALOMAR (2007-01-23,
+2007-06-04, 2007-07-02) every grid row equals the mean of the native rows in
+its bin (to 1e-12 K), with a gridded value wherever a row of the bin has one,
+so both paired streams contribute.
 
 ## Formats, states and supporting modules
 

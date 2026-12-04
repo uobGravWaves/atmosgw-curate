@@ -11,12 +11,11 @@ planned, not implemented: the Stockwell wrappers. Points
 marked *agreed* were agreed on 2026-11-25.
 
 On 2026-12-04 the loaders were split from the gridders
-([`gridding.md`](gridding.md)): every format has a **native** form (what the
-loader returns: the data where they were measured) and a **gridded** form
-(what `grid_limb_sounders`, `grid_nadir_sounders`, `grid_time_height` or
-`grid_trajectories` returns). Both are valid in the same format; the
-gridded form has the attribute `gridding` (§5) and the native form does not.
-The attributes `grid` and `heights` are gone.
+([`gridding.md`](gridding.md)): every format has a **native** form (the
+loader's output: data where they were measured) and a **gridded** form (the
+output of `grid_limb_sounders`, `grid_nadir_sounders`, `grid_time_height` or
+`grid_trajectories`). Both are valid; only the gridded form has the attribute
+`gridding` (§5). The attributes `grid` and `heights` are gone.
 
 The Curate plan gives "common interfaces and data structures" very high
 priority: every loader's output must be usable by the same Detrender,
@@ -64,15 +63,14 @@ The specification lives in code in `atmosgw/curate/data/`: `formats.py`
   files were found: MLS's come from the ML2GPH product or from temperature
   by `mls_height`, or from pressure). Pressure: hPa. Temperature: K.
 - No value: NaN (NaT for times), always with a state saying why (§6). Bad
-  points are NaN in every loader (*agreed*). The one exception is the nadir
-  nadir gridder's along-track gap filling (`grid_nadir_sounders`,
-  `fill_gaps`; on by default for IASI only, as MATLAB fills IASI): a filled value has the state `filled` and no
-  "no value" state, and the numbers filled are in the variable's `comment`.
-  The same rule holds for `analysis.detrend(fill_nan=...)` (off by
-  default), which fills NaN between two values in its outputs (with
+  points are NaN in every loader (*agreed*). The exception is the nadir
+  gridder's along-track gap filling (`grid_nadir_sounders`, `fill_gaps`; on
+  by default for IASI only, as MATLAB fills IASI): a filled value has the
+  state `filled` and no "no value" state, and the numbers filled are in the
+  variable's `comment`. The same holds for `analysis.detrend(fill_nan=...)`
+  (off by default), which fills NaN between two values in its outputs (with
   `fill_ends`, also 0 in the perturbation beyond a row's first or last
-  value); its `comment` gives the totals filled and left.
-  No fill values in outputs.
+  value); its `comment` gives the totals. No fill values in outputs.
 - Source indices (rows, profiles, files): 1-based, as stored in the data.
 - Signs and wave conventions: as `CONTRIBUTING.md` (upward propagation
   m <= 0; wavenumbers as 1/wavelength in km^-1; bearings clockwise from
@@ -137,10 +135,9 @@ version:
 This is the `load_limb_sounders` output since 2026-11-25 (values unchanged by
 the format; data variables may be float32 or float64). **Native form**
 (`load_limb_sounders`): each profile on its own levels, so `altitude` differs
-from profile to profile; a point removed as bad is NaN in every variable but
-`altitude`. **Gridded form** (`grid_limb_sounders`): every profile on one
-height scale, with `gridding` and, with `dx=True`, the optional `dx`. States
-the loader sets: `bad_geolocation`, `outside_physical_range`,
+between profiles; a point removed as bad is NaN in every variable but
+`altitude`. **Gridded form** (`grid_limb_sounders`): one height scale, with
+`gridding` and, with `dx=True`, `dx`. States the loader sets: `bad_geolocation`, `outside_physical_range`,
 `outside_requested_range` (with the loader's `height_range`), `instrument_flag`
 (MLS, SOFIE, ROMEX, Aeolus, with `instrument_qc`), `a_priori_dominated`
 (HIRDLS, MLS), `qc_incomplete` (MLS, with `instrument_qc`), `missing` (a NaN
@@ -193,20 +190,18 @@ fixed. `along_track` may have length 0.
 | `dx`, `dy` | (along_track, cross_track) | km | optional, gridded form: distance to the previous along-track row and cross-track point |
 | viewing geometry: `satellite_latitude`, `satellite_longitude`, `satellite_altitude` (km), `view_zenith_angle`, `view_azimuth_angle` (degrees) | (along_track, cross_track) | — | optional; if not in the files, recorded in `availability` (§6.1) |
 
-**Native and gridded forms.** `load_nadir_sounders` returns the native form:
-the native rows and pixels (AIRS 135 x 90 per granule; IASI 2 x 60 per scan;
-CrIS 3 x 90 per scan) and levels, `geolocation = "native pixel positions"`,
-no `distance_along`/`distance_cross`. `grid_nadir_sounders` returns the
-gridded form: the regular grid, with `distance_along`, `distance_cross`,
-`gap_fill`, and the attribute `gridding`.
+**Native and gridded forms.** `load_nadir_sounders` returns the native rows,
+pixels (AIRS 135 x 90 per granule; IASI 2 x 60 per scan; CrIS 3 x 90 per
+scan) and levels, `geolocation = "native pixel positions"`, no
+`distance_along`/`distance_cross`. `grid_nadir_sounders` returns the regular
+grid with `distance_along`, `distance_cross`, `gap_fill` and `gridding`.
 
 **Dimensionality metadata** (dataset attributes): `spatial_dims =
 "along_track cross_track level"` (`"along_track cross_track"` for 2-D),
 set by the loader and kept by the gridder. `grid_spacing_km = [dx_along,
 dx_cross, dz]` (MATLAB's `Spacing`, reordered; NaN for a vertical step that
-is not regular) is set by `grid_nadir_sounders` only: native swaths have
-none. The attribute `grid` ("regular"/"native") no longer exists: gridded
-means `gridding` is present.
+is not regular) is set by `grid_nadir_sounders` only. The attribute `grid`
+("regular"/"native") no longer exists.
 
 ## 4a. Format "time_height", version 1
 
@@ -242,11 +237,10 @@ Data variables may be float32 or float64. Required attributes: §5 plus
 coordinates (ALOMAR's time steps are irregular).
 
 `load_time_height` returns the native form (rows as measured, times that
-can repeat). `grid_time_height` (first version, preliminary) returns the
-gridded form: rows averaged in regular time bins (`time` the bin centres),
-with `gridding`.
+can repeat). `grid_time_height` (first version, preliminary) returns rows
+averaged in regular time bins (`time` the bin centres), with `gridding`.
 Per-row variables (`session`, `source_profile`, `source_file`) are not
-carried to it (listed as `not_provided` in `availability`).
+carried over (`not_provided` in `availability`).
 
 ALOMAR (`load_time_height(..., "ALOMAR")`): the union of the sessions'
 heights (all on a 0.15 km lattice, so no interpolation), `temperature` from
@@ -285,9 +279,9 @@ and per-sample extras. A flight is selected by its `start_time`, so
 flights are never split.
 
 `load_trajectories` returns the native form (samples at their own positions,
-times and heights). `grid_trajectories` (first version, preliminary) returns
-the gridded form: `sample` becomes a regular axis (altitude, distance along
-the flight or time), NaN outside each flight, with `gridding`.
+times and heights). `grid_trajectories` (first version, preliminary) makes
+`sample` a regular axis (altitude, distance along the flight or time), NaN
+outside each flight, with `gridding`.
 
 *Flagged for long flights:* superpressure balloons fly for weeks, so they
 will need the samples inside the requested times instead, with the flight
@@ -350,7 +344,7 @@ name; `detrend` replaces it only with `overwrite=True`. Details:
 | `characterisation` | `"AIRS-3D-placeholder/0"` | id and version of the instrument's characterisation package (CP). *Agreed:* placeholders, `<INSTRUMENT>-<PRODUCT>-placeholder/0`, until the CP work sets the naming; the validator accepts them, and changing them later is compatible |
 | `data` | `"raw"` / `"preprocessed"` / `"planetary-wave-filtered"` / `"sampled"` | "preprocessed" when the files were altered before loading (values interpolated, rounded ...); "sampled" for a model sampled as the instrument (with an attribute `sampled_from` naming it) |
 | `preprocessing` | `"daily files merged from ... granule files: temperatures rounded to whole kelvin"` | what was done to the files before loading; `""` for the provider's data as distributed. Written by every loader; not required by `validate` |
-| `gridding` | JSON: `{"gridder": "grid_limb_sounders", "version": 1, "settings": {...}, "native": {"geolocation_sha256": "...", "shape": [...]}}` | gridded data only; written by the four gridders, and by `to_profiles` for radiosonde trajectories (gridder `"to_profiles"`: each ascent on a regular height grid), absent from loader output. `settings` holds every setting resolved to its values (the height grid, a swath's cross-track axis and spacings, the gap fill); `native` holds a hash of the native latitude, longitude, time (and altitude) and the shape. `like=` reuses `settings` and refuses data with another hash, or a record of another version. Required by `detrend`, and by `to_profiles` for swaths. Replaces the attributes `grid` and `heights` (removed 2026-12-04) |
+| `gridding` | JSON: `{"gridder": "grid_limb_sounders", "version": 1, "settings": {...}, "native": {"geolocation_sha256": "...", "shape": [...]}}` | gridded data only: written by the four gridders and by `to_profiles` for radiosonde trajectories (gridder `"to_profiles"`), absent from loader output. `settings`: every setting resolved to its values (the height grid, a swath's cross-track axis and spacings, the gap fill); `native`: hash of the native latitude, longitude, time (and altitude), and the shape. `like=` reuses `settings` and refuses data with another hash or a record of another version. Required by `detrend`, and by `to_profiles` for swaths. Replaces `grid` and `heights` (removed 2026-12-04) |
 | `time_range` | ISO times | as expanded by `time_handling` |
 | `availability` | `"satellite_latitude: not_in_files; view_zenith_angle: not_in_files"` | every optional variable of the format that is not in the Dataset, and why (§6.1) |
 | `source`, `atmosgw_curate_version`, `options` | | as limb |
@@ -428,12 +422,11 @@ Instruments' own quality variables are not output unless asked for with
 are implemented (limb, with `instrument_qc`: MLS, SOFIE, HIRDLS, ROMEX,
 Aeolus; trajectories: IAGOS, FAAM), they set `instrument_flag`,
 `a_priori_dominated` or `qc_incomplete`, and the rule is stated in a
-`comment`. A zero flag means none of the recorded states applies: the
-checks each loader makes are listed in its docstring, and a value with
-`qc_incomplete` passed only some of them. For MLS,
-SOFIE and HIRDLS it is in the temperature's comment, with its source in
-`docs/quirks.md` (Q15, Q17). For ROMEX, Aeolus, IAGOS and FAAM it is in the
-comment of each screened variable, after "instrument_flag:".
+`comment`. A zero flag means none of the recorded states applies (each
+loader's docstring lists its checks; a value with `qc_incomplete` passed only
+some). For MLS, SOFIE and HIRDLS the rule is in the temperature's comment,
+with its source in `docs/quirks.md` (Q15, Q17); for ROMEX, Aeolus, IAGOS and
+FAAM, in the comment of each screened variable, after "instrument_flag:".
 
 ### 6.3 Shared rules (all formats)
 
@@ -443,31 +436,31 @@ trajectories by `tests/test_new_loaders.py`):
 
 - **`no_observation` vs `missing`.** A NaN inside what was measured is
   `missing`: in a profile, between its first and last measured point of
-  that variable (a fill value, a gap; points removed as bad count as
-  measured); in a swath, a fill value at a scanned point; in a trajectory,
-  between a variable's first and last value in the flight. A NaN outside it
-  is `no_observation`: above or below a profile's values, padding between
-  profiles of different lengths, outside the swath, between segments, or
-  padding after a flight's last sample.
+  that variable (points removed as bad count as measured); in a swath, a
+  fill value at a scanned point; in a trajectory, between a variable's first
+  and last value in the flight. A NaN outside it is `no_observation`: above
+  or below a profile's values, padding between profiles of different
+  lengths, outside the swath, between segments, or after a flight's last
+  sample.
 - **Removed points.** A point removed as bad is removed in every data
   variable at that point, each carrying the reason (the limb loader follows
   MATLAB here; nadir derived variables take the main variable's states).
-  Trajectories are the exception: their variables come from separate
-  sensors, so a bad temperature or a provider's flag on one variable
-  removes only that variable; a bad position removes them all.
+  Trajectories differ: their variables come from separate sensors, so a bad
+  temperature or a provider's flag removes only that variable; a bad
+  position removes them all.
 - **Qualified states** (`derived`, `extrapolated`, `filled`) are set only on
   values that exist. A `filled` value loses the "no value" state that
   explained the gap (`missing`, `statistical_outlier` ...), so masking by
   state does not undo the fill.
 - **`bad_geolocation`.** Nadir: latitude or longitude NaN or out of range,
-  or time NaN (fill values and bad times in the files, `obs._common.nadir_fill_to_nan`).
-  Limb: out of range only, as MATLAB, because some files have values at
-  levels without a position (the GNSS files, pre-interpolated by C. Wright,
-  lack positions at some levels; their values are kept, and the dataset says
-  `data` "preprocessed").
+  or time NaN (fill values and bad times in the files,
+  `obs._common.nadir_fill_to_nan`). Limb: out of range only, as MATLAB,
+  because some files have values at levels without a position (the GNSS
+  files, pre-interpolated by C. Wright; their values are kept, and `data` is
+  "preprocessed").
 - **Not raw data.** Files altered before loading give `data` "preprocessed"
-  and a `preprocessing` text (GNSS; AIRS 3-D when read from the daily files;
-  not the planetary-wave files, a separate product). A model sampled as an
+  and a `preprocessing` text (GNSS; AIRS 3-D from the daily files; not the
+  planetary-wave files, a separate product). A model sampled as an
   instrument gives `data` "sampled", and its values are `derived`.
 - **Conversions keep provenance.** `to_profiles` carries `source_file` and
   `original_files`, and keeps the swath's `availability` reason for any
@@ -504,15 +497,13 @@ created.
 - `to_profiles(swath) -> profile`: each (along_track, cross_track) point
   becomes a profile; `level` is kept; `time`, `latitude`, `longitude` are
   repeated over levels; flags, `granule`, `segment` and the swath indices are
-  kept as per-profile variables (`swath_along`, `swath_cross`, 1-based). Lets
-  the sampler, profile tools and Fuse treat swaths and profiles alike.
-  Pressure, which the profile format requires and nadir retrievals here do
-  not provide, is estimated from altitude (U.S. Standard Atmosphere 1976)
-  with `origin` "derived" and the `derived` state. Only 3-D swaths convert.
-  With `file_source`, `source_file` (repeated over levels), `source_row` (per
-  profile) and `original_files` are kept; `source_profile` has no meaning for
-  a swath and is `not_provided`; other absent variables keep the swath's
-  `availability` reason.
+  kept per profile (`swath_along`, `swath_cross`, 1-based). Pressure, which
+  the profile format requires and nadir retrievals here lack, is estimated
+  from altitude (U.S. Standard Atmosphere 1976) with `origin` "derived" and
+  the `derived` state. Only gridded 3-D swaths convert. With `file_source`,
+  `source_file` (repeated over levels), `source_row` (per profile) and
+  `original_files` are kept; `source_profile` is `not_provided`; other absent
+  variables keep the swath's `availability` reason.
 - `to_profiles(time_height) -> profile` (since 2026-11-26): each time
   becomes a profile, in order; the site position and `time` are repeated
   over levels, `altitude` over profiles; `temperature`, its flag and its
@@ -533,12 +524,11 @@ created.
 ## 9. Checking
 
 `data.validate(ds, format)` checks dimensions, required variables, types,
-units, value ranges of coordinates, required attributes, that every data
-variable has a flag variable, that every NaN has a "no value" state, and that
-every tracked optional variable (of the Dataset's format version) is either
-present or listed in `availability`, and the analysis outputs of §4c where
-present. It raises with a list of every
-problem. Every loader's tests run it on their outputs.
+units, coordinate ranges, required attributes, that every data variable has
+a flag variable, that every NaN has a "no value" state, that every tracked
+optional variable (of the Dataset's format version) is present or listed in
+`availability`, and the analysis outputs of §4c where present. It raises
+with a list of every problem. Every loader's tests run it on their outputs.
 
 ## 10. Versioning
 
@@ -552,14 +542,13 @@ the entries of their own version. Changes are listed in `CHANGELOG.md`. On
 
 ## 11. Saving to disk
 
-`data.to_netcdf(ds, path, pack=False, clobber=False)` writes a valid Dataset
-(it is checked with `validate` first, and an invalid one is refused) as
-netCDF-4 with zlib compression; `data.load_netcdf(path)` reads it back,
-checked, with times as `datetime64[us]`. Times are stored as int64
-microseconds, so they come back exact. The file is written under a temporary
-name and renamed when complete, so a failed write leaves no file that could
-later be read as valid. An existing file is replaced only with
-`clobber=True`.
+`data.to_netcdf(ds, path, pack=False, clobber=False)` writes a Dataset
+(checked with `validate` first; an invalid one is refused) as netCDF-4 with
+zlib compression; `data.load_netcdf(path)` reads it back, checked, with times
+as `datetime64[us]`. Times are stored as int64 microseconds, so they come
+back exact. The file is written under a temporary name and renamed when
+complete, so a failed write leaves no file that could be read as valid. An
+existing file is replaced only with `clobber=True`.
 
 With `pack=True` (*agreed*, 2026-11-26: only variables where it is safe),
 data variables in K are stored as scaled integers at 0.01 K (ten times finer
@@ -568,9 +557,9 @@ than the best data, about 0.1 K: UNVERIFIED), their uncertainties at
 and `dx` at 1e-6 km
 (1 mm), unless their values are exactly float32 (read from the files, not
 computed: they compress well as they are); each as int16 if its values
-fit, else int32, else unpacked (never clipped), with NaN as `_FillValue`. Grid axes (variables with fewer than two
-dimensions), pressure, times, state flags, indices, text and extra variables
-are never packed. Packed values read back in their own type (float32 or
-float64). float32 stays the default because packing is lossy and gains
-nothing in memory. Missing values in text variables are stored as empty
-text (netCDF text has no NaN). Details: `help(atmosgw.curate.data.netcdf)`.
+fit, else int32, else unpacked (never clipped), with NaN as `_FillValue`.
+Grid axes (variables with fewer than two dimensions), pressure, times, state
+flags, indices, text and extra variables are never packed. Packed values
+read back in their own type (float32 or float64). float32 stays the default
+because packing is lossy and saves no memory. Missing values in text
+variables are stored as empty text (netCDF text has no NaN). Details: `help(atmosgw.curate.data.netcdf)`.
