@@ -67,6 +67,7 @@ from here.
 | `data.to_profiles` | gridded swaths, time-height series and radiosonde ascents | profiles | new code |
 | `analysis.detrend` | any gridder's output (radiosondes after `to_profiles`) | the input with `<var>_perturbation` and `<var>_background` added | port of MATLAB `func_filter_sgolay`, `func_filter_hindley23` and `prep_airs_3d`'s polynomial; `skip_nan`, chains, the tropopause kink mask and `fill_nan` are new code |
 | `analysis.analyse_waves` | detrended limb profiles, nadir swaths | dominant wave per level or point: amplitude, vertical wavenumber; adjacent-profile pairs also horizontal wavenumber; swaths (3-D, 2D+1, 2-D): amplitude, three wavenumbers (new and preliminary) | port of MATLAB `gwanalyse_limb` (S-transform and Alexander et al. 2008 pairs) and `gwanalyse_airs_3d` / `nph_2dst_plus1`, using the [`ndst`](https://github.com/uobGravWaves/ndst) package |
+| `parameters.wave_parameters` | `analyse_waves` records | wavelengths, east/north wavenumbers, direction, potential energy, momentum flux (new and preliminary) | port of the MF and Ep of MATLAB `gwanalyse_limb` and `wave_properties`, and the rotation of `gwanalyse_airs_3d` |
 | `data.to_netcdf`, `data.load_netcdf` | any of the formats | a checked netCDF file and back | new code |
 
 Each returns an `xarray.Dataset` in a format defined in
@@ -118,6 +119,11 @@ with versions, dates and what was not covered.
   by known-answer tests.
   Unlike MATLAB's `gwanalyse_limb`, it does not regularise heights itself:
   it needs gridded data (`grid_limb_sounders`) and refuses native data.
+- `parameters.wave_parameters` (`options="legacy"`) matches MATLAB's MF and
+  Ep for HIRDLS and SABER pairs (2007-01-01) to 5e-6, and the rotated
+  wavenumbers, Ep and signed flux of `gwanalyse_airs_3d` + `wave_properties`
+  on two AIRS granules to float32 rounding. Its default rotation corrects
+  MATLAB's at the swath edges (Q24).
 - `load_time_height` (new code) gives the same values, rows and states as
   `load_limb_sounders(..., "ALOMAR")` (native levels).
 - The newer readers (LIMS, ROMEX, Aeolus, CrIS and `load_trajectories`;
