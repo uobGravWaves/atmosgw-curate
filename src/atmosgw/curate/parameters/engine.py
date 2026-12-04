@@ -21,7 +21,8 @@ say) travels on.
   "wave_record_swath" (``swath_3d``, ``swath_2dp1``, ``swath_2d``) Dataset.
 - ``background``: the detrended Dataset the records were made from (the input
   of ``analyse_waves``). Used for ``<var>_background`` and, where present,
-  ``pressure``; not needed if both ``temperature`` and ``pressure`` are given.
+  ``pressure``; not needed if ``temperature`` is given (pressure then comes
+  from the height unless given too).
 - ``amplitude``: ``"unboosted"`` (default) or ``"boosted"``. Unboosted is
   ``amplitude_covarying`` for ``limb_pairs`` and ``amplitude_voice`` for the
   other presets; boosted is ``amplitude_boosted``, which exists only for the
@@ -119,7 +120,9 @@ Science
   ``geodesy.haversine``). Taking the bearings at the point matters at high
   latitude, where a great-circle bearing turns along the step (about 1 degree
   over 40 km at 75 degrees); the weighting matters where two neighbouring
-  points almost coincide (native AIRS geolocation at the swath edges).
+  points almost coincide (native AIRS geolocation at the swath edges). Where
+  the two grid directions are parallel (a degenerate grid) the wavenumbers are
+  NaN.
 - Units: wavenumbers are 1/wavelength in km^-1 (no 2 pi); only their ratios
   enter the flux.
 
@@ -138,6 +141,10 @@ Differences from MATLAB (``options="legacy"`` reproduces them)
 - MATLAB computes no flux for swaths in ``gwanalyse_airs_3d.m``; the formula is
   ``wave_properties.m``'s (lines 243-245), whose fixed defaults (T 250 K,
   P 3 hPa) are not used here: temperature and pressure come from the data.
+- ``direction`` is the bearing (clockwise from north) of +(k, l) after the
+  flip, the direction of the flux. ``wave_properties.m``'s ``Theta``
+  (line 231) is ``atan2d(-l, -k)``, a mathematical angle of -(k, l): not
+  comparable without conversion.
 - ``wave_properties.m``'s ``ForceUp`` did not flip the wavevector before
   2026-12-04 (fixed there); its Ep and flux were never affected.
 
@@ -368,6 +375,7 @@ def _rotate(records, legacy):
     a = np.radians(xr.DataArray(_centred_bearing(lat, lon, 0, segment), dims=dims))
     x = np.radians(xr.DataArray(_centred_bearing(lat, lon, 1, None), dims=dims))
     det = np.sin(a - x)
+    det = det.where(np.abs(det) > 1e-6)  # parallel grid directions: NaN, not inf
     k_east = (f_along * np.cos(x) - f_cross * np.cos(a)) / det
     k_north = (f_cross * np.sin(a) - f_along * np.sin(x)) / det
     return k_east, k_north

@@ -145,6 +145,17 @@ def test_bearing_is_local_at_high_latitude():
     assert np.abs(got - want).max() < 0.01
     turn = np.abs(np.diff(want)).max()
     assert turn > 0.3  # (the test would catch a start-point bearing)
+    across = _centred_bearing(lat.T, lon.T, 1, None)[0, :-1]  # the other axis
+    assert np.abs(across - want).max() < 0.01
+
+
+def test_parallel_grid_directions_give_nan():
+    """A degenerate grid (cross track along the along-track direction) gives
+    NaN wavenumbers, not inf."""
+    rec = _swath(0.01, 0.0, -0.1, bearing_along=0.0, bearing_cross=0.0)
+    out = wave_parameters(rec, temperature=250.0, pressure=10.0)
+    assert not np.isinf(out["wavenumber_zonal"].values).any()
+    assert np.isnan(out["wavenumber_zonal"].values).all()
 
 
 def test_segments_do_not_bridge():

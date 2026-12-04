@@ -1016,7 +1016,8 @@ p["momentum_flux_zonal"], p["momentum_flux_meridional"], p["direction"]
 - `swath_3d` and `swath_2dp1`: upward propagation is assumed and the whole
   wavevector flipped to m <= 0; the attribute `parameters` says so.
   `swath_2d` has no vertical wavenumber, so its directions stay ambiguous by
-  180 degrees and it gets no flux. `limb_1d` gets energy only.
+  180 degrees and it gets no flux. `limb_1d` gets energy and vertical
+  wavelength only.
 - N (0.02 s^-1), g, temperature (the detrender's `<var>_background`, never the
   raw temperature), pressure (the data's, else from height) and density (ideal
   gas) are placeholders, each replaceable by a number or an array; the later
