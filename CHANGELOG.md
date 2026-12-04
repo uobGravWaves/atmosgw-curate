@@ -4,6 +4,9 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+- [Claude] Changed: requires `atmosgw-curate` 0.10.0 (was 0.9.0), which adds
+  the Parameter Engine (`wave_parameters`) and imports from `atmosgw.curate`
+  directly. Additive only: the sampler is unchanged.
 - [Claude] Changed (behaviour change): limb sampling now at native levels, then
   gridded like the observations. With `atmosgw-curate` 0.9.0 (now the pinned
   dependency), whose `load_limb_sounders` returns native levels,
