@@ -29,7 +29,7 @@ dependencies = [
     "netcdf4>=1.6",
     # data formats, geodesy, standard atmosphere, time handling and the observation
     # loaders; installed from Git until it is on PyPI
-    "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.9.0",
+    "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.10.0",
 ]
 
 [project.optional-dependencies]
