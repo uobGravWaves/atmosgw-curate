@@ -7,6 +7,7 @@ swath format, independently of the AIRS 2-D reader (tested in
 test_nadir_airs2d.py). Exact checks only.
 """
 
+import json
 import types
 
 import numpy as np
@@ -108,3 +109,8 @@ def test_3d_only_options_are_refused_for_2d(stand_in):
     ds = load(height_range=(10, 20))  # (the loader's clip has no levels to clip)
     validate(ds, "swath")
     assert "level" not in ds.dims
+    # 2-D: no trusted height range by default; the call's height_range recorded
+    assert json.loads(load().attrs["options"])["height_range"] is None
+    assert json.loads(ds.attrs["options"])["height_range"] == [10, 20]
+    np.testing.assert_array_equal(ds.brightness_temperature.values,
+                                  load().brightness_temperature.values)

@@ -53,17 +53,21 @@ LOADER_DEFAULTS = {k: p.default for k, p in inspect.signature(load_nadir_sounder
 
 
 def airs(root, granules=(53,), **options):
-    """Native AIRS swath of synthetic granules (2007-01-01)."""
+    """Native AIRS swath of synthetic granules (2007-01-01; every level unless
+    height_range is given)."""
     for g in granules:
         write_granule(root, g, seconds(g))
     return load_nadir_sounders(None, "AIRS", granules=[(D, g) for g in granules],
-                               file_path=root, **options)
+                               file_path=root, **{"height_range": (0, np.inf),
+                                                  **options})
 
 
 def iasi(root, granules=IASI_GRANULES, **options):
-    """Native IASI swath of the synthetic files in root (no screen)."""
+    """Native IASI swath of the synthetic files in root (no screen; every
+    level unless height_range is given)."""
     return load_nadir_sounders(None, "IASI", granules=granules, file_path=root,
-                               screen="none", **options)
+                               screen="none", **{"height_range": (0, np.inf),
+                                                 **options})
 
 
 def fill(series, method, max_scans=5, segment=None, flags=None, placeable=None):
@@ -435,7 +439,8 @@ def test_airs_default_does_not_fill_and_options_checked(tmp_path):
                            (135, 90, 27)).astype(np.float32).copy()
     temp[60, 45, 8] = -999.0
     write_granule(tmp_path, 53, seconds(53), temp)
-    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
+                                 height_range=(0, np.inf))
     levels = native.altitude.values
     ds = grid_nadir_sounders(native, height_scale=levels)
     assert np.isnan(ds.temperature.values[..., 8]).any()
@@ -521,7 +526,8 @@ def test_public_path_is_the_private_composition(tmp_path):
         t = f["l1_time"][:]
         t[80, 30] = np.nan
         f["l1_time"][:] = t
-    load = {"granules": IASI_GRANULES, "file_path": tmp_path, "screen": "none"}
+    load = {"granules": IASI_GRANULES, "file_path": tmp_path, "screen": "none",
+            "height_range": (0, np.inf)}
     public = grid_nadir_sounders(load_nadir_sounders(None, "IASI", **load))
     data, _ = _load_nadir_arrays(None, "IASI", **{**LOADER_DEFAULTS, **load})
     got, note = _grid_arrays(data, _resolve({}, "IASI", data["Alt"]), "IASI")

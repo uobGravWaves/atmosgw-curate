@@ -246,7 +246,7 @@ files), `"IASI"` (3-D) and `"CrIS"` (2-D brightness temperature,
 
 ```python
 # two hours of AIRS on the native pixels and levels (135 along-track x 90
-# cross-track per granule)
+# cross-track per granule; levels 20-60 km by default)
 ds = load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T02:00"], "AIRS")
 ds.temperature                     # (along_track, cross_track, level), K, float32
 
@@ -276,7 +276,10 @@ segments of their own: the loader keeps them as `bad_geolocation`; the
 gridded swath leaves them out.
 
 Options of the loader beyond those above: `height_range` (3-D: clips the
-native levels; default none), `lat_range` and `lon_range` (keep the
+native levels; default the instrument's trusted range, AIRS and IASI
+20-60 km, as their 3-D retrievals are not trusted outside it;
+`height_range=(0, np.inf)` keeps every level; the range used is recorded in
+`ds.attrs["options"]`), `lat_range` and `lon_range` (keep the
 along-track rows with any native pixel in the box, before any gridding),
 `keep_outliers`, `channels`, `day_night`, `additional_vars`, `file_source`.
 The regridding and gap-fill options belong to `grid_nadir_sounders`
@@ -575,8 +578,9 @@ then (3-D) a regular vertical grid.
   (0, inf)) clips it and warns, as for limb. Because the default grid starts
   at the input's lowest level, a loader `height_range` shifts it (e.g. 20, 23,
   26 ... km instead of 21.5, 24.5 ... km for levels every 1.3 km to 19.7 km
-  then every 2.7 km; AIRS's 3 km levels are unaffected): give vertical ranges
-  to the gridder.
+  then every 2.7 km; AIRS's 3 km levels are unaffected): give other vertical
+  ranges to the gridder. With the loader's default (AIRS and IASI 3-D:
+  20-60 km) the grid starts at the lowest level kept.
 - `fill_gaps`, `fill_max_scans`: below.
 - `dx`, `dy`: distance (km) to the previous along-track row and cross-track
   point.
@@ -1068,7 +1072,7 @@ with room, not to your home folder.
 | Option | limb | nadir | trajectories |
 |---|---|---|---|
 | `lat_range`, `lon_range` (loaders) | keeps profiles with a native level inside the box | keeps along-track rows with any native pixel in the box | not available |
-| `height_range` (loaders) | clips the native levels (default none) | the same | not available |
+| `height_range` (loaders) | clips the native levels (default none) | the same; default the trusted range (AIRS, IASI 3-D: 20-60 km) | not available |
 | default heights (gridders) | 18-60 km every 0.5 km (as MATLAB) | a 3 km grid from the lowest native level (as MATLAB) | none: `grid_trajectories` uses an axis (altitude for sondes) |
 | `extrapolate` (gridders) | vertical, beyond each profile | horizontal, in the regridding | not available |
 

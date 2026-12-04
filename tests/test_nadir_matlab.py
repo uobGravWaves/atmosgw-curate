@@ -10,6 +10,7 @@ different file fails the test rather than being used.
 What is compared: the private layers, whose outputs have MATLAB-like names,
 [cross x along (x level)] arrays and datenum times: for MATLAB's load-only
 cases _load_nadir_arrays alone (with height_range (0, inf), the old loader's
+default; every level for the others, not the loader's trusted 20-60 km
 default), for the others _load_nadir_arrays then grid.nadir._grid_arrays with
 the gridding options (no vertical interpolation: height_scale = the native
 levels). Cases: each AIRS case of the MATLAB test (2007-01-01: granule 53
@@ -76,6 +77,8 @@ def layers(instrument, options):
     grid = {k: options.pop(k) for k in GRID_OPTIONS if k in options}
     if load_only or native_levels:  # (the old loader's height_range: 0 km up)
         options["height_range"] = (0, np.inf)
+    else:  # (every native level, as MATLAB's input, not the trusted default)
+        options.setdefault("height_range", (-np.inf, np.inf))
     data, _ = _load_nadir_arrays(None, instrument, **{**DEFAULTS, **options})
     settings = _resolve(grid, instrument, data["Alt"])
     if load_only:  # (MATLAB fills IASI on the native grid too)

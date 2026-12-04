@@ -11,6 +11,8 @@ Internal: what the nadir loader and ``grid_nadir_sounders`` share.
   regridding kind ("scan_lines": ``swath.regrid``; "footprints":
   ``swath.regrid_footprints``) and the cross-track columns never regridded
   (CrIS fields of regard 1 and 30, ``EMPTY_COLUMNS``);
+- ``TRUSTED_HEIGHT_KM``: per instrument, the heights (km) where its 3-D
+  retrieval is trusted, the loader's default ``height_range``;
 - ``placeable`` and ``plausible_width``: which scans have positions, a time
   and a width good enough to be placed on a grid (the loader splits segments
   around the others and marks implausible widths ``bad_geolocation``; the
@@ -34,6 +36,7 @@ AI-moved (Claude); not yet reviewed line by line.
 Change log
 ----------
 2026/12/04 [Claude] moved here from obs/nadir.py and obs/_nadir_cris.py (gridding split)
+2026/12/04 [Claude] TRUSTED_HEIGHT_KM: AIRS and IASI 3-D 20-60 km
 """
 
 import numpy as np
@@ -92,6 +95,11 @@ GEOMETRY = {
         "empty_columns": EMPTY_COLUMNS,
     },
 }
+
+# 3-D retrievals: the heights (km) whose values are trusted scientifically, the
+# loader's default height_range (decided 2026-12-04); an instrument without an
+# entry keeps every level
+TRUSTED_HEIGHT_KM = {"AIRS": (20.0, 60.0), "IASI": (20.0, 60.0)}
 
 
 def placeable(lat, lon, time, nominal_km):

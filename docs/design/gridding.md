@@ -242,7 +242,9 @@ The test harness (9.1) compares old `load_*` against new `load_*` +
    removed point); the old `original_z` output had NaN there.
 5. **Loader `height_range` default** is None (every native level kept, also
    below 0 km), so the gridder sees the levels the old interpolation used;
-   the old `original_z` output clipped at 0 km.
+   the old `original_z` output clipped at 0 km. (Changed later for nadir:
+   AIRS and IASI 3-D default to 20-60 km, the trusted range; decided
+   2026-12-04.)
 6. **Native IASI is no longer gap-filled** (G1): the old native-grid output
    (`original_grid`) carried the IASI default fill; the native output now has
    those points NaN with their own states (IASI 2007-11-06: 717,480 values,
