@@ -32,7 +32,7 @@ What ``validate`` checks:
 
 - ``format`` and ``format_version`` attributes;
 - dimensions, and the order of each variable's dimensions;
-- required variables (some depend on ``product``, ``grid`` or the data:
+- required variables (some depend on ``product``, ``gridding`` or the data:
   e.g. ``temperature`` for 3-D swaths, ``brightness_temperature`` for 2-D;
   profiles: ``temperature``, or ``hlos_wind`` for the "hlos_wind" product;
   time_height and trajectory: at least one of temperature and the winds);
@@ -92,6 +92,8 @@ Change log
 2026/11/27 [Claude] profile format version 2 (HLOS wind product); trajectory format
 2026/11/27 [Claude] profile version 3, swath version 2: T, P and winds always listed
 2026/11/28 [Claude] <data variable>_perturbation and _background are checked
+2026/12/04 [Claude] swath: gridded means a gridding attribute (grid, grid_spacing_km
+  no longer required: native swaths have neither)
 
 """
 
@@ -138,7 +140,9 @@ FORMATS = {
         "accepted_versions": (1, 2),  # (2 tracks pressure, winds; temperature in 2-D)
         "dims": ("along_track", "cross_track", "level", "channel", "native_along",
                  "native_cross"),
-        "attrs": COMMON_ATTRS + ("spatial_dims", "grid_spacing_km", "grid"),
+        # (gridded swaths also have "gridding" and "grid_spacing_km", set by
+        # grid_nadir_sounders; native ones have neither)
+        "attrs": COMMON_ATTRS + ("spatial_dims",),
         "variables": {
             "latitude": dict(kind="coord", dims=_POINT, units="degrees_north",
                              range=(-90, 90), required=True),
@@ -439,7 +443,7 @@ def _conditions(ds, format_name):
     return {
         "3d": format_name == "swath" and product == "3d",
         "2d": format_name == "swath" and product == "2d",
-        "regular": str(ds.attrs.get("grid", "")).lower() == "regular",
+        "regular": "gridding" in ds.attrs,
         "raw": (format_name == "profile" and not data.startswith("planetary")
                 and product != "hlos_wind"),
         "pw": format_name == "profile" and data.startswith("planetary"),

@@ -18,6 +18,7 @@ from test_nadir_known import seconds, write_granule
 
 from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.data import states, validate
+from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.obs import load_limb_sounders, load_nadir_sounders
 
 KM_PER_DEG = 6371.0 * np.pi / 180  # (the package's sphere)
@@ -425,8 +426,10 @@ def test_airs_daily_file_equals_granule_files(tmp_path):
             np.stack(arrays["ret_temp"]))
         f.createVariable("ret_z", "f4", ("ALTITUDE",))[:] = arrays["ret_z"][0]
     request = [("2007-01-01", g) for g in (1, 2, 3)]
-    a = load_nadir_sounders(None, "AIRS", granules=request, file_path=granules)
-    b = load_nadir_sounders(None, "AIRS", granules=request, file_path=daily)
+    a = grid_nadir_sounders(load_nadir_sounders(
+        None, "AIRS", granules=request, file_path=granules))
+    b = grid_nadir_sounders(load_nadir_sounders(
+        None, "AIRS", granules=request, file_path=daily))
     for name in ("temperature", "latitude", "longitude", "time", "granule",
                  "distance_along"):
         np.testing.assert_array_equal(a[name].values, b[name].values, err_msg=name)
@@ -462,7 +465,7 @@ def test_airs_daily_file_granule_rows(tmp_path, granule):
             np.stack(stacks["ret_temp"]))
         f.createVariable("ret_z", "f4", ("ALTITUDE",))[:] = z
     ds = load_nadir_sounders(None, "AIRS", granules=[("2007-01-01", granule)],
-                             file_path=daily, original_grid=True)
+                             file_path=daily)
     first = np.datetime64("2000-01-01", "us") + np.timedelta64(
         int(round(seconds(granule) * 1e6)), "us")
     assert abs(ds.time.values[0, 0] - first) < np.timedelta64(1, "ms")

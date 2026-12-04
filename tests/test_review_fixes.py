@@ -21,7 +21,7 @@ import pytest
 
 from atmosgw.curate.data import states, to_profiles, validate
 from atmosgw.curate.data.netcdf import _publish_new
-from atmosgw.curate.grid import grid_limb_sounders
+from atmosgw.curate.grid import grid_limb_sounders, grid_nadir_sounders
 from atmosgw.curate.obs import (
     load_limb_sounders,
     load_nadir_sounders,
@@ -303,7 +303,7 @@ def test_file_saved_before_a_new_state_still_valid(tmp_path):
     from atmosgw.curate.data import FormatError
     write_cris(tmp_path)
     ds = load_nadir_sounders(None, "CrIS", product="2d", file_path=tmp_path,
-                             granules=[("2019-01-01", 1)], original_grid=True)
+                             granules=[("2019-01-01", 1)])
     attrs = states.flag_attrs()
     old = {"flag_masks": np.asarray(attrs["flag_masks"])[:-1],
            "flag_meanings": " ".join(attrs["flag_meanings"].split()[:-1])}
@@ -341,8 +341,9 @@ def test_file_longitudes_0_360_accepted_outside_bad_in_every_loader(tmp_path):
     path = write_orbit(tmp_path / "iasi", DAY_SECONDS, 90)
     with netCDF4.Dataset(path, "a") as f:
         f["l1_lon"][:] = f["l1_lon"][:] + 180.0  # (200-218 E)
-    ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 1)],
-                             file_path=tmp_path / "iasi", screen="none")
+    ds = grid_nadir_sounders(load_nadir_sounders(
+        None, "IASI", granules=[("2007-11-07", 1)], file_path=tmp_path / "iasi",
+        screen="none"))
     lon = ds.longitude.values[np.isfinite(ds.temperature.values[..., 0])]
     assert lon.size and np.all((lon > -161) & (lon < -141))
     boxed = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 1)],
@@ -354,8 +355,7 @@ def test_file_longitudes_0_360_accepted_outside_bad_in_every_loader(tmp_path):
         lon[10] = lon[10] + 200.0
         f["l1_lon"][:] = lon
     native = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 1)],
-                                 file_path=tmp_path / "iasi", screen="none",
-                                 original_grid=True)
+                                 file_path=tmp_path / "iasi", screen="none")
     flag = native.temperature_flag.values[..., 0]
     assert states.has_state(flag[10], "bad_geolocation").all()
     assert not states.has_state(flag[11], "bad_geolocation").any()

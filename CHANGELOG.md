@@ -26,6 +26,28 @@ reference outputs.
   profiles with fewer than three levels at or above 0 km (the default
   `height_range` now drops lower levels before gridding; 5 Aeolus profiles on
   2019-01-10).
+- Breaking (draft, nadir part of the gridding split): `load_nadir_sounders`
+  returns swaths on their native pixels and levels only. Its options
+  `original_grid`, `original_z`, `n_cross`, `n_along`, `dx_cross`, `dx_along`,
+  `interp_type`, `extrapolate`, `height_scale`, `fill_gaps`, `fill_max_scans`
+  and `keep_native_geolocation` are removed; `height_range` clips the native
+  levels (default: none); `lat_range` and `lon_range` select rows on native
+  positions. The attributes `grid`, `heights`, `gap_fill` and
+  `grid_spacing_km` are no longer on native swaths; native IASI is no longer
+  gap-filled.
+- Added: `atmosgw.curate.grid.grid_nadir_sounders(ds, n_cross=, n_along=,
+  dx_cross=, dx_along=, interp_type=, extrapolate=, height_scale=,
+  height_range=, fill_gaps=, fill_max_scans=, dx=, dy=, like=)`: the gap fill,
+  horizontal regridding and vertical grid of the old loader, unchanged in
+  arithmetic. New: `dx` and `dy` (great-circle distance to the previous
+  along-track row and cross-track point); `like=` reuses the recorded
+  cross-track axis and spacings; an unlimited `fill_max_scans` is now
+  `np.inf` (None means the default, 5); a swath with no two placeable scans
+  gives an empty gridded Dataset (was: the native grid), with the warning.
+  `load_nadir_sounders(...)` then `grid_nadir_sounders(...)` gives the old
+  outputs bit for bit on AIRS 3-D and 2-D, IASI and CrIS (20 cases), except
+  near a box edge (the grid follows the boxed native rows) and the altitude's
+  attributes with native levels (`comment` instead of `source_variable`).
 
 ## [0.8.0] - 2026-12-01
 - Added: `verbose=True` for `detrend` and `analyse_waves`: progress lines and the

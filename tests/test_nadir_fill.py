@@ -14,6 +14,7 @@ from test_nadir_iasi import DAY_SECONDS, write_orbit
 from test_nadir_known import D, seconds, write_granule
 
 from atmosgw.curate.data import states, validate
+from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.obs import load_nadir_sounders
 from atmosgw.curate.obs._common import nadir_fill_to_nan
 
@@ -78,7 +79,7 @@ def test_airs_missing_scans_not_regridded(tmp_path):
     edit(airs_path(tmp_path, 54), l1_lat=(slice(0, 60), -9999),
          l1_lon=(slice(0, 60), -9999))
     native = load_nadir_sounders(None, "AIRS", granules=[(D, 53), (D, 54)],
-                                 file_path=tmp_path, original_grid=True)
+                                 file_path=tmp_path)
     validate(native, "swath")
     assert native.sizes["along_track"] == 270
     bad = states.has_state(native.temperature_flag.values, "bad_geolocation")
@@ -86,8 +87,7 @@ def test_airs_missing_scans_not_regridded(tmp_path):
     assert rows.tolist() == list(range(135, 195))  # rows 1-60 of granule 54
     assert not bad[:135].any() and not bad[195:].any()
     assert sorted(set(native.segment.values)) == [1, 2, 3]
-    ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53), (D, 54)],
-                             file_path=tmp_path)
+    ds = grid_nadir_sounders(native)
     validate(ds, "swath")
     assert sorted(set(ds.segment.values)) == [1, 3]  # segment 2 not regridded
     assert np.all(np.isfinite(ds.latitude.values))
@@ -96,12 +96,11 @@ def test_airs_missing_scans_not_regridded(tmp_path):
 def test_airs_stray_time_is_bad_geolocation(tmp_path):
     write_granule(tmp_path, 53, seconds(53))
     edit(airs_path(tmp_path, 53), l1_time=((70, 10), seconds(53) + 20 * 86400))
-    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
-                                 original_grid=True)
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
     bad = states.has_state(native.temperature_flag.values, "bad_geolocation")
     assert bad.any(axis=2).sum() == 1 and bad[70, 10].all()
     assert np.isnat(native.time.values[70, 10])
-    ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
+    ds = grid_nadir_sounders(native)
     validate(ds, "swath")
     assert sorted(set(ds.segment.values)) == [1]  # a stray time alone: regridded
 
@@ -120,9 +119,12 @@ def test_padding_neighbour_fill_not_reported(tmp_path):
 def test_no_placeable_scans_warns_native(tmp_path):
     write_granule(tmp_path, 53, seconds(53))
     edit(airs_path(tmp_path, 53), l1_lat=(..., -9999), l1_lon=(..., -9999))
-    with pytest.warns(UserWarning, match="native grid is returned"):
-        ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
-    assert ds.attrs["grid"] == "native" and ds.sizes["along_track"] == 135
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
+    assert "gridding" not in native.attrs and native.sizes["along_track"] == 135
+    assert states.has_state(native.temperature_flag.values, "bad_geolocation").all()
+    with pytest.warns(UserWarning, match="scan widths"):
+        ds = grid_nadir_sounders(native)
+    assert ds.sizes["along_track"] == 0
 
 
 def test_iasi_zero_scans_kept_in_their_granule(tmp_path):
@@ -133,19 +135,18 @@ def test_iasi_zero_scans_kept_in_their_granule(tmp_path):
     edit(path, l1_time=((slice(100, 150), [0, 1, 2, 3, 58, 59]), 0))
     edit(path, l1_time=(slice(300, 310), 0))
     native = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 2)],
-                                 file_path=tmp_path, original_grid=True)
+                                 file_path=tmp_path)
     assert native.sizes["along_track"] == 90  # none lost to a 2000-01-01 granule
     bad = states.has_state(native.temperature_flag.values, "bad_geolocation")
     assert bad.all(axis=(1, 2)).sum() == 50
     assert native.attrs["files_not_found"] == ""  # granule 4's loss: not asked
-    ds = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 2)],
-                             file_path=tmp_path)
+    ds = grid_nadir_sounders(native)
     validate(ds, "swath")
     assert np.all(np.isfinite(ds.latitude.values))
     assert len(set(ds.segment.values)) == 2  # rows 100-149 left out between them
     # scans with no valid time at all: dropped and recorded
     g4 = load_nadir_sounders(None, "IASI", granules=[("2007-11-07", 4)],
-                             file_path=tmp_path, original_grid=True)
+                             file_path=tmp_path)
     assert g4.sizes["along_track"] == 80
     assert "2007-11-07 granule 4: 10 scans without valid times" in (
         g4.attrs["files_not_found"])

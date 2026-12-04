@@ -10,6 +10,7 @@ from test_nadir_known import D, seconds, write_granule
 
 from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.data import states, to_profiles, validate
+from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.obs import load_nadir_sounders
 
 
@@ -19,8 +20,9 @@ def swath(tmp_path):
                            (135, 90, 27)).astype(np.float32).copy()
     temp[100, 20, 4] = -999.0  # missing
     write_granule(tmp_path, 53, seconds(53), temp)
-    return load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
-                               n_cross=12, n_along=9, day_night=True)
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
+                                 day_night=True)
+    return grid_nadir_sounders(native, n_cross=12, n_along=9)
 
 
 def test_shapes_order_and_values(swath):
@@ -53,9 +55,9 @@ def test_pressure_is_derived(swath):
 def test_file_provenance_round_trip(tmp_path):
     for g in (53, 54):
         write_granule(tmp_path, g, seconds(g))
-    sw = load_nadir_sounders(None, "AIRS", granules=[(D, 53), (D, 54)],
-                             file_path=tmp_path, n_cross=12, n_along=9,
-                             file_source=True)
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53), (D, 54)],
+                                 file_path=tmp_path, file_source=True)
+    sw = grid_nadir_sounders(native, n_cross=12, n_along=9)
     p = to_profiles(sw)
     validate(p, "profile")
     n_x, n_lev = sw.sizes["cross_track"], sw.sizes["level"]

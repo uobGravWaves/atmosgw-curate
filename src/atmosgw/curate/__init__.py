@@ -2,7 +2,8 @@
 
 Loaders are in ``atmosgw.curate.obs`` (``load_limb_sounders``,
 ``load_nadir_sounders``, ``load_time_height``); gridders in
-``atmosgw.curate.grid`` (``grid_limb_sounders``); the formats, data states
+``atmosgw.curate.grid`` (``grid_limb_sounders``, ``grid_nadir_sounders``);
+the formats, data states
 and ``to_profiles`` are in ``atmosgw.curate.data``. Each module's docstring
 describes its options, science and validation.
 

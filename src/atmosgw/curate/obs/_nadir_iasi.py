@@ -45,9 +45,9 @@ Differences from MATLAB, by design:
   marks points but this reader does not refill them: MATLAB fills in every
   NaN from the nearest along-track value (screened points, and NaNs already
   in the files: up to about 10 % of profiles on some days, e.g. 2007-05-31);
-  the loader does it as a separate, flagged step (``fill_gaps``, IASI
+  the gridder does it as a separate, flagged step (``fill_gaps``, IASI
   default "linear" within runs of 5 along-track rows, state ``filled``;
-  ``obs.nadir``);
+  ``grid.nadir``);
 - MATLAB's warnings when more than 5 % (``IasiFracBad``) or a connected 3 %
   (``IasiRegionFracBad``) of the data loaded is bad are replaced by the
   state counts in the output attributes (and the loader's warning when more
@@ -67,6 +67,7 @@ Change log:
 2026/11/26 [Claude] fill values, bad times to NaN; granule by scan median if col. 1 bad
 2026/11/26 [Claude] files of a day found in every layout; empty day folders reported
 2026/11/28 [Claude] file search: whole walk only if a requested day has no file
+2026/12/04 [Claude] docstring: gap fill done by grid_nadir_sounders
 """
 
 import os

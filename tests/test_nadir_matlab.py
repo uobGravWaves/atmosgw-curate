@@ -1,4 +1,5 @@
-"""Regression tests: load_nadir_sounders (AIRS, IASI) against the MATLAB prep_airs_3d.
+"""Regression tests: load_nadir_sounders then grid_nadir_sounders (AIRS, IASI)
+against the MATLAB prep_airs_3d.
 
 Reference: <reference_dir>/prep_airs_3d_reference.mat, made 2026-11-25 by
 corwin365/MatlabFunctions-Tests test_prep_airs_3d.m with MATLAB R2024b
@@ -6,17 +7,21 @@ Update 6, from corwin365/MatlabFunctions@059037e (AIRS outputs unchanged at
 f1a78c0, checked in MATLAB on 2026-11-25). Its SHA-256 is pinned below; a
 different file fails the test rather than being used.
 
-What is compared: the private layer (_load_nadir_arrays), whose output has
-MATLAB-like names, [cross x along (x level)] arrays and datenum times, against
-each AIRS case of the MATLAB test (2007-01-01: granule 53 with default,
-spacing, nearest, no vertical interpolation, day/night and load-only options;
-granule 3, which crosses the dateline; granules 240 and 241 across midnight).
-MATLAB has no outlier screen for AIRS, so keep_outliers=True. The IASI cases
-(2007-11-06 and 07) are compared with screen="pooled" (see the IASI section
-below), without filling (fill_gaps="none": wherever Python has a value) and
-with MATLAB's fill (fill_gaps="nearest", fill_max_scans=None: everywhere).
-Detrended
-fields (Tp, BG) are compared when analysis.detrend is ported.
+What is compared: the private layers, whose outputs have MATLAB-like names,
+[cross x along (x level)] arrays and datenum times: for MATLAB's load-only
+cases _load_nadir_arrays alone (with height_range (0, inf), the old loader's
+default), for the others _load_nadir_arrays then grid.nadir._grid_arrays with
+the gridding options (no vertical interpolation: height_scale = the native
+levels). Cases: each AIRS case of the MATLAB test (2007-01-01: granule 53
+with default, spacing, nearest, no vertical interpolation, day/night and
+load-only options; granule 3, which crosses the dateline; granules 240 and
+241 across midnight). MATLAB has no outlier screen for AIRS, so
+keep_outliers=True. The IASI cases (2007-11-06 and 07) are compared with
+screen="pooled" (see the IASI section below), without filling
+(fill_gaps="none": wherever Python has a value) and with MATLAB's fill
+(fill_gaps="nearest", fill_max_scans=np.inf: everywhere; for the load-only
+case the gap fill alone, grid.nadir._fill). Detrended fields (Tp, BG) are
+compared when analysis.detrend is ported.
 
 Tolerances (trig functions round differently in the last bits between MATLAB
 and NumPy; see tests/test_swath.py):
@@ -46,6 +51,8 @@ import inspect
 import numpy as np
 import pytest
 
+from atmosgw.curate.grid.nadir import _fill, _grid_arrays, _resolve
+from atmosgw.curate.obs._nadir_common import GEOMETRY, placeable
 from atmosgw.curate.obs.nadir import _load_nadir_arrays, load_nadir_sounders
 from atmosgw.curate.paths import DataDirNotSetError, dataset_dir, reference_dir
 from atmosgw.curate.readers import read_mat
@@ -55,6 +62,37 @@ DEG, KELVIN, DAYS, KM = 1e-9, 1e-9, 1e-9, 1e-9
 D, D2 = "2007-01-01", "2007-01-02"
 DEFAULTS = {k: p.default for k, p in inspect.signature(load_nadir_sounders)
             .parameters.items() if p.default is not inspect.Parameter.empty}
+GRID_OPTIONS = ("n_cross", "n_along", "dx_cross", "dx_along", "interp_type",
+                "fill_gaps", "fill_max_scans")
+
+
+def layers(instrument, options):
+    """The private layers for one MATLAB case (options: the loader's and the
+    gridder's, and original_grid / original_z as MATLAB's LoadOnly and
+    no vertical interpolation): returns the data arrays."""
+    options = dict(options)
+    load_only = options.pop("original_grid", False)
+    native_levels = options.pop("original_z", False)
+    grid = {k: options.pop(k) for k in GRID_OPTIONS if k in options}
+    if load_only or native_levels:  # (the old loader's height_range: 0 km up)
+        options["height_range"] = (0, np.inf)
+    data, _ = _load_nadir_arrays(None, instrument, **{**DEFAULTS, **options})
+    settings = _resolve(grid, instrument, data["Alt"])
+    if load_only:  # (MATLAB fills IASI on the native grid too)
+        if settings["fill_gaps"] != "none":
+            data["Temp"] = np.asarray(data["Temp"], dtype=float)
+            good = placeable(data["Lat"], data["Lon"], data["Time"],
+                             GEOMETRY[instrument]["scan_width_km"])
+            _fill(data, data["Flags"]["Temp"], good, settings, instrument, 1)
+        return data
+    if native_levels:
+        settings["height_scale"] = np.asarray(data["Alt"], dtype=float)
+    # (MATLAB's cross-track axis: from the first scan, see the module docstring)
+    data, _ = _grid_arrays(data, {**settings, "_cross_axis": "first_scan"},
+                           instrument)
+    return data
+
+
 CASES = {
     "AIRS_default": dict(granules=[(D, 53)]),
     "AIRS_dateline": dict(granules=[(D, 3)]),
@@ -84,10 +122,7 @@ def reference():
 
 
 def arrays(**options):
-    data, _ = _load_nadir_arrays(None, "AIRS",
-                                 **{**DEFAULTS, **options, "keep_outliers": True,
-                                    "_cross_axis": "first_scan"})
-    return data
+    return layers("AIRS", {**options, "keep_outliers": True})
 
 
 def assert_close(got, want, atol, what):
@@ -115,7 +150,7 @@ def test_against_matlab(reference, case):
     assert_close(data["Time"], want["l1_time"], 0 if exact else DAYS, "time")
     assert_close(data["Temp"], temp, 0 if exact else KELVIN, "temperature")
     np.testing.assert_array_equal(np.ravel(data["Alt"]), np.ravel(want["ret_z"]))
-    if "Spacing" in ref and "Data" in ref:
+    if "Spacing" in ref and "Data" in ref and not exact:  # (native: no grid spacing)
         assert_close(data["Spacing"], np.ravel(ref["Spacing"]), KM, "spacing")
     if case == "AIRS_daynight":
         # (Q14: the flag is now of the data's own positions; with the regular
@@ -135,7 +170,7 @@ def test_against_matlab(reference, case):
 # With fill_gaps="none" Python leaves them NaN, with their state: identical
 # (within the tolerances above) wherever Python has a value; every Python NaN
 # has a "no value" state; and NaN is rare (below 1 % in these granules).
-# With fill_gaps="nearest", fill_max_scans=None (MATLAB's fill): identical
+# With fill_gaps="nearest", fill_max_scans=np.inf (MATLAB's fill): identical
 # everywhere (each case is one segment, so the segment rule does not enter).
 
 DI, DIP = "2007-11-07", "2007-11-06"
@@ -165,10 +200,7 @@ def test_iasi_against_matlab(iasi_reference, case):
     want = ref["Data"]
     # screen="pooled": the MATLAB screen, to compare like with like (the default
     # rolling screen flags slightly different points; see obs._screen)
-    data, _ = _load_nadir_arrays(None, "IASI", **{**DEFAULTS, **IASI_CASES[case],
-                                                  "screen": "pooled",
-                                                  "fill_gaps": "none",
-                                                  "_cross_axis": "first_scan"})
+    data = layers("IASI", {**IASI_CASES[case], "screen": "pooled", "fill_gaps": "none"})
     exact = case == "IASI_loadonly"
     temp = want["ret_temp"]
     if exact:
@@ -203,11 +235,8 @@ def test_iasi_filled_as_matlab_everywhere(iasi_reference, case):
     from atmosgw.curate.data import states
 
     want = iasi_reference[case]["Data"]
-    data, _ = _load_nadir_arrays(None, "IASI", **{**DEFAULTS, **IASI_CASES[case],
-                                                  "screen": "pooled",
-                                                  "fill_gaps": "nearest",
-                                                  "fill_max_scans": None,
-                                                  "_cross_axis": "first_scan"})
+    data = layers("IASI", {**IASI_CASES[case], "screen": "pooled",
+                           "fill_gaps": "nearest", "fill_max_scans": np.inf})
     exact = case == "IASI_loadonly"
     temp = want["ret_temp"]
     if exact:

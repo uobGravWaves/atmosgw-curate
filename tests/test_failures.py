@@ -121,8 +121,6 @@ def test_datetime64_arrays_of_any_unit(tmp_path):
     ({"granules": [("2007-01-01", 0)]}, "1 to 240"),
     ({"granules": [("2007-01-01", 241)]}, "1 to 240"),
     ({"granules": [("2007-01-01", 5.5)]}, "1 to 240"),
-    ({"granules": [("2007-01-01", 5)], "n_cross": 0}, "n_cross"),
-    ({"granules": [("2007-01-01", 5)], "dx_along": -1}, "dx_along"),
     ({"granules": [("2007-01-01", 5)], "lat_range": (-100, 100)}, "lat_range"),
 ])
 def test_nadir_options_checked(tmp_path, options, message):

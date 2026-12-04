@@ -21,7 +21,8 @@ perturbation value is fill): any value above 1e30 in size is treated as
 outermost, are NaN in every channel in the files checked (2016-01-01;
 2019-01-01 and 15 of both satellites; the scan and fill census of all 90
 files): they are kept on the native grid as ``missing``, and left out of
-the regridded swath by a fixed rule (``EMPTY_COLUMNS``), which spans FORs
+the gridded swath by a fixed rule (``obs._nadir_common.EMPTY_COLUMNS``,
+used by ``grid_nadir_sounders``), which spans FORs
 2-29 whichever channels are asked for (a note is recorded if the channels
 read have values there).
 
@@ -41,7 +42,7 @@ name       file variable         what (from the files)         nominal
 The wavenumbers are nominal (10^4 / wavelength in micron, from the files'
 descriptions), not the channels actually averaged: UNVERIFIED.
 
-Layout (the native grid, ``original_grid=True``): the index layout, as the
+Layout (the native grid, as the loader returns it): the index layout, as the
 group's 2022 MATLAB granules: across, 3 x FOR + column; along, 3 x scan +
 row, with FOV k (1-based) at row (k - 1) // 3 and column (k - 1) % 3. At
 nadir this is a regular 3 x 3 grid about 16 km apart (FOV 1-3 behind the
@@ -51,7 +52,7 @@ and spreads (FOR centres 135 km apart), so neighbours in the array are no
 longer along and across the track there (checked 2026-11-27 on the files of
 2016-01-01 and 2019-01-01; that the rotation follows the scan angle is the
 instrument's design: UNVERIFIED). Each footprint keeps its own position, so
-the regridded swath is made from the true positions instead
+``grid_nadir_sounders`` grids from the true positions instead
 (``swath.regrid_footprints``).
 
 Granules: pseudo-granules of 6 minutes (45 scans, 135 rows of the index
@@ -77,6 +78,7 @@ Change log:
 2026/11/27 [Claude] initial version
 2026/11/27 [Claude] review: netCDF default fill, granules by time slot, no previous day
 2026/11/28 [Claude] review: fields of regard 1 and 30 left out by a fixed rule
+2026/12/04 [Claude] EMPTY_COLUMNS moved to obs/_nadir_common.py (shared with gridder)
 """
 
 import math
@@ -100,6 +102,7 @@ from atmosgw.curate.obs._common import (
     year_and_day,
 )
 from atmosgw.curate.obs._nadir_airs import J2000
+from atmosgw.curate.obs._nadir_common import EMPTY_COLUMNS
 from atmosgw.curate.readers import read_netcdf
 
 SCANS_PER_GRANULE = 45
@@ -109,8 +112,6 @@ FIRST_SCAN_S = 12.88  # mean time of a day's first scan, seconds after midnight
 BIG_FILL = 1e30  # |value| above: netCDF's default fill (9.97e36), missing
 GRANULE_S = SCANS_PER_GRANULE * SCAN_S  # 360 s
 N_FOR, N_FOV = 30, 9
-EMPTY_FORS = (1, 30)  # NaN in every channel of every file held: not regridded
-EMPTY_COLUMNS = tuple(3 * (j - 1) + c for j in EMPTY_FORS for c in range(3))
 SATELLITES = {"SNPP": "snpp", "NOAA-20": "j1", "J1": "j1"}
 
 # name: (file variable, nominal wavenumber cm-1, description, has perturbation)

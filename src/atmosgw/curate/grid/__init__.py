@@ -8,8 +8,13 @@ the same positions (e.g. a sampled model) exactly the same way
 
 ``grid_limb_sounders``: each profile of a ``load_limb_sounders`` Dataset
 interpolated to one height scale.
+
+``grid_nadir_sounders``: a ``load_nadir_sounders`` swath with gaps filled
+along track, on a regular grid in distance and, for 3-D products, on
+regular heights.
 """
 
 from atmosgw.curate.grid.limb import grid_limb_sounders
+from atmosgw.curate.grid.nadir import grid_nadir_sounders
 
-__all__ = ["grid_limb_sounders"]
+__all__ = ["grid_limb_sounders", "grid_nadir_sounders"]

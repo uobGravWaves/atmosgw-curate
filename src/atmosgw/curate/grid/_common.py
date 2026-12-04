@@ -29,7 +29,8 @@ New code (no MATLAB equivalent).
 
 Validation
 ----------
-``tests/test_grid_limb.py`` (``like=``, refusals, the warning).
+``tests/test_grid_limb.py``, ``tests/test_grid_nadir.py`` (``like=``,
+refusals, the warning).
 
 Status
 ------
@@ -39,6 +40,7 @@ line by line.
 Change log
 ----------
 2026/12/04 [Claude] initial version (gridding record, like=, native hash)
+2026/12/04 [Claude] used by grid_nadir_sounders too
 """
 
 import hashlib

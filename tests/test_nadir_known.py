@@ -16,6 +16,7 @@ import pytest
 
 from atmosgw.curate.data import problems, states, validate
 from atmosgw.curate.geodesy import km2deg, reckon
+from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.obs import load_nadir_sounders
 from atmosgw.curate.paths import DataDirNotSetError, dataset_dir
 
@@ -74,8 +75,8 @@ def test_states_outliers_and_format(tmp_path):
     temp[60, 45, 8] = 50.0     # outside the physical range
     temp[100, 20, 4] = -999.0  # fill value: missing
     write_granule(tmp_path, 53, seconds(53), temp)
-    ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
-                             original_z=True)
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
+    ds = grid_nadir_sounders(native, height_scale=native.altitude.values)
     validate(ds, "swath")
     flag = ds.temperature_flag.values
     assert states.has_state(flag, "outside_physical_range")[..., 8].sum() > 0
@@ -86,7 +87,8 @@ def test_states_outliers_and_format(tmp_path):
     assert np.all(level0 == np.float32(220))
     # keep_outliers: the 50 K point is used (values near it are below 220 + 4)
     kept = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
-                               original_z=True, keep_outliers=True)
+                               keep_outliers=True)
+    kept = grid_nadir_sounders(kept, height_scale=kept.altitude.values)
     near = states.has_state(kept.temperature_flag.values, "outside_physical_range")
     assert np.all(np.isfinite(kept.temperature.values[near]))
     assert np.nanmin(kept.temperature.values[..., 8]) < 220 + 0.5 * 24
@@ -98,8 +100,7 @@ def test_airs_keeps_exactly_100k(tmp_path):
                            (135, 90, 27)).astype(np.float32).copy()
     temp[60, 45, 8] = 100.0
     write_granule(tmp_path, 53, seconds(53), temp)
-    ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
-                             original_grid=True)
+    ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
     assert ds.temperature.values[60, 45, 8] == 100
     flag = ds.temperature_flag.values
     assert not states.has_state(flag, "outside_physical_range").any()
@@ -108,8 +109,9 @@ def test_airs_keeps_exactly_100k(tmp_path):
 def test_missing_granule_gives_two_segments(tmp_path):
     for g in (53, 55):
         write_granule(tmp_path, g, seconds(g))
-    ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53), (D, 54), (D, 55)],
-                             file_path=tmp_path)
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53), (D, 54), (D, 55)],
+                                 file_path=tmp_path)
+    ds = grid_nadir_sounders(native)
     validate(ds, "swath")
     assert sorted(set(ds.segment.values)) == [1, 2]
     assert sorted(set(ds.granule.values)) == [53, 55]
@@ -135,11 +137,10 @@ def test_time_selection_by_mean_time(tmp_path):
 def test_optional_outputs_and_availability(tmp_path):
     write_granule(tmp_path, 53, seconds(53))
     ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
-                             file_source=True, day_night=True,
-                             keep_native_geolocation=True)
+                             file_source=True, day_night=True)
     assert problems(ds, "swath") == []
     assert list(ds.original_files.values) == ["airs_2007_001_053.nc"]
-    assert ds.native_latitude.shape == (135, 90)
+    assert ds.latitude.shape == (135, 90)
     plain = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
     avail = states.parse_availability(plain.attrs["availability"])
     assert avail["satellite_latitude"] == "not_in_files"
@@ -188,7 +189,7 @@ def test_no_files(tmp_path):
 def test_rejects():
     with pytest.raises(NotImplementedError):
         load_nadir_sounders(D, "IASI", product="2d", file_path="/nonexistent")
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):  # (gridding options belong to grid_nadir_sounders)
         load_nadir_sounders(D, "AIRS", interp_type="natural", file_path="/nonexistent")
     with pytest.raises(ValueError):
         load_nadir_sounders(D, "IASI-NG", file_path="/nonexistent")
@@ -212,13 +213,14 @@ def airs():
 
 def test_real_daily_files_are_preprocessed(airs):
     # the daily files are rounded to whole kelvin; granule files are not
-    ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], original_grid=True)
+    ds = load_nadir_sounders(None, "AIRS", granules=[(D, 53)])
     assert ds.attrs["data"] == "preprocessed"
     assert "rounded to whole kelvin" in ds.attrs["preprocessing"]
 
 
 def test_real_midnight_is_one_segment(airs):
-    ds = load_nadir_sounders(None, "AIRS", granules=[(D, 240), ("2007-01-02", 1)])
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 240), ("2007-01-02", 1)])
+    ds = grid_nadir_sounders(native)
     validate(ds, "swath")
     assert set(ds.segment.values) == {1}
     assert list(dict.fromkeys(ds.granule.values)) == [240, 1]
@@ -231,4 +233,4 @@ def test_real_signature_matches_documented_defaults():
                 inspect.signature(load_nadir_sounders).parameters.items()
                 if p.default is not inspect.Parameter.empty}
     assert defaults["product"] == "3d" and defaults["time_handling"] == "fuzzy"
-    assert defaults["interp_type"] == "linear" and defaults["keep_outliers"] is False
+    assert defaults["keep_outliers"] is False

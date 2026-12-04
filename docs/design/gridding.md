@@ -218,6 +218,18 @@ The test harness (9.1) compares old `load_*` against new `load_*` +
 5. **Loader `height_range` default** is None (every native level kept, also
    below 0 km), so the gridder sees the levels the old interpolation used;
    the old `original_z` output clipped at 0 km.
+6. **Native IASI is no longer gap-filled** (G1): the old native-grid output
+   (`original_grid`) carried the IASI default fill; the loader's native output
+   now has those points NaN with their own states (IASI 2007-11-06: 717,480
+   values, every difference at a point the old output marked `filled`).
+   Gridded outputs are identical.
+7. **Nadir box and the grid**: the box now selects native rows before
+   gridding, so the cross-track axis is the median over the boxed scans and
+   each segment's along-track axis starts at its first boxed row; no gridded
+   row coincides with an old one (AIRS 2007-01-01, `lat_range=(-30, 30)`: 11,496
+   rows before, 11,459 after; `distance_cross` differs by 0.02-7.5 km, median
+   3.6 km). The native rows selected are exactly those with a pixel in the box
+   (checked against the unboxed native load).
 
 Everything else is required to be bit-identical, every instrument, every
 option combination the old tests cover.

@@ -4,15 +4,17 @@ window; the limb ALOMAR reader finds sessions that cross New Year (Q16)."""
 
 import pytest
 
+from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.obs import load_limb_sounders, load_nadir_sounders, load_time_height
 from atmosgw.curate.obs.nadir import _with_neighbours
 
 
 def test_empty_regridded_swath_has_the_regridded_shape(tmp_path):
     with pytest.warns(UserWarning):
-        ds = load_nadir_sounders(["2010-07-01T00:00", "2010-07-01T00:20"], "IASI",
-                                 file_path=tmp_path)
-    assert ds.attrs["grid"] == "regular"
+        native = load_nadir_sounders(["2010-07-01T00:00", "2010-07-01T00:20"], "IASI",
+                                     file_path=tmp_path)
+    ds = grid_nadir_sounders(native)
+    assert "gridding" in ds.attrs
     assert ds.sizes["cross_track"] == 90 and ds.sizes["along_track"] == 0
     assert "distance_cross" in ds and ds.sizes["level"] == 31
 

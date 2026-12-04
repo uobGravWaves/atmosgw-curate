@@ -39,8 +39,8 @@ Variables (reader contract, ``docs/design/nadir_loader.md`` section 5):
 [cross x along x channel], ``Channel`` (wavenumbers), ``ChannelName``, per row
 ``Granule``, ``Day``, ``SourceFile``, ``SourceRow``, and the producer's
 perturbation and variance ``BTPert``, ``BTVar`` [cross x along x channel]
-(NaN for 8.1 micron), declared in ``DerivedVars`` so the loader regrids them
-and returns them as ``brightness_temperature_perturbation`` and
+(NaN for 8.1 micron), declared in ``DerivedVars`` so the loader returns
+them as ``brightness_temperature_perturbation`` and
 ``brightness_temperature_variance`` with ``origin`` "derived".
 
 Granules are chosen as for the 3-D AIRS reader (``_nadir_airs``): by the

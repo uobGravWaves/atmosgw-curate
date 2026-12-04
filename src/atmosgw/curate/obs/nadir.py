@@ -3,12 +3,15 @@ Load nadir-sounder swaths (AIRS, IASI, CrIS; later IASI-NG) in a common format.
 
 Load swaths from cross-track scanning nadir sounders (retrieved temperature,
 or brightness temperature for 2-D products) and return them in the common
-**swath** format (``docs/design/data_formats.md``), on a regular grid in
-distance by default. Port of the MATLAB ``prep_airs_3d`` (corwin365/
-MatlabFunctions, commit f1a78c0), without its detrending and smoothing,
-which are analysis steps (``docs/design/nadir_loader.md``). Implemented:
-AIRS 3-D, AIRS 2-D (brightness temperature; not compared with MATLAB),
-IASI 3-D and CrIS 2-D (new code, no MATLAB equivalent).
+**swath** format (``docs/design/data_formats.md``) on their native pixels:
+loading does no gridding. ``atmosgw.curate.grid.grid_nadir_sounders`` fills
+gaps along track and regrids the swath onto a regular grid in distance
+(``docs/design/gridding.md``). Port of the MATLAB ``prep_airs_3d``
+(corwin365/MatlabFunctions, commit f1a78c0) up to its regridding, without
+its detrending and smoothing, which are analysis steps
+(``docs/design/nadir_loader.md``). Implemented: AIRS 3-D, AIRS 2-D
+(brightness temperature; not compared with MATLAB), IASI 3-D and CrIS 2-D
+(new code, no MATLAB equivalent).
 
 Inputs and outputs
 ------------------
@@ -30,25 +33,14 @@ Options (type, default; MATLAB name):
 - ``granules`` (list of (date, number), None): load exactly these granules
   (``DateNum``, ``GranuleId``); dates as for ``time_range``.
 - ``lat_range``, ``lon_range`` ((min, max), whole globe): keep along-track
-  rows with any point in the box; a ``lon_range`` whose first value is
+  rows with any native pixel in the box; a ``lon_range`` whose first value is
   greater than its second crosses the dateline, e.g. (170, -170).
   ``lon_range`` may be in any convention, with any number of turns (e.g.
   (350, 370) is (-10, 10)); the box runs east from its first value, and one
-  360 degrees or wider is the whole globe.
-- ``original_grid`` (bool, False): no horizontal regridding (``LoadOnly``,
-  which also implies ``original_z``).
-- ``n_cross`` (int, 90; ``NXT``), ``n_along`` (int per granule, 135;
-  ``NAT``, which in MATLAB is the total), ``dx_cross``, ``dx_along`` (km,
-  None; ``dXT``, ``dAT``; override the numbers).
-- ``original_z`` (bool, False; not ``VerticallyInterpolate``): keep the file
-  levels.
-- ``height_scale`` (array, km, None): heights to interpolate to; default a
-  3 km grid from the lowest level (``VerticalSpacing`` 3, as MATLAB).
-- ``height_range`` ((min, max), km, (0, inf)): clips the heights.
-- ``interp_type`` (str, "linear"; ``Interpolant``): "linear" or "nearest",
-  horizontal only (vertical is always linear, as MATLAB).
-- ``extrapolate`` (bool, False; ``Extrapolant`` "linear" if True): horizontal
-  only.
+  360 degrees or wider is the whole globe. A new segment starts wherever
+  rows were left out between kept rows (Q14).
+- ``height_range`` ((min, max), km, None): 3-D: keep only the native levels
+  within it; None keeps every level.
 - ``keep_outliers`` (bool, False): keep values whose state marks them bad
   (the states are recorded either way).
 - ``channels`` (list of str, None): 2-D products: which channels or channel
@@ -62,34 +54,14 @@ Options (type, default; MATLAB name):
   **settings) -> bool``, or ``"none"``; see ``obs._screen``. Recorded in the
   ``screen`` attribute. Data read beyond the request for the screen are
   listed in ``files_read``.
-- ``fill_gaps`` (str, None): fill NaN values along track before regridding
-  (MATLAB fills IASI with ``fillmissing(..., 'nearest', 3)``); None uses the
-  instrument's default (IASI ``"linear"``; AIRS and CrIS ``"none"``).
-  ``"linear"``: linear in along-track row number between the nearest values
-  either side; ``"nearest"``: the nearest row's value (a tie: the later
-  row); ``"none"``. Along-track rows of the loaded array, not 8-s scans: IASI
-  has 2 rows per scan, CrIS 3, AIRS 1. For each cross-track position and
-  level of the main variable (not ``additional_vars``, nor the producer's
-  perturbation and variance of 2-D products, which stay NaN where the main
-  variable had no value), within a segment only; at a segment's ends, the
-  nearest value. Values with ``bad_geolocation`` are never filled. Filled
-  values have the state ``filled`` only (see Science); their number, split
-  into values removed as bad and values missing, is in the main variable's
-  ``comment``, and the choice in the attribute ``gap_fill``. Warns if more
-  than 5 % of all the values loaded (the whole load) are filled; MATLAB's
-  ``IasiFracBad`` test is also over the whole call, but counts the NaN
-  values before filling.
-- ``fill_max_scans`` (int, 5): a run of more than this many successive
-  missing along-track rows (at one position and level) is not filled, all of
-  it; None: no limit (as MATLAB).
-- ``day_night`` (bool, False; ``DayNightFlag``): add ``day_retrieval``.
-- ``keep_native_geolocation`` (bool, False; ``KeepOldTime`` for time): also
-  return the positions and times before regridding.
+- ``day_night`` (bool, False; ``DayNightFlag``): add ``day_retrieval`` (at
+  the native positions; ``grid_nadir_sounders`` computes it again at the
+  grid's).
 - ``additional_vars`` (list of str, ()): extra file variables, [cross x
-  along] or [cross x along x level], regridded horizontally like
-  temperature. Their levels are kept as in the files (own dimension
-  ``<name>_dim2``): not interpolated to the output heights nor cut to
-  ``height_range``. 3-D products only (2-D: TypeError; use ``channels``).
+  along] or [cross x along x level], on the native pixels (the gridder
+  regrids them horizontally like temperature). Their levels are kept as in
+  the files (own dimension ``<name>_dim2``): not cut to ``height_range``.
+  3-D products only (2-D: TypeError; use ``channels``).
 - ``file_source`` (bool, False): also return ``source_file``, ``source_row``
   and ``original_files``.
 - ``file_path`` (str or Path, None): read the files from this folder.
@@ -102,12 +74,20 @@ Options (type, default; MATLAB name):
   ``load_limb_sounders`` (including the warning when no granule's mean time
   lies in the requested times although nothing was missing).
 
+The gridding options of versions before 0.9 (``original_grid``,
+``original_z``, ``n_cross``, ``n_along``, ``dx_cross``, ``dx_along``,
+``height_scale``, ``interp_type``, ``extrapolate``, ``fill_gaps``,
+``fill_max_scans``) are options of ``grid_nadir_sounders``;
+``keep_native_geolocation`` is gone (the output is the native geolocation).
+
 **Output**: a Dataset in the swath format, version 2 (see
-``data.formats``): dimensions ``(along_track, cross_track, level)``;
-``latitude``, ``longitude``, ``time``, ``altitude`` (level), ``temperature``
-(float32) and ``temperature_flag`` (data states); ``granule``,
-``granule_day``, ``segment`` along track; ``distance_along`` (km from the
-start of each segment) and ``distance_cross`` on a regular grid; optional
+``data.formats``): dimensions ``(along_track, cross_track, level)``, the
+native rows and pixels (AIRS: 135 rows of 90 pixels per granule; IASI: 2
+rows of 60 pixels per 8-s scan, 90 rows per granule; CrIS: the index
+layout, 3 rows of 90 per 8-s scan, 135 rows per pseudo-granule of 45
+scans); ``latitude``, ``longitude``, ``time``, ``altitude`` (level, the
+native levels), ``temperature`` (float32) and ``temperature_flag`` (data
+states); ``granule``, ``granule_day``, ``segment`` along track; optional
 variables as requested. Variables that do not exist are listed in the
 ``availability`` attribute (e.g. the satellite position and, for 3-D,
 pressure: ``not_in_files``; the winds, and for 2-D temperature and
@@ -115,138 +95,73 @@ pressure: ``not_measured``).
 Attributes recording the load, as ``load_limb_sounders`` (``files_read``,
 ``source_versions``: AIRS and IASI files state none; ``files_not_found`` and
 ``files_without_data``, warned; ``multiple_matches``, ``options`` ...), plus
-``grid``, ``grid_spacing_km``, ``spatial_dims``, ``screen``, ``gap_fill``
-(e.g. "linear(max_scans=5)", or "none") and ``geolocation`` (how the
-positions were made; see below). With
-``file_source``, ``original_file_version`` is beside ``original_files``.
-
-Positions of a regridded swath (Q14 in ``docs/quirks.md``): each value's
-latitude and longitude are those of the native pixels it is interpolated
-from, with the same weights (directions on the sphere); where there is no
-value, the regular grid's own position. ``distance_along`` and
-``distance_cross`` are the grid's coordinates in swath distance (along the
-middle scan position, across from the middle of each scan). The cross-track
-axis is the median over all scans that can be placed; scans less than half
-or more than 1.5 times the instrument's nominal width (AIRS 1785 km, IASI
-2125 km) cannot be placed (``bad_geolocation``). With ``dx_cross`` the axis
-is the middle of its range (not the reference pixel: 5.0 km from it for AIRS
-2007-01-01 granule 240 and 2007-01-02 granule 1) plus and minus whole steps,
-one point exactly on the middle (where the data are best), all within the
-range, for CrIS too (MATLAB: from the edge pixel, min:step:max; Q20); the
-``n_cross`` axis runs from edge to edge.
-Cross-track points up to half a grid step beyond a segment's own edge take
-its edge value (``extrapolated``). A segment with part of a granule gets rows
-in proportion to its scans, so its spacing is that of whole granules;
-``grid_spacing_km`` gives the median over segments.
-
-CrIS is regridded differently (``_regrid_footprints``,
-``swath.regrid_footprints``; new code): its fields of view do not lie on
-straight scan lines (each field of regard's 3 x 3 pattern rotates towards
-the swath edges), so the values are interpolated from the footprints' own
-positions in (along, cross) distance from the track, barycentrically in
-their Delaunay triangles, instead of along scan lines. The track is
-smoothed over one scan (3 rows). Fields of regard 1 and 30 (NaN in every
-file held) are left out by a fixed rule, so the grid and the triangles are
-the same whichever channels are asked for; the cross-track axis spans the
-other footprints. A missing footprint makes the grid points around it NaN
-in that variable (no bridging); grid points outside the footprints but
-within half a cross-track step of one take its value (``extrapolated``);
-"nearest" takes the nearest footprint in (along, cross) km. Interpolation
-lowers variance: the 15 micron high perturbation of 2019-01-01 has a
-standard deviation of 0.240 K native, 0.190 K regridded; how much of that is
-footprint noise and how much signal is not established. A coherent wave
-also loses amplitude: on the synthetic geometry of ``tests/test_nadir_cris.py``
-an along-track wave of 100 km keeps about 96% at the swath centre and 85%
-in the outer columns (200 km: 99% and 96%; ``docs/validation.md``).
+``spatial_dims``, ``screen`` and ``geolocation`` ("native pixel
+positions"). Native data have no ``gridding`` attribute (``grid_nadir_sounders``
+adds it, with ``grid_spacing_km``), nor ``grid_spacing_km`` (no regular
+spacing). With ``file_source``, ``original_file_version`` is beside
+``original_files``.
 
 Segments: the swath is split where successive rows are more than
-``max_row_gap_seconds`` apart: AIRS 180 s (missing granules, or separate
-time ranges; not 1.5 scans, because the AIRS daily files store times as
-float32); IASI and CrIS 12 s, 1.5 scans, so a missing scan is not bridged
-(for IASI a difference from MATLAB, which regrids across it). A row's time
-is the median of its pixels' times. Segments are numbered on the native grid
-too (``original_grid=True``). Each segment is
-regridded on its own along-track axis, all on one cross-track axis (the
-median over every scan that can be placed, Q14; MATLAB takes that of the
-first scan, assuming every scan has the same cross-track geometry). Rows of
-different segments are not interpolated across. A scan
-with any position missing or out of range, or with no valid time (fill
-values in the files, see the readers), cannot be placed: such scans form
-segments of their own, kept on the native grid output (unless a
-latitude/longitude box is given: they are never inside it) and left out of
-the regridded one (as a missing granule is), and do not enter the
-cross-track axis. If no two successive scans can be placed, the native grid
-is returned, with a warning. A stray pixel time alone is ``bad_geolocation``
-but does not stop its scan being regridded (its NaN time spreads to the
-regridded times around it).
+``max_row_gap_seconds`` apart (``obs._nadir_common.GEOMETRY``): AIRS 180 s
+(missing granules, or separate time ranges; not 1.5 scans, because the AIRS
+daily files store times as float32); IASI and CrIS 12 s, 1.5 scans, so a
+missing scan is not bridged by the gridder (for IASI a difference from
+MATLAB, which regrids across it). A row's time is the median of its pixels'
+times. A scan with any position missing or out of range, with no valid time
+(fill values in the files, see the readers), or less than half or more than
+1.5 times the instrument's nominal width (AIRS 1785 km, IASI 2125 km, CrIS
+2145 km) cannot be placed on a grid: such scans form segments of their own,
+which the gridder leaves out (they are never inside a latitude/longitude
+box).
 
 MATLAB -> Python names (private layer ``_load_nadir_arrays``, compared with
 MATLAB): ``l1_lat`` Lat, ``l1_lon`` Lon, ``l1_time`` Time (datenums),
-``ret_temp`` Temp [cross x along x level], ``ret_z`` Alt, ``Spacing``
-Spacing ([cross, along, vertical] km), ``DayNightFlag`` DayNight.
+``ret_temp`` Temp [cross x along x level], ``ret_z`` Alt, ``DayNightFlag``
+DayNight.
 
 Science
 -------
-- Regridding and vertical grid: ``swath.regrid``, ``swath.regular_levels``,
-  ``swath.interpolate_levels`` (see ``swath``), as MATLAB.
 - States (``data.states``): fill values in the files are ``missing``;
   positions outside [-90, 90] / [-180, 180] or not finite, a missing time,
   or a scan less than half or more than 1.5 times the instrument's nominal
-  width (Q14), are
-  ``bad_geolocation``; regridded cross-track points taking a segment's edge
-  value are ``extrapolated`` (Q14); temperatures below 100 K or above 400 K are
-  ``outside_physical_range`` (IASI also at exactly 100 K, its retrieval's
-  lower bound; proposal: MATLAB applies this only to IASI; for AIRS it
-  changes nothing where no such values exist, as in the test granules);
-  values the instrument's statistical screen marks are
+  width (Q14), are ``bad_geolocation``; temperatures below 100 K or above
+  400 K are ``outside_physical_range`` (IASI also at exactly 100 K, its
+  retrieval's lower bound; proposal: MATLAB applies this only to IASI; for
+  AIRS it changes nothing where no such values exist, as in the test
+  granules); values the instrument's statistical screen marks are
   ``statistical_outlier`` (IASI default ``"rolling"``: more than 5
   interquartile ranges beyond the quartiles of their height level within a
   10-minute window, day and night separately; AIRS none; see
-  ``obs._screen``). Unless ``keep_outliers``, bad values are NaN before
-  regridding, so a regridded point is NaN if any input it uses is (unless
-  ``fill_gaps`` has filled it: ``filled``, and none of the "no value" states,
-  neither ``missing`` nor the "removed as bad" one that explained the gap, so
-  ``states.no_value_mask`` keeps it; how many filled values had been removed
-  as bad and how many were missing is in the main variable's ``comment``).
-  Regridded points take the states of the inputs they use (the OR of the flags of
-  every input point with a non-zero weight); NaN points with no other state
-  (outside the input) are ``no_observation``.
+  ``obs._screen``). Unless ``keep_outliers``, bad values are NaN. The
+  producer's variables of 2-D products take the main variable's states, plus
+  ``derived`` (``obs._nadir_common.derived_variable``).
 - Day/night: ``solar.day_retrieval`` (solar zenith angle < 96 degrees, where
   L. Hoffmann's retrieval switches).
 
 Origin
 ------
 Port of ``prep_airs_3d.m`` (corwin365/MatlabFunctions, commit f1a78c0; C.
-Wright, 2019-2026), the group's own code.
+Wright, 2019-2026), the group's own code. Its regridding moved to
+``grid/nadir.py`` on 2026-12-04 (``docs/design/gridding.md``).
 
 Validation
 ----------
 ``tests/test_nadir_matlab.py``: the private layer ``_load_nadir_arrays``
-(MATLAB-like names and arrays, datenum times) against the MATLAB reference
-outputs of ``test_prep_airs_3d.m`` (reference file, MATLAB commit and
-tolerances in the test's docstring): AIRS 2007-01-01 cases; IASI 2007-11-06
-and 07 cases with ``screen="pooled"``: with ``fill_gaps="none"`` identical
-wherever Python has a value (MATLAB fills in every NaN from the nearest point
-along track, screened points and NaNs already in the files alike), and with
-``fill_gaps="nearest", fill_max_scans=None`` identical everywhere (ties to
-the earlier row instead would change 76 of the 103 filled values of the
-load-only case). That holds where the load is one segment, as in the three
-reference cases: the fill works within a segment of placeable scans, while
-MATLAB's ``fillmissing`` works across the whole loaded array. A by-hand
-sweep at 0.4.1 compared the same layer on 878 real-data calls (AIRS 3-D
-2002-2025, IASI 3-D 2007-2018): no unexplained differences.
-Not compared with MATLAB: the AIRS granule-file reader, the default IASI
-screen, AIRS 2-D, several options, and the fill handling added after the
-sweep. Full record: ``docs/validation.md`` in the repository.
+(MATLAB-like names and arrays, datenum times), alone for MATLAB's load-only
+cases and followed by ``grid.nadir._grid_arrays`` for the others, against
+the MATLAB reference outputs of ``test_prep_airs_3d.m`` (reference file,
+MATLAB commit and tolerances in the test's docstring): AIRS 2007-01-01
+cases; IASI 2007-11-06 and 07 cases with ``screen="pooled"`` (the gap fill:
+see ``grid_nadir_sounders``). A by-hand sweep at 0.4.1 compared the same
+layer on 878 real-data calls (AIRS 3-D 2002-2025, IASI 3-D 2007-2018): no
+unexplained differences. Not compared with MATLAB: the AIRS granule-file
+reader, the default IASI screen, AIRS 2-D and several options. Full
+record: ``docs/validation.md`` in the repository.
 ``tests/test_nadir_known.py``, ``tests/test_nadir_iasi.py``,
 ``tests/test_nadir_airs2d.py``, ``tests/test_nadir_2d.py``,
-``tests/test_nadir_fill.py``, ``tests/test_nadir_gapfill.py`` (gap filling,
-the centred ``dx_cross`` axis, the IASI file search) and
-``tests/test_nadir_cris.py``: known answers
-and format checks on synthetic files (CrIS: a field linear in position
-reproduced by the footprint regridding to 1e-3 K, and fields linear in the
-true along- and cross-track distance returned as the grid's distances to
-3 km).
+``tests/test_nadir_fill.py``, ``tests/test_nadir_gapfill.py`` (the IASI
+file search) and ``tests/test_nadir_cris.py``: known answers and format
+checks on synthetic files.
 
 Status
 ------
@@ -256,8 +171,10 @@ line.
 Usage
 -----
 >>> from atmosgw.curate.obs import load_nadir_sounders  # doctest: +SKIP
+>>> from atmosgw.curate.grid import grid_nadir_sounders  # doctest: +SKIP
 >>> ds = load_nadir_sounders(["2007-01-01T05:00", "2007-01-01T06:00"],
 ...                          "AIRS")  # doctest: +SKIP
+>>> gridded = grid_nadir_sounders(ds)  # doctest: +SKIP
 
 Change log
 ----------
@@ -282,10 +199,11 @@ Change log
 2026/11/27 [Claude] AIRS 2-D also from L. Hoffmann's published daily files
 2026/11/28 [Claude] review: IASI, CrIS split at 12 s gaps; CrIS empty FORs by fixed rule
 2026/11/28 [Claude] fill_gaps (IASI default linear, state filled); centred dx_cross axis
+2026/12/04 [Claude] native output only: gap fill and regridding moved to
+  grid_nadir_sounders; height_range clips native levels; boxes on native rows
 
 """
 
-import numbers
 import os
 import re
 import warnings
@@ -293,7 +211,6 @@ import warnings
 import numpy as np
 import xarray as xr
 
-from atmosgw.curate import swath
 from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import FORMATS, WIND_NAMES
 from atmosgw.curate.matlab_time import datenum, datenum_to_datetime
@@ -326,28 +243,26 @@ from atmosgw.curate.obs._common import (
     warn_multiple_matches,
     wrap_file_longitudes,
 )
+from atmosgw.curate.obs._nadir_common import (
+    GEOMETRY,
+    derived_variable,
+    placeable,
+    plausible_width,
+)
 from atmosgw.curate.paths import dataset_dir
 from atmosgw.curate.profiles import in_box
 from atmosgw.curate.solar import day_retrieval
 
 _FAR = datenum(9999, 999, 999)
 
-# a scan can be placed if its width is within these factors of the
-# instrument's nominal width: wide enough for real scans (which vary by under
-# 3 %) and for the synthetic test swaths, narrow enough to catch broken
-# geolocation (e.g. AIRS 2015-01-07 granule 170: scans 13.6 km wide)
-WIDTH_FACTORS = (0.5, 1.5)
-
-# instruments: dates covered (UNVERIFIED start dates), reader and geometry
+# instruments: dates covered (UNVERIFIED start dates), reader, products and
+# what the files hold (the swath geometry, shared with the gridder:
+# obs._nadir_common.GEOMETRY)
 INSTRUMENTS = {
     "AIRS": {"time_range": (datenum(2002, 8, 30), _FAR),
              "reader": {"3d": _nadir_airs, "2d": _nadir_airs2d},
              "dataset_kind": {"3d": "raw", "2d": "2d"},
-             "dataset": "AIRS", "n_cross": 90, "rows_per_granule": 135,
-             "row_seconds": 360 / 135, "max_row_gap_seconds": 180.0,
-             # nominal scan width, first to last pixel (km): the middle of the
-             # widths of 1.5e6 scans 2002-2025, 1735-1835 km (2026-11-26)
-             "scan_width_km": 1785.0,
+             "dataset": "AIRS",
              "products": ("3d", "2d"),
              "characterisation": {"3d": "AIRS-3D-placeholder/0",
                                   "2d": "AIRS-2D-placeholder/0"},
@@ -357,20 +272,11 @@ INSTRUMENTS = {
                               "view_azimuth_angle")},
 }
 
-# IASI: n_cross and rows_per_granule are the regridding defaults (MATLAB NXT 90,
-# NAT 135 per granule, as for AIRS), not the native 60 x 90 (proposal: as MATLAB)
 INSTRUMENTS["IASI"] = {
     "time_range": (datenum(2007, 5, 29), _FAR), "reader": _nadir_iasi,
-    "dataset": "IASI", "n_cross": 90, "rows_per_granule": 135,
-    "row_seconds": 4.0, "max_row_gap_seconds": 12.0, "products": ("3d",),
-    # (the middle of the widths of 1.1e5 scans 2008-2018, 2086-2163 km)
-    "scan_width_km": 2125.0,
+    "dataset": "IASI", "products": ("3d",),
     "characterisation": {"3d": "IASI-3D-placeholder/0"},
     "screen": ("rolling", {}),
-    # gaps (screened points, NaN in the files) filled along track, as MATLAB
-    # fills every one (fillmissing 'nearest'); linear here, runs of at most
-    # 5 along-track rows (2.5 scans) by default (decided 2026-11-28)
-    "fill_gaps": "linear",
     # exactly 100 K is the retrieval's lower bound, not a measurement: the
     # files are float32 and never below 100.0 K, and 100.0 occurs in whole
     # bad profiles (2010-07-01: 30,805 points in 6,467 profiles); removed as
@@ -380,23 +286,14 @@ INSTRUMENTS["IASI"] = {
 }
 
 # CrIS: L. Hoffmann's daily 2-D files, in the index layout (90 across, 3 rows
-# per 8 s scan: the AIRS grid sizes) and pseudo-granules of 45 scans; regridded
-# from the footprints' own positions (swath.regrid_footprints), as the fields
-# of view of a field of regard rotate towards the swath edges
+# per 8 s scan) and pseudo-granules of 45 scans
 INSTRUMENTS["CrIS"] = {
     "time_range": (datenum(2012, 1, 20), _FAR),  # (UNVERIFIED: SNPP data start)
     "reader": {"2d": _nadir_cris}, "dataset_kind": {"2d": "raw"},
-    "dataset": "CrIS", "n_cross": 90, "rows_per_granule": 135,
-    "row_seconds": 8.0 / 3, "max_row_gap_seconds": 12.0,
-    # (index-layout columns of fields of regard 1 and 30: never regridded)
-    "empty_columns": _nadir_cris.EMPTY_COLUMNS,
-    # first to last pixel of an index-layout row: 2041-2276 km on 2016-01-01
-    # and 2019-01-01 (rows differ: the edge fields of regard are rotated)
-    "scan_width_km": 2145.0,
+    "dataset": "CrIS",
     "products": ("2d",),
     "characterisation": {"2d": "CrIS-2D-placeholder/0"},
     "screen": ("none", {}),
-    "regrid": "footprints",
     "not_in_files": INSTRUMENTS["AIRS"]["not_in_files"],
 }
 
@@ -410,24 +307,12 @@ def load_nadir_sounders(
     granules=None,
     lat_range=(-90, 90),
     lon_range=(-180, 180),
-    original_grid=False,
-    n_cross=None,
-    n_along=None,
-    dx_cross=None,
-    dx_along=None,
-    original_z=False,
-    height_scale=None,
-    height_range=(0, np.inf),
-    interp_type="linear",
-    extrapolate=False,
+    height_range=None,
     keep_outliers=False,
     screen=None,
-    fill_gaps=None,
-    fill_max_scans=5,
     channels=None,
     satellite=None,
     day_night=False,
-    keep_native_geolocation=False,
     additional_vars=(),
     file_source=False,
     file_path=None,
@@ -445,11 +330,14 @@ def load_nadir_sounders(
 
 def _load_nadir_arrays(time_range, instrument, **options):
     """
-    The MATLAB prep_airs_3d, step for step (without detrending): returns
-    (data, settings). data has MATLAB-like names and [cross x along (x level)]
-    arrays, times as datenums; compared directly with MATLAB by the tests.
+    The MATLAB prep_airs_3d, step for step, up to its regridding (without
+    detrending): returns (data, settings) on the native pixels. data has
+    MATLAB-like names and [cross x along (x level)] arrays, times as
+    datenums, Flags {"Temp": states} and Segment; compared directly with
+    MATLAB by the tests (alone, or followed by grid.nadir._grid_arrays).
     """
     settings, inst_info, info = _prepare(time_range, instrument, options)
+    geometry = GEOMETRY[settings["instrument"]]
     say = print if settings["verbose"] else (lambda *a, **k: None)
 
     say("--> Loading data")
@@ -511,7 +399,7 @@ def _load_nadir_arrays(time_range, instrument, **options):
     if not settings["keep_outliers"]:
         temp[states.no_value_mask(flags)] = np.nan
     data["Temp"] = temp
-    temp = None  # (only data holds it now: freed once regridded, not kept)
+    temp = None  # (only data holds it now)
     if padded:
         keep = _requested_rows(data, settings)
         for name in _along_track_names(data):
@@ -523,8 +411,8 @@ def _load_nadir_arrays(time_range, instrument, **options):
                              what="granules (selected whole, by their mean time)")
     # scans of implausible width (against the instrument's nominal width, so
     # the same whatever else is loaded)
-    narrow = ~_plausible_width(np.asarray(lat, float), np.asarray(lon, float),
-                               info["scan_width_km"])
+    narrow = ~plausible_width(np.asarray(lat, float), np.asarray(lon, float),
+                              geometry["scan_width_km"])
     if narrow.any():
         states.set_state(flags, np.broadcast_to(narrow[None, :, None], flags.shape),
                          "bad_geolocation")
@@ -541,122 +429,40 @@ def _load_nadir_arrays(time_range, instrument, **options):
                                   else (np.nan, np.nan))
 
     # segments: break where successive rows are more than max_row_gap_seconds
-    # apart. AIRS 180 s: the daily files store times as float32, in steps of
-    # 16 s in 2007 to 64 s in 2025, so a 1.5-scan rule would split every
-    # granule; a missing granule leaves a 6 min gap. IASI and CrIS 12 s (1.5
-    # scans of 8 s; their rows step by 0 or 8 s apart from gaps, e.g. 12.3
-    # and 19 s on SNPP 2016-01-17), so a missing scan splits the swath
-    # instead of being bridged by the regridding. Each row's time is its
-    # median, so one stray pixel time (up to 600 s off is kept) cannot fake
-    # a gap.
+    # apart (GEOMETRY: AIRS 180 s, as its daily files store times as float32;
+    # IASI and CrIS 12 s, 1.5 scans of 8 s, as their rows step by 0 or 8 s
+    # apart from gaps, e.g. 12.3 and 19 s on SNPP 2016-01-17), so a missing
+    # scan splits the swath instead of being bridged by the regridding. Each
+    # row's time is its median, so one stray pixel time (up to 600 s off is
+    # kept) cannot fake a gap.
     n_rows = lat.shape[1]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         row_time = np.nanmedian(np.asarray(data["Time"], float), axis=0)
-    gap = np.diff(row_time) * 86400 > info["max_row_gap_seconds"]
+    gap = np.diff(row_time) * 86400 > geometry["max_row_gap_seconds"]
     # and around scans that cannot be placed (any position or time missing)
-    placeable = _placeable(data, info["scan_width_km"])
-    gap |= placeable[1:] != placeable[:-1]
+    good = placeable(data["Lat"], data["Lon"], data["Time"], geometry["scan_width_km"])
+    gap |= good[1:] != good[:-1]
     data["Segment"] = 1.0 + np.concatenate([[0.0], np.cumsum(gap)]) if n_rows else (
         np.empty(0))
 
-    # gaps filled along track (fill_gaps; IASI by default), at MATLAB's stage:
-    # after the screen, before regridding; within segments of placeable scans
-    most = settings["fill_max_scans"]
-    settings["fill_text"] = (settings["fill_gaps"] if settings["fill_gaps"] == "none"
-                             else f"{settings['fill_gaps']}(max_scans={most})")
-    if settings["fill_gaps"] != "none" and n_rows:
-        data["Temp"] = np.asarray(data["Temp"], dtype=float)
-        # producer variables (DerivedVars, e.g. AIRS 2-D perturbations) are not
-        # filled: blanked where the main variable has no value before the fill
-        if data.get("DerivedVars") and not settings["keep_outliers"]:
-            gone = states.no_value_mask(flags)
-            for key in data["DerivedVars"]:
-                data[key] = np.where(gone, np.nan, np.asarray(data[key], dtype=float))
-        n_filled, n_left, n_bad = _fill_along_track(
-            data["Temp"], flags, data["Segment"], placeable, settings["fill_gaps"],
-            most)
-        total = int(data["Temp"].size)
-        rule = ("linearly in along-track row number between the nearest values "
-                "either side" if settings["fill_gaps"] == "linear"
-                else "from the nearest along-track row")
-        limit = "" if most is None else f", runs of at most {most} along-track rows"
-        text = (f"gaps filled along track {rule} (at a segment's ends: the nearest "
-                f"value; within segments{limit}): {n_filled} of {total} values "
-                f"({100 * n_filled / max(total, 1):.2f} %; {n_bad} removed as bad, "
-                f"e.g. screened or out of range, {n_filled - n_bad} missing), "
-                "state 'filled'")
-        if n_left:
-            longer = "" if most is None else "in longer runs or "
-            text += (f"; {n_left} NaN values {longer}at a position and level with "
-                     "no value in their segment left as they were")
-        notes = settings["record"]["notes"]
-        notes["Temp"] = f"{notes['Temp']}; {text}" if notes.get("Temp") else text
-        if n_filled > 0.05 * total:
-            warnings.warn(
-                f"{100 * n_filled / total:.1f} % of the {settings['instrument']} "
-                "values loaded were filled along track (fill_gaps="
-                f"{settings['fill_gaps']!r}); they have the state 'filled' and are "
-                "counted in the main variable's comment.", stacklevel=3)
-    if settings["keep_native_geolocation"]:
-        data["NativeLat"], data["NativeLon"] = lat.copy(), lon.copy()
-        data["NativeTime"] = np.asarray(data["Time"], float).copy()
-        data["ScanPosition"] = np.arange(1.0, lat.shape[0] + 1)
+    # native levels within height_range (3-D products; a 2-D product's last
+    # dimension is channels)
+    if settings["product"] == "3d":
+        z = np.asarray(data["Alt"], dtype=float).ravel()
+        if settings["height_range"] is not None:
+            low, high = settings["height_range"]
+            keep = (z >= low) & (z <= high)
+            if not keep.all():  # (all kept: no copy of the whole swath)
+                data["Temp"], flags = data["Temp"][..., keep], flags[..., keep]
+            z = z[keep]
+        data["Alt"] = z
 
-    # horizontal regridding, segment by segment
-    spacing = [np.nan, np.nan, np.nan]
-    regrid = not settings["original_grid"] and _regriddable(data["Segment"],
-                                                             placeable)
-    if not settings["original_grid"] and not regrid and np.any(~placeable):
-        warnings.warn("No two successive scans can be placed (positions or times "
-                      "missing, e.g. fill values in the files, or scan widths "
-                      "outside the instrument's range): the native grid is "
-                      "returned.", stacklevel=3)
-    if regrid:
-        say("--> Regridding")
-        regridder = (_regrid_footprints if info.get("regrid") == "footprints"
-                     else _regrid)
-        data, flags, spacing[:2] = regridder(data, flags, settings, info)
-    elif not settings["original_grid"] and n_rows == 0:
-        # nothing loaded: an empty regular grid, of the shape a regridded
-        # swath has, so empty and full results concatenate
-        n_x = settings["n_cross"] or info["n_cross"]
-        for name in _along_track_names(data):
-            if np.ndim(data[name]) >= 2:
-                data[name] = np.empty((n_x, 0) + np.shape(data[name])[2:])
-        flags = np.zeros((n_x, 0) + flags.shape[2:], dtype=flags.dtype)
-        data["DistAlong"], data["DistCross"] = np.empty(0), np.full(n_x, np.nan)
-        regrid = True
-    settings["grid"] = "regular" if regrid else "native"
-
-    # vertical grid (3-D products; a 2-D product's last dimension is channels)
-    z = (np.asarray(data["Alt"], dtype=float).ravel() if settings["product"] == "3d"
-         else None)
-    if z is None:
-        pass
-    elif not settings["original_z"]:
-        new_z = (swath.regular_levels(z, 3.0) if settings["height_scale"] is None
-                 else settings["height_scale"])
-        low, high = settings["height_range"]
-        new_z = new_z[(new_z >= low) & (new_z <= high)]
-        data["Temp"], flags = _interpolate_with_states(z, data["Temp"], flags, new_z)
-        data["Alt"] = new_z
-        steps = np.diff(new_z)
-        if steps.size and np.allclose(steps, steps[0], rtol=0, atol=1e-9):
-            spacing[2] = float(steps[0])
-    else:
-        low, high = settings["height_range"]
-        keep = (z >= low) & (z <= high)
-        if not keep.all():  # (all kept: no copy of the whole swath)
-            data["Temp"], flags = data["Temp"][..., keep], flags[..., keep]
-        data["Alt"] = z[keep]
-    data["Spacing"] = np.array(spacing)
-
-    # rows entering the latitude/longitude box
+    # rows entering the latitude/longitude box (native positions)
     (la0, la1), (lo0, lo1) = settings["lat_range"], settings["lon_range"]
     whole = (min(la0, la1), max(la0, la1), min(lo0, lo1), max(lo0, lo1)) == (
         -90, 90, -180, 180)  # (as the limb loader: (180, -180) is the globe too)
-    if not whole and data["Lat"].shape[1]:
+    if not whole and n_rows:
         inside = in_box(data["Lat"], data["Lon"], (la0, la1), (lo0, lo1))
         keep = np.flatnonzero(np.any(inside, axis=0))
         for name in _along_track_names(data):
@@ -680,9 +486,8 @@ def _load_nadir_arrays(time_range, instrument, **options):
 
 def _prepare(time_range, instrument, options):
     """Check the arguments; return (settings, inst_info, info)."""
-    check_flags(options, ("original_grid", "original_z", "extrapolate",
-                          "keep_outliers", "day_night", "keep_native_geolocation",
-                          "file_source", "date_warning", "verbose"))
+    check_flags(options, ("keep_outliers", "day_night", "file_source", "date_warning",
+                          "verbose"))
     check_time_handling(options)
     if options["sampled_from"] is not None and not isinstance(options["sampled_from"],
                                                               str):
@@ -693,20 +498,7 @@ def _prepare(time_range, instrument, options):
     if product not in info["products"]:
         raise NotImplementedError(f"{name} product {product!r} is not available "
                                   f"yet (available: {', '.join(info['products'])}).")
-    if options["interp_type"].lower() not in ("linear", "nearest"):
-        raise ValueError("interp_type must be 'linear' or 'nearest'.")
     _screen.resolve(options["screen"], info["screen"])  # (checks the choice)
-    fill = options["fill_gaps"]
-    if fill is not None and (not isinstance(fill, str)
-                             or fill.lower() not in ("linear", "nearest", "none")):
-        raise ValueError("fill_gaps must be None (the instrument's default), "
-                         "'linear', 'nearest' or 'none'.")
-    most = options["fill_max_scans"]
-    if most is not None and (isinstance(most, bool)
-                             or not isinstance(most, numbers.Real)
-                             or not float(most).is_integer() or most < 1):
-        raise ValueError("fill_max_scans must be a whole number of at least 1, or "
-                         "None (no limit).")
     channels = options["channels"]
     if channels is not None and (isinstance(channels, str)
                                  or not all(isinstance(c, str) for c in channels)):
@@ -715,26 +507,22 @@ def _prepare(time_range, instrument, options):
         _nadir_cris.satellite_code(options["satellite"])  # (checks the name)
     elif options["satellite"] is not None:
         raise TypeError(f"satellite applies to CrIS only, not {name}.")
+    # (names of the private layers' arrays, loader's and gridder's, and of the
+    # outputs, which an extra file variable must not take)
     reserved = ({"Lat", "Lon", "Time", "Temp", "Alt", "Granule", "Day", "SourceFile",
                  "SourceRow", "Segment", "DayNight", "Flags", "DistAlong", "DistCross",
-                 "Spacing", "ScanPosition", "Channel", "ChannelName", "DerivedVars",
-                 "BTPert", "BTVar", "l1_time", "l1_lat", "l1_lon", "ret_temp", "ret_z",
-                 "time", "lat", "lon"}
+                 "Spacing", "TrackLat", "TrackLon", "Channel", "ChannelName",
+                 "DerivedVars", "BTPert", "BTVar", "l1_time", "l1_lat", "l1_lon",
+                 "ret_temp", "ret_z", "time", "lat", "lon", "dx", "dy",
+                 "distance_along", "distance_cross"}
                 | set(_ATTRS) | {"brightness_temperature_perturbation",
-                                 "brightness_temperature_variance", "native_time",
+                                 "brightness_temperature_variance",
                                  "original_files", "original_file_version"})
     additional = check_additional_vars(options, reserved)
     if additional and product == "2d":  # (2-D readers: channel groups only)
         raise TypeError(f"additional_vars is not supported for {name} 2-D: its "
                         "file variables are the channel groups (channels option).")
 
-    for label in ("n_cross", "n_along"):
-        value = options[label]
-        if value is not None and (not float(value).is_integer() or value < 2):
-            raise ValueError(f"{label} must be a whole number of at least 2.")
-    for label in ("dx_cross", "dx_along"):
-        if options[label] is not None and not options[label] > 0:
-            raise ValueError(f"{label} must be a spacing in km greater than 0.")
     if not all(-90 <= float(x) <= 90 for x in options["lat_range"]):
         raise ValueError("lat_range must be within [-90, 90].")
     granules = options["granules"]
@@ -755,21 +543,14 @@ def _prepare(time_range, instrument, options):
             warn_if_no_data(raw, name, info["time_range"], stacklevel=3)
         expanded, scalar = expand_time_range(raw, options["time_handling"])
 
-    height_scale = options["height_scale"]
-    if height_scale is not None:
-        height_scale = np.asarray(height_scale, dtype=float).ravel()
+    height_range = options["height_range"]
     settings = dict(options, instrument=name, product=product, granules=granules,
                     time_range=expanded, scalar_time=scalar,
-                    height_scale=height_scale,
-                    height_range=tuple(float(h) for h in options["height_range"]),
+                    height_range=(None if height_range is None
+                                  else tuple(float(h) for h in height_range)),
                     lat_range=tuple(float(x) for x in options["lat_range"]),
                     lon_range=check_lon_range(options["lon_range"]),
-                    additional_vars=list(additional),
-                    interp_type=options["interp_type"].lower(),
-                    fill_gaps=(fill or info.get("fill_gaps", "none")).lower(),
-                    fill_max_scans=None if most is None else int(most))
-    if settings["original_grid"]:
-        settings["original_z"] = True  # as MATLAB LoadOnly
+                    additional_vars=list(additional))
     reader = info["reader"]
     if isinstance(reader, dict):  # a reader per product
         reader = reader[product]
@@ -787,431 +568,10 @@ def _prepare(time_range, instrument, options):
     return settings, inst_info, info
 
 
-def _regrid(data, flags, settings, info):
-    """Regrid every segment; returns (data, flags, (cross km, along km))."""
-    lat, lon = data["Lat"], data["Lon"]
-    segment = data["Segment"]
-    placeable = _placeable(data, info["scan_width_km"])
-    by_median = settings.get("_cross_axis", "median") != "first_scan"
-    if not by_median:
-        # (MATLAB: the first scan of the first segment that can be placed;
-        # kept for the comparison with MATLAB in the tests)
-        first = np.flatnonzero(segment == segment[placeable][0])
-        cross = swath.swath_distances(lat[:, first], lon[:, first])["cross"]
-    else:
-        # the median over every scan that can be placed, so one scan does not
-        # set the grid for all, and a granule's grid hardly depends on what
-        # else is loaded (Q14)
-        cross_all = _scan_cross_distances(lat, lon)  # [cross x rows]
-        cross = np.nanmedian(cross_all[:, placeable], axis=1)
-    # (dx_cross: whole steps either side of the swath's middle, one point on
-    # it, where the data are best; MATLAB, kept with "first_scan": from the
-    # edge pixel. n_cross: linspace over the range either way)
-    cross_axis = swath.regular_axis(cross, settings["n_cross"] or info["n_cross"],
-                                    settings["dx_cross"], centred=by_median)
-    native_rows = 360 / info["row_seconds"]  # (native rows per granule)
-    extra = [n for n in settings["additional_vars"] + list(data.get("DerivedVars", {}))
-             if np.ndim(data[n]) >= 2 and np.shape(data[n])[:2] == lat.shape]
-    parts, spacing, steps = [], (np.nan, np.nan), []
-    for seg in np.unique(segment):
-        rows = np.flatnonzero(segment == seg)
-        if rows.size < 2 or not placeable[rows[0]]:
-            continue  # a single row, or scans without positions: not regridded
-        # (segments are runs of successive rows: a slice gives views, not
-        # copies, of the swath's arrays; the same values)
-        take = (slice(int(rows[0]), int(rows[-1]) + 1)
-                if rows[-1] - rows[0] + 1 == rows.size else rows)
-        n_gran = len({(d, g) for d, g in zip(data["Day"][rows], data["Granule"][rows],
-                                             strict=True)})
-        per_granule = settings["n_along"] or info["rows_per_granule"]
-        n_along = None if settings["dx_along"] is not None else per_granule * n_gran
-        if n_along is not None and rows.size < 0.95 * native_rows * n_gran:
-            # part of a granule (e.g. scans missing): rows in proportion, so the
-            # spacing is that of whole granules (Q14; was n_gran whole granules'
-            # worth, e.g. 135 rows for 75 scans, 9.9 km instead of 18 km)
-            n_along = max(2, int(round(per_granule * rows.size / native_rows)))
-        xyz = _unit_vectors(lat[:, take], lon[:, take])
-        fields = {"Temp": data["Temp"][:, take], "Time": data["Time"][:, take],
-                  **{n: data[n][:, take] for n in extra},
-                  "_X": xyz[0], "_Y": xyz[1], "_Z": xyz[2]}
-        # this segment's own cross-track distances (used to interpolate and to
-        # mark extrapolation alike)
-        seg_cross = (np.median(cross_all[:, take], axis=1) if by_median else
-                     swath.swath_distances(lat[:, take], lon[:, take])["cross"])
-        # (a segment a little narrower than the common axis keeps its edge
-        # columns: up to half a grid step, and at most one native pixel)
-        edge = 0.0
-        if by_median and cross_axis.size > 1:
-            edge = min(0.5 * abs(cross_axis[1] - cross_axis[0]),
-                       float(np.median(np.abs(np.diff(seg_cross)))))
-        out = swath.regrid(lat[:, take], lon[:, take], fields, n_along=n_along,
-                           dx_along=settings["dx_along"],
-                           method=settings["interp_type"],
-                           extrapolate="linear" if settings["extrapolate"] else None,
-                           cross_axis=cross_axis, flags=flags[:, take],
-                           cross=seg_cross if by_median else None, cross_edge=edge)
-        # states: those of every input point used (swath.regrid), and
-        # no_observation for NaN points outside the input
-        new_flags = out["flags"]
-        _drop_filled_where_nan(new_flags, out["fields"]["Temp"])
-        unexplained = np.isnan(out["fields"]["Temp"]) & ~states.no_value_mask(new_flags)
-        states.set_state(new_flags, unexplained, "no_observation")
-        d_seg = swath.swath_distances(lat[:, take], lon[:, take])
-        if out["cross_edge"].any():  # (edge value used: extrapolated)
-            edge = np.broadcast_to(out["cross_edge"].reshape(
-                (-1,) + (1,) * (new_flags.ndim - 1)), new_flags.shape)
-            states.set_state(new_flags, edge & np.isfinite(out["fields"]["Temp"]),
-                             "extrapolated")
-        if settings["extrapolate"]:
-            # outside this segment's own distances (e.g. cross-track, where the
-            # common cross axis is wider than the segment): extrapolated, where
-            # there is a value
-            cross_out = ((cross_axis < np.nanmin(seg_cross))
-                         | (cross_axis > np.nanmax(seg_cross)))
-            along_out = ((out["along"] < np.nanmin(d_seg["along"]))
-                         | (out["along"] > np.nanmax(d_seg["along"])))
-            outside = cross_out[:, None] | along_out[None, :]
-            outside = np.broadcast_to(
-                outside.reshape(outside.shape + (1,) * (new_flags.ndim - 2)),
-                new_flags.shape)
-            states.set_state(new_flags,
-                             outside & np.isfinite(out["fields"]["Temp"]),
-                             "extrapolated")
-        # per-row information: from the nearest input row along track
-        d_in = d_seg["along"]
-        right = np.clip(np.searchsorted(d_in, out["along"]), 0, rows.size - 1)
-        left = np.clip(right - 1, 0, rows.size - 1)
-        closer_left = np.abs(out["along"] - d_in[left]) <= np.abs(d_in[right]
-                                                                 - out["along"])
-        nearest = rows[np.where(closer_left, left, right)]  # (ties: the earlier)
-        # positions: where the values come from, i.e. the native pixel
-        # positions interpolated with the same weights (Q14); where there is
-        # no value (outside the input), the regular grid's own position
-        new_lat, new_lon = _from_unit_vectors(out["fields"].pop("_X"),
-                                              out["fields"].pop("_Y"),
-                                              out["fields"].pop("_Z"))
-        no_source = ~np.isfinite(new_lat)
-        new_lat[no_source], new_lon[no_source] = out["lat"][no_source], out["lon"][
-            no_source]
-        part = {"Lat": new_lat, "Lon": new_lon,
-                "TrackLat": out["lat"], "TrackLon": out["lon"],
-                "Time": out["fields"]["Time"], "Temp": out["fields"]["Temp"],
-                **{n: out["fields"][n] for n in extra},
-                "Flags": new_flags, "DistAlong": out["along"],
-                "Segment": np.full(out["along"].size, float(seg))}
-        for name in ("Granule", "Day", "SourceFile", "SourceRow"):
-            part[name] = np.asarray(data[name])[nearest]
-        parts.append(part)
-        steps.append(out["spacing"][1])
-        spacing = (out["spacing"][0], spacing[1])
-    new = dict(data)
-    for name in parts[0]:
-        if name in ("Flags",):
-            continue
-        new[name] = (parts[0][name] if len(parts) == 1 else  # (no copy of one)
-                     np.concatenate([p[name] for p in parts],
-                                    axis=1 if parts[0][name].ndim > 1 else 0))
-    new["DistCross"] = cross_axis
-    # along-track spacing: the median over segments (within about 5 % of each
-    # other with the proportional rule above; distance_along has each exactly)
-    finite_steps = [s for s in steps if np.isfinite(s)]
-    if finite_steps:
-        spacing = (spacing[0], float(np.median(finite_steps)))
-    for name in ("NativeLat", "NativeLon", "NativeTime", "ScanPosition"):
-        if name in data:
-            new[name] = data[name]
-    flags = (parts[0]["Flags"] if len(parts) == 1
-             else np.concatenate([p["Flags"] for p in parts], axis=1))
-    return new, flags, spacing
-
-
-def _regrid_footprints(data, flags, settings, info):
-    """
-    Regrid every segment from the footprints' own positions
-    (``swath.regrid_footprints``; CrIS); returns (data, flags, (cross km,
-    along km)), as ``_regrid``. One cross-track axis for all segments: over
-    the median, over the rows that can be placed, of each row's nearest and
-    farthest footprint across track (columns not in ``empty_columns``;
-    ``n_cross`` points or ``dx_cross`` km);
-    grid points outside the footprints but within half a cross-track step of
-    one take its value (``extrapolated``), as ``_regrid``'s edge rule. The
-    columns in ``info["empty_columns"]`` (CrIS fields of regard 1 and 30) are
-    left out of the axis and the triangles by that fixed rule, not by which
-    values the requested channels hold, so the grid, the triangles and each
-    variable's NaNs do not depend on the channels asked for.
-    """
-    lat, lon = data["Lat"], data["Lon"]
-    segment = data["Segment"]
-    placeable = _placeable(data, info["scan_width_km"])
-    column_used = np.ones(lat.shape[0], dtype=bool)
-    column_used[list(info.get("empty_columns", ()))] = False
-    # (each segment measured from its own track)
-    cross_all = np.full(lat.shape, np.nan)
-    for seg in np.unique(segment):
-        rows = np.flatnonzero((segment == seg) & placeable)
-        if rows.size >= 2:
-            _, cross_all[:, rows] = swath.footprint_coordinates(lat[:, rows],
-                                                                lon[:, rows])
-    cross_all = cross_all[column_used][:, placeable]
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)  # (rows without positions)
-        low = float(np.nanmedian(np.nanmin(cross_all, axis=0)))
-        high = float(np.nanmedian(np.nanmax(cross_all, axis=0)))
-    cross_axis = swath.regular_axis(np.array([low, high]),
-                                    settings["n_cross"] or info["n_cross"],
-                                    settings["dx_cross"], centred=True)
-    edge = 0.5 * abs(cross_axis[1] - cross_axis[0]) if cross_axis.size > 1 else 0.0
-    native_rows = 360 / info["row_seconds"]
-    extra = [n for n in settings["additional_vars"] + list(data.get("DerivedVars", {}))
-             if np.ndim(data[n]) >= 2 and np.shape(data[n])[:2] == lat.shape]
-    parts, steps, spacing = [], [], (np.nan, np.nan)
-    for seg in np.unique(segment):
-        rows = np.flatnonzero(segment == seg)
-        if rows.size < 2 or not placeable[rows[0]]:
-            continue  # a single row, or rows without positions: not regridded
-        take = (slice(int(rows[0]), int(rows[-1]) + 1)
-                if rows[-1] - rows[0] + 1 == rows.size else rows)
-        n_gran = len({(d, g) for d, g in zip(data["Day"][rows], data["Granule"][rows],
-                                             strict=True)})
-        per_granule = settings["n_along"] or info["rows_per_granule"]
-        n_along = None if settings["dx_along"] is not None else per_granule * n_gran
-        if n_along is not None and rows.size < 0.95 * native_rows * n_gran:
-            n_along = max(2, int(round(per_granule * rows.size / native_rows)))
-        xyz = _unit_vectors(lat[:, take], lon[:, take])
-        vertices = np.broadcast_to(column_used[:, None], lat[:, take].shape)
-        fields = {"Temp": data["Temp"][:, take], "Time": data["Time"][:, take],
-                  **{n: data[n][:, take] for n in extra},
-                  "_X": xyz[0], "_Y": xyz[1], "_Z": xyz[2]}
-        out = swath.regrid_footprints(lat[:, take], lon[:, take], fields,
-                                      cross_axis, n_along=n_along,
-                                      dx_along=settings["dx_along"],
-                                      method=settings["interp_type"],
-                                      extrapolate=settings["extrapolate"],
-                                      flags=flags[:, take], edge=edge,
-                                      vertices=vertices)
-        new_flags = out["flags"]
-        _drop_filled_where_nan(new_flags, out["fields"]["Temp"])
-        unexplained = np.isnan(out["fields"]["Temp"]) & ~states.no_value_mask(new_flags)
-        states.set_state(new_flags, unexplained, "no_observation")
-        if out["extrapolated"].any():
-            mark = np.broadcast_to(out["extrapolated"].reshape(
-                out["extrapolated"].shape + (1,) * (new_flags.ndim - 2)),
-                new_flags.shape)
-            states.set_state(new_flags, mark & np.isfinite(out["fields"]["Temp"]),
-                             "extrapolated")
-        # per-row information: from the nearest native row along track
-        d_in = out["track"]["along"]
-        right = np.clip(np.searchsorted(d_in, out["along"]), 0, rows.size - 1)
-        left = np.clip(right - 1, 0, rows.size - 1)
-        closer_left = np.abs(out["along"] - d_in[left]) <= np.abs(d_in[right]
-                                                                 - out["along"])
-        nearest = rows[np.where(closer_left, left, right)]
-        # positions: those of the footprints, with the interpolation's weights
-        # (as _regrid, Q14); where there is no value, the grid's own position
-        new_lat, new_lon = _from_unit_vectors(out["fields"].pop("_X"),
-                                              out["fields"].pop("_Y"),
-                                              out["fields"].pop("_Z"))
-        no_source = ~np.isfinite(new_lat)
-        new_lat[no_source], new_lon[no_source] = out["lat"][no_source], out["lon"][
-            no_source]
-        part = {"Lat": new_lat, "Lon": new_lon,
-                "TrackLat": out["lat"], "TrackLon": out["lon"],
-                "Time": out["fields"]["Time"], "Temp": out["fields"]["Temp"],
-                **{n: out["fields"][n] for n in extra},
-                "Flags": new_flags, "DistAlong": out["along"],
-                "Segment": np.full(out["along"].size, float(seg))}
-        for name in ("Granule", "Day", "SourceFile", "SourceRow"):
-            part[name] = np.asarray(data[name])[nearest]
-        parts.append(part)
-        steps.append(out["spacing"][1])
-        spacing = (out["spacing"][0], spacing[1])
-    new = dict(data)
-    for name in parts[0]:
-        if name == "Flags":
-            continue
-        new[name] = (parts[0][name] if len(parts) == 1 else
-                     np.concatenate([p[name] for p in parts],
-                                    axis=1 if parts[0][name].ndim > 1 else 0))
-    new["DistCross"] = cross_axis
-    finite_steps = [s for s in steps if np.isfinite(s)]
-    if finite_steps:
-        spacing = (spacing[0], float(np.median(finite_steps)))
-    for name in ("NativeLat", "NativeLon", "NativeTime", "ScanPosition"):
-        if name in data:
-            new[name] = data[name]
-    flags = (parts[0]["Flags"] if len(parts) == 1
-             else np.concatenate([p["Flags"] for p in parts], axis=1))
-    return new, flags, spacing
-
-
-def _placeable(data, nominal_km):
-    """True for each along-track row whose positions are all valid (finite and
-    in range, as for bad_geolocation), whose width is plausible (within
-    WIDTH_FACTORS of nominal_km) and which has a valid time (a stray pixel
-    time alone does not stop regridding)."""
-    lat, lon = np.asarray(data["Lat"], float), np.asarray(data["Lon"], float)
-    with np.errstate(invalid="ignore"):
-        ok = (np.isfinite(lat) & np.isfinite(lon) & (np.abs(lat) <= 90)
-              & (np.abs(lon) <= 180))
-    has_time = np.any(np.isfinite(np.asarray(data["Time"], float)), axis=0)
-    return np.all(ok, axis=0) & has_time & _plausible_width(lat, lon, nominal_km)
-
-
-def _plausible_width(lat, lon, nominal_km):
-    """True for scans whose width (first to last pixel) is within
-    WIDTH_FACTORS of the instrument's nominal width nominal_km (AIRS
-    2015-01-07 granule 170 has scans 13.6 km wide, with temperatures of 0 K,
-    which collapsed the whole regridded swath; real scans vary by less than
-    3 %). Judged scan by scan, so it does not depend on what else is loaded
-    (until 2026-11-26 it was 20 % of the median of the scans loaded, so a
-    collapsed granule loaded alone passed, and one loaded beside a healthy
-    granule of the same length could fail both: Q14). True where the width is
-    unknown (missing positions: handled elsewhere)."""
-    if lat.shape[0] < 2 or lat.shape[1] == 0:
-        return np.ones(lat.shape[1], dtype=bool)
-    arc, _ = swath.arc_distance(lat[0], lon[0], lat[-1], lon[-1])
-    width = np.deg2rad(np.asarray(arc, dtype=float)) * swath.EARTH_RADIUS_KM
-    low, high = (f * nominal_km for f in WIDTH_FACTORS)
-    with np.errstate(invalid="ignore"):
-        return ~((width < low) | (width > high))
-
-
-def _scan_cross_distances(lat, lon):
-    """[cross x scans] signed cross-track distance (km) of each pixel from the
-    scan's middle pixel, as swath.swath_distances does for one scan."""
-    basis = swath._matlab_round(lat.shape[0] / 2) - 1
-    arc, _ = swath.arc_distance(lat[basis][None, :], lon[basis][None, :], lat, lon)
-    arc = np.asarray(arc, dtype=float).copy()
-    arc[: basis + 1] = -arc[: basis + 1]
-    return np.deg2rad(arc) * swath.EARTH_RADIUS_KM
-
-
-def _unit_vectors(lat, lon):
-    """(x, y, z) of points on the unit sphere."""
-    la, lo = np.deg2rad(lat), np.deg2rad(lon)
-    return np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)
-
-
-def _from_unit_vectors(x, y, z):
-    """(lat, lon) degrees of the directions (x, y, z) (need not be unit)."""
-    with np.errstate(invalid="ignore", divide="ignore"):
-        lat = np.rad2deg(np.arctan2(z, np.hypot(x, y)))
-        lon = np.rad2deg(np.arctan2(y, x))
-    return lat, lon
-
-
 def _granule_label(entry):
     """'<day> granule g' at the start of a files_not_found entry, else entry."""
     match = re.match(r"^(\S+ granule \d+)(?=$| |:)", entry)
     return match.group(1) if match else entry
-
-
-def _regriddable(segment, placeable):
-    """True if some segment of placeable rows has at least two rows."""
-    ids, counts = np.unique(np.asarray(segment)[placeable], return_counts=True)
-    return bool(np.any(counts >= 2))
-
-
-# "no value" states, none of which stays on a filled value: a value now
-# exists, and a "removed as bad" state on it would make states.no_value_mask
-# drop the filled value again; why the gap was there is kept as counts
-_NO_VALUE = states.FLAG_DTYPE(sum(s.bit for s in states.STATES if s.no_value))
-_REMOVED_AS_BAD = states.FLAG_DTYPE(sum(s.bit for s in states.STATES
-                                        if s.group == "removed as bad"))
-
-
-def _fill_along_track(temp, flags, segment, placeable, method, max_scans):
-    """
-    Fill NaN values of temp [cross x along (x level ...)] along track, in
-    place, for each cross-track position and level separately, within each
-    segment of placeable scans (never across a segment break; segments of
-    scans without positions are left alone). Points with ``bad_geolocation``
-    (e.g. a pixel without a valid time in a scan that can be placed) are
-    never filled and keep their states; being NaN, they are no donors either.
-
-    - method "linear": linear in along-track row number between the nearest
-      valid rows either side; "nearest": the value of the nearest valid row, a
-      tie going to the later row (assumed to be MATLAB's fillmissing 'nearest'
-      rule; the MATLAB comparison in tests/test_nadir_matlab.py checks it on
-      real data). At a segment's ends (valid values on one side only), both
-      take the nearest valid value.
-    - max_scans: a run of more than this many successive NaN along-track rows
-      (at one position and level) is left as it is, all of it; None: no limit.
-    - flags (same shape): filled values get "filled" and lose every "no
-      value" state ("missing", and the "removed as bad" ones such as
-      "statistical_outlier"), in place.
-
-    Returns (number of values filled, number of NaN values left (in runs
-    longer than max_scans, or in a position and level with no value in its
-    segment), number of the filled values that had a "removed as bad" state,
-    e.g. screened or out of range; the rest were missing). Points with
-    ``bad_geolocation`` are in none of the counts.
-    """
-    filled_bit = states.FLAG_DTYPE(states.state("filled").bit)
-    geo_bit = states.FLAG_DTYPE(states.state("bad_geolocation").bit)
-    n_filled = n_left = n_bad = 0
-    segment = np.asarray(segment)
-    for seg in np.unique(segment[placeable]):
-        rows = np.flatnonzero(segment == seg)
-        part = slice(int(rows[0]), int(rows[-1]) + 1)  # (segments are runs of rows)
-        block, block_flags = temp[:, part], flags[:, part]
-        n = block.shape[1]
-        scan = np.arange(n)
-        for k in np.ndindex(block.shape[2:]):  # (each level or channel)
-            where = (slice(None), slice(None)) + k
-            v, f = block[where], block_flags[where]  # [cross x scans] views
-            bad = np.isnan(v)
-            if not bad.any():
-                continue
-            good = ~bad
-            fillable = bad & ((f & geo_bit) == 0)  # (bad_geolocation: never filled)
-            before = np.maximum.accumulate(np.where(good, scan, -1), axis=1)
-            after = np.minimum.accumulate(np.where(good, scan, n)[:, ::-1],
-                                          axis=1)[:, ::-1]
-            has_before, has_after = before >= 0, after < n
-            run = after - before - 1  # (length of the NaN run each NaN is in)
-            fill = fillable & (has_before | has_after)
-            # (no value at this position and level in the segment: left)
-            n_left += int(np.count_nonzero(fillable & ~(has_before | has_after)))
-            if max_scans is not None:
-                n_left += int(np.count_nonzero(fill & (run > max_scans)))
-                fill &= run <= max_scans
-            if not fill.any():
-                continue
-            v_before = np.take_along_axis(v, np.clip(before, 0, n - 1), axis=1)
-            v_after = np.take_along_axis(v, np.clip(after, 0, n - 1), axis=1)
-            both = has_before & has_after
-            if method == "linear":
-                with np.errstate(invalid="ignore", divide="ignore"):
-                    w = (scan - before) / (after - before)
-                    inner = v_before + (v_after - v_before) * w
-            else:  # nearest (a tie: the later scan)
-                inner = np.where(scan - before < after - scan, v_before, v_after)
-            new = np.where(both, inner, np.where(has_before, v_before, v_after))
-            v[fill] = new[fill]
-            n_bad += int(np.count_nonzero(f[fill] & _REMOVED_AS_BAD))
-            f[fill] = (f[fill] & ~_NO_VALUE) | filled_bit
-            n_filled += int(np.count_nonzero(fill))
-    return n_filled, n_left, n_bad
-
-
-def _interpolate_with_states(z, values, flags, new_z):
-    """Linear interpolation to new_z; each new level takes the states of the
-    levels used (swath.interpolate_level_flags)."""
-    out = swath.interpolate_levels(z, values, new_z)
-    new_flags = swath.interpolate_level_flags(z, flags, new_z)
-    _drop_filled_where_nan(new_flags, out)
-    unexplained = np.isnan(out) & ~states.no_value_mask(new_flags)
-    states.set_state(new_flags, unexplained, "no_observation")
-    return out, new_flags
-
-
-def _drop_filled_where_nan(flags, values):
-    """Clear "filled" (in place) where values are NaN: after regridding a
-    point takes the OR of its inputs' states, but "filled" sits only on
-    values that exist. The point keeps its inputs' "no value" states (or
-    gets no_observation from the caller where it has none)."""
-    flags[np.isnan(values)] &= ~states.FLAG_DTYPE(states.state("filled").bit)
 
 
 def _with_neighbours(granules, minutes=5.0):
@@ -1254,10 +614,7 @@ def _along_track_names(data):
     n = data["Lat"].shape[1]
     names = []
     for name, value in data.items():
-        skip = ("Flags", "DistCross", "Alt", "Spacing", "Channel", "ChannelName",
-                "DerivedVars")
-        if name in skip or name.startswith(
-                "Native") or name == "ScanPosition":
+        if name in ("Flags", "Alt", "Channel", "ChannelName", "DerivedVars"):
             continue
         shape = np.shape(value)
         if (len(shape) >= 2 and shape[1] == n) or (len(shape) == 1 and shape[0] == n):
@@ -1273,11 +630,6 @@ _ATTRS = {
                                "origin": "measured",
                                "ancillary_variables": "brightness_temperature_flag"},
     "channel_wavenumber": {"units": "cm-1", "long_name": "channel centre wavenumber"},
-    "distance_along": {"units": "km",
-                       "long_name": "along-track distance from the segment start"},
-    "distance_cross": {"units": "km",
-                       "long_name": "cross-track distance from the middle of the "
-                                    "scan (the median over the scans)"},
     "granule": {"long_name": "granule number within its day (1-based)"},
     "granule_day": {"long_name": "day of the granule"},
     "segment": {"long_name": "unbroken stretch of the swath (1-based)"},
@@ -1286,9 +638,6 @@ _ATTRS = {
                                 "(1-based)"},
     "day_retrieval": {"long_name": "1: retrieval's day set-up (solar zenith "
                                    "angle < 96 degrees), 0: night"},
-    "native_latitude": {"units": "degrees_north"},
-    "native_longitude": {"units": "degrees_east"},
-    "scan_position": {"long_name": "cross-track position in the scan (1-based)"},
 }
 
 
@@ -1301,7 +650,6 @@ def _to_dataset(data, settings, call=None):
         flags = flags.copy()  # (data["Flags"] is left as it was)
         states.set_state(flags, np.isfinite(np.asarray(data["Temp"], dtype=float)
                                             .transpose(1, 0, 2)), "derived")
-    regular = settings["grid"] == "regular"
     three_d = settings["product"] == "3d"
     # the main variable: temperature on levels (3-D), or brightness temperature
     # (2-D), with a channel dimension unless there is one channel and no list
@@ -1340,17 +688,7 @@ def _to_dataset(data, settings, call=None):
     derived_outputs = []
     for key, spec in data.get("DerivedVars", {}).items():
         out = spec["output"]
-        value = t(data[key]).astype(np.float32).reshape(flags.shape)
-        if not settings["keep_outliers"]:
-            value[states.no_value_mask(flags)] = np.nan
-        dflag = flags.copy()
-        # (qualified states only where this variable has a value; never
-        # "filled": fill_gaps fills the main variable only)
-        dflag[np.isnan(value)] &= ~states.FLAG_DTYPE(states.state("extrapolated").bit)
-        dflag &= ~states.FLAG_DTYPE(states.state("filled").bit)
-        states.set_state(dflag, np.isfinite(value), "derived")
-        states.set_state(dflag, np.isnan(value) & ~states.no_value_mask(dflag),
-                         "no_observation")
+        value, dflag = derived_variable(t(data[key]), flags, settings["keep_outliers"])
         v[out] = (main_dims, value, {"units": spec["units"],
                                      "long_name": spec["long_name"],
                                      "origin": "derived",
@@ -1363,11 +701,6 @@ def _to_dataset(data, settings, call=None):
     elif "Channel" in data:
         v["channel_wavenumber"] = (("channel",), np.asarray(data["Channel"],
                                                            dtype=np.float64))
-    if regular:
-        v["distance_along"] = (("along_track",), np.asarray(data["DistAlong"],
-                                                            dtype=np.float64))
-        v["distance_cross"] = (("cross_track",), np.asarray(data["DistCross"],
-                                                            dtype=np.float64))
     if settings["file_source"]:
         v["source_file"] = (("along_track",),
                             np.asarray(data["SourceFile"]).astype(np.int32))
@@ -1375,13 +708,6 @@ def _to_dataset(data, settings, call=None):
                            np.asarray(data["SourceRow"]).astype(np.int32))
     if settings["day_night"]:
         v["day_retrieval"] = (ac, t(data["DayNight"]).astype(np.float32))
-    if settings["keep_native_geolocation"]:
-        nat = ("native_along", "native_cross")
-        v["native_latitude"] = (nat, t(data["NativeLat"]).astype(np.float64))
-        v["native_longitude"] = (nat, t(data["NativeLon"]).astype(np.float64))
-        v["native_time"] = (nat, times(t(data["NativeTime"])))
-        v["scan_position"] = (("native_cross",),
-                              np.asarray(data["ScanPosition"]).astype(np.int32))
     for name in settings["additional_vars"]:
         value = np.asarray(data[name])
         if value.ndim >= 2 and value.shape[:2] == np.shape(data["Lat"]):
@@ -1393,9 +719,7 @@ def _to_dataset(data, settings, call=None):
     for name, out in (("Lat", "latitude"), ("Lon", "longitude"), ("Time", "time"),
                       ("Alt", "altitude"), ("Temp", main)):
         if out in ds:
-            ds[out].attrs.update(record_attrs(
-                name, settings["record"],
-                interpolated=three_d and not settings["original_z"]))
+            ds[out].attrs.update(record_attrs(name, settings["record"]))
     if settings["file_source"]:
         ds = ds.assign_coords(
             original_files=("file", np.array(settings["files_read"], dtype=str)),
@@ -1434,22 +758,13 @@ def _to_dataset(data, settings, call=None):
         "data": ("sampled" if sampled else "preprocessed" if preprocessing
                  else "raw"),
         "preprocessing": preprocessing,
-        "heights": (("original" if settings["original_z"] else "interpolated")
-                    if three_d else "none"),
         "time_range": common.pop("time_range"),
         "availability": states.format_availability(availability),
         **common,
         "state_counts": states.counts_text(flags_by_variable),
         "spatial_dims": "along_track cross_track" + (" level" if three_d else ""),
-        "grid_spacing_km": [float(data["Spacing"][1]), float(data["Spacing"][0]),
-                            float(data["Spacing"][2])],
-        "grid": settings["grid"],
-        "geolocation": ("native pixel positions" if not regular else
-                        "the native pixel positions interpolated with the same "
-                        "weights as the values (where there is no value: the "
-                        "regular grid's position)"),
+        "geolocation": "native pixel positions",
         "screen": settings["screen_text"],
-        "gap_fill": settings.get("fill_text", "none"),
     }
     if sampled:
         ds.attrs["sampled_from"] = str(sampled)

@@ -15,7 +15,7 @@ from test_nadir_known import D, seconds, write_granule
 
 from atmosgw.curate.data import FormatError, load_netcdf, to_netcdf, to_profiles
 from atmosgw.curate.data import netcdf as nc
-from atmosgw.curate.grid import grid_limb_sounders
+from atmosgw.curate.grid import grid_limb_sounders, grid_nadir_sounders
 from atmosgw.curate.obs import load_limb_sounders, load_nadir_sounders
 
 
@@ -34,9 +34,9 @@ def _swath(tmp_path):
 
 def _swath_options(tmp_path):
     write_granule(tmp_path, 53, seconds(53))
-    return load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
-                               n_cross=12, n_along=9, file_source=True,
-                               keep_native_geolocation=True, day_night=True)
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
+                                 file_source=True, day_night=True)
+    return grid_nadir_sounders(native, n_cross=12, n_along=9)
 
 
 def _time_height(tmp_path):
@@ -108,7 +108,6 @@ def test_packed_swath(tmp_path):
     stored = _stored_types(path)
     assert stored["temperature"] == np.int16
     assert stored["latitude"] == np.int32 and stored["longitude"] == np.int32
-    assert stored["native_latitude"] == np.int32
     # grid axes, times, flags and indices as they are
     assert stored["altitude"] == np.float64 and stored["distance_along"] == np.float64
     assert stored["time"] == np.int64 and stored["temperature_flag"] == np.uint16
