@@ -211,7 +211,9 @@ uint16.
   4: the level is NaN or ``filled`` in the input; pairs: in either member,
   MATLAB tests the first only); 16 ``no_peak`` (code 5); 32 ``not_analysed``
   (code 6: too few valid levels, or a pair with a profile that was not
-  analysed; values are NaN). More bits will be appended, never moved.
+  analysed; values are NaN). More bits will be appended, never moved: 64
+  ``below_noise_floor`` and 128 ``no_noise_floor`` are added by
+  ``apply_noise_floor`` (``analysis.noise_floor``), not by ``analyse_waves``.
   MATLAB gives one code per point: the first that applies of 4, 6, 2, 1, 3.
 
 Dataset attributes: ``format`` "wave_record" (PRELIMINARY name),
@@ -529,6 +531,7 @@ Change log
 2026/12/04 [Claude] limb: n_waves (NPeaks), taper (PadandTaper), full_spectrum (FullST)
 2026/12/04 [Claude] keeps the gridding attribute; messages name the gridders;
   its own spacing check (moved from detrend)
+2026/12/04 [Claude] pair peak picking moved to _pair_peaks (noise_floor shares it)
 """
 
 import json
@@ -567,7 +570,7 @@ FLAG_BITS = (
     ("input_missing_or_filled", 8),      # [4]
     ("no_peak", 16),                     # [5]
     ("not_analysed", 32),                # [6]
-)
+)  # bits 64 below_noise_floor and 128 no_noise_floor: apply_noise_floor adds them
 _BIT = dict(FLAG_BITS)
 FLAG_DTYPE = np.uint16
 
@@ -1112,15 +1115,7 @@ def _pairs(data, scales, opt, say=_noop):
 
         # 3 combine: cospectrum S_a conj(S_b); 4 select: the largest peak(s)
         cospectrum = spec_a["ST"] * np.conj(spec_b["ST"])  # [scale x level]
-        size = np.abs(cospectrum).astype(np.float64)
-        # MATLAB's findpeaks runs on sqrt(abs()) in single precision, whose
-        # rounding can make neighbouring values equal: use the same numbers
-        search = np.sqrt(np.abs(cospectrum)).astype(np.float64) if (
-            n_waves > 1 and opt["peak_rule"] == "findpeaks") else size.copy()
-        if opt["drop_first_scale"]:
-            search[0] = np.nan  # never chosen
-        # one wave: the first maximum on ties, as MATLAB max
-        index = _choose_peaks(search, n_waves, opt["peak_rule"])  # [wave x level]
+        size, index = _pair_peaks(cospectrum, opt)  # index [wave x level]
         found = index >= 0
         peak = np.where(found, index, 0)
         s_a, s_b = spec_a["ST"][peak, level], spec_b["ST"][peak, level]
@@ -1165,6 +1160,23 @@ def _pairs(data, scales, opt, say=_noop):
     out["time"] = time[:-1] + (time[1:] - time[:-1]) // 2
     out["altitude"] = 0.5 * (data["altitude"][:-1] + data["altitude"][1:])
     return out
+
+
+def _pair_peaks(cospectrum, opt):
+    """The waves of a cospectrum [scale x level] (complex): its size
+    abs(cospectrum) (float64) and the scale indices [n_waves x level] of the
+    waves (-1: none), by the options n_waves, peak_rule and drop_first_scale.
+    Shared with the noise floor, so that it picks the same waves."""
+    n_waves = opt["n_waves"]
+    size = np.abs(cospectrum).astype(np.float64)
+    # MATLAB's findpeaks runs on sqrt(abs()) in single precision, whose
+    # rounding can make neighbouring values equal: use the same numbers
+    search = np.sqrt(np.abs(cospectrum)).astype(np.float64) if (
+        n_waves > 1 and opt["peak_rule"] == "findpeaks") else size.copy()
+    if opt["drop_first_scale"]:
+        search[0] = np.nan  # never chosen
+    # one wave: the first maximum on ties, as MATLAB max
+    return size, _choose_peaks(search, n_waves, opt["peak_rule"])
 
 
 def _midpoint(lat1, lon1, lat2, lon2):

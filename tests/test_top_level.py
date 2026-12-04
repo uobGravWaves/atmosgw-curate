@@ -24,6 +24,8 @@ LONG_PATHS = {
     "load_netcdf": "atmosgw.curate.data",
     "detrend": "atmosgw.curate.analysis",
     "analyse_waves": "atmosgw.curate.analysis",
+    "make_noise_floor": "atmosgw.curate.analysis",
+    "apply_noise_floor": "atmosgw.curate.analysis",
     "wave_parameters": "atmosgw.curate.parameters",
 }
 

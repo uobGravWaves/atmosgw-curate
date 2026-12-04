@@ -1041,6 +1041,48 @@ p["momentum_flux_zonal"], p["momentum_flux_meridional"], p["direction"]
   centre-line bearing, wrong at the swath edges at high latitude (up to 40
   degrees at 81 N; Q24).
 
+## Noise floor of the pair amplitudes (new and preliminary)
+
+`make_noise_floor` gives the amplitude that unrelated profiles reach by
+chance, per height, vertical wavenumber, place and season, after Wright and
+Gille (2013, Sect. 3.2). `apply_noise_floor` looks the waves of a `limb_pairs`
+analysis up in it. Details, and where this departs from the paper (Kelvin, not
+normalised; a second pool of detected peaks), are in the module docstring of
+`analysis.noise_floor`.
+
+```python
+from atmosgw.curate import make_noise_floor, apply_noise_floor, analyse_waves
+
+d = detrend(g, fill_nan="zero", fill_ends=True)          # a month or more of limb profiles
+floor = make_noise_floor(d, n_waves=1)                   # sliding windows: 5 deg x 30 deg x 15 days
+floor.to_netcdf("floor.nc")                              # plain to_netcdf; xarray.load_dataset to read
+w = analyse_waves(d, "limb_pairs", n_waves=1)            # the same wave options
+w = apply_noise_floor(w, floor)                          # noise_percentile, noise_floor, flag bits 64, 128
+w = apply_noise_floor(w, floor, null="peaks", floor_percentile=95)   # the pool of detected peaks
+w = apply_noise_floor(w, floor, mask=99)                 # also NaN the wave quantities below the 99th
+region = make_noise_floor(d, lat_centres=[50.0], lon_centres=[0.0],
+                          day_centres=[1.0], lat_half_width=90, lon_half_width=180,
+                          day_half_width=183)            # one window for everything
+paper = make_noise_floor(d, layout="paper")              # the paper's 10 x 60 degree boxes, by month
+```
+
+- Every analysed profile is paired with `partners` (10) others from its window
+  at least `min_separation_hours` (24) away; the amplitudes of those pairs
+  are the null. A percentile is NaN where fewer than `min_tail` (10) samples
+  lie above it, so the "peaks" pool (detected picks only) has few upper
+  percentiles unless there are many pairs.
+- The table is `noise_amplitude` (null, day, latitude, longitude, altitude,
+  wavenumber, percentile) in the units of the input; a whole window is held in
+  memory as pairs x levels x scales, and the default windows are 36 x 12 x 25,
+  so restrict the region and the levels for a first try.
+- A floor describes only waves made with the same options
+  (`c`, `pad`, `scales`, `taper`, wavelength limits, `n_waves`, `peak_rule`,
+  `drop_first_scale`); other options raise a ValueError.
+- `mask=None` (default) changes no value; `wave_flag` gains 64
+  (`below_noise_floor`) and 128 (`no_noise_floor`: no floor at the point, only
+  flagged, never masked). `keys=["name"]` splits the floor by per-profile
+  categories; pass `records=` to `apply_noise_floor` then.
+
 ## Saving
 
 ```python

@@ -12,7 +12,8 @@ gridders in ``atmosgw.curate.grid`` (``grid_limb_sounders``,
 ``grid_nadir_sounders``, ``grid_time_height``, ``grid_trajectories``); the
 formats, data states, ``to_profiles``, ``to_netcdf`` and ``load_netcdf`` in
 ``atmosgw.curate.data``; ``detrend`` and ``analyse_waves`` in
-``atmosgw.curate.analysis``; ``wave_parameters`` in
+``atmosgw.curate.analysis`` (also ``make_noise_floor`` and
+``apply_noise_floor``); ``wave_parameters`` in
 ``atmosgw.curate.parameters``. Each module's docstring describes its options,
 science and validation. Names are imported on first use, so
 ``import atmosgw.curate`` stays light (no xarray, SciPy or ndst until needed).
@@ -48,6 +49,8 @@ _EXPORTS = {
     "load_netcdf": "atmosgw.curate.data",
     "detrend": "atmosgw.curate.analysis",
     "analyse_waves": "atmosgw.curate.analysis",
+    "make_noise_floor": "atmosgw.curate.analysis",
+    "apply_noise_floor": "atmosgw.curate.analysis",
     "wave_parameters": "atmosgw.curate.parameters",
 }
 

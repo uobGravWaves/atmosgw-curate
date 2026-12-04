@@ -1019,6 +1019,25 @@ Not checked: the clean pair background and the default rotation against any
 independent data; N, density and temperature from a model (the global
 context does not exist yet).
 
+## `analysis.noise_floor` (new and preliminary)
+
+Synthetic data only (`tests/test_noise_floor.py`, about 16 s); no MATLAB
+reference exists and none of the method's numbers come from the paper
+(McDonald 2012 was not read: UNVERIFIED). 400 independent white-noise profiles
+of 61 levels, one window, 25 partners each:
+
+| Check | Result | Tolerance and why |
+|---|---|---|
+| "values" 99th percentile against the analytic one, sqrt(u99 P / 2) with u99 K1(u99) = 0.01 (5.767) and P the mean of abs(S)^2 per level and scale, 1,400 interior cells | empirical / analytic: median 0.9965, 0.946-1.060 | median 1 +- 0.02, every cell 1 +- 0.12: 10,000 pairs from 400 profiles, 1.9 % sampling error of one cell, 3 % from P |
+| cluster-bootstrap error of the 99th percentile (5 replicates) | median 1.5 % | between 0.3 and 10 % |
+| independent noise as adjacent pairs, 1.2 million cospectrum values above the "values" 99th | 1.16 % | 1 +- 0.3 %: thresholds from 400 profiles bias the rate up |
+| the picked waves (maxima over scale) above the "values" 99th | 7.3 % | above 3 % |
+| the picked waves above the "peaks" 99th (19,741 of 24,400 picks have a finite one) | 1.58 % | between 0.5 and 2.5 %, below half the rate above; 2-6 pool samples above each cell's threshold |
+| coherent sinusoid (amplitude 1 against noise 0.1) in both members | `noise_percentile` 100 at its wavenumber (levels 15-45) | exact; noise alone: median 50.4 in the "peaks" pool (30-70) |
+| sampling rules: no self pairs, time separation, `min(partners, available)` distinct partners, disjoint pairs and `paper_pairs`, seed | exact | exact |
+| `apply_noise_floor`: cyclic longitude (179.9, -179.9) and day of year (363.625, 3), caps 0 and 100, 98th percentile, coverage, `mask=None` bit-identical except the new variables and flag bits, `mask=99` only the wave quantities, `wave_parameters` output, keys, option mismatch | as stated | relative 1e-5 (float32 table, float64 weights); percentiles 1e-4 |
+| `limb_pairs` before and after taking `_pair_peaks` out of `_pairs`: 7 option sets (default, legacy, 2-3 waves, both peak rules, taper, full spectrum), every variable, dtype and attribute | bit-identical | exact (scratch comparison with the original `waves.py`, not in the suite) |
+
 ## Changes since the MATLAB comparisons
 
 Every later change meant to leave values alone was checked old against new

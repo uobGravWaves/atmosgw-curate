@@ -5,6 +5,13 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- Added (new and preliminary): `make_noise_floor` and `apply_noise_floor`
+  (`atmosgw.curate.analysis.noise_floor`, also importable from `atmosgw.curate`):
+  percentiles of the covarying amplitude of unrelated profile pairs (Wright and
+  Gille 2013, Sect. 3.2; Kelvin, not normalised; a second pool of detected
+  peaks) by height, vertical wavenumber, place and season, and the percentile
+  of each `limb_pairs` wave in it, with `wave_flag` bits 64 and 128 and an
+  optional mask. `analyse_waves` output is unchanged.
 - Changed (behaviour): `load_nadir_sounders` AIRS and IASI 3-D default to
   20-60 km, the trusted range of their retrievals; `height_range=(0, np.inf)`
   for all levels. The range used is recorded in the `options` attribute, so
