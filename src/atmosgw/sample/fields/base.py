@@ -25,16 +25,18 @@ time_index, block)`` -> ``(value, on_grid)`` of shape (m, h, v), so that a
 gridded field computes its horizontal stencil m * h times and its vertical
 stencil m * v times, not m * h * v times. The default calls ``evaluate`` with
 shapes (m, h, 1) and (m, 1, v). For the slanted blobs of nadir plans it calls
-``evaluate_layers(lon [..., v], lat, pressure [v], time_index, block)``, points
-whose pressure depends only on their last index; the default calls
-``evaluate``.
+``evaluate_layers(lon [..., v], lat, pressure [v], time_index, block, stencil)``,
+points whose pressure depends only on their last index; the default calls
+``evaluate``. ``layer_stencil(lon, lat)`` (default None) is their horizontal
+stencil, computed once and passed to both ``block_request`` and
+``evaluate_layers``.
 
 Optional, for fields read in blocks (``GriddedField``): ``block_request(points,
-time_index, with_values)`` (the model block the stencils of the ``(lon, lat,
-pressure)`` arrays in ``points`` need, with its size in bytes; the default
-returns None), ``limit_cache(nbytes)`` (a context that bounds the block cache)
-and ``centre(lon, lat, pressure, time_index, block)`` -> ``(value, supported)``
-(the value at the measurement centres, and whether their pressure is inside
+time_index, with_values, with_vertical, stencils)`` (the model block the stencils
+of the ``(lon, lat, pressure)`` arrays in ``points`` need, with its size in bytes;
+the default returns None), ``limit_cache(nbytes)`` (a context that bounds the
+block cache) and ``centre(lon, lat, pressure, time_index, block)`` -> ``(value,
+supported)`` (the value at the measurement centres, and whether their pressure is inside
 the field's vertical range; the default compares with ``pressure_range``).
 
 Origin
@@ -57,6 +59,7 @@ Change log
 ----------
 2026/12/02 [Claude] first version
 2026/12/04 [Claude] evaluate_layers (nadir plans)
+2026/12/04 [Claude] layer_stencil: one horizontal stencil for block and values
 """
 
 from contextlib import nullcontext
@@ -82,7 +85,14 @@ class Field:
         return self.evaluate(lon[:, :, None], lat[:, :, None], pressure[:, None, :],
                              time_index)
 
-    def evaluate_layers(self, lon, lat, pressure, time_index=None, block=None):
+    def layer_stencil(self, lon, lat):
+        """The horizontal stencil of the points of ``evaluate_layers``, to be
+        computed once for ``block_request`` and ``evaluate_layers``; None for a
+        field without one."""
+        return None
+
+    def evaluate_layers(self, lon, lat, pressure, time_index=None, block=None,
+                        stencil=None):
         """Values at points whose pressure depends only on their last index:
         ``lon``, ``lat`` (..., nz) and ``pressure`` (nz,)."""
         return self.evaluate(lon, lat, pressure, time_index)
@@ -94,7 +104,7 @@ class Field:
         return value, self.pressure_in_range(pressure)
 
     def block_request(self, points, time_index=None, with_values=True,
-                      with_vertical=True):
+                      with_vertical=True, stencils=None):
         """The model block the stencils of ``points`` need; None for a field
         that is not read in blocks."""
         return None

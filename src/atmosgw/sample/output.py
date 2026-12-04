@@ -28,10 +28,10 @@ as the observations were gridded (``obs_g = grid_limb_sounders(obs)``), for
   ``longitude``, ``latitude``, ``pressure`` (hPa), ``time`` and variable
   ``temperature`` (made into a ``GriddedField``).
 - ``characterisation``: mapping, path or name (see ``characterisation``).
-- ``method``: "direct", "factored" (gridded model, limb geometry), "table"
-  (builds a weight table and applies it once) or "auto" (the default:
-  factored where it is valid, else direct). The result is the same to
-  rounding; ``options``
+- ``method``: "direct", "factored" (gridded model, limb geometry), "column"
+  (nadir plans), "table" (builds a weight table and applies it once) or "auto"
+  (the default: column for nadir plans, else factored where it is valid, else
+  direct). The result is the same to rounding; ``options``
   records ``method`` (asked for) and ``method_used``. ``fine_grid`` (None or "auto",
   the default: chosen within ``fine_grid_tolerance`` by
   ``auto_fine_grid.choose_fine_grid``,
@@ -79,7 +79,8 @@ and the source indices (``source_profile``, ``source_file``, untouched,
 observation, s) and ``horizontal_viewing_angle`` (degree, as used);
 datetime64[us] ``model_time`` (NaT where the field has no times).
 
-Native swaths (``load_nadir_sounders``; AIRS 3-D and 2-D, direct method only):
+Native swaths (``load_nadir_sounders``; AIRS 3-D and 2-D, column and direct
+methods):
 the output is a native swath on the observations' dimensions, keeping
 ``latitude``, ``longitude``, ``time``, ``altitude`` (3-D), ``granule``,
 ``granule_day``, ``segment``, the channel names and the other ``SWATH_KEEP``
@@ -167,6 +168,7 @@ Change log
 2026/12/04 [Claude] kept observation flags carry only "no value" states (not qualifiers)
 2026/12/04 [Claude] ... and derived (estimated pressures stay flagged)
 2026/12/04 [Claude] native swaths (AIRS 3-D and 2-D) in, native swaths out
+2026/12/04 [Claude] method "column" (nadir plans; "auto" chooses it for them)
 """
 
 import json
@@ -182,7 +184,12 @@ from atmosgw.sample import matlab
 from atmosgw.sample.auto_fine_grid import DEFAULT_TOLERANCE, resolve_fine_grid, summary
 from atmosgw.sample.budget import DEFAULT_MEMORY_BUDGET
 from atmosgw.sample.characterisation import read_characterisation
-from atmosgw.sample.engine import require_method, sample_direct, sample_factored
+from atmosgw.sample.engine import (
+    require_method,
+    sample_column,
+    sample_direct,
+    sample_factored,
+)
 from atmosgw.sample.fields.base import Field
 from atmosgw.sample.fields.gridded import GriddedField
 from atmosgw.sample.plan import (
@@ -201,7 +208,7 @@ from atmosgw.sample.weights import apply_weights, build_weights
 _OBSERVATION_ATTRS = ("source", "files_read", "files_not_found", "multiple_matches",
                       "atmosgw_curate_version", "source_versions",
                       "files_without_data")
-METHODS = ("direct", "factored", "table", "auto")
+METHODS = ("direct", "factored", "column", "table", "auto")
 MODES = ("default", "matlab")
 # variables of obs that stay true of the sampled data (the lists are in plan.py)
 _KEEP = {"profile": OBSERVATION_KEEP, "swath": SWATH_KEEP}
@@ -272,7 +279,9 @@ def sample_model(obs, model, characterisation, *, method="auto",
         fine_grid, extent_sigma, fine_grid_choice = resolve_fine_grid(
             plan, field, fine_grid, extent_sigma, time, fine_grid_tolerance,
             memory_budget, batch_points)
-        if method == "auto":
+        if method == "auto" and along_line_of_sight(plan):
+            method_used = "column"
+        elif method == "auto":
             method_used = "factored" if _factored_possible(plan, field) else "direct"
         require_method(plan, method_used)
         kwargs = {"fine_grid": fine_grid, "extent_sigma": extent_sigma, "time": time,
@@ -281,6 +290,8 @@ def sample_model(obs, model, characterisation, *, method="auto",
             sampled = sample_direct(plan, field, **kwargs)
         elif method_used == "factored":
             sampled = sample_factored(plan, field, **kwargs)
+        elif method_used == "column":
+            sampled = sample_column(plan, field, **kwargs)
         else:
             sampled = apply_weights(build_weights(plan, field, **kwargs), field)
     if mode == "matlab":

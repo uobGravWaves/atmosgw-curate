@@ -4,6 +4,14 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+- [Claude] Added: the slant-column method for AIRS (`method="column"`, `sample_column`, the
+  default for nadir plans). Each footprint's slanted horizontal average is
+  computed once per altitude and shared by its levels or channels. It equals
+  the direct method to rounding (5e-12 K on ERA5). ERA5 granule: 2.7 min (3-D)
+  and 1.8 min (2-D), down from 21 and 9 min (`docs/validation.md`).
+- [Claude] Changed: the nadir nodes' horizontal stencil is computed once for the
+  block request and the values (`layer_stencil`); results bit-identical, 25-30 %
+  faster.
 - [Claude] Added: AIRS 3-D (retrieved temperature) and 2-D (channel groups 4mu,
   15mu_low, 15mu_high), stage 1. `sample_model` takes native swaths from
   `load_nadir_sounders` and returns native swaths that

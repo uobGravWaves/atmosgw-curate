@@ -1,13 +1,13 @@
 """
-The direct and factored methods: sum the model over the nodes of every blob.
+The direct, factored and slant-column methods: sum the model over the nodes of
+every blob.
 
 Inputs and outputs
 ------------------
 ``sample_direct(plan, field, *, fine_grid=None, extent_sigma=None,
 time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET, batch_points=None,
-fine_grid_tolerance=(0.01, 0.1))`` and
-``sample_factored`` (same arguments) return a dict of NumPy arrays on (profile,
-level):
+fine_grid_tolerance=(0.01, 0.1))``, ``sample_factored`` and ``sample_column``
+(same arguments) return a dict of NumPy arrays on (profile, level):
 
 =============================  ==============================================
 ``temperature``                float64; the weighted mean over the blob, NaN
@@ -39,8 +39,9 @@ for the direct method; a ``GriddedField`` for the factored method (TypeError
 otherwise). A limb plan ("across_line_of_sight") needs
 ``vertical_viewing_angle`` == 90 at every sampled measurement in every method
 (NotImplementedError otherwise). A nadir plan ("along_line_of_sight", see
-``nadir``) is sampled by the direct method only (``require_method``: the other
-methods raise NotImplementedError until AIRS stage 2); its counts are the
+``nadir``) is sampled by the column or the direct method only, and the column
+method samples nadir plans only (``require_method``: NotImplementedError
+otherwise); its counts are the
 characterisation's, with no automatic choice yet. ``fine_grid``: (along, across,
 vertical) odd node counts, used as given; None or "auto" (default): chosen for
 this plan and field by ``auto_fine_grid.choose_fine_grid`` so that the estimated
@@ -108,7 +109,23 @@ above, at altitude z moved ``nadir.slant_offset(z, beta)`` along -x. Every node
 is interpolated separately (the horizontal position changes with height), and
 the weighted mean, fractions, centre rule and time handling are those of the
 direct method. Measurements are grouped by horizontal widths and vertical
-nodes used. A kernel with no node in the grid is not sampled.
+nodes used. A kernel with no node in the grid is not sampled. The horizontal
+stencil of the nodes is computed once, for the block request and the values
+(``fields.base.layer_stencil``).
+
+Slant-column method (nadir plans). The measurements of one footprint (its levels
+or channels: same position, viewing angles, horizontal widths and model time
+step) have the same horizontal nodes at every altitude of the shared grid. Their
+column is computed once, over the nodes from the lowest first node to the
+highest last node of its measurements: at each altitude z_k, the sums over the
+nx ny horizontal nodes h of w_h T_hk (nodes with a value), of w_h (nodes with a
+value) and of w_h (nodes on the grid). Each measurement is then the 1-D sum of
+those three with its own vertical weights (0 outside its own nodes): the same
+discrete sums as the direct method in another order, so the same result to
+rounding, missing data (IncludeNaNs), fractions, centre rule and time handling
+included. No measurement needs the direct method (unlike the factored method):
+the column keeps the weights of the nodes with a value at each altitude. Batches
+are runs of whole columns.
 
 Factored method. On a grid with fixed pressure levels the horizontal nodes are
 the same at every height and trilinear interpolation is a product of a
@@ -145,7 +162,7 @@ Validation
 ``tests/test_engine_analytic.py`` (exact plane-wave responses),
 ``tests/test_gridded.py``, ``tests/test_methods.py`` (factored against direct),
 ``tests/test_lazy.py`` (memory budget), ``tests/test_hybrid.py``,
-``tests/test_time_linear.py``.
+``tests/test_time_linear.py``, ``tests/test_nadir.py`` (column against direct).
 
 Status
 ------
@@ -167,6 +184,8 @@ Change log
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
 2026/12/04 [Claude] nadir plans: slanted blobs on a shared vertical grid (direct only)
+2026/12/04 [Claude] nadir nodes' horizontal stencil computed once (was twice)
+2026/12/04 [Claude] sample_column: the slant-column method for nadir plans
 """
 
 import numpy as np
@@ -185,6 +204,7 @@ from atmosgw.sample.budget import (
     DEFAULT_MEMORY_BUDGET,
     P_BYTES,
     Shares,
+    column_bytes,
     direct_bytes,
     factored_bytes,
     slant_bytes,
@@ -198,6 +218,7 @@ _FLAT_NAMES = ("latitude", "longitude", "pressure", "horizontal_viewing_angle",
 _STEP_NAMES = ("temperature", "temperature_simple", "on_grid_fraction",
                "valid_weight_fraction")
 TIMES = ("nearest", "linear")
+NADIR_METHODS = ("column", "direct")
 
 
 class _TooBigError(Exception):
@@ -221,6 +242,14 @@ def sample_factored(plan, field, *, fine_grid=None, extent_sigma=None,
                     batch_points=None, fine_grid_tolerance=DEFAULT_TOLERANCE):
     """The factored method (see the module docstring)."""
     return _run(plan, field, "factored", fine_grid, extent_sigma, time, memory_budget,
+                batch_points, fine_grid_tolerance)
+
+
+def sample_column(plan, field, *, fine_grid=None, extent_sigma=None,
+                  time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET,
+                  batch_points=None, fine_grid_tolerance=DEFAULT_TOLERANCE):
+    """The slant-column method, for nadir plans (see the module docstring)."""
+    return _run(plan, field, "column", fine_grid, extent_sigma, time, memory_budget,
                 batch_points, fine_grid_tolerance)
 
 
@@ -278,13 +307,19 @@ def prepare_plan(plan):
 
 
 def require_method(plan, method):
-    """NotImplementedError for a nadir plan and any method but the direct one
-    (factored, table and MATLAB modes for nadir sounders: AIRS stage 2)."""
-    if along_line_of_sight(plan) and method != "direct":
+    """NotImplementedError for a method that does not sample the plan: a nadir
+    plan takes the column and direct methods only (not yet the factored, table
+    and MATLAB modes), the column method nadir plans only."""
+    nadir_plan = along_line_of_sight(plan)
+    if nadir_plan and method not in NADIR_METHODS:
         raise NotImplementedError(
             f"the {method} method does not sample nadir sounders yet (slanted "
-            "blobs, vertical_kernel 'along_line_of_sight'): use method='direct' "
-            "(the others come with AIRS stage 2).")
+            "blobs, vertical_kernel 'along_line_of_sight'): use method='column' "
+            "or 'direct'.")
+    if not nadir_plan and method == "column":
+        raise NotImplementedError(
+            "the column method samples nadir sounders only (vertical_kernel "
+            "'along_line_of_sight'): use method='factored' or 'direct'.")
 
 
 def require_vertical_view(flat, index):
@@ -393,10 +428,10 @@ def sample_steps(flat, index, step, field, method, fine_grid, extent_sigma,
     """Sample the measurements ``index`` at the model time step ``step`` (an
     int array aligned with ``index``; -1: not sampled). Returns the four
     ``_STEP_NAMES`` arrays, full length, NaN where not sampled. ``slant``: a
-    nadir plan's ``nadir.slant_setup`` (direct method only)."""
+    nadir plan's ``nadir.slant_setup`` (direct and column methods)."""
     if slant is not None:
-        return _slanted_steps(flat, index, step, field, fine_grid, extent_sigma,
-                              memory_budget, batch_points, slant)
+        return _slanted_steps(flat, index, step, field, method, fine_grid,
+                              extent_sigma, memory_budget, batch_points, slant)
     require_vertical_view(flat, index)
     fine_grid = tuple(int(n) for n in fine_grid)
     shares = Shares(memory_budget)
@@ -489,10 +524,11 @@ def _check_work(estimate, shares):
         raise _TooBigError("the working arrays of the batch", estimate, shares.work)
 
 
-def _get_block(field, points, time_index, shares):
+def _get_block(field, points, time_index, shares, stencils=None):
     """The model block the stencils of ``points`` touch (None for a field read
-    without blocks); ``_TooBig`` if it exceeds its share."""
-    request = field.block_request(points, time_index)
+    without blocks); ``_TooBig`` if it exceeds its share. ``stencils``: as
+    ``block_request``."""
+    request = field.block_request(points, time_index, stencils=stencils)
     if request is None:
         return None
     return _read(field, request, shares)
@@ -718,9 +754,11 @@ def _direct_with_block(field, template, lat0, lon0, p0, az, time_index, block,
 # supporting functions: nadir plans (slanted blobs)
 
 
-def _slanted_steps(flat, index, step, field, fine_grid, extent_sigma, memory_budget,
-                   batch_points, slant):
-    """``sample_steps`` for a nadir plan (see the module docstring)."""
+def _slanted_steps(flat, index, step, field, method, fine_grid, extent_sigma,
+                   memory_budget, batch_points, slant):
+    """``sample_steps`` for a nadir plan, by the direct or the slant-column
+    method (see the module docstring). Batches are runs of measurements
+    (direct) or of whole columns (column method)."""
     nx, ny, _ = (int(n) for n in fine_grid)
     shares = Shares(memory_budget)
     out = {name: np.full(flat["valid"].size, np.nan) for name in _STEP_NAMES}
@@ -729,13 +767,21 @@ def _slanted_steps(flat, index, step, field, fine_grid, extent_sigma, memory_bud
         "vertical_viewing_angle", "sigma_x", "sigma_y", "sigma_z"))
     z_centre = np.asarray(pressure_to_height(p0), dtype=np.float64)
     k0, k1 = nadir.supports(slant, index, z_centre, sz, extent_sigma)
-    keys, group = np.unique(np.column_stack([np.round(sx, 9), np.round(sy, 9), k0, k1]),
+    footprint, c0, c1 = None, k0, k1  # the nodes each batch evaluates
+    if method == "column":
+        footprint, c0, c1 = _columns(step, lat0, lon0, az, beta, sx, sy, k0, k1,
+                                     slant.altitude.size)
+    keys, group = np.unique(np.column_stack([np.round(sx, 9), np.round(sy, 9), c0, c1]),
                             axis=0, return_inverse=True)
     group = group.reshape(-1)
     nh = nx * ny
-    widest = max(1, int((k1 - k0).max(initial=1)))
+    widest = max(1, int((c1 - c0).max(initial=1)))
+    if footprint is None:
+        unit_bytes = slant_bytes(1, nh, widest)
+    else:
+        unit_bytes = column_bytes(1, nh, widest, np.bincount(footprint).max())
     if batch_points is None:
-        chunk = max(1, shares.work // slant_bytes(1, nh, widest))
+        chunk = max(1, shares.work // unit_bytes)
     else:
         chunk = max(1, int(batch_points) // (nh * widest))
     with field.limit_cache(shares.cache, shares.block):
@@ -743,28 +789,107 @@ def _slanted_steps(flat, index, step, field, fine_grid, extent_sigma, memory_bud
             time_index = None if field.times is None else int(t)
             in_step = step == t
             for g in np.unique(group[in_step]):
-                g_sx, g_sy, g_k0, g_k1 = keys[g]
-                g_k0, g_k1 = int(g_k0), int(g_k1)
-                if g_k1 <= g_k0:  # no node of the kernel in the grid
+                g_sx, g_sy, g_c0, g_c1 = keys[g]
+                g_c0, g_c1 = int(g_c0), int(g_c1)
+                if g_c1 <= g_c0:  # no node of the kernel in the grid
                     continue
                 members = np.flatnonzero(in_step & (group == g))
+                units = members if footprint is None else np.unique(footprint[members])
                 x, wx = gaussian_axis(g_sx, nx, extent_sigma)
                 y, wy = gaussian_axis(g_sy, ny, extent_sigma)
                 horizontal = (x, (wx[:, None] * wy[None, :]).reshape(-1), y)
-                z = slant.altitude[g_k0:g_k1]
+                z = slant.altitude[g_c0:g_c1]
 
-                def process(sel, horizontal=horizontal, z=z, k=(g_k0, g_k1),
-                            time_index=time_index):
-                    wz = nadir.vertical_weights(slant, index[sel], z_centre[sel],
-                                                sz[sel], extent_sigma, *k)
-                    results = _slanted_chunk(field, horizontal, z, wz, lat0[sel],
-                                             lon0[sel], p0[sel], az[sel], beta[sel],
-                                             slant.flat, time_index, shares)
+                def process(part, members=members, horizontal=horizontal, z=z,
+                            c=(g_c0, g_c1), time_index=time_index):
+                    if footprint is None:
+                        sel = part
+                        wz = nadir.vertical_weights(slant, index[sel], z_centre[sel],
+                                                    sz[sel], extent_sigma, *c)
+                        results = _slanted_chunk(field, horizontal, z, wz, lat0[sel],
+                                                 lon0[sel], p0[sel], az[sel],
+                                                 beta[sel], slant.flat, time_index,
+                                                 shares)
+                    else:
+                        sel = members[np.isin(footprint[members], part)]
+                        _, first, row = np.unique(footprint[sel], return_index=True,
+                                                  return_inverse=True)
+                        f = sel[first]
+                        wz = _column_weights(slant, index, sel, z_centre, sz,
+                                             extent_sigma, k0, k1, *c)
+                        results = _column_chunk(
+                            field, horizontal, z, wz, row.reshape(-1),
+                            (lat0[f], lon0[f], az[f], beta[f]),
+                            (lon0[sel], lat0[sel], p0[sel]), slant.flat, time_index,
+                            shares)
                     for name, values in zip(_STEP_NAMES, results):
                         out[name][index[sel]] = values
 
-                chunk = _run_chunks(members, chunk, process, shares)
+                chunk = _run_chunks(units, chunk, process, shares)
     return out
+
+
+def _columns(step, lat0, lon0, az, beta, sx, sy, k0, k1, n_nodes):
+    """The slant columns: the measurements of one footprint and time step (same
+    position, viewing angles and horizontal widths, so the same horizontal nodes
+    at every altitude) share one. Returns ``(footprint, c0, c1)``: each
+    measurement's column (int) and the column's nodes ``altitude[c0:c1]``, from
+    the lowest first node to the highest last node of its measurements (a
+    measurement without nodes keeps its own empty range and is not sampled)."""
+    _, footprint = np.unique(np.column_stack([step, lat0, lon0, az, beta, sx, sy]),
+                             axis=0, return_inverse=True)
+    footprint = footprint.reshape(-1)
+    used = k1 > k0
+    lowest = np.full(footprint.max(initial=-1) + 1, n_nodes, dtype=np.int64)
+    highest = np.zeros(lowest.size, dtype=np.int64)
+    np.minimum.at(lowest, footprint[used], k0[used])
+    np.maximum.at(highest, footprint[used], k1[used])
+    return (footprint, np.where(used, lowest[footprint], k0),
+            np.where(used, highest[footprint], k1))
+
+
+def _column_weights(slant, index, sel, z_centre, sz, extent_sigma, k0, k1, c0, c1):
+    """Vertical weights (m, c1 - c0) of the measurements ``sel`` on the column
+    nodes ``altitude[c0:c1]``: each its own, ``nadir.vertical_weights`` on its
+    nodes k0:k1 as in the direct method, and 0 at the column's other nodes."""
+    wz = np.zeros((sel.size, c1 - c0))
+    ranges, which = np.unique(np.column_stack([k0[sel], k1[sel]]), axis=0,
+                              return_inverse=True)
+    which = which.reshape(-1)
+    for r, (a, b) in enumerate(ranges):
+        rows = np.flatnonzero(which == r)
+        s = sel[rows]
+        wz[rows, a - c0:b - c0] = nadir.vertical_weights(slant, index[s], z_centre[s],
+                                                         sz[s], extent_sigma, a, b)
+    return wz
+
+
+def _column_chunk(field, horizontal, z, wz, row, footprints, centres, flat_shear,
+                  time_index, shares):
+    """The slant-column method for a batch of F footprints that share horizontal
+    widths and column nodes ``z`` (km): ``footprints`` = (lat, lon, alpha, beta),
+    each (F,); for the m measurements, their vertical weights ``wz`` (m, nz) on
+    the column nodes, the row of their footprint ``row`` (m,) and ``centres`` =
+    (lon, lat, pressure), each (m,). Returns as ``_slanted_chunk``."""
+    wh = horizontal[1]
+    lon0, lat0, p0 = centres
+    _check_work(column_bytes(footprints[0].size, wh.size, z.size, row.size), shares)
+    value, on_grid, block = _slanted_nodes(field, horizontal, z, *footprints,
+                                           flat_shear, centres, time_index, shares)
+    has_value = ~np.isnan(value)
+    # the columns: sums over the horizontal nodes at each altitude, (F, nz)
+    column_sum = np.einsum("fhz,h->fz", np.where(has_value, value, 0.0), wh)
+    column_valid = np.einsum("fhz,h->fz", has_value, wh)
+    column_on = np.einsum("fhz,h->fz", on_grid, wh)
+    del value, has_value, on_grid
+    numerator = np.einsum("mz,mz->m", wz, column_sum[row])
+    valid_fraction = np.einsum("mz,mz->m", wz, column_valid[row])
+    on_fraction = np.einsum("mz,mz->m", wz, column_on[row])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        temperature = np.where(valid_fraction > 0, numerator / valid_fraction,
+                               np.nan)
+    return _centre_rule(field, lon0, lat0, p0, time_index, block, temperature,
+                        on_fraction, valid_fraction)
 
 
 def _slanted_chunk(field, horizontal, z, wz, lat0, lon0, p0, az, beta, flat_shear,
@@ -772,9 +897,33 @@ def _slanted_chunk(field, horizontal, z, wz, lat0, lon0, p0, az, beta, flat_shea
     """One chunk of a nadir plan's measurements that share horizontal widths
     and vertical nodes ``z`` (km), with vertical weights ``wz`` (m, nz):
     temperature, point value, on-grid and valid weight fractions (all (m,))."""
+    wh = horizontal[1]
+    _check_work(slant_bytes(lat0.size, wh.size, z.size), shares)
+    value, on_grid, block = _slanted_nodes(field, horizontal, z, lat0, lon0, az, beta,
+                                           flat_shear, (lon0, lat0, p0), time_index,
+                                           shares)
+    has_value = ~np.isnan(value)
+    numerator = np.einsum("mhz,h,mz->m", np.where(has_value, value, 0.0), wh, wz)
+    valid_fraction = np.einsum("mhz,h,mz->m", has_value, wh, wz)
+    on_fraction = np.einsum("mhz,h,mz->m", on_grid, wh, wz)
+    del value, has_value, on_grid
+    with np.errstate(invalid="ignore", divide="ignore"):
+        temperature = np.where(valid_fraction > 0, numerator / valid_fraction,
+                               np.nan)
+    return _centre_rule(field, lon0, lat0, p0, time_index, block, temperature,
+                        on_fraction, valid_fraction)
+
+
+def _slanted_nodes(field, horizontal, z, lat0, lon0, az, beta, flat_shear, centres,
+                   time_index, shares):
+    """The field at the slanted nodes of m footprints: horizontal nodes
+    ``horizontal`` = (x, wh, y), at each altitude ``z`` (km) moved along the line
+    of sight. Returns ``(value, on_grid, block)``, (m, nh, nz) arrays and the
+    model block read, which also covers ``centres`` (lon, lat, pressure). The
+    horizontal stencil of the nodes is computed once, for the block and the
+    values."""
     x, wh, y = horizontal
     m, nz = lat0.size, z.size
-    _check_work(slant_bytes(m, wh.size, nz), shares)
     shift = nadir.slant_offset(z[None, :], beta[:, None], flat=flat_shear)  # (m, nz)
     lat, lon = place_nodes(lat0[:, None, None, None], lon0[:, None, None, None],
                            az[:, None, None, None],
@@ -782,21 +931,12 @@ def _slanted_chunk(field, horizontal, z, wz, lat0, lon0, p0, az, beta, flat_shea
                            y[None, None, :, None])
     del shift
     pressure = np.asarray(height_to_pressure(z), dtype=np.float64)
-    block = _get_block(field, [(lon, lat, pressure), (lon0, lat0, p0)], time_index,
-                       shares)
-    value, on_grid = field.evaluate_layers(lon, lat, pressure, time_index, block)
-    del lat, lon
-    value = value.reshape(m, wh.size, nz)
-    has_value = ~np.isnan(value)
-    numerator = np.einsum("mhz,h,mz->m", np.where(has_value, value, 0.0), wh, wz)
-    valid_fraction = np.einsum("mhz,h,mz->m", has_value, wh, wz)
-    on_fraction = np.einsum("mhz,h,mz->m", on_grid.reshape(m, wh.size, nz), wh, wz)
-    del value, has_value, on_grid
-    with np.errstate(invalid="ignore", divide="ignore"):
-        temperature = np.where(valid_fraction > 0, numerator / valid_fraction,
-                               np.nan)
-    return _centre_rule(field, lon0, lat0, p0, time_index, block, temperature,
-                        on_fraction, valid_fraction)
+    stencil = field.layer_stencil(lon, lat)
+    block = _get_block(field, [(lon, lat, pressure), centres], time_index, shares,
+                       stencils=[stencil, None])
+    value, on_grid = field.evaluate_layers(lon, lat, pressure, time_index, block,
+                                           stencil=stencil)
+    return value.reshape(m, wh.size, nz), on_grid.reshape(m, wh.size, nz), block
 
 
 # supporting functions: stencils and sums, shared with weights.py

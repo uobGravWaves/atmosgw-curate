@@ -7,10 +7,12 @@ numbers have one decimal); the format-4 blend against an independent
 transcription to 1e-12 relative (rounding of a few sums); analytic waves to
 1e-3 K on a 3 K wave (the Gaussian is cut at 4 sigma, a response change of up
 to 6e-5 relative per axis, and evaluated at 21 x 21 nodes and a 0.25 km grid,
-whose discretisation error is below 1e-6 relative); method checks to 1e-12.
+whose discretisation error is below 1e-6 relative); method checks to 1e-12;
+the slant-column method against the direct one to 1e-10 K (summation order).
 """
 
 import datetime
+import json
 import pathlib
 import tracemalloc
 
@@ -24,16 +26,19 @@ from atmosgw.curate.geodesy import azimuth
 from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.readers import read_mat
 from builders import make_obs, make_swath
-from test_hybrid import LAT, LON, hybrid_field, stored_field
+from test_hybrid import LAT, LON, PS, A, B, column_pressure, hybrid_field, stored_field
+from test_methods import characterisation
 
 from atmosgw.sample import (
     GriddedField,
+    HybridLevels,
     PlaneWave,
     build_weights,
     choose_fine_grid,
     load_plan,
     make_plan,
     read_characterisation,
+    sample_column,
     sample_direct,
     sample_factored,
     sample_model,
@@ -41,7 +46,7 @@ from atmosgw.sample import (
     synthetic_field,
 )
 from atmosgw.sample import engine as eng
-from atmosgw.sample.budget import Shares, slant_bytes
+from atmosgw.sample.budget import Shares, column_bytes, slant_bytes
 from atmosgw.sample.characterisation import table_path
 from atmosgw.sample.nadir import (
     blend_coefficients,
@@ -266,6 +271,7 @@ def test_native_swath_through_grid_nadir_sounders_like_the_observations(product)
                          height_to_pressure(np.arange(0.0, 101.0, 2.0)),
                          np.full((51, 361, 720), 250.0))
     sampled = sample_model(obs, field, f"airs-{product}", method="auto")
+    assert json.loads(sampled.attrs["options"])["method_used"] == "column"
     validate(sampled, "swath")
     assert sampled.attrs["characterisation"] == read_characterisation(
         f"airs-{product}")["id"]
@@ -282,6 +288,70 @@ def test_native_swath_through_grid_nadir_sounders_like_the_observations(product)
     for name in ("latitude", "longitude", "time"):
         assert np.array_equal(model_g[name].values, obs_g[name].values,
                               equal_nan=True), name
+
+
+# the slant-column method
+
+
+def _smooth(lon, lat, logp, shift):
+    return (250.0 + 10.0 * np.sin(np.deg2rad(4 * lon + shift))
+            * np.cos(np.deg2rad(3 * lat)) + 8.0 * np.sin(1.3 * logp + shift))
+
+
+def _two_step_field(kind):
+    """Two time steps (09 and 11 UTC on the swaths' day) of a smooth field with a
+    NaN patch inside the swath: "hybrid", regional (test_hybrid's levels,
+    0.05 hPa to about 60 hPa, so the kernels run off both ends), or "fixed",
+    global, 1 degree, its top at 70 km (the 57-66 km levels' kernels reach it)."""
+    times = np.array(["2020-01-20T09:00", "2020-01-20T11:00"], dtype="datetime64[us]")
+    if kind == "hybrid":
+        ps = np.stack([PS, PS[::-1]])
+        lon, lat = np.meshgrid(LON, LAT)
+        values = np.stack([_smooth(lon[None], lat[None], np.log(column_pressure(p)),
+                                   40.0 * t) for t, p in enumerate(ps)])
+        values[:, 6, 9:12, 9:11] = np.nan  # ~37 km
+        return GriddedField(LON, LAT, None, values, times,
+                            vertical=HybridLevels(A, B, ps)), (55.0, -5.0)
+    lon, lat = np.arange(0.0, 360.0, 1.0), np.arange(-90.0, 90.1, 1.0)
+    p = height_to_pressure(np.arange(0.0, 70.1, 2.0))
+    lon2, lat2 = np.meshgrid(lon, lat)
+    values = np.stack([_smooth(lon2[None], lat2[None], np.log(p)[:, None, None],
+                               40.0 * t) for t in range(2)])
+    values[:, 20, 98:101, 18:22] = np.nan  # 40 km
+    return GriddedField(lon, lat, p, values, times), (10.0, 20.0)
+
+
+@pytest.mark.parametrize("time", ["nearest", "linear"])
+@pytest.mark.parametrize("kind", ["hybrid", "fixed"])
+@pytest.mark.parametrize("product", ["3d", "2d"])
+def test_slant_column_equals_the_direct_method(product, kind, time):
+    """The column method is the direct method's sum in another order: every
+    output to rounding (temperature 1e-10 K, observed 3.3e-12 K: sums of up to
+    9 x 9 x 201 terms near 250 K, each rounded at 3e-14 K; fractions 1e-13,
+    observed 7e-15), the same NaN patterns, and the point value and times
+    identical. 3-D levels 15-66 km (kernels past both ends of the hybrid field
+    and the top of the fixed one), NaN patches in the swath, batches of two
+    columns."""
+    field, start = _two_step_field(kind)
+    obs = make_swath(n_rows=3, product=product, start=start,
+                     heights=np.arange(15.0, 67.0, 3.0) if product == "3d" else None)
+    plan = make_plan(obs, f"airs-{product}")
+    kw = {"fine_grid": (7, 5, 201), "time": time}
+    direct = sample_direct(plan, field, **kw)
+    column = sample_column(plan, field, batch_points=15_000, **kw)  # 2 columns a batch
+    valid = column["valid_weight_fraction"]
+    assert np.isfinite(column["temperature"]).any()
+    assert np.isnan(column["temperature"]).any() == (product == "3d")  # (15, 66 km)
+    assert np.nanmin(valid[valid > 0]) < 0.9  # the NaN patches count
+    for name, values in direct.items():
+        a, b = values, column[name]
+        if values.dtype.kind == "M" or name in ("temperature_simple",
+                                                 "model_time_fraction"):
+            assert np.array_equal(a, b, equal_nan=True), name
+            continue
+        assert np.array_equal(np.isnan(a), np.isnan(b)), name
+        tol = 1e-10 if name == "temperature" else 1e-13
+        np.testing.assert_allclose(b, a, rtol=0, atol=tol, err_msg=name)
 
 
 def test_a_saved_nadir_plan_samples_as_the_observations(tmp_path):
@@ -307,8 +377,12 @@ def test_other_methods_refuse_nadir_plans():
                  lambda: sample_model(obs, field, "airs-3d", method="table"),
                  lambda: sample_model(obs, field, "airs-3d", mode="matlab"),
                  lambda: choose_fine_grid(plan, field)):
-        with pytest.raises(NotImplementedError, match="stage 2"):
+        with pytest.raises(NotImplementedError, match="nadir sounders"):
             call()
+    limb = make_plan(make_obs(n_profiles=2), characterisation(),
+                     line_of_sight=np.full(2, 45.0))
+    with pytest.raises(NotImplementedError, match="nadir sounders only"):
+        sample_column(limb, field)
     with pytest.raises(ValueError, match="nadir"):
         make_plan(obs, "hirdls")
     with pytest.raises(ValueError, match="native swath"):
@@ -335,9 +409,10 @@ def test_evaluate_layers_equals_evaluate_on_column_dependent_levels(make_field):
                                atol=1e-12)
 
 
-def test_slant_estimate_covers_the_traced_peak():
+def test_slant_estimates_cover_the_traced_peak():
     """SLANT_BYTES per node is at least the traced peak of one batch of the
-    slanted chunk, on fixed and hybrid levels."""
+    slanted chunk, and column_bytes that of a batch of columns (6 footprints of
+    20 levels each), on fixed and hybrid levels."""
     shares = Shares(1 << 30)
     x = np.linspace(-20.0, 20.0, 9)
     wh = np.full(81, 1 / 81)
@@ -347,20 +422,29 @@ def test_slant_estimate_covers_the_traced_peak():
     p0, az, beta = np.full(6, 3.0), np.full(6, 80.0), np.full(6, 40.0)
     fixed = GriddedField(LON, LAT, height_to_pressure(np.arange(0.0, 81.0, 4.0)),
                          np.full((21, LAT.size, LON.size), 250.0))
+    row = np.repeat(np.arange(6), 20)
+    wz_levels = np.full((row.size, z.size), 1 / z.size)
+    centres = (lon0[row], lat0[row], np.geomspace(0.5, 50.0, 20)[np.arange(row.size)
+                                                                % 20])
     for field in (fixed, hybrid_field()):
-        args = (field, (x, wh, x), z, wz, lat0, lon0, p0, az, beta, False, None,
-                shares)
-        eng._slanted_chunk(*args)  # warm
-        tracemalloc.start()
-        before = tracemalloc.get_traced_memory()[0]
-        tracemalloc.reset_peak()
-        eng._slanted_chunk(*args)
-        peak = tracemalloc.get_traced_memory()[1] - before
-        tracemalloc.stop()
-        estimate = slant_bytes(6, 81, z.size)
-        print(f"{field.column_dependent}: peak {peak / 1e6:.2f} MB, "
-              f"estimate {estimate / 1e6:.2f} MB")
-        assert peak <= estimate
+        slanted = (eng._slanted_chunk, (field, (x, wh, x), z, wz, lat0, lon0, p0, az,
+                                        beta, False, None, shares),
+                   slant_bytes(6, 81, z.size))
+        column = (eng._column_chunk, (field, (x, wh, x), z, wz_levels, row,
+                                      (lat0, lon0, az, beta), centres, False, None,
+                                      shares),
+                  column_bytes(6, 81, z.size, row.size))
+        for function, args, estimate in (slanted, column):
+            function(*args)  # warm
+            tracemalloc.start()
+            before = tracemalloc.get_traced_memory()[0]
+            tracemalloc.reset_peak()
+            function(*args)
+            peak = tracemalloc.get_traced_memory()[1] - before
+            tracemalloc.stop()
+            print(f"{function.__name__} {field.column_dependent}: peak "
+                  f"{peak / 1e6:.2f} MB, estimate {estimate / 1e6:.2f} MB")
+            assert peak <= estimate
 
 
 def test_kernel_table_files_match_their_sources_where_available():

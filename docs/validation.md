@@ -197,6 +197,22 @@ With `atmosgw-curate` branch `gridding-split` (2199b8c, unreleased), `load_limb_
 - Real models (`tests/test_real_models.py`, native levels, 18-60 km): every measurement the plan can sample has a value; blob minus point 0.14-0.21 K rms (HIRDLS), 0.32-0.42 K (SABER), 1.27-1.52 K (MLS), largest 3.1, 4.5, 8.2 K; lag-1 correlation 0.41-0.86. Each output grids with `like=` and validates.
 - Synthetic (`tests/test_output.py`): irregular levels, NaN padding and a removed point are not sampled; the gridded model equals a field linear in height at the grid heights to 2e-4 K and is NaN exactly where `obs_g` is; `like=` refuses a model sampled 1e-6 degree away.
 
+## AIRS speed (2026-12-04)
+
+ERA5, 2020-01-20, granule 100, the first 20 scans (1,800 footprints). 4 threads, a 16 GiB address cap, `memory_budget` 2 GiB, the characterisations' nodes (9 x 9 x 201). Per granule = per footprint x 12,150.
+
+| | 2-D per footprint (per granule) | 3-D per footprint (per granule) | peak RSS 2-D / 3-D |
+|---|---|---|---|
+| direct, stage 1 (2c6c4ad) | 45 ms (9.1 min) | 106 ms (21.4 min) | 0.58 / 0.41 GiB |
+| direct, stencil computed once | 34 ms (6.8 min) | 76 ms (15.4 min) | 0.56 / 0.39 GiB |
+| column method | 8.7 ms (1.8 min) | 14.1 ms (2.9 min) | 0.31 / 0.37 GiB |
+| column method, whole granule | 8.7 ms (1.8 min) | 13.4 ms (2.7 min) | 0.99 / 1.06 GiB |
+
+- Computing the nodes' horizontal stencil once leaves the results bit-identical (real data and the synthetic cases).
+- Column method against the direct method: largest differences 2.5e-12 K (2-D) and 5.0e-12 K (3-D), 1e-14 in the fractions; the same NaN patterns; `temperature_simple` identical. On synthetic swaths (`tests/test_nadir.py`): 3.3e-12 K.
+- Speed-up of the column method: 3-D 6.2 times fewer nodes. The 15 km level (FWHM 321 km) covers the whole 0-100 km grid, so every column does too. Without the 15 and 18 km levels (`height_range=(20, 60)`, as MATLAB), the columns have 21 % fewer nodes and the direct method 26 % fewer. 2-D: 3 times fewer nodes (the three channels' kernels each cover 10-80 km).
+- What remains is mostly the stencil itself: about 40 % is NumPy's sort in `np.unique` of the stencil columns on ERA5's hybrid levels. The rest is evaluation, node placement and `reckon`.
+
 ## Not yet checked
 
 - Real model files beyond those above (other days; MERRA-2 and JRA-3Q against any reference; `GriddedField.from_dataset` on a real file).

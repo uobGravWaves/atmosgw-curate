@@ -8,8 +8,9 @@ Inputs and outputs
 ``sample_model``. ``MemoryBudgetError`` (a ``RuntimeError``) is raised when
 one measurement cannot be handled within the budget; the message names the
 budget, the quantity that exceeded its share and its size. ``Shares(budget)``
-gives the three shares below; ``direct_bytes``, ``factored_bytes`` and
-``apply_bytes`` estimate the working memory of a batch.
+gives the three shares below; ``direct_bytes``, ``factored_bytes``,
+``slant_bytes``, ``column_bytes`` and ``apply_bytes`` estimate the working
+memory of a batch.
 
 Science
 -------
@@ -48,6 +49,9 @@ table apply, per pair     P_BYTES per (horizontal, vertical) entry pair
 node level (fixed mask)   NODE_LEVEL_BYTES nh nz per row decided node by node
 slanted (nadir plans)     m SLANT_BYTES nh nz (every node placed and
                           interpolated on its own)
+slant column (nadir)      f SLANT_BYTES nh nz + m Z_COLUMN_BYTES nz, for f
+                          columns (footprints) of nz nodes serving m
+                          measurements
 ========================  ===================================================
 
 The entry-pair sums of the factored method and the table build use what is
@@ -78,6 +82,7 @@ Change log
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] NODE_LEVEL_BYTES for rows decided node by node
 2026/12/04 [Claude] SLANT_BYTES for the slanted blobs of nadir plans
+2026/12/04 [Claude] column_bytes for the slant-column method
 """
 
 DEFAULT_MEMORY_BUDGET = 1 << 30
@@ -92,6 +97,7 @@ Z_FACTORED_BYTES = 400  # per vertical node of the factored method
 NODE_LEVEL_BYTES = 150  # per node of a row decided node by node (fixed mask)
 C_BYTES = 120  # per stored cell of an exception or centre row in the table apply
 SLANT_BYTES = 400  # per node of a slanted blob (placement, point stencil, values)
+Z_COLUMN_BYTES = 64  # per (measurement, column node): weights, gathered column sums
 
 
 class MemoryBudgetError(RuntimeError):
@@ -125,6 +131,12 @@ def factored_bytes(m, nh, nz, pairs=0, column=False):
 def slant_bytes(m, nh, nz):
     """Estimated working bytes of a batch of slanted blobs (nadir plans)."""
     return int(m * SLANT_BYTES * nh * nz)
+
+
+def column_bytes(f, nh, nz, m):
+    """Estimated working bytes of a batch of f slant columns (nadir plans)
+    serving m measurements."""
+    return int(f * SLANT_BYTES * nh * nz + m * Z_COLUMN_BYTES * nz)
 
 
 def apply_bytes(pairs):
