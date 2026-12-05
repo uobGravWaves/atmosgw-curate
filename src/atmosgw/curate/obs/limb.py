@@ -46,8 +46,7 @@ Options (type, default):
 - ``height_range`` ((min, max), km, None): points outside it are NaN in
   every variable (``outside_requested_range``), then levels with no height
   inside it are dropped. None (default): every native level is kept,
-  including any below 0 km, so that gridding sees the same levels as before
-  the loader/gridder split.
+  including any below 0 km.
 - ``lat_range`` ((min, max), (-90, 90)) and ``lon_range`` ((west, east),
   (-180, 180)): keep profiles with at least one level whose native position
   is in both ranges (``profiles.in_box``); a ``lon_range`` whose first value is

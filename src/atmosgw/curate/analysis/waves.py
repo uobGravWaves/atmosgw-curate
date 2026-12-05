@@ -226,10 +226,9 @@ Amplitudes: ``amplitude_voice`` and ``amplitude_boosted``
 ---------------------------------------------------------
 The dominant voice is chosen first, with no boosting, and is the same whether
 ``boost`` is on or off: wavenumbers and the chosen voice never depend on it. In the
-``legacy`` set the phase comes from the boosted call and differs from the unboosted
-one by float32 rounding (up to 5e-7 rad); a point is also flagged where the boosted
-amplitude is 0 or NaN, so flags can differ from a ``boost=False`` run in such
-degenerate cases (none on the real data checked). The amplitude is reported in two
+``legacy`` set a point is also flagged where the boosted amplitude is 0 or NaN, so
+flags can differ from a ``boost=False`` run in such degenerate cases (none on the
+real data checked). The amplitude is reported in two
 ways, neither of which replaces the other:
 
 - ``amplitude_voice``: ``abs`` of the voice. For a compact wave packet it is a
@@ -281,9 +280,8 @@ Differences from MATLAB (``options="legacy"`` removes those under "set")
 - Set: ``scales``, ``drop_first_scale``, ``peak_rule`` (table above).
 - NPeaks above 1: a missing pair wave is flagged ``no_peak`` (MATLAB leaves
   FailReason 0 with A NaN); MATLAB's A of Analysis 1 is then unboosted, here
-  ``amplitude_voice``; a level whose dominant amplitude (unboosted or boosted)
-  is 0 or NaN is flagged ``no_peak`` in every wave (MATLAB flags only waves
-  with no peak).
+  ``amplitude_voice``; a level with a dominant amplitude of 0 or NaN is
+  flagged in every wave (above; MATLAB flags only waves with no peak).
 - PadandTaper: the tapered length comes from the limits alone (MATLAB rounds
   the levels added on each side up separately: the same counts when the levels
   lie on the limits' lattice, one level more otherwise); a taper limit within
