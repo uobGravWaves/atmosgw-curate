@@ -233,7 +233,7 @@ degenerate cases (none on the real data checked). The amplitude is reported in t
 ways, neither of which replaces the other:
 
 - ``amplitude_voice``: ``abs`` of the voice. For a compact wave packet it is a
-  lower bound of the amplitude (a packet of 1.5 cycles reads 0.5 to 0.65 of the
+  lower bound of the amplitude (a packet of 1.5 cycles reads 0.53 to 0.66 of the
   true peak amplitude in the tests). Use it for anything that decides whether a
   wave is present: boosting raises the amplitude of noise.
 - ``amplitude_boosted`` (ndst's Hilbert boosting, as MATLAB): two steps. (1) The
