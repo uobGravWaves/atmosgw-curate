@@ -108,7 +108,7 @@ chain through ``grid_nadir_sounders(..., like=)``.
 Status
 ------
 New and preliminary (stage 1 of AIRS). AI-written (Claude); not yet reviewed
-line by line. Not yet compared with the MATLAB (stage 2).
+line by line. Compared with the MATLAB on three ERA5 granules (docs/validation.md).
 
 Usage
 -----
