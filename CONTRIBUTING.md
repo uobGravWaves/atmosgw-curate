@@ -8,7 +8,7 @@ Rules marked "as atmosgw-curate" follow its [CONTRIBUTING.md](https://github.com
 - [ ] Agree new top-level folders with the maintainers.
 
 ## Style
-- [ ] PEP 8 naming; `ruff check .` (rule set `N`).
+- [ ] Naming is not linted; MATLAB names are fine in new code.
 - [ ] Output: `atmosgw-curate` profile `xarray.Dataset`; times `datetime64[us]`; datenums via `atmosgw.curate.matlab_time`.
 - [ ] Few dependencies; `uv add` / `uv remove`; commit `pyproject.toml` and `uv.lock` together.
 - [ ] Units, sign, direction: as atmosgw-curate, in the docstring.
