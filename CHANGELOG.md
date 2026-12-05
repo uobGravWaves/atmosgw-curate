@@ -5,6 +5,8 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+
+## [0.11.0] - 2026-12-05
 - Added (new and preliminary): `make_noise_floor` and `apply_noise_floor`
   (`atmosgw.curate.analysis.noise_floor`, also importable from `atmosgw.curate`):
   percentiles of the covarying amplitude of unrelated profile pairs (Wright and
