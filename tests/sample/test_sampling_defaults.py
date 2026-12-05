@@ -12,21 +12,15 @@ import pytest
 from builders import make_obs
 from test_methods import characterisation
 
-from atmosgw.sample import (
-    DEFAULT_FINE_GRID,
-    PlaneWave,
-    apply_weights,
-    build_weights,
-    choose_fine_grid,
-    make_plan,
-    read_characterisation,
-    sample_direct,
-    sample_factored,
-    sample_model,
-    synthetic_field,
-)
+from atmosgw.sample.auto_fine_grid import choose_fine_grid
+from atmosgw.sample.blob import DEFAULT_FINE_GRID
+from atmosgw.sample.characterisation import read_characterisation
+from atmosgw.sample.engine import sample_direct, sample_factored
+from atmosgw.sample.fields import PlaneWave, synthetic_field
 from atmosgw.sample.fields.analytic import field_on_grid
-from atmosgw.sample.plan import sampling_settings
+from atmosgw.sample.output import sample_model
+from atmosgw.sample.plan import make_plan, sampling_settings
+from atmosgw.sample.weights import apply_weights, build_weights
 
 
 def with_sampling(fine_grid=(9, 3, 7), extent=3.5):

@@ -34,15 +34,10 @@ from atmosgw.curate.analysis import analyse_waves, detrend
 from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from atmosgw.curate.data import states, validate
 from atmosgw.curate.grid import grid_limb_sounders
-from atmosgw.sample import (
-    PlaneWave,
-    fine_grid_required,
-    gaussian_response,
-    make_plan,
-    sample_model,
-    synthetic_field,
-)
-from atmosgw.sample.blob import fwhm_to_sigma
+from atmosgw.sample.blob import fine_grid_required, fwhm_to_sigma
+from atmosgw.sample.fields import PlaneWave, gaussian_response, synthetic_field
+from atmosgw.sample.output import sample_model
+from atmosgw.sample.plan import make_plan
 
 
 def characterisation(along=150.0, across=20.0, vertical=4.0):

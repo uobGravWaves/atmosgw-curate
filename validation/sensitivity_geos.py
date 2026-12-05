@@ -38,7 +38,9 @@ import numpy as np  # noqa: E402
 import xarray as xr  # noqa: E402
 from builders import make_obs  # noqa: E402
 
-from atmosgw.sample import GriddedField, make_plan, sample_factored  # noqa: E402
+from atmosgw.sample.engine import sample_factored  # noqa: E402
+from atmosgw.sample.fields import GriddedField  # noqa: E402
+from atmosgw.sample.plan import make_plan  # noqa: E402
 
 # nominal GEOS L181 pressures (hPa), surface to top, from load_dyamond_common.m
 FIXED_P = np.array([

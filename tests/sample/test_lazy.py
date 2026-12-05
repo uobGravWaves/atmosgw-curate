@@ -18,19 +18,19 @@ from test_hybrid import hybrid_field, plan_at
 from test_methods import NODES, assert_same, global_field, plan_for
 
 from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
-from atmosgw.sample import (
-    GriddedField,
-    MemoryBudgetError,
-    apply_weights,
-    build_weights,
-    make_plan,
-    sample_direct,
-    sample_factored,
-)
 from atmosgw.sample import engine as eng
 from atmosgw.sample.blob import make_template, place_nodes
-from atmosgw.sample.budget import Shares, direct_bytes, factored_bytes
+from atmosgw.sample.budget import (
+    MemoryBudgetError,
+    Shares,
+    direct_bytes,
+    factored_bytes,
+)
+from atmosgw.sample.engine import sample_direct, sample_factored
+from atmosgw.sample.fields import GriddedField
 from atmosgw.sample.fields.blocks import Hyperslab, cyclic_range
+from atmosgw.sample.plan import make_plan
+from atmosgw.sample.weights import apply_weights, build_weights
 
 BUDGET_TEST = 200 << 20
 

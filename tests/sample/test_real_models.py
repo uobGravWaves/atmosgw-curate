@@ -49,8 +49,10 @@ from test_methods import characterisation
 from atmosgw.curate.data import validate
 from atmosgw.curate.grid import grid_limb_sounders
 from atmosgw.curate.obs import load_limb_sounders
-from atmosgw.sample import make_plan, open_era5, open_model, sample_direct, sample_model
-from atmosgw.sample.fields import readers
+from atmosgw.sample.engine import sample_direct
+from atmosgw.sample.fields import open_era5, open_model, readers
+from atmosgw.sample.output import sample_model
+from atmosgw.sample.plan import make_plan
 
 DAY = "2007-01-01"
 CHAR = {"HIRDLS": "HIRDLS-TEMPERATURE-gaussian/2",

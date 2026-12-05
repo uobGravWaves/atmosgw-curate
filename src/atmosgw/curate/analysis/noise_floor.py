@@ -191,8 +191,8 @@ proposals. AI-written (Claude); not yet reviewed line by line.
 
 Usage
 -----
->>> from atmosgw.curate import detrend, analyse_waves  # doctest: +SKIP
->>> from atmosgw.curate import make_noise_floor, apply_noise_floor  # doctest: +SKIP
+>>> from atmosgw import detrend, analyse_waves  # doctest: +SKIP
+>>> from atmosgw import make_noise_floor, apply_noise_floor  # doctest: +SKIP
 >>> d = detrend(ds, fill_nan="zero", fill_ends=True)  # doctest: +SKIP
 >>> floor = make_noise_floor(d, bootstrap=0, n_waves=1)  # doctest: +SKIP
 >>> floor.to_netcdf("floor.nc")  # doctest: +SKIP

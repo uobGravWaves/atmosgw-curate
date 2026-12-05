@@ -17,17 +17,15 @@ from builders import make_obs
 from test_hybrid import II, JJ, LAT, LON, PS, A, B, hybrid_field, linear_values, plan_at
 from test_methods import NODES, characterisation, global_field, plan_for
 
-from atmosgw.sample import (
-    GriddedField,
-    HybridLevels,
-    apply_weights,
-    build_weights,
+from atmosgw.sample.engine import (
     linear_time_index,
     nearest_time_index,
     sample_direct,
     sample_factored,
-    sample_model,
 )
+from atmosgw.sample.fields import GriddedField, HybridLevels
+from atmosgw.sample.output import sample_model
+from atmosgw.sample.weights import apply_weights, build_weights
 
 REL = 1e-12
 T0 = np.datetime64("2007-01-01T12:00:00", "us")
@@ -137,7 +135,7 @@ def test_outside_the_model_span_linear_has_no_value_and_nearest_keeps_the_step()
     shifts = np.array([-120, 0, 160, 200], dtype="timedelta64[s]")
     obs["time"] = obs["time"] + shifts[:, None] - (obs["time"].values[:, :1]
                                                    - np.datetime64(T0))
-    from atmosgw.sample import make_plan
+    from atmosgw.sample.plan import make_plan
     plan = make_plan(obs, characterisation(), line_of_sight=[0.0, 37.0, 90.0, 227.0])
     # observation times: T0 - 120 s, T0 (inside), T0 + 160 s, T0 + 200 s
     lin = sample_direct(plan, field, fine_grid=NODES, time="linear")

@@ -29,26 +29,14 @@ from atmosgw.curate.data import states, validate
 from atmosgw.curate.geodesy import azimuth
 from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.readers import read_mat
-from atmosgw.sample import (
-    GriddedField,
-    HybridLevels,
-    PlaneWave,
-    build_weights,
-    choose_fine_grid,
-    load_plan,
-    make_plan,
-    read_characterisation,
-    sample_column,
-    sample_direct,
-    sample_factored,
-    sample_model,
-    save_plan,
-    synthetic_field,
-)
 from atmosgw.sample import auto_fine_grid as afg
 from atmosgw.sample import engine as eng
+from atmosgw.sample.auto_fine_grid import choose_fine_grid
 from atmosgw.sample.budget import Shares, column_bytes, slant_bytes
-from atmosgw.sample.characterisation import table_path
+from atmosgw.sample.characterisation import read_characterisation, table_path
+from atmosgw.sample.engine import sample_column, sample_direct, sample_factored
+from atmosgw.sample.fields import GriddedField, HybridLevels, PlaneWave, synthetic_field
+from atmosgw.sample.files import load_plan, save_plan
 from atmosgw.sample.nadir import (
     blend_coefficients,
     footprint_fwhm,
@@ -58,7 +46,9 @@ from atmosgw.sample.nadir import (
     slant_offset,
     zenith_angle,
 )
-from atmosgw.sample.plan import plan_valid
+from atmosgw.sample.output import sample_model
+from atmosgw.sample.plan import make_plan, plan_valid
+from atmosgw.sample.weights import build_weights
 
 R = 6371.0
 

@@ -13,8 +13,9 @@ import pytest
 from builders import LOS_NAME, make_obs
 
 from atmosgw.curate.geodesy import azimuth
-from atmosgw.sample import check_plan, make_plan, read_characterisation
 from atmosgw.sample.blob import FWHM_PER_SIGMA
+from atmosgw.sample.characterisation import read_characterisation
+from atmosgw.sample.plan import check_plan, make_plan
 
 DATA = Path(__file__).parent / "data"
 TOL = 1e-9

@@ -32,13 +32,10 @@ from builders import make_obs  # noqa: E402
 
 from atmosgw.curate.grid import grid_limb_sounders  # noqa: E402
 from atmosgw.curate.obs import load_limb_sounders  # noqa: E402
-from atmosgw.sample import (  # noqa: E402
-    GriddedField,
-    choose_fine_grid,
-    make_plan,
-    open_era5,
-    sample_factored,
-)
+from atmosgw.sample.auto_fine_grid import choose_fine_grid  # noqa: E402
+from atmosgw.sample.engine import sample_factored  # noqa: E402
+from atmosgw.sample.fields import GriddedField, open_era5  # noqa: E402
+from atmosgw.sample.plan import make_plan  # noqa: E402
 
 EXTRA = {"HIRDLS": {"additional_vars": ["ViewDirectionAtNominalAltitude"]},
          "SABER": {"saber_los": True},

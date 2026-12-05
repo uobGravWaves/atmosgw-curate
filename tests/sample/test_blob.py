@@ -15,14 +15,15 @@ import numpy as np
 import pytest
 
 from atmosgw.curate.geodesy import azimuth, haversine
-from atmosgw.sample import (
+from atmosgw.sample.blob import (
+    FWHM_PER_SIGMA,
     fine_grid_required,
     gaussian_axis,
     group_by_template,
     make_template,
+    offsets_to_east_north,
     place_nodes,
 )
-from atmosgw.sample.blob import FWHM_PER_SIGMA, offsets_to_east_north
 
 SUM_TOL = 1e-14
 BEARING_TOL = 1e-6  # degrees

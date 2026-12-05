@@ -27,7 +27,8 @@ import numpy as np
 import pytest
 from test_matlab_reference import ERA5_SHA256, T_TOL, TSIMPLE_TOL, _folder, _sha256
 
-from atmosgw.sample import as_matlab_model, matlab, open_era5
+from atmosgw.sample import matlab
+from atmosgw.sample.fields import as_matlab_model, open_era5
 
 FILE = "sampler_reference_era5.mat"
 COORD_TOL, T_RESOLUTION = 1e-9, 3e-5

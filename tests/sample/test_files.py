@@ -23,19 +23,13 @@ from test_hybrid import (
 from test_methods import NODES, characterisation, global_field, plan_for
 from test_time_linear import stepped_field
 
-from atmosgw.sample import (
-    apply_weights,
-    build_weights,
-    load_plan,
-    load_weights,
-    make_plan,
-    read_characterisation,
-    sample_direct,
-    sample_model,
-    save_plan,
-    synthetic_field,
-)
-from atmosgw.sample.files import FILE_VERSION
+from atmosgw.sample.characterisation import read_characterisation
+from atmosgw.sample.engine import sample_direct
+from atmosgw.sample.fields import synthetic_field
+from atmosgw.sample.files import FILE_VERSION, load_plan, load_weights, save_plan
+from atmosgw.sample.output import sample_model
+from atmosgw.sample.plan import make_plan
+from atmosgw.sample.weights import apply_weights, build_weights
 
 
 def assert_tables_equal(a, b):

@@ -17,16 +17,15 @@ from builders import make_obs, small_grid
 from scipy.interpolate import RegularGridInterpolator
 
 from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
-from atmosgw.sample import (
+from atmosgw.sample.blob import make_template, place_nodes
+from atmosgw.sample.engine import nearest_time_index, sample_direct
+from atmosgw.sample.fields import (
     GriddedField,
     PlaneWave,
     field_on_grid,
-    make_plan,
-    nearest_time_index,
-    sample_direct,
     synthetic_field,
 )
-from atmosgw.sample.blob import make_template, place_nodes
+from atmosgw.sample.plan import make_plan
 
 CONST_TOL = 1e-12
 INTERP_TOL = 1e-9

@@ -38,17 +38,11 @@ import numpy as np  # noqa: E402
 from builders import make_obs  # noqa: E402
 
 from atmosgw.curate.atmosphere import height_to_pressure  # noqa: E402
-from atmosgw.sample import (  # noqa: E402
-    PlaneWave,
-    fwhm_to_sigma,
-    gaussian_axis,
-    gaussian_response,
-    make_plan,
-    sample_direct,
-    sample_factored,
-    synthetic_field,
-)
+from atmosgw.sample.blob import fwhm_to_sigma, gaussian_axis  # noqa: E402
+from atmosgw.sample.engine import sample_direct, sample_factored  # noqa: E402
+from atmosgw.sample.fields import PlaneWave, gaussian_response, synthetic_field  # noqa: E402
 from atmosgw.sample.fields.analytic import field_on_grid  # noqa: E402
+from atmosgw.sample.plan import make_plan  # noqa: E402
 
 TARGET = 1e-3  # 0.1 % of the wave amplitude
 LAMBDA_MIN = {"along": 100.0, "across": 100.0, "vertical": 2.0}  # km

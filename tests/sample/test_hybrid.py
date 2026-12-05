@@ -19,18 +19,11 @@ from builders import make_obs
 from test_methods import F_TOL, NODES, T_TOL, assert_same, characterisation
 
 from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
-from atmosgw.sample import (
-    GriddedField,
-    HybridLevels,
-    StoredPressure,
-    apply_weights,
-    build_weights,
-    make_plan,
-    sample_direct,
-    sample_factored,
-)
 from atmosgw.sample.blob import make_template, place_nodes
-from atmosgw.sample.weights import EXCEPTION, SEPARABLE
+from atmosgw.sample.engine import sample_direct, sample_factored
+from atmosgw.sample.fields import GriddedField, HybridLevels, StoredPressure
+from atmosgw.sample.plan import make_plan
+from atmosgw.sample.weights import EXCEPTION, SEPARABLE, apply_weights, build_weights
 
 A = np.array([0.05, 0.12, 0.3, 0.7, 1.4, 2.5, 4.0, 6.0, 9.0, 13.0, 18.0, 25.0,
               33.0, 40.0])
@@ -479,6 +472,6 @@ def test_lazy_reads_of_surface_pressure_and_pressure_count_in_the_budget(kind):
         assert max(reads) <= budget // 8
     # a plan whose block cannot fit says so, naming the budget (the surface
     # pressure or pressure counts in it)
-    from atmosgw.sample import MemoryBudgetError
+    from atmosgw.sample.budget import MemoryBudgetError
     with pytest.raises(MemoryBudgetError, match="memory_budget=3,000"):
         sample_direct(plan, field, fine_grid=(3, 3, 3), memory_budget=3000)

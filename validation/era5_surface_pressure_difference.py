@@ -33,7 +33,8 @@ import numpy as np  # noqa: E402
 
 from atmosgw.curate.grid import grid_limb_sounders  # noqa: E402
 from atmosgw.curate.obs import load_limb_sounders  # noqa: E402
-from atmosgw.sample import open_era5, sample_model  # noqa: E402
+from atmosgw.sample.fields import open_era5  # noqa: E402
+from atmosgw.sample.output import sample_model  # noqa: E402
 
 BANDS = ((0, 12), (12, 18), (18, 30), (30, 1000))
 

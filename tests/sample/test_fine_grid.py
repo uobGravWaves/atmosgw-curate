@@ -16,20 +16,14 @@ import pytest
 from builders import make_obs
 from test_methods import characterisation
 
-from atmosgw.sample import (
-    PlaneWave,
-    apply_weights,
-    auto_fine_grid,
-    build_weights,
-    choose_fine_grid,
-    gaussian_response,
-    make_plan,
-    sample_direct,
-    sample_factored,
-    sample_model,
-    synthetic_field,
-)
+from atmosgw.sample import auto_fine_grid
+from atmosgw.sample.auto_fine_grid import choose_fine_grid
+from atmosgw.sample.engine import sample_direct, sample_factored
+from atmosgw.sample.fields import PlaneWave, gaussian_response, synthetic_field
 from atmosgw.sample.fields.analytic import field_on_grid
+from atmosgw.sample.output import sample_model
+from atmosgw.sample.plan import make_plan
+from atmosgw.sample.weights import apply_weights, build_weights
 
 TOLERANCE = (0.01, 0.1)
 

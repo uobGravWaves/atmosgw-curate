@@ -20,18 +20,16 @@ import xarray as xr
 from builders import make_obs
 
 from atmosgw.curate.atmosphere import height_to_pressure
-from atmosgw.sample import (
+from atmosgw.sample.engine import sample_direct, sample_factored
+from atmosgw.sample.fields import (
     GriddedField,
     PlaneWave,
-    apply_weights,
-    build_weights,
     field_on_grid,
-    make_plan,
-    sample_direct,
-    sample_factored,
-    sample_model,
     synthetic_field,
 )
+from atmosgw.sample.output import sample_model
+from atmosgw.sample.plan import make_plan
+from atmosgw.sample.weights import apply_weights, build_weights
 
 T_TOL = 1e-10  # K, see the module docstring
 F_TOL = 1e-12

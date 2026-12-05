@@ -37,23 +37,21 @@ from test_methods import characterisation
 
 import atmosgw.sample.fields.readers as readers
 from atmosgw.curate.atmosphere import height_to_pressure
-from atmosgw.sample import (
+from atmosgw.sample.engine import sample_direct, sample_factored
+from atmosgw.sample.fields import (
     GriddedField,
     HybridLevels,
     StoredPressure,
-    apply_weights,
-    build_weights,
     from_dataset,
-    make_plan,
     open_era5,
     open_jawara,
     open_jra3q,
     open_merra2,
     open_model,
-    sample_direct,
-    sample_factored,
 )
 from atmosgw.sample.fields.readers import ecmwf_l137, matlab_pressure_axis
+from atmosgw.sample.plan import make_plan
+from atmosgw.sample.weights import apply_weights, build_weights
 
 DAY1, DAY2 = np.datetime64("2007-01-01"), np.datetime64("2007-01-02")
 NIGHT = np.datetime64("2007-01-01T23:00")

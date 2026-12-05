@@ -70,8 +70,9 @@ import matlab_compare as mc  # noqa: E402
 
 from atmosgw.curate.atmosphere import pressure_to_height  # noqa: E402
 from atmosgw.curate.matlab_time import datenum_to_datetime  # noqa: E402
-from atmosgw.sample import GriddedField, sample_direct  # noqa: E402
 from atmosgw.sample import matlab as ml  # noqa: E402
+from atmosgw.sample.engine import sample_direct  # noqa: E402
+from atmosgw.sample.fields import GriddedField  # noqa: E402
 from atmosgw.sample.plan import plan_valid  # noqa: E402
 
 DIMS = ("profile", "level")

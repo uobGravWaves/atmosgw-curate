@@ -4,9 +4,8 @@
 - One package, `atmosgw`: observations and analysis in `src/atmosgw/curate/`,
   the model sampler in `src/atmosgw/sample/` (fuse can go alongside).
 - Users import the main functions from `atmosgw` itself (`import atmosgw as
-  gw`). A new main function goes in the lists in `src/atmosgw/__init__.py`
-  (and, for curate, `_EXPORTS` in `src/atmosgw/curate/__init__.py`). Helpers
-  stay in their modules.
+  gw`), the one public route. A new main function goes in `_EXPORTS` in
+  `src/atmosgw/__init__.py`. Helpers stay in their modules.
 - Shared pieces (data formats, instrument characterisations, global-context
   interface) belong here. `atmosgw-fuse` depends on this package, not the
   other way round.

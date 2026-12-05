@@ -84,7 +84,7 @@ from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.data import states, validate
 from atmosgw.curate.data.formats import FORMATS
 from atmosgw import grid_limb_sounders
-from atmosgw.sample import (
+from atmosgw import (
     PlaneWave,
     apply_weights,
     build_weights,
@@ -229,7 +229,7 @@ For your own regular gridded dataset, name the dimensions in `from_dataset`:
 
 ```python
 import xarray as xr
-from atmosgw.sample import from_dataset, sample_model
+from atmosgw import from_dataset, sample_model
 
 ds = xr.open_dataset("my_model.nc")   # temperature(time, plev, lat, lon), plev in hPa
 field = from_dataset(ds, "temperature", time="time", level="plev",
@@ -243,7 +243,7 @@ sampled = sample_model(obs, field, "SABER-TEMPERATURE-gaussian/1")
 When level pressure depends on the column, give the field its vertical coordinate.
 
 ```python
-from atmosgw.sample import GriddedField, HybridLevels, StoredPressure
+from atmosgw.sample.fields import GriddedField, HybridLevels, StoredPressure
 
 # p[k, column] = a[k] + b[k] * ps[column, time]
 field = GriddedField(lon, lat, None, temperature, times,
@@ -271,8 +271,15 @@ field = GriddedField(lon, lat, None, temperature, times,
 A plan (the observation geometry) and a weight table (one plan on one grid) save to netCDF-4 and reload bit for bit.
 
 ```python
-from atmosgw.sample import (apply_weights, build_weights, load_plan, load_weights,
-                            make_plan, sample_model, save_plan)
+from atmosgw import (
+    apply_weights,
+    build_weights,
+    load_plan,
+    load_weights,
+    make_plan,
+    sample_model,
+    save_plan,
+)
 
 plan = make_plan(obs, "HIRDLS-TEMPERATURE-gaussian/2")
 save_plan(plan, "hirdls_20070101_plan.nc")

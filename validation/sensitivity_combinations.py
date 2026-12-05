@@ -31,14 +31,10 @@ from builders import make_obs  # noqa: E402
 from atmosgw.curate.atmosphere import height_to_pressure  # noqa: E402
 from atmosgw.curate.grid import grid_limb_sounders  # noqa: E402
 from atmosgw.curate.obs import load_limb_sounders  # noqa: E402
-from atmosgw.sample import (  # noqa: E402
-    PlaneWave,
-    make_plan,
-    open_era5,
-    sample_factored,
-    synthetic_field,
-)
+from atmosgw.sample.engine import sample_factored  # noqa: E402
+from atmosgw.sample.fields import PlaneWave, open_era5, synthetic_field  # noqa: E402
 from atmosgw.sample.fields.analytic import field_on_grid  # noqa: E402
+from atmosgw.sample.plan import make_plan  # noqa: E402
 
 CHOSEN = {"HIRDLS": (49, 7, 31), "SABER": (49, 9, 31), "MLS": (49, 5, 121)}
 CANDIDATES = {"HIRDLS": [(33, 7, 31), (41, 7, 31), (49, 7, 31), (33, 9, 41),

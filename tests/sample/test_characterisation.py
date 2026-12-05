@@ -10,7 +10,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from atmosgw.sample import find_characterisation, read_characterisation, widths_at
+from atmosgw.sample.characterisation import (
+    find_characterisation,
+    read_characterisation,
+    widths_at,
+)
 
 DATA = Path(__file__).parent / "data"
 TOL = 1e-12  # km, float64 rounding of an interpolation

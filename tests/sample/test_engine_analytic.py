@@ -23,15 +23,10 @@ from builders import make_obs
 
 from atmosgw.curate.atmosphere import pressure_to_height
 from atmosgw.curate.geodesy import km2deg, reckon
-from atmosgw.sample import (
-    PlaneWave,
-    fine_grid_required,
-    gaussian_response,
-    make_plan,
-    sample_direct,
-    synthetic_field,
-)
-from atmosgw.sample.blob import fwhm_to_sigma
+from atmosgw.sample.blob import fine_grid_required, fwhm_to_sigma
+from atmosgw.sample.engine import sample_direct
+from atmosgw.sample.fields import PlaneWave, gaussian_response, synthetic_field
+from atmosgw.sample.plan import make_plan
 
 AMPLITUDE = 1.0  # K
 TOL = 1e-5  # K, quadrature error budget in the module docstring

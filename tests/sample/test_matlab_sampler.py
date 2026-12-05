@@ -20,7 +20,6 @@ from builders import make_obs
 from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from atmosgw.curate.data import validate
 from atmosgw.curate.geodesy import azimuth
-from atmosgw.sample import make_plan, sample_model
 from atmosgw.sample import matlab as ml
 from atmosgw.sample.fields.analytic import PlaneWave, field_on_grid, synthetic_field
 from atmosgw.sample.matlab import (
@@ -30,6 +29,8 @@ from atmosgw.sample.matlab import (
     sample_measurement,
     sample_track,
 )
+from atmosgw.sample.output import sample_model
+from atmosgw.sample.plan import make_plan
 
 DATA = Path(__file__).parent / "data"
 SCALAR = DATA / "test-scalar.toml"

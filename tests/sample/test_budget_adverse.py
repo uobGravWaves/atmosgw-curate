@@ -23,20 +23,13 @@ from test_hybrid import A, B
 from test_methods import characterisation
 
 from atmosgw.curate.atmosphere import height_to_pressure
-from atmosgw.sample import (
-    DEFAULT_FINE_GRID,
-    GriddedField,
-    HybridLevels,
-    MemoryBudgetError,
-    StoredPressure,
-    apply_weights,
-    build_weights,
-    make_plan,
-    sample_direct,
-    sample_factored,
-    sample_model,
-)
-from atmosgw.sample.budget import Shares
+from atmosgw.sample.blob import DEFAULT_FINE_GRID
+from atmosgw.sample.budget import MemoryBudgetError, Shares
+from atmosgw.sample.engine import sample_direct, sample_factored
+from atmosgw.sample.fields import GriddedField, HybridLevels, StoredPressure
+from atmosgw.sample.output import sample_model
+from atmosgw.sample.plan import make_plan
+from atmosgw.sample.weights import apply_weights, build_weights
 
 BUDGET = 64 << 20
 MARGIN = 40 << 20

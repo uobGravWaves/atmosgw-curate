@@ -15,14 +15,16 @@ from test_methods import (
     plan_for,
 )
 
-from atmosgw.sample import (
-    GriddedField,
+from atmosgw.sample.engine import sample_direct
+from atmosgw.sample.fields import GriddedField
+from atmosgw.sample.weights import (
+    EXCEPTION,
+    SEPARABLE,
     apply_weights,
     build_weights,
     mask_from_field,
-    sample_direct,
+    outer_product_validity,
 )
-from atmosgw.sample.weights import EXCEPTION, SEPARABLE, outer_product_validity
 
 
 def with_nan_at(field, cells):
