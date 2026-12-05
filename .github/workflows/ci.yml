@@ -30,8 +30,9 @@ jobs:
         run: uv sync --locked --extra dev --python ${{ matrix.python-version }}
       - name: Lint
         run: uv run --locked --extra dev ruff check .
+      # the slow tests (pytest -m slow, about 5 minutes) run on one cell only
       - name: Test
-        run: uv run --locked --extra dev pytest -rs
+        run: uv run --locked --extra dev pytest -rs ${{ !(matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12') && '-m "not slow"' || '' }}
       - name: Doctests
         run: uv run --locked --extra dev pytest --doctest-modules src -p no:cacheprovider
       # the wheel must carry the instrument files (characterisations/)

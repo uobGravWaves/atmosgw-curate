@@ -33,7 +33,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+# ruff pinned to a minor version: new minors add lint rules that fail CI
+dev = ["pytest", "ruff>=0.17,<0.18"]
 
 [project.urls]
 Repository = "https://github.com/uobGravWaves/atmosgw-sample"
@@ -64,3 +65,5 @@ select = ["E", "W", "F", "I", "N"]
 testpaths = ["tests"]
 # run from the source tree without installing
 pythonpath = ["src", "tests"]
+# `-m "not slow"` leaves out the few tests that take most of the run time
+markers = ["slow: takes several seconds or more (CI: one matrix cell only)"]
