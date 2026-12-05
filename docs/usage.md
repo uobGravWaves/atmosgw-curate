@@ -16,8 +16,8 @@ The model is sampled at the native levels, where the instrument measured, then g
 Main calls:
 
 - `sample_model(obs, model, characterisation)`: the whole job. `obs` comes from `load_limb_sounders`, native levels (HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`, GNSS `additional_vars=["Azim"]`); levels padded with NaN and points the loader removed are not sampled. `model` is a `GriddedField`; `characterisation` is an id, name or path.
-- `method` is `"direct"`, `"factored"`, `"table"` or `"auto"` (the default); all agree to rounding.
-- `make_plan`, `sample_direct`, `sample_factored`: the steps behind it.
+- `method` is `"direct"`, `"factored"`, `"column"` (AIRS), `"table"` or `"auto"` (the default); all agree to rounding.
+- `make_plan`, `sample_direct`, `sample_factored`, `sample_column`: the steps behind it.
 - `build_weights(plan, field)`, `apply_weights(table, field)`: build weights once per grid, apply to many fields.
 - `save_plan`, `load_plan`, `save_weights`, `load_weights`: see "Saving plans and weight tables".
 - `open_model`, `open_era5`, ..., `from_dataset`: lazy model files; `choose_fine_grid(plan, field)`: see "Things to know".
@@ -30,6 +30,23 @@ The output is in the observations' native profile format and keeps their geoloca
 - `model_time`, `model_time_offset_seconds`, `horizontal_viewing_angle`.
 
 Load attributes (`source`, `files_read`, ...) describe the sampled data; the originals are kept as `observation_source`, `observation_files_read`, and so on. Measurements are sampled wherever their geolocation is valid, whatever the observed temperature (`docs/quirks.md`, K3).
+
+## AIRS (nadir sounders)
+
+Native swaths in, native swaths out:
+
+```python
+obs = load_nadir_sounders(None, "AIRS", product="3d", granules=[("2020-01-20", 100)])
+obs_g = grid_nadir_sounders(obs)
+model_g = grid_nadir_sounders(sample_model(obs, open_era5(obs), "airs-3d"), like=obs_g)
+```
+
+- `"airs-3d"`: retrieved temperature on levels; `"airs-2d"`: the channel groups 4mu, 15mu_low, 15mu_high. 8mu has no kernel: load the others with `load_nadir_sounders(..., product="2d", channels=["4mu", "15mu_low", "15mu_high"])`.
+- The output keeps the swath's dimensions, positions, times, granules and segments, so `like=` accepts it. The sampled value is `temperature` on levels (3-D) or channels (2-D: a kernel average of kinetic temperature, not a radiative-transfer brightness temperature). Times and viewing angles are per footprint; `temperature_simple` and the weight fractions are on the levels or channels.
+- Geometry (`nadir` module): `horizontal_viewing_angle` points across track away from the satellite, `vertical_viewing_angle` is the zenith angle at the footprint (up to 56.9 degrees). Nodes at height z lie on the straight line of sight from the footprint towards the satellite. Footprints are 13.5 km at nadir and grow with slant range to 22.3 km along track x 40.9 km across at the edge.
+- Vertical: one altitude grid for every measurement (`[sampling]` `altitude_range_km`, `fine_grid[2]` nodes; 0-100 km every 0.5 km). 3-D: a Gaussian whose FWHM is the resolution table's at the footprint's latitude and day of year (bilinear, so no steps at the table's 10-degree cell edges; MATLAB takes the nearest cell) and day/night, linear in altitude; levels outside 15-63 km are not sampled, and the table's widths below 20 km are huge (321 km at 15 km), so `height_range=(20, 60)` in the loader matches MATLAB. 2-D: the regional kernels blended per footprint (`airs_resolution.m` format 4); the centre is the kernel's median height.
+- Methods: `"column"` (the slant-column method; what `method="auto"` uses) and `"direct"`; they agree to rounding (1e-11 K). The direct method interpolates every node of every measurement. The column method averages each footprint's slanted horizontal nodes once at each altitude of the shared grid; each level or channel is then a weighted 1-D sum of that column with its own vertical weights. Missing data, the centre rule, the weight fractions and both time options give the same results as in the direct method. "factored", "table" and `mode="matlab"` raise `NotImplementedError` for nadir plans; the column method refuses limb plans.
+- Node counts are chosen automatically (`fine_grid_tolerance`, as for limb sounders), checked with the column method on a subsample of footprints; the characterisation's 9 x 9 x 201 is the start. Cost at those start counts on ERA5, 2020-01-20 granule 100 (4 threads, `memory_budget` 2 GiB): column method 2.7 min per 3-D granule, 1.8 min per 2-D granule, about 1 GiB; the direct method 15 and 7 min (`docs/validation.md`).
 
 ## How this maps onto Wright and Hindley (2018)
 
@@ -45,8 +62,8 @@ The names follow Wright and Hindley (2018, ACP 18, 13703; "WH2018"), Appendix A 
 | Core, C.iii-C.iv: weights in x, y, p, combined into a 3-D volume | the product of three Gaussian weights |
 | Core, C.v: points needed to reach ΣW = 0.99 | not done: every point is kept (`docs/quirks.md`, Q1) |
 | Core, C.vi: rotate to horizontal viewing angle α | `place_nodes` |
-| Core, C.vii: rotate to vertical viewing angle β | not implemented (limb sounders only; `docs/quirks.md`) |
-| Core, C.viii-C.x: to θ, φ, p, interpolate, multiply by weight and sum | the direct method (the factored method and the weight table give the same sum) |
+| Core, C.vii: rotate to vertical viewing angle β | limb: none; AIRS: a shear along the line of sight instead of the rotation (`docs/quirks.md`, P3, P4) |
+| Core, C.viii-C.x: to θ, φ, p, interpolate, multiply by weight and sum | the direct method (the factored method, the weight table and, for AIRS, the column method give the same sum) |
 | "synthetic measurement" (A3.3) | `temperature` in the output |
 | single-point approximation, SPA (Sect. 5, App. C); ΔT_SPA | `temperature_simple`; ΔT_SPA = `temperature` - `temperature_simple` |
 

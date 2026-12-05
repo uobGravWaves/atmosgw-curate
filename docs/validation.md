@@ -197,6 +197,33 @@ With `atmosgw-curate` branch `gridding-split` (2199b8c, unreleased), `load_limb_
 - Real models (`tests/test_real_models.py`, native levels, 18-60 km): every measurement the plan can sample has a value; blob minus point 0.14-0.21 K rms (HIRDLS), 0.32-0.42 K (SABER), 1.27-1.52 K (MLS), largest 3.1, 4.5, 8.2 K; lag-1 correlation 0.41-0.86. Each output grids with `like=` and validates.
 - Synthetic (`tests/test_output.py`): irregular levels, NaN padding and a removed point are not sampled; the gridded model equals a field linear in height at the grid heights to 2e-4 K and is NaN exactly where `obs_g` is; `like=` refuses a model sampled 1e-6 degree away.
 
+## AIRS speed (2026-12-04)
+
+ERA5, 2020-01-20, granule 100, the first 20 scans (1,800 footprints). 4 threads, a 16 GiB address cap, `memory_budget` 2 GiB, the characterisations' nodes (9 x 9 x 201). Per granule = per footprint x 12,150.
+
+| | 2-D per footprint (per granule) | 3-D per footprint (per granule) | peak RSS 2-D / 3-D |
+|---|---|---|---|
+| direct, stage 1 (2c6c4ad) | 45 ms (9.1 min) | 106 ms (21.4 min) | 0.58 / 0.41 GiB |
+| direct, stencil computed once | 34 ms (6.8 min) | 76 ms (15.4 min) | 0.56 / 0.39 GiB |
+| column method | 8.7 ms (1.8 min) | 14.1 ms (2.9 min) | 0.31 / 0.37 GiB |
+| column method, whole granule | 8.7 ms (1.8 min) | 13.4 ms (2.7 min) | 0.99 / 1.06 GiB |
+
+- Computing the nodes' horizontal stencil once leaves the results bit-identical (real data and the synthetic cases).
+- Column method against the direct method: largest differences 2.5e-12 K (2-D) and 5.0e-12 K (3-D), 1e-14 in the fractions; the same NaN patterns; `temperature_simple` identical. On synthetic swaths (`tests/test_nadir.py`): 3.3e-12 K.
+- Speed-up of the column method: 3-D 6.2 times fewer nodes. The 15 km level (FWHM 321 km) covers the whole 0-100 km grid, so every column does too. Without the 15 and 18 km levels (`height_range=(20, 60)`, as MATLAB), the columns have 21 % fewer nodes and the direct method 26 % fewer. 2-D: 3 times fewer nodes (the three channels' kernels each cover 10-80 km).
+- What remains is mostly the stencil itself: about 40 % is NumPy's sort in `np.unique` of the stencil columns on ERA5's hybrid levels. The rest is evaluation, node placement and `reckon`.
+
+## AIRS against MATLAB, automatic counts, full day (2026-12-05)
+
+MATLAB reference: Model-Sampling 42bf4c2 (`oif_airs.m`, `oif_airs_2d.m` with all three channels, `sampling_core_v3.m` defaults), R2024b, ERA5 2020-01-20, granules 100 (tropics, night), 11 (mid-latitudes, day), 14 (Arctic, night); scripts and outputs in scratch, not kept.
+
+- Inputs: positions identical; centre pressures identical (3-D), within 0.05 km rms (2-D); footprint widths identical (MATLAB X along travel = Python y).
+- `temperature_simple` against MATLAB's `TSimple`: 3-D within 1e-4 K; 2-D 0.08-0.21 K rms (centre altitudes differ by up to 0.5 km, MATLAB's kernel median on 0.5 km steps).
+- Blob averages, Python's own rules minus MATLAB: 3-D 0.44-0.63 K rms, by level from +0.05 K (24-27 km) to +1.4 K (60 km); 2-D channel means +0.5 to +1.1 K (4mu), -0.7 to +0.5 K (15mu_high), +0.7 to +1.4 K (15mu_low). Python's per-footprint widths and kernels against MATLAB's granule latitude and row kernel: 0.02-0.24 K rms.
+- The blob differences are Q1, Q2 and Q9, larger than for limb sounders because AIRS kernels are deep: given MATLAB's inputs, fixed surface pressure, its kernel cuts (MinZContrib, padding, 97 % cut) and its weights per log-pressure node, Python reproduces MATLAB's 2-D values to 0.01-0.02 K rms (granule 100, 15 scans). The kernels are weights per km (maintainer, 2026-12-05), so Python's values stand. 3-D not emulated; the same causes are assumed.
+- Automatic counts, granule 100: 2-D 5 x 5 x 401 (0.005 K rms estimated), 3-D 3 x 3 x 401 (0.004 K); the characterisation's 9 x 9 x 201 is 0.011-0.014 K rms (its 0.5 km vertical spacing). Sampling 105 to 63 s (2-D), 119 to 27 s (3-D), plus 104 s and 67 s to choose.
+- Full day, 2-D, those counts, 240 granules: all sampled and gridded with `like=`, no NaN, `temperature_simple` and the fractions gridded; median 94 s per granule. Model minus observation: +0.75 K (4mu), -1.01 K (15mu_low), +0.29 K (15mu_high).
+
 ## Not yet checked
 
 - Real model files beyond those above (other days; MERRA-2 and JRA-3Q against any reference; `GriddedField.from_dataset` on a real file).
@@ -204,7 +231,7 @@ With `atmosgw-curate` branch `gridding-split` (2199b8c, unreleased), `load_limb_
 - The `track_offset` line-of-sight rule on real data.
 - R7 (interpolate within each column, then horizontally) against a pressure-level product of the same model.
 - Instrument values (widths, line-of-sight rules): see `docs/characterisations.md` for sources and what is UNVERIFIED.
-- Non-limb geometry: `vertical_viewing_angle` is carried but oblique viewing is not implemented (MATLAB `sampling_core_v3.m` lines 664-671); every method raises `NotImplementedError` for an angle other than 90 degrees (`tests/test_methods.py::test_every_route_refuses_a_non_limb_vertical_viewing_angle`).
+- Oblique limb geometry: limb plans with an angle other than 90 degrees raise `NotImplementedError` (`tests/test_methods.py::test_every_route_refuses_a_non_limb_vertical_viewing_angle`); nadir plans slant (AIRS).
 - The relations in `docs/theory/relations.md` are new derivations, checked numerically, not yet reviewed by a second person.
 
 ## Limitations

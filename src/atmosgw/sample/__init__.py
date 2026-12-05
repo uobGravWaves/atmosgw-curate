@@ -26,6 +26,7 @@ from atmosgw.sample.characterisation import (
 from atmosgw.sample.engine import (
     linear_time_index,
     nearest_time_index,
+    sample_column,
     sample_direct,
     sample_factored,
 )
@@ -65,6 +66,7 @@ __all__ = [
     "load_plan", "load_weights", "make_plan", "make_template", "mask_from_field",
     "matlab", "nearest_time_index", "save_plan", "save_weights",
     "fine_grid_required", "open_era5", "open_jawara", "open_jra3q", "open_merra2",
-    "open_model", "place_nodes", "read_characterisation", "sample_direct",
+    "open_model", "place_nodes", "read_characterisation", "sample_column",
+    "sample_direct",
     "sample_factored", "sample_model", "synthetic_field", "widths_at",
 ]

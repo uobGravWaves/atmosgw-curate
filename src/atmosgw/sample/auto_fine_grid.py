@@ -83,7 +83,13 @@ first subsample's bound.
 
 The check uses the factored method on a ``GriddedField`` (the same
 discrete sum as the direct method, cheaper), else the direct method, so every
-method gets the same counts.
+method gets the same counts. Nadir plans (slanted blobs): the column method
+(the direct method's sum, cheaper), on a subsample of whole footprints (all
+their levels or channels) instead of whole profiles; the vertical count is
+the number of nodes over ``altitude_range_km``, and refining it to 2n - 1
+also keeps every node. A 2-D kernel that reaches above the model top (the
+tables run to 80 km) is never fully supported, so a model below 80 km gives
+no estimate for it (the start counts are kept, with a warning).
 
 Assumptions: the subsample (randomly chosen profiles) is representative of
 the plan, and its largest error may be below the plan's largest (the rms
@@ -117,14 +123,16 @@ Change log
 2026/12/03 [Claude] first version
 2026/12/03 [Claude] reduction below the verified counts (coarsen_margin)
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
+2026/12/04 [Claude] nadir plans: the characterisation's counts (automatic since stage 2)
 """
 
 import warnings
 
 import numpy as np
+import xarray as xr
 
 from atmosgw.sample.budget import DEFAULT_MEMORY_BUDGET, MemoryBudgetError
-from atmosgw.sample.plan import PLAN_DIMS, sampling_settings
+from atmosgw.sample.plan import along_line_of_sight, plan_dims, sampling_settings
 
 DEFAULT_TOLERANCE = (0.01, 0.1)  # K: rms, largest
 MAX_NODES = 513
@@ -157,7 +165,10 @@ def choose_fine_grid(plan, field, *, start=None, extent_sigma=None, time="neares
     if coarsen_margin is not None and not 0 <= float(coarsen_margin) <= 1:
         raise ValueError(f"coarsen_margin must be between 0 and 1, not "
                          f"{coarsen_margin!r}.")
-    method = "factored" if isinstance(field, GriddedField) else "direct"
+    if along_line_of_sight(plan):  # (nadir: the same discrete sum as direct)
+        method = "column"
+    else:
+        method = "factored" if isinstance(field, GriddedField) else "direct"
     sub, n_checked, chosen = _subsample(plan, subsample)
 
     def sample(fine_grid):
@@ -267,7 +278,9 @@ def resolve_fine_grid(plan, field, fine_grid, extent_sigma, time, tolerance,
                       memory_budget, batch_points):
     """``(nodes, extent_sigma, report)``: ``fine_grid`` as given if it is a sequence,
     else chosen by ``choose_fine_grid`` (report None for given counts)."""
-    if fine_grid is None or (isinstance(fine_grid, str) and fine_grid == "auto"):
+    automatic = fine_grid is None or (isinstance(fine_grid, str)
+                                      and fine_grid == "auto")
+    if automatic:
         chosen, report = choose_fine_grid(plan, field, extent_sigma=extent_sigma,
                                       time=time, tolerance=tolerance,
                                       memory_budget=memory_budget,
@@ -419,9 +432,14 @@ def _subsample(plan, subsample, seed=SEED, exclude=None):
     ``subsample`` valid measurements (default 2 % of them, at least 300 and at
     most 2000). ``exclude``: profile positions not to use; if nothing is left,
     the result is empty (0). Returns ``(subplan, valid measurements,
-    positions)``."""
-    valid = np.asarray(plan["valid"].transpose(*PLAN_DIMS).values)
-    per_profile = valid.sum(axis=1)
+    positions)``. Swath plans (nadir): footprints instead of profiles, each
+    with all its levels or channels; positions are flat (along x cross)
+    indices, and the subplan holds the rows of the chosen footprints with
+    ``valid`` cleared elsewhere."""
+    dims = plan_dims(plan)
+    valid = np.asarray(plan["valid"].transpose(*dims).values)
+    swath = valid.ndim == 3
+    per_profile = valid.sum(axis=2).reshape(-1) if swath else valid.sum(axis=1)
     usable = per_profile > 0
     if exclude is not None:
         usable[np.asarray(exclude, dtype=np.int64)] = False
@@ -438,7 +456,25 @@ def _subsample(plan, subsample, seed=SEED, exclude=None):
             candidates, size=count, replace=False))
     if chosen.size == 0:
         if exclude is not None:
-            return plan.isel(profile=chosen), 0, chosen
-        chosen = np.arange(min(1, valid.shape[0]))
-    sub = plan.isel(profile=chosen)
+            return _take(plan, dims, valid, chosen), 0, chosen
+        chosen = np.arange(min(1, per_profile.size))
+    sub = _take(plan, dims, valid, chosen)
     return sub, int(np.asarray(sub["valid"].values).sum()), chosen
+
+
+def _take(plan, dims, valid, chosen):
+    """The subplan of profiles (limb) or footprints (swath: their rows, with
+    pressure NaN, so not valid, at the footprints not chosen) at positions
+    ``chosen``."""
+    if valid.ndim == 2:
+        return plan.isel(profile=chosen)
+    rows = np.unique(chosen // valid.shape[1])
+    keep = np.zeros(valid.shape[:2], dtype=bool)
+    keep.flat[chosen] = True
+    sub = plan.isel({dims[0]: rows})
+    mask = xr.DataArray(keep[rows][..., None] & valid[rows].astype(bool), dims=dims)
+    sub["pressure"] = sub["pressure"].where(mask)
+    if "valid" in sub.variables:
+        sub["valid"] = sub["valid"].copy(data=mask.transpose(*sub["valid"].dims)
+                                         .values.astype(sub["valid"].dtype))
+    return sub

@@ -1,21 +1,38 @@
 # AtmosGW Sample
 
-Samples model temperature fields as satellite limb sounders (HIRDLS, SABER, MLS)
-observe them: each measurement is the model averaged over the instrument's
-weighting volume (the "blob", a 3-D Gaussian along the line of sight), after
-Wright and Hindley (2018). The output is an
-[`atmosgw-curate`](https://github.com/uobGravWaves/atmosgw-curate) "profile"
-dataset, so a model can be analysed exactly as the observations are.
+Samples model temperature fields as satellite instruments observe them: each
+measurement is the model averaged over the instrument's weighting volume (the
+"blob", a 3-D Gaussian along or across the line of sight), after Wright and
+Hindley (2018). The output is in the observations' own
+[`atmosgw-curate`](https://github.com/uobGravWaves/atmosgw-curate) format, so a
+model can be analysed exactly as the observations are.
 
-Version 0.2.0 (pre-alpha; interfaces may change). A Python port of the MATLAB
-[Model-Sampling](https://github.com/corwin365/Model-Sampling) (commit 9e2c32b).
+Pre-alpha; interfaces may change. A Python port of the MATLAB
+[Model-Sampling](https://github.com/corwin365/Model-Sampling).
+
+## Supported instruments
+
+| Instrument | Characterisation | Observations from | Output | Gridded with |
+| --- | --- | --- | --- | --- |
+| HIRDLS | `"hirdls"` | `load_limb_sounders` | profiles | `grid_limb_sounders(..., like=)` |
+| SABER | `"saber"` | `load_limb_sounders` | profiles | `grid_limb_sounders(..., like=)` |
+| MLS | `"mls"` | `load_limb_sounders` | profiles | `grid_limb_sounders(..., like=)` |
+| AIRS 3-D (retrieved temperature) | `"airs-3d"` | `load_nadir_sounders` | native swath | `grid_nadir_sounders(..., like=)` |
+| AIRS 2-D (channel groups 4mu, 15mu_low, 15mu_high) | `"airs-2d"` | `load_nadir_sounders` | native swath | `grid_nadir_sounders(..., like=)` |
+
+Limb blobs lie across the line of sight; AIRS blobs slant along it (spherical
+Earth), with footprints growing off nadir and per-footprint vertical widths
+(3-D) or kernels (2-D). A sampled 2-D AIRS value is named `temperature`: a
+kernel average of kinetic temperature, not a radiative-transfer brightness
+temperature.
 
 ## Install
 
-GitHub only (not PyPI); Python 3.11 or newer:
+GitHub only (not PyPI); Python 3.11 or newer. There are no current releases:
+install from `main` (or a commit):
 
 ```bash
-pip install "atmosgw-sample @ git+https://github.com/uobGravWaves/atmosgw-sample@v0.2.0"
+pip install "atmosgw-sample @ git+https://github.com/uobGravWaves/atmosgw-sample@main"
 ```
 
 For development: `git clone` the repository, then `uv sync --extra dev`.
@@ -39,8 +56,20 @@ waves = analyse_waves(detrend(model_g), "limb_1d")
 `load_limb_sounders(..., additional_vars=["ViewDirectionAtNominalAltitude"])`.
 The model is sampled where the instrument measured, then gridded with exactly
 the observations' settings; `like=` refuses a model sampled anywhere else.
-Needs `atmosgw-curate` 0.9.0 or later (the gridders).
-Guide: [docs/usage.md](docs/usage.md).
+AIRS works the same way:
+
+```python
+from atmosgw.curate.grid import grid_nadir_sounders
+from atmosgw.curate.obs import load_nadir_sounders
+
+obs = load_nadir_sounders(None, "AIRS", granules=[("2020-01-20", 100)])  # 3-D
+model = sample_model(obs, open_era5(obs), "airs-3d")
+model_g = grid_nadir_sounders(model, like=grid_nadir_sounders(obs))
+```
+
+For 2-D, load with `product="2d", channels=["4mu", "15mu_low", "15mu_high"]`
+(`8mu` has no kernel) and use `"airs-2d"`. The `atmosgw-curate` version needed
+is in `pyproject.toml`. Guide: [docs/usage.md](docs/usage.md).
 
 ## Differences from the MATLAB sampler
 
@@ -51,8 +80,8 @@ Guide: [docs/usage.md](docs/usage.md).
   every 0.5 km).
 - About 36 times faster on an ERA5 test day (direct method); weight tables can be
   reused across fields on one grid.
-- Points per blob chosen automatically to 0.01 K rms, every point used (no 97 %
-  cut). Against MATLAB on ERA5: 0.02 K rms (HIRDLS), 0.03 K (SABER), 0.2 K (MLS).
+- Points per blob chosen automatically to 0.01 K rms (looser targets with
+  `fine_grid_tolerance=`), every point used (no 97 % cut). Against MATLAB on ERA5: 0.02 K rms (HIRDLS), 0.03 K (SABER), 0.2 K (MLS).
 - ERA5 with each column's real surface pressure (MATLAB's fixed 636 hPa is wrong
   below about 18 km); JAWARA, JRA-3Q, MERRA-2 or any gridded dataset, read lazily.
 - Optional linear time interpolation; plans and weight tables saved to files.
@@ -63,6 +92,7 @@ Guide: [docs/usage.md](docs/usage.md).
 Details: [docs/quirks.md](docs/quirks.md). Checks and numbers:
 [docs/validation.md](docs/validation.md). Instrument values and their status
 (several UNVERIFIED): [docs/characterisations.md](docs/characterisations.md).
+Possible later upgrades: [docs/upgrade_options.md](docs/upgrade_options.md).
 
 ## Citation
 

@@ -54,7 +54,11 @@ longitude) grid; ``vertical_stencil(pressure)`` -> ``(levels [..., 2], weights
 [..., 2], on_grid)`` (fixed levels only); ``evaluate(lon, lat, pressure,
 time_index=None, block=None)`` -> ``(value, on_grid)``; ``centre(...)`` ->
 ``(value, supported)``; ``evaluate_blobs(lon [m, nh], lat, pressure [m, nz],
-time_index, block)`` -> ``(value [m, nh, nz], on_grid)``; ``column_blobs`` (the
+time_index, block)`` -> ``(value [m, nh, nz], on_grid)``;
+``evaluate_layers(lon [..., nz], lat, pressure [nz], time_index, block, stencil)``
+(points whose pressure depends only on the last index; ``stencil`` their
+``layer_stencil(lon, lat)``, computed once for ``block_request(...,
+stencils=[...])`` and the values); ``column_blobs`` (the
 per-column brackets the factored method and the weight table use);
 ``vertical_identity(time_index, columns)`` (hash of the vertical description at
 the columns). Attributes: ``longitude``, ``latitude`` (ascending), ``pressure``
@@ -116,6 +120,8 @@ Change log
 2026/12/02 [Claude] first version
 2026/12/02 [Claude] lazy blocks, stored axes, hybrid and stored-pressure levels
 2026/12/02 [Claude] NaN surface pressure keeps the b == 0 levels; bounded level scan
+2026/12/04 [Claude] evaluate_layers (nadir plans: one bracket per column and level)
+2026/12/04 [Claude] layer_stencil: the horizontal stencil once for block and values
 """
 
 import hashlib
@@ -163,6 +169,17 @@ class ColumnBlobs(NamedTuple):
     levs: np.ndarray  # (n_pairs, nz, 2) internal level indices
     wl: np.ndarray  # (n_pairs, nz, 2) vertical weights
     sup: np.ndarray  # (n_pairs, nz) the column supports the pressure
+
+
+class LayerStencil(NamedTuple):
+    """The horizontal stencil of the points of ``evaluate_layers`` (see
+    ``layer_stencil``), computed once for the block request and the values."""
+
+    cols: np.ndarray  # (..., nz, 4) horizontal stencil columns
+    wb: np.ndarray  # (..., nz, 4) bilinear weights
+    on_h: np.ndarray  # (..., nz)
+    u_col: np.ndarray  # column-dependent levels: distinct columns with weight
+    uidx: np.ndarray  # (..., nz, 4) row of u_col of each entry (u_col.size: none)
 
 
 class GriddedField(Field):
@@ -498,14 +515,23 @@ class GriddedField(Field):
         return k0, k1
 
     def block_request(self, points, time_index=None, with_values=True,
-                      with_vertical=True):
+                      with_vertical=True, stencils=None):
         """The smallest block covering the stencils of ``points``, a list of
         ``(lon, lat, pressure)`` arrays (each triple broadcasts as in
-        ``evaluate``)."""
+        ``evaluate``). ``stencils``: optional list aligned with ``points``, the
+        ``layer_stencil`` of a triple (used instead of recomputing it) or None.
+        On column-dependent levels a stencil's block covers its columns with
+        weight (the only ones ``evaluate_layers`` reads)."""
         cols, levels, p_lo, p_hi = [], [], np.inf, 0.0
-        for lon, lat, pressure in points:
-            c, _, on_h = self.horizontal_stencil(lon, lat)
-            cols.append(c[on_h].reshape(-1))
+        stencils = [None] * len(points) if stencils is None else stencils
+        for (lon, lat, pressure), stencil in zip(points, stencils):
+            if stencil is None:
+                c, _, on_h = self.horizontal_stencil(lon, lat)
+                cols.append(c[on_h].reshape(-1))
+            elif stencil.u_col is not None:
+                cols.append(stencil.u_col)
+            else:
+                cols.append(stencil.cols[stencil.on_h].reshape(-1))
             p = np.asarray(pressure, dtype=np.float64)
             if self.vertical.varies:
                 with np.errstate(invalid="ignore"):
@@ -561,8 +587,10 @@ class GriddedField(Field):
         return BlockRequest(t, level_range, lat_range, lon_range, bool(with_values),
                             bool(with_vertical), int(nbytes))
 
-    def _auto_block(self, points, time_index, with_values=True, with_vertical=True):
-        request = self.block_request(points, time_index, with_values, with_vertical)
+    def _auto_block(self, points, time_index, with_values=True, with_vertical=True,
+                    stencils=None):
+        request = self.block_request(points, time_index, with_values, with_vertical,
+                                     stencils)
         return self.read_block(request.time_index, request.level_range,
                                request.lat_range, request.lon_range,
                                with_values=with_values,
@@ -605,10 +633,67 @@ class GriddedField(Field):
         cb = self.column_blobs(lon, lat, pressure, block)
         return self.blob_values(cb, block)
 
-    def _evaluate(self, lon, lat, pressure, time_index, block):
+    def layer_stencil(self, lon, lat):
+        """``LayerStencil`` of the points ``lon``, ``lat`` (..., nz) of
+        ``evaluate_layers``: the horizontal stencil and, on column-dependent
+        levels, the distinct columns with weight (else None)."""
+        cols, wb, on_h = self.horizontal_stencil(lon, lat)  # (..., nz, 4)
+        if not self.vertical.varies:
+            return LayerStencil(cols, wb, on_h, None, None)
+        used = wb != 0
+        u_col, inverse = np.unique(cols[used], return_inverse=True)
+        uidx = np.full(cols.shape, u_col.size, dtype=np.int64)
+        uidx[used] = inverse.reshape(-1)
+        return LayerStencil(cols, wb, on_h, u_col, uidx)
+
+    def evaluate_layers(self, lon, lat, pressure, time_index=None, block=None,
+                        stencil=None):
+        """Values at points whose pressure depends only on their last index:
+        ``lon``, ``lat`` (..., nz), ``pressure`` (nz,) -> ``(value, on_grid)`` of
+        the shape of ``lon``; the same values as ``evaluate``. On column-dependent
+        levels each distinct column of the stencils is bracketed once per
+        pressure, not once per point (the slanted blobs of nadir plans).
+        ``stencil``: their ``layer_stencil``, if already computed."""
+        pressure = np.asarray(pressure, dtype=np.float64)
+        if stencil is None:
+            stencil = self.layer_stencil(lon, lat)
+        if block is None:
+            block = self._auto_block([(lon, lat, pressure)], time_index,
+                                     stencils=[stencil])
+        if not self.vertical.varies:
+            value, on, _ = self._evaluate(lon, lat, pressure, time_index, block,
+                                          horizontal=stencil[:3])
+            return value, on
+        cols, wb, on_h, u_col, uidx = stencil
+        k, w1, sup = column_brackets(block.column_pressure(u_col),
+                                     np.broadcast_to(pressure, (u_col.size,
+                                                                pressure.size)))
+        k = block.k0 + k
+        v0, v1 = block.gather(k, u_col[:, None]), block.gather(k + 1, u_col[:, None])
+        bad = (np.isnan(v0) & (w1 != 1)) | (np.isnan(v1) & (w1 != 0))
+        column_value = np.where(np.isnan(v0), 0.0, v0) * (1.0 - w1) \
+            + np.where(np.isnan(v1), 0.0, v1) * w1
+        # a last row for the entries without a column (zero weight)
+        column_value = np.vstack([column_value, np.zeros((1, pressure.size))])
+        ok_column = np.vstack([sup & ~bad, np.ones((1, pressure.size), bool)])
+        level =np.broadcast_to(np.arange(pressure.size), cols.shape[:-1])
+        with np.errstate(invalid="ignore"):
+            on = on_h & np.isfinite(pressure) & (pressure > 0) \
+                & self.pressure_in_range(pressure)
+        total = np.zeros(on.shape)
+        ok = on.copy()
+        for a in range(4):
+            total += wb[..., a] * column_value[uidx[..., a], level]
+            ok &= ok_column[uidx[..., a], level]
+        return np.where(ok, total, np.nan), on
+
+    def _evaluate(self, lon, lat, pressure, time_index, block, horizontal=None):
+        """``horizontal``: the horizontal stencil of the points, if known (fixed
+        levels; with ``block`` given)."""
         if self.vertical.varies:
             return self._evaluate_columns(lon, lat, pressure, time_index, block)
-        columns, w_h, on_h = self.horizontal_stencil(lon, lat)
+        columns, w_h, on_h = (self.horizontal_stencil(lon, lat) if horizontal is None
+                              else horizontal)
         levels, w_v, on_v = self.vertical_stencil(pressure)
         if block is None:
             block = self._auto_block([(lon, lat, pressure)], time_index)

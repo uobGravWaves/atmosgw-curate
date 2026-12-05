@@ -1,6 +1,6 @@
 # Instrument characterisations
 
-One file per instrument and product in `characterisations/` defines the 3-D Gaussian weighting volume. Values come from earlier group code; the Status column says which are checked.
+One file per instrument and product in `characterisations/` defines the weighting volume. Values come from earlier group code; the Status column says which are checked.
 
 ## File format
 
@@ -37,15 +37,18 @@ source = "..."
 | Key | Meaning |
 |---|---|
 | `id` | `NAME/integer`; bump when an instrument value changes. The file's SHA-256 is recorded in plans and outputs. `[sampling]` does not bump it. |
-| `instrument`, `product`, `kernel` | Labels; `kernel` is the weighting shape. |
-| `widths_fwhm_km.along` | FWHM (km) along the horizontal line of sight. |
+| `instrument`, `product`, `kernel` | Labels; `kernel` is the weighting shape: "gaussian", or "tabulated" (weighting functions from `kernel_file`). |
+| `vertical_kernel` | "across_line_of_sight" (default; limb, no slant) or "along_line_of_sight" (nadir: the blob slants along the line of sight; needs `[scan]`). |
+| `[scan]` | Nadir only: `positions`, `centre_position`, `step_degrees`, `orbit_height_km`, `ifov_degrees` (recorded, not used). |
+| `vertical = { file = ... }` | A netCDF width table beside the TOML file (AIRS 3-D). |
+| `widths_fwhm_km.along` | FWHM (km) along the horizontal line of sight (nadir: at nadir; grows with slant range). |
 | `widths_fwhm_km.across` | FWHM (km) across it at the tangent point. |
 | `widths_fwhm_km.vertical` | FWHM (km), vertical. |
 | table form | `{ altitude_km, fwhm_km }`: altitudes ascending, linear interpolation, end values held. |
-| `line_of_sight.rule` | `file_variable` (loader variable `variable`), `saber_los` (pipeline computes it), or `track_offset` (track bearing minus `offset_degrees`, wrapped to [-180, 180]). |
+| `line_of_sight.rule` | `file_variable` (loader variable `variable`), `saber_los` (pipeline computes it), `track_offset` (track bearing minus `offset_degrees`, wrapped to [-180, 180]), or `across_track` (swaths: away from the satellite). |
 | `line_of_sight.offset_degrees` | `track_offset` only. |
 | `sources` | One line per value: origin; checked against a document or UNVERIFIED. |
-| `sampling` | Default `fine_grid` (odd counts x, y, z = along, across, vertical; starting counts of the automatic choice), `extent_sigma` (cut in sigma), `source` (`docs/validation.md`, stage 4). Else package defaults. |
+| `sampling` | Default `fine_grid` (odd counts x, y, z = along, across, vertical; starting counts of the automatic choice; nadir: z is the number of nodes over `altitude_range_km`), `extent_sigma` (cut in sigma), `source` (`docs/validation.md`, stage 4). Else package defaults (nadir range 0-100 km). |
 
 To edit a value: change it, update its `sources` entry, bump `id`. (T) marks a quote from a web-fetch summary, not the PDF; re-check it.
 
@@ -106,6 +109,22 @@ File `gnss.toml` (`GNSS-TEMPERATURE-gaussian/1`). Load with `load_limb_sounders(
 
 All widths are `Params.GNSS` in `CreateTracks/oif_mergedlimb.m` (Model-Sampling commit 88d355d, lines 68-72). JPL profiles in the merged files have no `Azim` (nor per-level positions), so they are not sampled (about 6 % of points on 2007-01-01).
 
+## AIRS (Aqua), 3-D temperature and 2-D channel groups
+
+Files `airs-3d.toml` (`AIRS-3D-gaussian/1`) and `airs-2d.toml` (`AIRS-2D-tabulated/1`); tables `airs-3d-resolution.nc` and `airs-2d-kernels.nc`, copied unchanged from the group's `.mat` files by `characterisations/make_airs_tables.py`. Geometry and blending: `atmosgw.sample.nadir`.
+
+| Quantity | Value in file | Source | Status |
+|---|---|---|---|
+| Footprint FWHM | 13.5 km at nadir, x slant range / 705 km; / cos(zenith) across track (22.3 x 40.9 km at the edge) | `oif_airs.m`, `oif_airs_2d.m` (Model-Sampling, fixed 2026-12-02) | as MATLAB; checked against WH2018 Sect. 2.2: cross-track width 13.5 km at the track centre to 40 km at the edges (agrees) |
+| Scan | 90 positions, 1.1 degree step, centre 45.5, orbit 705 km, IFOV 1.1 degree | `oif_airs.m` | confirmed by the maintainer (2026-12-05) |
+| Zenith angle | asin((R + H) / R sin(1.1 (i - 45.5))), 56.9 degrees at the edge | `oif_airs.m` | geometry (sine rule) |
+| Line of sight | across track, away from the satellite (D2') | maintainer, 2026-12-04 | differs from WH2018's wording (quirks P4) |
+| 3-D vertical | Gaussian, FWHM from the resolution table (12 days of year x 18 latitudes x day/night x 15-63 km), bilinear in latitude and day of year (nearest cell for the MATLAB comparison), linear in altitude | `airs3d_resolution_e5.mat` via `airs_resolution.m` format 3: "Hoffmann and Alexander (2009)" retrieval | made by L. Hoffmann for ISSI International Team 567 (column 5 of the `avk_stats_*_nadir.tab` files); used as a FWHM, as Hindley et al. (2019, Sect. 2.2.1) |
+| 2-D vertical | 4 regional kernels x 3 channel groups on 10-80 km, blended per footprint (latitude weights, polar seasonal taper) | `airs2d_resolution.mat` via `airs_resolution.m` format 4 | kernels from L. Hoffmann, personal communication; not WH2018's 667.67 cm-1 channel |
+| `[sampling]` | (9, 9, 201), 4 sigma, 0-100 km | `fine_grid_required` for the edge footprint at the Nyquist of a 0.25-degree model, eps 1e-3; 0.5 km as `oif_airs_2d.m` | starting counts of the automatic choice |
+
+Notes: below 20 km the 3-D table's widths exceed 20 km (321 km at 15 km), so those levels average most of the column (MATLAB samples 20-60 km). Format 4 normalises the polar blend to sum 1 but uses the midlatitude and equatorial kernels as stored (sums 0.93-0.96); ported as is.
+
 ## Open questions for the maintainer
 
 1. HIRDLS along width: settled 2026-12-03 as 200 km from Wright and Hindley (2018) (id /2; MATLAB used 150 km). The paper gives no primary source; OSCAR says about 300 km.
@@ -115,3 +134,4 @@ All widths are `Params.GNSS` in `CreateTracks/oif_mergedlimb.m` (Model-Sampling 
 5. HIRDLS line of sight: MATLAB uses track bearing minus 227 degrees (`oif_mergedlimb.m` line 185 too), about 5 degrees from the file variable on 2007-01-01 (222 fits better). Published: "47 degrees off-track in the opposite direction to satellite travel". Which sign and reference for the alternative rule?
 6. SABER: track plus 90 (`offset_degrees = -90`) is about 17 degrees from the tangent-point drift axis (about 73 degrees from the track). Which is the long axis?
 7. Height-varying widths for HIRDLS (2 km in the mesosphere) and SABER, as tables like MLS?
+8. AIRS: where do the 2-D kernels and the e5 resolution table come from, and is the 3-D table a FWHM?

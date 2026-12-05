@@ -4,6 +4,7 @@ id = "HIRDLS-TEMPERATURE-gaussian/2"
 instrument = "HIRDLS"
 product = "temperature"
 kernel = "gaussian"
+vertical_kernel = "across_line_of_sight"  # limb: the vertical sensitivity lies across the line of sight (no slant)
 
 [widths_fwhm_km]  # full width at half maximum, km
 along = 200.0     # along the horizontal line of sight

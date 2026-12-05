@@ -4,6 +4,36 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+- [Claude] AIRS stage 2 (needs `atmosgw-curate` 0.12.0): sampled 2-D values named `temperature`;
+  3-D outputs keep `temperature_simple` and the weight fractions; automatic node counts for
+  nadir plans (`fine_grid_tolerance` as for limb); AIRS sources completed.
+- [Claude] Changed: required `atmosgw-curate` 0.11.0 (was 0.10.0; now 0.12.0, above). The sampler is
+  unchanged, but `load_nadir_sounders` now loads AIRS 3-D at 20-60 km by default
+  (`height_range=(0, np.inf)` for all levels), so default-loaded swaths have fewer levels.
+- [Claude] Changed: AIRS 3-D vertical widths are interpolated bilinearly in latitude and day of
+  year (cyclic) from the resolution table, instead of taken from the nearest cell, which put
+  steps of about 1 K in the sampled field at every multiple of 10 degrees latitude.
+  `nadir.fwhm_from_table(..., nearest=True)` keeps MATLAB's rule for the comparison.
+- [Claude] Added: the slant-column method for AIRS (`method="column"`, `sample_column`, the
+  default for nadir plans). Each footprint's slanted horizontal average is
+  computed once per altitude and shared by its levels or channels. It equals
+  the direct method to rounding (5e-12 K on ERA5). ERA5 granule: 2.7 min (3-D)
+  and 1.8 min (2-D), down from 21 and 9 min (`docs/validation.md`).
+- [Claude] Changed: the nadir nodes' horizontal stencil is computed once for the
+  block request and the values (`layer_stencil`); results bit-identical, 25-30 %
+  faster.
+- [Claude] Added: AIRS 3-D (retrieved temperature) and 2-D (channel groups 4mu,
+  15mu_low, 15mu_high), stage 1. `sample_model` takes native swaths from
+  `load_nadir_sounders` and returns native swaths that
+  `grid_nadir_sounders(model, like=obs_g)` grids. Blobs slant along the line of
+  sight (straight line, spherical Earth), footprints grow off nadir (13.5 km to
+  22.3 x 40.9 km), 3-D vertical widths and 2-D kernels per footprint
+  (characterisations `airs-3d.toml`, `airs-2d.toml`, tables made by
+  `characterisations/make_airs_tables.py`). Factored,
+  table and MATLAB mode refuse nadir plans.
+  New characterisation key `vertical_kernel` ("across_line_of_sight", the
+  default, added to the limb files; limb results unchanged, bit for bit).
+  `GriddedField.evaluate_layers` for nodes sharing a pressure per level.
 - [Claude] Added: GNSS radio occultation characterisation `gnss.toml` (250 km along, 1.2 km across and vertical, as Model-Sampling; checked against Kursinski et al. 1997; line of sight from the file's `Azim`).
 - [Claude] Fixed (behaviour change): MLS cross-track width is now 6 km below
   12 km, rising to 12 km at 16 km and held above, as the MLS v5.0x Data
