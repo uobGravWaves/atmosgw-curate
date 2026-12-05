@@ -134,6 +134,7 @@ def assert_equal(result, reference):
                                    equal_nan=True, err_msg=name)
 
 
+@pytest.mark.slow  # CI runs it on one cell only
 @pytest.mark.parametrize("kind", ["fixed", "hybrid", "hybrid_low", "stored"])
 @pytest.mark.parametrize("time", ["nearest", "linear"])
 def test_nan_laden_fields_stay_in_budget_in_every_route(kind, time):
@@ -169,6 +170,7 @@ def test_nan_laden_fields_stay_in_budget_in_every_route(kind, time):
                                equal_nan=True)
 
 
+@pytest.mark.slow  # CI runs it on one cell only
 def test_the_automatic_node_choice_stays_in_budget():
     """fine_grid=None: the check (subsample, refined counts) is budgeted too; on a
     NaN-laden field the cut blobs do not drive the counts up."""
@@ -185,6 +187,7 @@ def test_the_automatic_node_choice_stays_in_budget():
     assert choice["partial_left_out"] > 0 and choice["measurements_used"] == 0
 
 
+@pytest.mark.slow  # CI runs it on one cell only
 @pytest.mark.parametrize("kind", ["fixed", "hybrid"])
 def test_a_fixed_mask_that_makes_every_row_an_exception_stays_in_budget(kind):
     field = fixed_field() if kind == "fixed" else hybrid_field()
