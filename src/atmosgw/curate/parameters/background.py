@@ -16,9 +16,9 @@ Inputs and outputs
 
 Science
 -------
-Ideal-gas density of dry air, rho = p / (R_d T) [R8], with
+Ideal-gas density of dry air, rho = p / (R_d T) [C-R8], with
 R_d = 287.05 J kg^-1 K^-1 = R* / M0 (8314.32 / 28.9644, U.S. Standard
-Atmosphere 1976 [R1]; dry air is well mixed below about 86 km).
+Atmosphere 1976 [C-R1]; dry air is well mixed below about 86 km).
 ``options="legacy"`` uses 286.9, the value of ``cjw_airdensity.m`` (origin
 unknown), so legacy densities are 0.05 % larger.
 
@@ -43,13 +43,13 @@ import numpy as np
 
 BUOYANCY_FREQUENCY = 0.02  # s^-1
 GRAVITY = 9.81  # m s^-2
-GAS_CONSTANT_DRY_AIR = 287.05  # J kg^-1 K^-1, R* / M0 of [R1]
+GAS_CONSTANT_DRY_AIR = 287.05  # J kg^-1 K^-1, R* / M0 of [C-R1]
 GAS_CONSTANT_DRY_AIR_LEGACY = 286.9  # J kg^-1 K^-1, as cjw_airdensity.m
 
 
 def air_density(pressure, temperature, gas_constant=GAS_CONSTANT_DRY_AIR):
     """Air density in kg m^-3 from pressure (hPa), temperature (K) and the gas
-    constant of dry air (J kg^-1 K^-1) [R8]."""
+    constant of dry air (J kg^-1 K^-1) [C-R8]."""
     pressure = np.asarray(pressure, dtype=float)
     temperature = np.asarray(temperature, dtype=float)
     return pressure * 1e2 / (gas_constant * temperature)

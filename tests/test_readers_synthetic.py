@@ -289,7 +289,7 @@ def test_hirdls_time_heights_and_geolocation_shift(tmp_path):
                               "2007-01-01T06:02"], dtype="datetime64[us]"))
     np.testing.assert_array_equal(ds.altitude.values[0], alt)  # (m -> km)
     # each point moved 0.6 km per km from 30 km along the track (north here):
-    # forwards for up-scans, backwards for down-scans [R2]
+    # forwards for up-scans, backwards for down-scans [C-R2]
     shift = 0.6 * (alt - 30) / KM_PER_DEG
     sign = np.array([1, -1, 1])[:, None]
     expected = np.array([0.0, 1.0, 2.0])[:, None] + sign * shift

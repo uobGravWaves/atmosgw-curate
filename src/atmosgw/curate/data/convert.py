@@ -27,7 +27,7 @@ From "swath": a gridded swath (from ``grid_nadir_sounders``, with its
   present) are reshaped. ``pressure`` (which the profile format requires):
   the swath's own, with its flag and attributes, if it has one; otherwise
   (as for AIRS and IASI here) estimated from altitude with
-  ``atmosphere.height_to_pressure`` (U.S. Standard Atmosphere 1976 [R1]):
+  ``atmosphere.height_to_pressure`` (U.S. Standard Atmosphere 1976 [C-R1]):
   ``origin`` "derived", and the ``derived`` state at every point.
 - Per profile: ``swath_along``, ``swath_cross`` (1-based positions in the
   swath), ``granule``, ``granule_day``, ``segment``, and ``day_retrieval`` and
@@ -92,7 +92,7 @@ From "trajectory" (``load_trajectories``; radiosondes only):
   ``longitude`` (unwrapped along the ascent where it crosses the dateline,
   wrapped back to [-180, 180] as MATLAB ``wrapTo180``) and ``time`` (offsets
   from ``start_time``, rounded to the us); ``pressure`` linearly in
-  log(pressure), as the limb loader (Q6, [R3]; pressures <= 0 have no log).
+  log(pressure), as the limb loader (Q6, [C-R3]; pressures <= 0 have no log).
   No extrapolation: outside a flight's own ascent (below its first or above
   its last sample) every value is NaN (NaT). No bridging: if either of the
   two samples of a level is NaN for a variable, that variable is NaN there.
@@ -126,12 +126,12 @@ From "trajectory" (``load_trajectories``; radiosondes only):
 Science
 -------
 Swaths and time_height: reshaping only, apart from the pressure estimate
-(``atmosphere``, U.S. Standard Atmosphere 1976 [R1]).
+(``atmosphere``, U.S. Standard Atmosphere 1976 [C-R1]).
 
 Trajectories: the default 50 m grid is the spacing used by Moffat-Griffin
 et al. for radiosondes (confirmed by the group (2026-11-28)). Pressure is
 interpolated in log(pressure), exact for an isothermal layer in geopotential
-height (R3 of ``docs/theory/relations.md``; DWD heights are geopotential).
+height (C-R3 of ``docs/theory/relations.md``; DWD heights are geopotential).
 Limitation:
 putting 1-s sonde samples (about 10 m apart: DWD 2020, 2024) on a 50 m grid
 by linear interpolation neither averages nor filters them, so structure finer than
@@ -459,7 +459,7 @@ def _trajectory_to_profiles(ds, dz_km, height_range):
     gridded = {}
     for name in data_names:
         dtype = ds[name].dtype
-        if name == "pressure":  # in log(pressure), as the limb loader (Q6, [R3])
+        if name == "pressure":  # in log(pressure), as the limb loader (Q6, [C-R3])
             with np.errstate(invalid="ignore", divide="ignore"):
                 log_p = np.log(np.where(ds[name].values > 0, ds[name].values, np.nan))
             value = np.exp(interpolate(log_p))

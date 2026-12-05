@@ -114,7 +114,7 @@ Science
   wrapped back afterwards, so profiles crossing the dateline interpolate
   correctly; so are azimuths (Aeolus ``line_of_sight_azimuth``) in a
   profile crossing north, wrapped back to 0-360. Pressure is interpolated
-  in log(pressure) [R3] (exact for an isothermal layer in geopotential
+  in log(pressure) [C-R3] (exact for an isothermal layer in geopotential
   height; in geometric height within about 5e-6 relative for 1 km levels),
   except with ``nearest``, ``next`` or ``previous``; pressures <= 0 become
   NaN. (Linear interpolation, as before 2026-11-25, overestimated it
@@ -411,7 +411,7 @@ def _interpolate(name, value, alt, settings, extrap, plan, nearest=False):
                                     and name != "PresEstimated")
     if nearest or (extra and is_whole_numbers(value)):
         method = "nearest"  # flags and counts keep valid values
-    # pressure in log(pressure) [R3], except for methods that only pick
+    # pressure in log(pressure) [C-R3], except for methods that only pick
     # existing values; pressures <= 0 have no log: NaN
     log_pres = name == "Pres" and method.lower() not in ("nearest", "next",
                                                          "previous")

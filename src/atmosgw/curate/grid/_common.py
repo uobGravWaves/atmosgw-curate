@@ -419,7 +419,7 @@ def interpolation_kind(name, nearest):
 
 
 def interpolate_values(values, plan, kind):
-    """interpolate by kind: "linear"; "log": in log(values) (pressure [R3];
+    """interpolate by kind: "linear"; "log": in log(values) (pressure [C-R3];
     values <= 0 have no log: NaN); "nearest": the value of the sample with
     the larger weight (the upper one at 0.5)."""
     lower, upper, weight, inside = plan

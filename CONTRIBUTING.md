@@ -83,7 +83,7 @@ Record which applies in the docstring's Origin section.
 
 ## Science
 - Physical relations are listed, with sources, in
-  `docs/theory/relations.md`, and cited in code by ID, e.g. `[R2]`.
+  `docs/theory/relations.md`, and cited in code by ID, e.g. `[C-R2]`.
 - Equations and citations are checked against the original paper, by a
   second person, and by a numerical test. Anything not yet checked is marked
   UNVERIFIED.
@@ -136,6 +136,18 @@ module.
   `help(atmosgw.curate.paths)`; relative paths are under `data_dir`). They skip if it is not set or
   the data are absent; a skip is not a pass.
 - State the tolerance in every numerical comparison.
+
+### The full suite with real data and references
+- About 200 tests (the MATLAB comparisons and real-file readers) skip in CI,
+  which has no data. Before a release, or after a change to a loader, a
+  gridder, `detrend` or `analyse_waves`, run the full suite on a machine
+  with the group's archive: set `data_dir` and `reference_dir` in the
+  settings file (`README.md`, "Where the data are"), then run
+  `uv run pytest -rs` and check that the skip list holds only tests whose
+  data are genuinely absent there.
+- A helper script that sets this up and runs the suite on the group's
+  machines is being written; until it is in the repository, run the steps
+  above by hand.
 
 ## Git
 - Work on a branch and open a pull request; don't push to `main`.

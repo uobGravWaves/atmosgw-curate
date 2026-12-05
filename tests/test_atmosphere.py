@@ -1,4 +1,4 @@
-"""Tests for atmosgw.curate.atmosphere (U.S. Standard Atmosphere 1976, [R1]).
+"""Tests for atmosgw.curate.atmosphere (U.S. Standard Atmosphere 1976, [C-R1]).
 
 MATLAB outputs: tests/data/matlab_compat_fixtures.mat (see
 tests/matlab/make_compat_fixtures.m), from the rewritten h2p.m and p2h.m
@@ -11,7 +11,7 @@ interpolation is done in the opposite direction: on 2026-11-25, over 4000
 values, the largest differences were 2.0e-15 relative (pressure) and 5.7e-14
 km (height). The NaN pattern must match exactly.
 
-Known answers: pressures printed in Table I of [R1] (5 digits), so 1e-4
+Known answers: pressures printed in Table I of [C-R1] (5 digits), so 1e-4
 relative.
 """
 
@@ -35,7 +35,7 @@ FIXTURES = Path(__file__).parent / "data" / "matlab_compat_fixtures.mat"
 PRESSURE_RTOL = 1e-14
 HEIGHT_ATOL = 1e-12  # km
 
-# [R1] Table I (geometric altitude), pp. 51, 65, 67, 68: Z (km) -> P (hPa)
+# [C-R1] Table I (geometric altitude), pp. 51, 65, 67, 68: Z (km) -> P (hPa)
 TABLE_I = {-5: 1.7776e3, 0: 1013.25, 40: 2.8714, 50: 7.9779e-1, 55: 4.2525e-1,
            60: 2.1958e-1, 70: 5.2209e-2, 80: 1.0524e-2, 85: 4.4568e-3,
            85.5: 4.0802e-3, 86: 3.7338e-3, 100: 3.2011e-4, 149: 4.7421e-6}
@@ -67,7 +67,7 @@ def test_pressure_to_height_against_matlab(matlab):
                    atol=HEIGHT_ATOL)
 
 
-# known answers from [R1]
+# known answers from [C-R1]
 
 
 @pytest.mark.parametrize("z", list(TABLE_I))

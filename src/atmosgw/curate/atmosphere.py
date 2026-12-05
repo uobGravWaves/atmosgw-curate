@@ -3,7 +3,7 @@ Conversion between height and pressure with the U.S. Standard Atmosphere, 1976.
 
 Convert altitude to pressure and back, for datasets that give only one of the
 two. Ports of the group's MATLAB ``h2p`` and ``p2h``, which since 2026-11-25
-(both languages) implement the U.S. Standard Atmosphere, 1976 [R1] instead of
+(both languages) implement the U.S. Standard Atmosphere, 1976 [C-R1] instead of
 the earlier approximation (Q1-Q3 in ``docs/quirks.md``).
 
 Inputs and outputs
@@ -15,12 +15,12 @@ pressure in hPa, same shape, float64.
 altitude in km, same shape, float64.
 
 Valid from -5 km to 149 km geometric (1777.6 to 4.74e-6 hPa), the range of
-Table I of [R1]; NaN outside that range, and for NaN or negative
+Table I of [C-R1]; NaN outside that range, and for NaN or negative
 input. Always computed in float64.
 
 Science
 -------
-All references are to [R1], the U.S. Standard Atmosphere, 1976
+All references are to [C-R1], the U.S. Standard Atmosphere, 1976
 (NOAA-S/T 76-1562 / NASA-TM-X-74335; ``docs/theory/relations.md``); pages are
 its printed page numbers.
 
@@ -72,7 +72,7 @@ Ports of ``h2p.m`` and ``p2h.m`` (uobGravWaves/MultiInstrumentFunctions,
 Validation
 ----------
 ``tests/test_atmosphere.py``: against MATLAB R2024b output of the rewritten
-``h2p.m`` and ``p2h.m``, and known answers from Table I of [R1]; round trip.
+``h2p.m`` and ``p2h.m``, and known answers from Table I of [C-R1]; round trip.
 Tolerances stated in the test.
 
 Status
@@ -97,7 +97,7 @@ Change log
 
 import numpy as np
 
-# constants of the standard [R1]: table 2 (p. 2) and p. 9
+# constants of the standard [C-R1]: table 2 (p. 2) and p. 9
 G0 = 9.80665  # g0', m^2 s^-2 m'^-1
 GAS_CONSTANT = 8.31432e3  # R*, N m kmol^-1 K^-1
 MOLECULAR_WEIGHT = 28.9644  # M0, kg kmol^-1
@@ -105,13 +105,13 @@ EARTH_RADIUS = 6356.766  # r0, km
 SURFACE_TEMPERATURE = 288.15  # T0 = TM,0, K
 SURFACE_PRESSURE = 1013.25  # P0, hPa
 
-# layers below 86 km [R1] table 4 (p. 3): base geopotential heights (km') and
+# layers below 86 km [C-R1] table 4 (p. 3): base geopotential heights (km') and
 # molecular-scale temperature gradients (K/km')
 BASE_HEIGHTS = np.array([0, 11, 20, 32, 47, 51, 71, 84.8520])
 GRADIENTS = np.array([-6.5, 0.0, 1.0, 2.8, 0.0, -2.8, -2.0])
 MIN_ALTITUDE = -5.0  # km geometric, the start of Table I (p. 51)
 
-# [R1] Table I, geometric altitude (p. 68): Z (km) and P (hPa = mb), 86-149 km
+# [C-R1] Table I, geometric altitude (p. 68): Z (km) and P (hPa = mb), 86-149 km
 TABLE_HEIGHTS = np.concatenate([np.arange(86, 100, 0.5), np.arange(100, 150, 1.0)])
 TABLE_PRESSURES = np.array([
     3.7338e-3, 3.4163e-3, 3.1259e-3, 2.8602e-3, 2.6173e-3, 2.3951e-3,

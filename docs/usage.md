@@ -141,7 +141,7 @@ ds = load_limb_sounders("2007-01-01", "MLS", mls_height="pressure")  # as before
 ```
 
 - `"gph"`: the geopotential height of the same day's ML2GPH file, converted
-  to geometric height above the geoid (`docs/theory/relations.md` R4); each
+  to geometric height above the geoid (`docs/theory/relations.md` C-R4); each
   profile has its own heights. A day with no ML2GPH file of the temperature
   file's version, and a profile whose GPH is all fill, get `"hydrostatic"`
   heights, with one warning. `altitude_source` records per point: 1 the
@@ -1134,7 +1134,7 @@ with room, not to your home folder.
 - HIRDLS and MLS times are converted without leap seconds (a few seconds).
 - MLS heights (`mls_height="gph"`, default; above): the conversion from geopotential height
   is used here to 100 km, beyond the heights its source checks (UNVERIFIED
-  there; R4).
+  there; C-R4).
 - GNSS: the group's merged files hold the same occultation from several
   processing centres; one copy is returned (`keep_duplicate_occultations`
   for all). JPL profiles have no per-level positions (their profile

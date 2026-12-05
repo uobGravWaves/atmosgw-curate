@@ -7,7 +7,7 @@ obtained, and each Dataset records how it was loaded. Much of the loading
 code is ported from the group's MATLAB code and checked against it; the
 rest is new code, checked against other data (`docs/validation.md`). A
 detrender (`analysis.detrend`) applies the group's current methods to any
-loader's output; Stockwell wrappers are planned but not yet here.
+loader's output.
 
 Status: pre-alpha (0.x). The data formats are proposals: profile version
 3, swath version 2, time_height and trajectory version 1.
@@ -124,6 +124,15 @@ with versions, dates and what was not covered.
   on two AIRS granules to float32 rounding. Its default rotation corrects
   MATLAB's at the swath edges (Q24, since fixed in MATLAB too; the two now
   agree to 1e-7).
+- `analysis.analyse_waves` (`options="legacy"`, new and preliminary)
+  matches MATLAB `gwanalyse_limb` on HIRDLS and SABER (2007-01-01; five
+  cases, from raw profiles through `detrend`): failure reasons at every
+  point, amplitude within 1.2e-6 relative, `Lz` and `Lh` to single-precision
+  rounding. On two AIRS granules against `gwanalyse_airs_3d`, about 0.9 to
+  1.0 of points pick the same horizontal wavevector, with amplitude errors
+  of 1.4 % of the maximum or less (median 2e-4 or less); the rest pick a
+  different wave. Details in [`docs/validation.md`](docs/validation.md)
+  ("`analysis.waves`").
 - `load_time_height` (new code) gives the same values, rows and states as
   `load_limb_sounders(..., "ALOMAR")` (native levels).
 - The newer readers (LIMS, ROMEX, Aeolus, CrIS and `load_trajectories`;
@@ -148,7 +157,7 @@ with versions, dates and what was not covered.
 | `docs/design/data_formats.md` | the profile, swath, time_height and trajectory formats; data states |
 | `docs/validation.md` | every check against MATLAB and real data, and what was not covered |
 | `docs/quirks.md` | MATLAB behaviour found wrong and fixed (Q1-Q20), with sizes |
-| `docs/theory/relations.md` | physical relations [R1]-[R3], their sources and checks |
+| `docs/theory/relations.md` | physical relations [C-R1]-[C-R8], their sources and checks |
 | `CHANGELOG.md` | changes by version |
 | `CONTRIBUTING.md` | package layout, style, porting, documentation and tests |
 

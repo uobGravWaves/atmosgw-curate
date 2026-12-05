@@ -47,7 +47,7 @@ the sizes are in [`quirks.md`](quirks.md).
 
 ### MLS heights (`mls_height`, Q23), checked 2026-12-01
 
-Method: `docs/theory/relations.md` R4 and R5. Data: the 3,703 complete
+Method: `docs/theory/relations.md` C-R4 and C-R5. Data: the 3,703 complete
 ML2GPH days then installed (2004 day 215 to 2014; v06-01 on 3,701 days, v06-02
 on 2), each with a temperature file of the same version.
 
@@ -71,7 +71,7 @@ on 2), each with a temperature file of the same version.
 - **"gph" altitude against the product converted independently**
   (`tests/test_mls_height.py`, bisection on the forward formula): 1e-8 km or
   better, 2007-01-01 and 2005-01-21, every point. The conversion agrees with
-  the series of its source (R4 eq. (4), geoid height zero) to under 0.01 m up
+  the series of its source (C-R4 eq. (4), geoid height zero) to under 0.01 m up
   to 30 km (largest 0.006 m, latitudes -45 to 90); against the same series
   taken beyond the heights it is meant for, 0.05 m at 100 km at the equator
   and 0.3 m at 60 degrees.

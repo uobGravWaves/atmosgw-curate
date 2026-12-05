@@ -131,7 +131,7 @@ Options (type, default):
   geopotential height of the same day's ML2GPH file (product ``L2GP-GPH``,
   swath ``GPH``, the same version as the temperature file, the newest cycle),
   converted to geometric height above the geoid with a latitude-dependent
-  gravity and radius (docs/theory/relations.md R4), so each profile has its
+  gravity and radius (docs/theory/relations.md C-R4), so each profile has its
   own heights; a day with no usable ML2GPH file, and profiles whose GPH is
   all fill, get "hydrostatic" heights, with one warning and the record in
   ``altitude_source``. "hydrostatic": the thickness integrated from the
@@ -318,7 +318,7 @@ Science
   was split from the loader, 2026-12-04, ``original_z`` set the heights of
   these points to NaN too, as MATLAB's ``OriginalZ``.)
 - Pressure, where a file has none, is estimated from height with
-  ``atmosphere.height_to_pressure`` (U.S. Standard Atmosphere 1976 [R1]).
+  ``atmosphere.height_to_pressure`` (U.S. Standard Atmosphere 1976 [C-R1]).
 
 Origin
 ------
