@@ -79,57 +79,34 @@ src/atmosgw/curate/
   and keep its notice.
 - **The group's own code:** port freely.
 
-Record which applies in the docstring's Origin section.
+Record which applies in the docstring.
 
 ## Science
 - Physical relations are listed, with sources, in
   `docs/theory/relations.md`, and cited in code by ID, e.g. `[C-R2]`.
-- Equations and citations are checked against the original paper, by a
-  second person, and by a numerical test. Anything not yet checked is marked
-  UNVERIFIED.
+- Equations and citations are checked against the source; anything not yet
+  checked is marked UNVERIFIED.
 - Conventions: upward propagation (m ≤ 0); wavenumbers as 1/wavelength in
   km⁻¹; momentum flux in mPa, positive eastward/northward; directions as
   bearings clockwise from north.
 
 ## Documentation
-Each fact has one home; elsewhere, link to it. `README.md` says what the
-package does and summarises what has been checked; `docs/validation.md` is
-the full record of checks (add each new comparison with MATLAB or real
-data there); `docs/usage.md` shows common tasks; the module docstrings are
-the reference for options, outputs and science.
+Keep documentation short. `README.md` says what the package does;
+`docs/usage.md` shows common tasks; the module docstrings are the reference
+for options, outputs and science. `docs/validation.md` records the checks
+made up to 0.12.0 and is not kept up to date: the tests are the record.
 
-Module docstrings are read through `help()`, often without the repository
-open, so each should make sense on its own. Start with a one-line summary
-and a paragraph on what the module is for. Then use these numpydoc
-sections, leaving out any with nothing specific to say:
-
-- **Inputs and outputs**: options (a table, or a list with type and default),
-  then details: units, dimensions and their order, defaults, missing-data
-  behaviour, and any MATLAB behaviour reproduced or deliberately changed.
-- **Science**: equations and assumptions, each with its source or relation
-  ID. Mark anything unchecked UNVERIFIED.
-- **Origin**: the MATLAB file and commit ported, or "new code", and which
-  rule under "Code from other sources" applies.
-- **Validation**: what was compared with what (reference version, internal
-  arrays or the public output), and where the tolerances are stated.
-- **Status**: preliminary, proposal or matching MATLAB; who wrote it (AI
-  involvement, e.g. "AI-ported (Claude)") and who has reviewed it.
-- **Usage**: a short example.
-- **Change log**: one dated line per change, e.g.
-  `2026/11/25 [Claude] pressure interpolated in log(pressure) (Q6)`.
-
-Private modules and simple helpers can be much shorter: a few sentences on
-what they do, the file layout they read, and their differences from MATLAB.
-Public functions whose module documents them can say so in one line.
-Citation instructions belong in `README.md` and `CITATION.cff`, not in each
-module.
+Module docstrings: a one-line summary, then the inputs and outputs (options,
+units, dimensions, missing-data behaviour, MATLAB behaviour kept or changed)
+and the science (equations with their source or relation ID; UNVERIFIED if
+unchecked). Say which MATLAB file a port comes from. No change logs in
+docstrings: Git and `CHANGELOG.md` are the record.
 
 ## Tests
 - `uv sync --extra dev`, then `uv run ruff check .` and `uv run pytest`.
   `pip install -e ".[dev]"` also works, with the newest allowed versions
   instead of the locked ones. CI runs ruff and pytest with the locked
-  versions on Python 3.11, 3.12 and 3.13 (Linux and Windows), and with the
-  latest versions on 3.11 and 3.13 (Linux).
+  versions on Python 3.12 (Linux and Windows).
 - Tests that compare against MATLAB reference outputs find them in
   `reference_dir`, set in the settings file described in `README.md`
   ("Where the data are"; the entry itself is described in
@@ -139,18 +116,13 @@ module.
 
 ### The full suite with real data and references
 - About 200 tests (the MATLAB comparisons and real-file readers) skip in CI,
-  which has no data. Before a release, or after a change to a loader, a
-  gridder, `detrend` or `analyse_waves`, run the full suite on a machine
-  with the group's archive: set `data_dir` and `reference_dir` in the
-  settings file (`README.md`, "Where the data are"), then run
-  `uv run pytest -rs` and check that the skip list holds only tests whose
-  data are genuinely absent there.
-- A helper script that sets this up and runs the suite on the group's
-  machines is being written; until it is in the repository, run the steps
-  above by hand.
+  which has no data. Optionally, before a release, run the suite on a machine
+  with the group's archive (`data_dir` and `reference_dir` set in the
+  settings file, `README.md`, "Where the data are").
 
 ## Git
 - Work on a branch and open a pull request; don't push to `main`.
 - Don't commit data, large reference outputs or environments.
-- Semantic versioning (0.x until the ports match MATLAB). Note
-  user-visible changes in `CHANGELOG.md` under "Unreleased".
+- Semantic versioning (0.x until the ports match MATLAB). Releases are
+  occasional. Note user-visible changes in `CHANGELOG.md` under
+  "Unreleased", one line each.
