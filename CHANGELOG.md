@@ -4,6 +4,9 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+- [Claude] Changed: requires `atmosgw-curate` 0.11.0 (was 0.10.0). The sampler is
+  unchanged, but `load_nadir_sounders` now loads AIRS 3-D at 20-60 km by default
+  (`height_range=(0, np.inf)` for all levels), so default-loaded swaths have fewer levels.
 - [Claude] Changed: AIRS 3-D vertical widths are interpolated bilinearly in latitude and day of
   year (cyclic) from the resolution table, instead of taken from the nearest cell, which put
   steps of about 1 K in the sampled field at every multiple of 10 degrees latitude.
