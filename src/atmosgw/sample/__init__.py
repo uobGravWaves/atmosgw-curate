@@ -1,9 +1,8 @@
 """
 AtmosGW Sample: model fields as a satellite instrument would observe them.
 
-The public interface; see each module's docstring for details. ``atmosgw`` is
-a namespace package shared with ``atmosgw-curate``: there is no
-``atmosgw/__init__.py``.
+The public interface; see each module's docstring for details. The main
+functions are also importable from ``atmosgw`` itself.
 """
 
 from atmosgw.sample import matlab

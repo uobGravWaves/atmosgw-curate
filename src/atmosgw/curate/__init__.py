@@ -18,8 +18,8 @@ formats, data states, ``to_profiles``, ``to_netcdf`` and ``load_netcdf`` in
 science and validation. Names are imported on first use, so
 ``import atmosgw.curate`` stays light (no xarray, SciPy or ndst until needed).
 
-Part of the AtmosGW family of packages (``atmosgw.curate``, later
-``atmosgw.fuse``). Status: pre-alpha (0.x). The ported loaders are checked
+The same functions, and the model sampler's, can be imported from
+``atmosgw`` itself. Status: pre-alpha (0.x). The ported loaders are checked
 against the group's MATLAB code; what has been checked is listed in the
 repository's ``README.md``.
 

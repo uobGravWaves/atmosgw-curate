@@ -268,7 +268,7 @@ default, checked `distance_cross` and `distance_along` of regridded swaths,
 and nothing on the native grid.)
 
 ```python
-from atmosgw.curate.analysis import detrend
+from atmosgw import detrend
 out = detrend(swath)                                   # Tp, BG of airs_4dp_detrend
 out = detrend(swath, steps=[("smooth", {"size": {"cross_track": 3, "along_track": 3}}),
                             "polynomial"])             # with PreSmooth [3, 3, 1]

@@ -47,10 +47,8 @@ observation loaders need the data root set as `atmosgw-curate` describes
 ## Usage
 
 ```python
-from atmosgw.curate.analysis import analyse_waves, detrend
-from atmosgw.curate.grid import grid_limb_sounders
-from atmosgw.curate.obs import load_limb_sounders
-from atmosgw.sample import open_era5, sample_model
+from atmosgw import (analyse_waves, detrend, grid_limb_sounders,
+                     load_limb_sounders, open_era5, sample_model)
 
 obs = load_limb_sounders("2020-01-20", "SABER", saber_los=True)  # native levels
 obs_g = grid_limb_sounders(obs)                                   # 18-60 km, 0.5 km
@@ -67,8 +65,7 @@ the observations' settings; `like=` refuses a model sampled anywhere else.
 AIRS works the same way:
 
 ```python
-from atmosgw.curate.grid import grid_nadir_sounders
-from atmosgw.curate.obs import load_nadir_sounders
+from atmosgw import grid_nadir_sounders, load_nadir_sounders
 
 obs = load_nadir_sounders(None, "AIRS", granules=[("2020-01-20", 100)])  # 3-D
 model = sample_model(obs, open_era5(obs), "airs-3d")

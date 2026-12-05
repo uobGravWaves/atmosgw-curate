@@ -53,9 +53,8 @@ Issues = "https://github.com/uobGravWaves/atmosgw-curate/issues"
 [tool.hatch.metadata]
 allow-direct-references = true  # for the ndst dependency from Git
 
-# atmosgw is a PEP 420 namespace package shared with atmosgw-fuse and later
-# family members. Only the atmosgw/curate subpackage belongs to this
-# distribution: never add src/atmosgw/__init__.py.
+# one package, atmosgw: atmosgw.curate and atmosgw.sample (atmosgw/__init__.py
+# re-exports the main functions lazily)
 [tool.hatch.build.targets.wheel]
 packages = ["src/atmosgw"]
 

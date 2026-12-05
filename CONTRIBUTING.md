@@ -1,14 +1,12 @@
 # Contributing to AtmosGW Curate
 
 ## Package layout
-- `atmosgw` is a namespace package shared with `atmosgw-fuse` and later family
-  members. Never add `src/atmosgw/__init__.py`: it would stop the packages
-  being installed together, and a test checks for it. All code for this
-  package lives under `src/atmosgw/curate/`.
-- Pipeline functions (loaders, gridders, `detrend`, `analyse_waves`,
-  `wave_parameters`, ...) are re-exported lazily from `atmosgw.curate`: add a
-  new one to `_EXPORTS` in `src/atmosgw/curate/__init__.py` and to
-  `tests/test_top_level.py`. Helpers stay in their modules.
+- One package, `atmosgw`: observations and analysis in `src/atmosgw/curate/`,
+  the model sampler in `src/atmosgw/sample/` (fuse can go alongside).
+- Users import the main functions from `atmosgw` itself (`import atmosgw as
+  gw`). A new main function goes in the lists in `src/atmosgw/__init__.py`
+  (and, for curate, `_EXPORTS` in `src/atmosgw/curate/__init__.py`). Helpers
+  stay in their modules.
 - Shared pieces (data formats, instrument characterisations, global-context
   interface) belong here. `atmosgw-fuse` depends on this package, not the
   other way round.

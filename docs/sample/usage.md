@@ -79,11 +79,11 @@ This runs as it stands (synthetic observations and model; a few seconds). In pra
 import numpy as np
 import xarray as xr
 
-from atmosgw.curate.analysis import analyse_waves, detrend
+from atmosgw import analyse_waves, detrend
 from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.data import states, validate
 from atmosgw.curate.data.formats import FORMATS
-from atmosgw.curate.grid import grid_limb_sounders
+from atmosgw import grid_limb_sounders
 from atmosgw.sample import (
     PlaneWave,
     apply_weights,
@@ -210,7 +210,7 @@ sampled = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/2", memory_budge
 `open_model(name, time_range, *, path=None, **options)` (or `open_era5`, `open_jawara`, `open_jra3q`, `open_merra2`) opens daily files lazily as a `GriddedField`. `time_range` is `(first, last)` (datetime64) or the observations or a plan. A missing day raises `FileNotFoundError`. The folder is `path`, else `atmosgw.curate.paths.dataset_dir(name)`, else the data root (`ATMOSGW_DATA` or the settings' `data_dir`) plus `ERA5`, `JAWARA/regular`, `JRA-3Q/regular` or `MERRA2`.
 
 ```python
-from atmosgw.sample import open_era5, open_jawara, open_jra3q, open_merra2, sample_model
+from atmosgw import open_era5, open_jawara, open_jra3q, open_merra2, sample_model
 
 era5 = open_era5(obs)                         # 137 levels, real surface pressure
 era5_matlab = open_era5(obs, surface_pressure="matlab")  # MATLAB's fixed levels

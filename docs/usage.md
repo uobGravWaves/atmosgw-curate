@@ -12,7 +12,7 @@ gridding are separate steps (`docs/design/gridding.md`):
    the data.
 
 ```python
-from atmosgw.curate import load_limb_sounders, grid_limb_sounders, detrend, analyse_waves
+from atmosgw import load_limb_sounders, grid_limb_sounders, detrend, analyse_waves
 
 obs = load_limb_sounders("2007-01-01", "HIRDLS")     # native levels
 obs_g = grid_limb_sounders(obs)                      # 18-60 km every 0.5 km
@@ -36,10 +36,10 @@ start" and "Where the data are"). The files each loader reads, their layout
 and their sources are in `docs/data_supply.md`. The examples below use:
 
 ```python
-from atmosgw.curate import (load_limb_sounders, load_nadir_sounders,
-                            load_time_height, load_trajectories,
-                            grid_limb_sounders, grid_nadir_sounders,
-                            grid_time_height, grid_trajectories, to_profiles)
+from atmosgw import (load_limb_sounders, load_nadir_sounders,
+                     load_time_height, load_trajectories,
+                     grid_limb_sounders, grid_nadir_sounders,
+                     grid_time_height, grid_trajectories, to_profiles)
 from atmosgw.curate.data import validate, availability, states
 ```
 
@@ -527,7 +527,7 @@ given, and the input must have the same native hash. A sampled model is gridded
 this way, so the gridding's smoothing is common to model and observations:
 
 ```python
-from atmosgw.sample import open_era5, sample_model   # the atmosgw-sample package
+from atmosgw import open_era5, sample_model
 
 obs = load_limb_sounders("2020-01-20", "SABER", saber_los=True)
 obs_g = grid_limb_sounders(obs)
@@ -700,7 +700,7 @@ Every number is an option.
 
 ```python
 import json
-from atmosgw.curate import detrend
+from atmosgw import detrend
 from atmosgw.curate.analysis import TropopauseKinkWarning
 
 ds = grid_limb_sounders(load_limb_sounders("2007-01-01", "HIRDLS"))
@@ -853,7 +853,7 @@ sign flip, and wavenumbers come back as measured, as 1/wavelength in km^-1.
 `help(atmosgw.curate.analysis.waves)` has the options, outputs and flags.
 
 ```python
-from atmosgw.curate import analyse_waves, detrend
+from atmosgw import analyse_waves, detrend
 
 d = detrend(ds, fill_nan="zero", fill_ends=True)     # zeros where input is missing
 w1 = analyse_waves(d, "limb_1d")                     # (profile, level)
@@ -1013,7 +1013,7 @@ quantities. Give it the records and the detrended Dataset they came from (for
 the smooth background temperature and, where present, pressure).
 
 ```python
-from atmosgw.curate import wave_parameters
+from atmosgw import wave_parameters
 
 p = wave_parameters(w3, d)                          # unboosted amplitude, N = 0.02 s^-1
 p = wave_parameters(w3, d, amplitude="boosted")     # flux goes as amplitude squared
@@ -1057,7 +1057,7 @@ normalised; a second pool of detected peaks), are in the module docstring of
 `analysis.noise_floor`.
 
 ```python
-from atmosgw.curate import make_noise_floor, apply_noise_floor, analyse_waves
+from atmosgw import make_noise_floor, apply_noise_floor, analyse_waves
 
 d = detrend(g, fill_nan="zero", fill_ends=True)          # a month or more of limb profiles
 floor = make_noise_floor(d, n_waves=1)                   # sliding windows: 5 deg x 30 deg x 15 days
@@ -1096,7 +1096,7 @@ paper = make_noise_floor(d, layout="paper")              # the paper's 10 x 60 d
 ## Saving
 
 ```python
-from atmosgw.curate import load_netcdf, to_netcdf
+from atmosgw import load_netcdf, to_netcdf
 
 to_netcdf(ds, "/path/to/output.nc")              # checked first: invalid data are refused
 back = load_netcdf("/path/to/output.nc")         # the same Dataset, checked again
