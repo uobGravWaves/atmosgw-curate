@@ -4,6 +4,9 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
+
+Frozen on 2026-12-05: changes are recorded in the Git log from then on (no releases).
+
 ## [Unreleased]
 - [Claude] Docs: README gains the install line (GitHub `main` or a commit)
   and a "Known limitations" section; IASI data source (Jülich DATA,

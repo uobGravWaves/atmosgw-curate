@@ -9,8 +9,7 @@ this page (e.g. G2: `grid_time_height` bins instead of interpolating, point
 7 of section 12), they are right.
 
 Companion documents: [`data_formats.md`](data_formats.md) (the formats),
-[`nadir_loader.md`](nadir_loader.md) (the nadir loader's original design,
-superseded).
+[`nadir_loader.md`](nadir_loader.md) (the nadir loader's reader contract and processing order).
 
 ## 1. Why
 

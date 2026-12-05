@@ -3,6 +3,9 @@
 All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
+
+Frozen on 2026-12-05: changes are recorded in the Git log from then on (no releases).
+
 ## [Unreleased]
 - [Claude] Docs: relation IDs carry the package prefix, `[S-R1]` to `[S-R10]` (were `R1` to
   `R10`; earlier entries below keep the old IDs), as atmosgw-curate's `[C-R1]` onward.

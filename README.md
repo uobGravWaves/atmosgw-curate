@@ -65,20 +65,21 @@ from here.
 
 | Function | Instruments | Returns | Origin |
 |---|---|---|---|
-| `obs.load_limb_sounders` | ACE, GNSS, HIRDLS, MIPAS, MLS, SABER, SOFIE, the ALOMAR lidar, [Wright and Hindley sampler](https://github.com/corwin365/Model-Sampling) output, your own files in the same format; planetary-wave-filtered versions | profiles, (profile, level) | port of MATLAB [`get_limbsounders`][get_limbsounders] |
+| `load_limb_sounders` | ACE, GNSS, HIRDLS, MIPAS, MLS, SABER, SOFIE, the ALOMAR lidar, [Wright and Hindley sampler](https://github.com/corwin365/Model-Sampling) output, your own files in the same format; planetary-wave-filtered versions | profiles, (profile, level) | port of MATLAB [`get_limbsounders`][get_limbsounders] |
 | | LIMS, ROMEX radio occultation, Aeolus HLOS winds; sampler output in netCDF (e.g. SWANS) | profiles | new code |
-| `obs.load_nadir_sounders` | AIRS 3-D retrievals, AIRS 2-D brightness temperatures, IASI 3-D retrievals; model output in the AIRS layout (e.g. SWANS) | swaths, (along_track, cross_track, level) | port of MATLAB [`prep_airs_3d`][prep_airs_3d], without its detrending and smoothing |
+| `load_nadir_sounders` | AIRS 3-D retrievals, AIRS 2-D brightness temperatures, IASI 3-D retrievals; model output in the AIRS layout (e.g. SWANS) | swaths, (along_track, cross_track, level) | port of MATLAB [`prep_airs_3d`][prep_airs_3d], without its detrending and smoothing |
 | | CrIS 2-D brightness temperatures (SNPP, NOAA-20) | swaths | new code |
-| `obs.load_time_height` | the ALOMAR lidar | a (time, level) series at the site | new code |
-| `obs.load_trajectories` | DWD high-resolution radiosondes (`DWDsondes`), IAGOS and FAAM aircraft | flights, (flight, sample) | new code |
-| `grid.grid_limb_sounders` | `load_limb_sounders` output | the same profiles interpolated to one height scale | the interpolation of MATLAB `get_limbsounders`, as a separate step |
-| `grid.grid_nadir_sounders` | `load_nadir_sounders` output | gaps filled along track, a regular distance grid, a regular vertical grid | the regridding of MATLAB [`prep_airs_3d`][prep_airs_3d] (CrIS, gap fill: new code) |
-| `grid.grid_time_height`, `grid.grid_trajectories` | `load_time_height`, `load_trajectories` output | regular time axis; each flight on a regular axis (first versions, preliminary) | new code |
-| `data.to_profiles` | gridded swaths, time-height series and radiosonde ascents | profiles | new code |
-| `analysis.detrend` | any gridder's output (radiosondes after `to_profiles`) | the input with `<var>_perturbation` and `<var>_background` added | port of MATLAB `func_filter_sgolay`, `func_filter_hindley23` and `prep_airs_3d`'s polynomial; `skip_nan`, chains, the tropopause kink mask and `fill_nan` are new code |
-| `analysis.analyse_waves` | detrended limb profiles, nadir swaths | dominant wave per level or point: amplitude, vertical wavenumber; adjacent-profile pairs also horizontal wavenumber; swaths (3-D, 2D+1, 2-D): amplitude, three wavenumbers (new and preliminary) | port of MATLAB `gwanalyse_limb` (S-transform and Alexander et al. 2008 pairs) and `gwanalyse_airs_3d` / `nph_2dst_plus1`, using the [`ndst`](https://github.com/uobGravWaves/ndst) package |
-| `parameters.wave_parameters` | `analyse_waves` records | wavelengths, east/north wavenumbers, direction, potential energy, momentum flux (new and preliminary) | port of the MF and Ep of MATLAB `gwanalyse_limb` and `wave_properties`, and the rotation of `gwanalyse_airs_3d` |
-| `data.to_netcdf`, `data.load_netcdf` | any of the formats | a checked netCDF file and back | new code |
+| `load_time_height` | the ALOMAR lidar | a (time, level) series at the site | new code |
+| `load_trajectories` | DWD high-resolution radiosondes (`DWDsondes`), IAGOS and FAAM aircraft | flights, (flight, sample) | new code |
+| `grid_limb_sounders` | `load_limb_sounders` output | the same profiles interpolated to one height scale | the interpolation of MATLAB `get_limbsounders`, as a separate step |
+| `grid_nadir_sounders` | `load_nadir_sounders` output | gaps filled along track, a regular distance grid, a regular vertical grid | the regridding of MATLAB [`prep_airs_3d`][prep_airs_3d] (CrIS, gap fill: new code) |
+| `grid_time_height`, `grid_trajectories` | `load_time_height`, `load_trajectories` output | regular time axis; each flight on a regular axis (first versions, preliminary) | new code |
+| `to_profiles` | gridded swaths, time-height series and radiosonde ascents | profiles | new code |
+| `detrend` | any gridder's output (radiosondes after `to_profiles`) | the input with `<var>_perturbation` and `<var>_background` added | port of MATLAB `func_filter_sgolay`, `func_filter_hindley23` and `prep_airs_3d`'s polynomial; `skip_nan`, chains, the tropopause kink mask and `fill_nan` are new code |
+| `analyse_waves` | detrended limb profiles, nadir swaths | dominant wave per level or point: amplitude, vertical wavenumber; adjacent-profile pairs also horizontal wavenumber; swaths (3-D, 2D+1, 2-D): amplitude, three wavenumbers (new and preliminary) | port of MATLAB `gwanalyse_limb` (S-transform and Alexander et al. 2008 pairs) and `gwanalyse_airs_3d` / `nph_2dst_plus1`, using the [`ndst`](https://github.com/uobGravWaves/ndst) package |
+| `wave_parameters` | `analyse_waves` records | wavelengths, east/north wavenumbers, direction, potential energy, momentum flux (new and preliminary) | port of the MF and Ep of MATLAB `gwanalyse_limb` and `wave_properties`, and the rotation of `gwanalyse_airs_3d` |
+| `to_netcdf`, `load_netcdf` | any of the formats | a checked netCDF file and back | new code |
+| `sample_model` (with `open_era5` and other model readers) | a model field and observations from the loaders (HIRDLS, SABER, MLS, GNSS, AIRS 3-D and 2-D) | the model as each instrument would see it, in the observations' format | port of MATLAB [Model-Sampling](https://github.com/corwin365/Model-Sampling); [docs/sample/README.md](docs/sample/README.md) |
 
 Each returns an `xarray.Dataset` in a format defined in
 `docs/design/data_formats.md`. The supporting modules (MATLAB-compatible
@@ -88,74 +89,22 @@ geometry, file readers) are described in their own docstrings:
 
 ## What has been checked
 
-0.5.1 is the last release that reproduces the MATLAB loaders. Later
-releases fix problems found in review that the MATLAB loaders share (ACE and
-GNSS pressure units, GNSS times and repeated occultations, box selection,
-bad points blended by interpolation, nadir positions and spacing, MLS
-screening, HIRDLS and SOFIE quality marks, pchip/spline/makima, the choice
-between file versions, the `dx_cross` axis: Q9-Q20 in
-[`docs/quirks.md`](docs/quirks.md)); to
-reproduce a MATLAB-era result, install commit `66630f6` (0.5.1).
+In brief; [`docs/validation.md`](docs/validation.md) has the record (frozen at
+0.12.0; the tests are the current record).
 
-In brief; [`docs/validation.md`](docs/validation.md) has the full record,
-with versions, dates and what was not covered.
-
-- `load_limb_sounders` matches MATLAB [`get_limbsounders`][get_limbsounders]
-  in 37 reference cases (run by `pytest`) and in 1,420 real-data calls
-  covering every instrument and year with data (0.3.4): bit-identical or
-  last-bit differences. Its outputs have been compared with MATLAB's; the
-  code has not been reviewed line by line.
-- `load_nadir_sounders` matches MATLAB [`prep_airs_3d`][prep_airs_3d] for
-  AIRS 3-D and IASI 3-D in 11 reference cases and in 878 real-data calls
-  (AIRS 2002-2025, IASI 2007-2018; 0.4.1; the regridding and gap fill are
-  now `grid_nadir_sounders`, which gives the same outputs:
-  `docs/validation.md`). MATLAB fills every missing and screened IASI point
-  from the nearest along-track row; Python by default fills IASI gaps of up
-  to 5 along-track rows linearly (`fill_gaps` of `grid_nadir_sounders`, state
-  `filled`; rows of the native swath: IASI has 2 per 8-s scan). With
-  `fill_gaps="nearest", fill_max_scans=np.inf` it matches MATLAB everywhere
-  to rounding (1e-12 K) in the 3 IASI reference cases (each one segment;
-  MATLAB fills across the whole loaded array, Python within segments). AIRS
-  2-D is not compared with MATLAB.
-- These MATLAB comparisons check internal arrays (MATLAB names, datenum
-  times), not the public Dataset.
-- `analysis.detrend` matches the MATLAB Savitzky-Golay, Hindley23 and
-  smoothing outputs (HIRDLS and SABER, 2007-01-01) and the polynomial of
-  `prep_airs_3d` (11 AIRS and IASI cases): within 7e-13 K at array level
-  (float64), and within float32 rounding in the Dataset. `skip_nan`, chains,
-  the tropopause kink mask and `fill_nan` (NaN between two values filled,
-  linearly or with 0, and with `fill_ends` the perturbation's ends set to
-  0; state `filled`; off by default) are new code, checked
-  by known-answer tests.
-  Unlike MATLAB's `gwanalyse_limb`, it does not regularise heights itself:
-  it needs gridded data (`grid_limb_sounders`) and refuses native data.
-- `parameters.wave_parameters` (`options="legacy"`) matches MATLAB's MF and
-  Ep for HIRDLS and SABER pairs (2007-01-01) to 5e-6, and the rotated
-  wavenumbers, Ep and signed flux of `gwanalyse_airs_3d` + `wave_properties`
-  on two AIRS granules to float32 rounding. Its default rotation corrects
-  MATLAB's at the swath edges (Q24, since fixed in MATLAB too; the two now
-  agree to 1e-7).
-- `analysis.analyse_waves` (`options="legacy"`, new and preliminary)
-  matches MATLAB `gwanalyse_limb` on HIRDLS and SABER (2007-01-01; five
-  cases, from raw profiles through `detrend`): failure reasons at every
-  point, amplitude within 1.2e-6 relative, `Lz` and `Lh` to single-precision
-  rounding. On two AIRS granules against `gwanalyse_airs_3d`, about 0.9 to
-  1.0 of points pick the same horizontal wavevector, with amplitude errors
-  of 1.4 % of the maximum or less (median 2e-4 or less); the rest pick a
-  different wave. Details in [`docs/validation.md`](docs/validation.md)
-  ("`analysis.waves`").
-- `load_time_height` (new code) gives the same values, rows and states as
-  `load_limb_sounders(..., "ALOMAR")` (native levels).
-- The newer readers (LIMS, ROMEX, Aeolus, CrIS and `load_trajectories`;
-  new in 0.7.0) have no MATLAB counterpart. They are checked by
-  known-answer tests on synthetic files, censuses of whole archives, and
-  comparisons with ERA5 and the merged GNSS files (CrIS: with AIRS 2-D and
-  3-D, and between its two satellites).
-- Data states and the other metadata have no MATLAB counterpart. They are
-  checked against shared rules by tests, and are still being reviewed.
-- Deliberate scientific changes from MATLAB (Q1-Q24) are listed with their
-  sizes in [`docs/quirks.md`](docs/quirks.md). Reproducing an older result
-  needs the MATLAB version named there.
+- The loaders match MATLAB `get_limbsounders` and `prep_airs_3d` (bit-identical
+  or last-bit) in the reference cases run by `pytest` and in about 2,300
+  real-data calls (0.3.4, 0.4.1). The code has not been reviewed line by line.
+- `detrend`, `wave_parameters` (`options="legacy"`) and `analyse_waves`
+  (`options="legacy"`) match the MATLAB outputs for HIRDLS and SABER
+  (2007-01-01) and two AIRS granules, to float32 rounding or close; on AIRS
+  about 0.9-1.0 of points pick the same wave as MATLAB.
+- Newer readers (LIMS, ROMEX, Aeolus, CrIS, trajectories), data states and
+  `load_time_height` have no MATLAB counterpart: known-answer tests,
+  archive censuses and comparisons with ERA5 or other instruments.
+- Deliberate differences from MATLAB (Q1-Q24, with sizes) are in
+  [`docs/quirks.md`](docs/quirks.md). For a MATLAB-era result, install commit
+  `66630f6` (0.5.1).
 
 ## Known limitations
 
@@ -210,8 +159,9 @@ what could not be checked against a source.
 | `docs/validation.md` | every check against MATLAB and real data, and what was not covered |
 | `docs/quirks.md` | MATLAB behaviour found wrong and fixed (Q1-Q24), with sizes |
 | `docs/theory/relations.md` | physical relations [C-R1]-[C-R8], their sources and checks |
-| `CHANGELOG.md` | changes by version |
-| `CONTRIBUTING.md` | package layout, style, porting, documentation and tests |
+| `CHANGELOG.md` | changes up to 2026-12-05 (frozen; Git log after) |
+| `CONTRIBUTING.md` | layout, style, porting and tests |
+| `docs/sample/README.md` | the model sampler (`sample_model`) |
 
 ## Where the data are
 
@@ -270,14 +220,12 @@ pws = "SABER_v2/pws"          # relative: under data_dir
 
 The full lookup rules are in `help(atmosgw.curate.paths)`.
 
-## The AtmosGW family
+## Related
 
-AtmosGW packages share the import namespace `atmosgw`. `atmosgw-fuse`
-(`atmosgw.fuse`, not started) will combine curated datasets from several
-instruments. The N-D Stockwell transform is a separate package,
-[`ndst`](https://github.com/uobGravWaves/ndst); the model sampler,
-`atmosgw.sample`, is in this repository (merged from `atmosgw-sample`,
-2026-12-05; guide: [docs/sample/README.md](docs/sample/README.md)).
+The N-D Stockwell transform is the separate package
+[`ndst`](https://github.com/uobGravWaves/ndst). The model sampler,
+`atmosgw.sample`, is in this repository (merged from `atmosgw-sample` on
+2026-12-05, history kept): [docs/sample/README.md](docs/sample/README.md).
 
 ## Licence, citation and contact
 
