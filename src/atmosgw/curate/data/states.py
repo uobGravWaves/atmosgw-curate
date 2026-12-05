@@ -67,19 +67,6 @@ Usage
 >>> _ = set_state(f, np.array([True, False, False]), "missing")
 >>> has_state(f, "missing").tolist()
 [True, False, False]
-
-Change log
-----------
-2026/11/25 [Claude] initial version
-2026/11/25 [Claude] descriptions match the shared rules; counts_text
-2026/11/26 [Claude] docstring: Validation names the existing tests
-2026/11/27 [Claude] descriptions: trajectories; instrument_flag rules referenced
-2026/11/28 [Claude] qc_incomplete (bit 2048)
-2026/11/28 [Claude] not_computed (bit 4096), for analysis steps
-2026/11/28 [Claude] filled: set by the nadir fill_gaps step
-2026/11/28 [Claude] filled: also set by analysis.detrend fill_nan
-2026/12/04 [Claude] filled, extrapolated: set by the gridders (gridding split)
-
 """
 
 from collections import namedtuple

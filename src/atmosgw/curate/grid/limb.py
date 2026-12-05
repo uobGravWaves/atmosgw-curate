@@ -157,14 +157,6 @@ Usage
 >>> obs = load_limb_sounders("2007-01-01", "HIRDLS")  # doctest: +SKIP
 >>> obs_g = grid_limb_sounders(obs)  # doctest: +SKIP
 >>> model_g = grid_limb_sounders(model, like=obs_g)  # doctest: +SKIP
-
-Change log
-----------
-2026/12/04 [Claude] initial version: interpolation moved from obs/limb.py; like=
-2026/12/04 [Claude] dx and the whole-number test from grid/_common (shared; unchanged)
-2026/12/04 [Claude] review: coordinates read; SABER, Aeolus facts in the loader's table
-2026/12/04 [Claude] other datetime64 by nearest, kept as times; like's keep_outliers
-
 """
 
 import warnings

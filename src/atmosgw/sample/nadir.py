@@ -118,11 +118,6 @@ Usage
 >>> scan = {"centre_position": 45.5, "step_degrees": 1.1, "orbit_height_km": 705.0}
 >>> round(float(zenith_angle(1, scan)), 2)
 -56.89
-
-Change log
-----------
-2026/12/04 [Claude] first version (AIRS stage 1)
-2026/12/04 [Claude] 3-D widths bilinear in day of year and latitude (no 10-degree seams)
 """
 
 from typing import NamedTuple

@@ -65,11 +65,6 @@ Usage
 >>> t = np.datetime64("2020-06-21T12:00")
 >>> bool(solar_zenith_angle(t, 23.4, 0.0) < 1)
 True
-
-Change log
-----------
-2026/11/25 [Claude] initial version
-
 """
 
 import numpy as np

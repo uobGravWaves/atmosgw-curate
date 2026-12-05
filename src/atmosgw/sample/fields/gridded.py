@@ -114,14 +114,6 @@ Usage
 >>> v, on = f.evaluate(5.0, 20.0, 3.0)
 >>> float(v)
 250.0
-
-Change log
-----------
-2026/12/02 [Claude] first version
-2026/12/02 [Claude] lazy blocks, stored axes, hybrid and stored-pressure levels
-2026/12/02 [Claude] NaN surface pressure keeps the b == 0 levels; bounded level scan
-2026/12/04 [Claude] evaluate_layers (nadir plans: one bracket per column and level)
-2026/12/04 [Claude] layer_stencil: the horizontal stencil once for block and values
 """
 
 import hashlib

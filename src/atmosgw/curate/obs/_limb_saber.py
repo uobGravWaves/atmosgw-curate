@@ -28,14 +28,6 @@ are negative times.
 
 ``date``, ``orbit`` and ``time`` are read for the whole file, once; then
 for each day only that day's events and the other variables needed.
-
-Change log
-----------
-2026/11/29 [Claude] times = orbit start day + time, events by that day (not date):
-profiles from 00:00 to about 01:35 UTC were a day late or early (Q21)
-2026/11/29 [Claude] a day also takes its events from the previous month's file (Q21)
-2026/11/29 [Claude] NaN orbits are each their own group in start_days (as MATLAB)
-2026/11/29 [Claude] event_times split out for the per-orbit reader (outputs unchanged)
 """
 
 import math

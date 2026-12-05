@@ -156,16 +156,6 @@ Usage
 >>> from atmosgw.curate.swath import regular_levels
 >>> regular_levels(np.array([0, 3, 6, 9, 12, 15, 20, 25])).tolist()
 [0.0, 3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0, 24.0]
-
-Change log
-----------
-2026/11/25 [Claude] initial version
-2026/11/27 [Claude] footprint_track, footprint_coordinates, regrid_footprints (CrIS)
-2026/11/27 [Claude] review: track smoothed over a scan; vertices option
-2026/11/28 [Claude] review: "nearest" is the nearest footprint, not the largest weight
-2026/11/28 [Claude] regular_axis centred option (a spacing axis on the middle; new code)
-2026/12/04 [Claude] docstring: used by grid.nadir (gridding split from the loader)
-
 """
 
 import numpy as np

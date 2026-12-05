@@ -41,9 +41,6 @@ that is present but has no height at all is ``instrument_flag`` with
 ``instrument_qc``, else NaN; a missing one stays ``missing`` (it gets a
 placeholder height, ``_limb_mls_height.fill_gap_heights``, so the height grid
 does not bridge the gap).
-
-Change log:
-2026/12/01 [Claude] files chosen by product name; mls_height "gph", "hydrostatic" (Q23)
 """
 
 import calendar

@@ -526,17 +526,6 @@ Usage
 >>> w = analyse_waves(d, "limb_pairs", options="legacy")  # doctest: +SKIP
 >>> w3 = analyse_waves(swath_d, "swath_3d", options="legacy")  # doctest: +SKIP
 >>> wp = analyse_waves(swath_d, "swath_2dp1", height_scaling=7.0)  # doctest: +SKIP
-
-Change log
-----------
-2026/11/30 [Claude] initial version: limb_1d and limb_pairs
-2026/11/30 [Claude] swath_3d, swath_2dp1, swath_2d (nadir swaths)
-2026/12/01 [Claude] amplitude_voice always unboosted; new amplitude_boosted; boost on
-2026/12/01 [Claude] verbose: progress lines
-2026/12/04 [Claude] limb: n_waves (NPeaks), taper (PadandTaper), full_spectrum (FullST)
-2026/12/04 [Claude] keeps the gridding attribute; messages name the gridders;
-  its own spacing check (moved from detrend)
-2026/12/04 [Claude] pair peak picking moved to _pair_peaks (noise_floor shares it)
 """
 
 import json

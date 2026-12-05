@@ -18,12 +18,6 @@ Ported from the MATLAB ``get_limbsounders`` and its modules
 (uobGravWaves/MultiInstrumentFunctions, commit 78eef78), the group's own code.
 Data dicts use the MATLAB variable names (``Lat``, ``Temp`` ...) and datenum
 times; see ``limb.py``.
-
-Change log:
-2026/11/25 [Claude] time rules, load record, choose_file moved to _common.py
-2026/11/25 [Claude] note_estimated_pres: files with estimated pressure recorded
-2026/11/25 [Claude] note_estimated_pres: which points is now the readers' PresEstimated
-2026/11/27 [Claude] newest_version (Q19); record_if_empty
 """
 
 import math

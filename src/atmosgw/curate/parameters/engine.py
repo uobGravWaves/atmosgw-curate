@@ -179,11 +179,6 @@ Usage
 >>> rec = analyse_waves(det, "limb_pairs")  # doctest: +SKIP
 >>> par = wave_parameters(rec, det)  # doctest: +SKIP
 >>> par = wave_parameters(rec, det, buoyancy_frequency=n_model)  # doctest: +SKIP
-
-Change log
-----------
-2026/12/04 [Claude] created
-2026/12/05 [Claude] R_d 287.05 by default (legacy 286.9)
 """
 
 import json

@@ -45,9 +45,6 @@ handling above (MATLAB reads fill values as data, and crashes regridding them).
 Note: the daily files in the group's archive store temperature rounded to whole kelvin
 (``merge_airs_into_daily.sh``); the granule files have full precision. Both
 are read the same way (``readers.read_netcdf`` applies any scale factor).
-
-Change log:
-2026/11/26 [Claude] fill values, bad times to NaN; fill granules recorded, not dropped
 """
 
 import os

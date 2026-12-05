@@ -54,12 +54,6 @@ New and preliminary. AI-written (Claude); not yet reviewed line by line.
 Usage
 -----
 Subclass ``Field`` and implement ``evaluate``.
-
-Change log
-----------
-2026/12/02 [Claude] first version
-2026/12/04 [Claude] evaluate_layers (nadir plans)
-2026/12/04 [Claude] layer_stencil: one horizontal stencil for block and values
 """
 
 from contextlib import nullcontext

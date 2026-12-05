@@ -59,11 +59,6 @@ Output names: ``Lat``, ``Lon``, ``Time`` (datenum), ``Alt`` = AE_GPM / 1000
 file order (the path order).
 
 Origin: new code (no MATLAB equivalent).
-
-Change log:
-2026/11/27 [Claude] initial version
-2026/11/27 [Claude] UTC and geopotential heights confirmed (ERA5, hypsometric checks)
-2026/11/28 [Claude] review: order also checked at the stopping row and the last row
 """
 
 import math

@@ -99,11 +99,6 @@ Usage
 >>> interp1(np.array([3.0, 2.0, 1.0]), np.array([30.0, 20.0, 10.0]),
 ...         np.array([0.5, 1.5, 2.5]))
 array([nan, 15., 25.])
-
-Change log
-----------
-2026/11/24 [Claude] initial version
-
 """
 
 import numpy as np

@@ -103,12 +103,6 @@ Usage
 >>> alt = np.array([[10.0, 12.0, 14.0, 16.0]])
 >>> interpolate_profiles(alt, 2 * alt, np.array([11.0, 15.0]), "linear", None)
 array([[22., 30.]])
-
-Change log
-----------
-2026/11/24 [Claude] initial version
-2026/12/04 [Claude] OUTPUT_NAMES and state_flags moved here from obs/limb.py (unchanged)
-
 """
 
 import numpy as np

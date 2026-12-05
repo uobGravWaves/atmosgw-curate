@@ -82,13 +82,6 @@ Usage
 >>> saber_dir = dataset_dir("SABER")  # doctest: +SKIP
 >>> saber_pws = dataset_dir("SABER", "pws")  # doctest: +SKIP
 >>> root = local_data_dir()  # doctest: +SKIP
-
-Change log
-----------
-2026/11/23 [Claude] initial version
-2026/11/24 [Claude] added dataset_dir() with datasets.toml, and reference_dir()
-2026/11/24 [Claude] tomllib only (Python >= 3.11; tomli fallback removed)
-
 """
 
 import os

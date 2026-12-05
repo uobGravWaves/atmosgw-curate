@@ -180,34 +180,6 @@ Usage
 >>> ds = load_nadir_sounders(["2007-01-01T05:00", "2007-01-01T06:00"],
 ...                          "AIRS")  # doctest: +SKIP
 >>> gridded = grid_nadir_sounders(ds)  # doctest: +SKIP
-
-Change log
-----------
-2026/11/25 [Claude] initial version (AIRS 3-D)
-2026/11/25 [Claude] IASI 3-D: orbit files, pseudo-granules, outlier screen (no refill)
-2026/11/25 [Claude] swappable screens; 2-D products; AIRS 2-D reader; channels option
-2026/11/25 [Claude] shared helpers moved to obs/_common.py (outputs unchanged)
-2026/11/25 [Claude] docstring: IASI screen, segment rule, duplicate option fixed
-2026/11/25 [Claude] IASI: exactly 100 K (retrieval lower bound) outside_physical_range
-2026/11/25 [Claude] extrapolated state; record-based attributes; heights and
-  preprocessing attributes (preprocessing as the readers record it)
-2026/11/26 [Claude] missing time is bad_geolocation; unplaceable scans not regridded
-2026/11/26 [Claude] docstring: AIRS 2-D listed as implemented; Validation scope
-2026/11/26 [Claude] positions of the values, median cross-track axis, partial-granule
-  spacing, segments after a box, nearest rows (Q14)
-2026/11/26 [Claude] lon_range in any longitude convention (any number of turns)
-2026/11/26 [Claude] scan widths against a nominal width, not the median loaded (Q14);
-  warning when no granule lies in the requested times; docstring: cross-track axis
-2026/11/27 [Claude] sampled_from: model data sampled as the instrument labelled (SWANS)
-2026/11/27 [Claude] swath format v2: pressure and winds listed in availability
-2026/11/27 [Claude] CrIS 2-D (SNPP, NOAA-20): satellite option; footprint regridding
-2026/11/27 [Claude] AIRS 2-D also from L. Hoffmann's published daily files
-2026/11/28 [Claude] review: IASI, CrIS split at 12 s gaps; CrIS empty FORs by fixed rule
-2026/11/28 [Claude] fill_gaps (IASI default linear, state filled); centred dx_cross axis
-2026/12/04 [Claude] native output only: gap fill and regridding moved to
-  grid_nadir_sounders; height_range clips native levels; boxes on native rows
-2026/12/04 [Claude] 3-D height_range defaults to the trusted range (AIRS, IASI 20-60 km)
-
 """
 
 import os

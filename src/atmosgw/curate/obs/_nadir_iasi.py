@@ -62,12 +62,6 @@ Differences from MATLAB, by design:
   the scan's position in the file), if that granule was requested. MATLAB
   reads them as data: a zero time puts a scan in a 2000-01-01 granule (lost
   from its own), and 0/0 positions crash regridding.
-
-Change log:
-2026/11/26 [Claude] fill values, bad times to NaN; granule by scan median if col. 1 bad
-2026/11/26 [Claude] files of a day found in every layout; empty day folders reported
-2026/11/28 [Claude] file search: whole walk only if a requested day has no file
-2026/12/04 [Claude] docstring: gap fill done by grid_nadir_sounders
 """
 
 import os

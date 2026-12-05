@@ -110,16 +110,6 @@ Usage
 >>> from atmosgw.sample.weights import build_weights, apply_weights  # doctest: +SKIP
 >>> table = build_weights(plan, field)  # doctest: +SKIP
 >>> result = apply_weights(table, field)  # doctest: +SKIP
-
-Change log
-----------
-2026/12/02 [Claude] first version
-2026/12/02 [Claude] memory budget; column-dependent levels; linear time
-2026/12/02 [Claude] fixed-mask build within the budget; weights tested with != 0
-2026/12/03 [Claude] automatic node counts; settings["fine_grid_choice"]
-2026/12/03 [Claude] WeightTable.save (files.save_weights)
-2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
-2026/12/04 [Claude] nadir plans refused (AIRS stage 2)
 """
 
 import hashlib

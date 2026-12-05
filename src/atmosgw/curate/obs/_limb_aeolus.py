@@ -68,14 +68,6 @@ comparison with ERA5 winds (2026-11-27; 2019-01-07, 2020-07-01,
 documentation (UNVERIFIED against it).
 
 Origin: new code (no MATLAB equivalent).
-
-Change log:
-2026/11/27 [Claude] initial version
-2026/11/27 [Claude] exact duplicate observations read once; 12 s margin at day edges
-2026/11/27 [Claude] HLOS sign convention stated, from comparison with ERA5
-2026/11/27 [Claude] files_without_data recorded; valid-flag rule in the comments
-2026/11/27 [Claude] file names taken with os.path.basename (Windows paths)
-2026/11/28 [Claude] review: copies matched on every field, and across monthly files
 """
 
 import math

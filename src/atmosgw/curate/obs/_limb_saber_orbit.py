@@ -51,11 +51,6 @@ the same day as the monthly files, which give the same profiles.
 Status
 ------
 New code, AI-written (Claude); not reviewed line by line.
-
-Change log
-----------
-2026/11/29 [Claude] initial version
-2026/11/29 [Claude] start day from the file name, events by floor(S + median time) (Q21)
 """
 
 import math

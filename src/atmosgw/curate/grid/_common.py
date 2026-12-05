@@ -61,16 +61,6 @@ Status
 ------
 Proposal (design of 2026-12-04). AI-originated (Claude); not yet reviewed
 line by line.
-
-Change log
-----------
-2026/12/04 [Claude] initial version (gridding record, like=, native hash)
-2026/12/04 [Claude] used by grid_nadir_sounders too
-2026/12/04 [Claude] linear interpolation with states, increasing, distances
-2026/12/04 [Claude] average_groups added; linear_plan's max_step removed
-2026/12/04 [Claude] review: one coverage state per value; nearest_extras; record
-  version checked
-2026/12/04 [Claude] datetime64 variables kept as times; like's keep_outliers
 """
 
 import hashlib

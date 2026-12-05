@@ -57,20 +57,6 @@ the move left both loaders' outputs bit-identical.
 Status
 ------
 AI-moved (Claude); not yet reviewed line by line.
-
-Change log
-----------
-2026/11/25 [Claude] shared helpers moved here from _limb_tools.py, limb.py, nadir.py
-2026/11/25 [Claude] warn_multiple_matches (moved from limb.py)
-2026/11/25 [Claude] record_attrs (from limb; now also used by nadir)
-2026/11/25 [Claude] outside_physical_range: floor_is_bad (IASI's 100 K lower bound)
-2026/11/26 [Claude] nadir_fill_to_nan, note_fill_counts: AIRS/IASI fill, bad times
-2026/11/26 [Claude] note_version, versions_text, warn_mixed_versions: source_versions
-2026/11/26 [Claude] check_lon_range: lon_range in any convention
-2026/11/26 [Claude] warn_if_nothing_in_range; locate by a name index (same files)
-2026/11/27 [Claude] record_attrs: screening rules (<name>Bad notes) in the comment
-2026/12/04 [Claude] record_attrs: interpolated heights only for nadir (limb: gridder)
-2026/12/04 [Claude] record_attrs: no interpolated heights (the gridders' own helper)
 """
 
 import json

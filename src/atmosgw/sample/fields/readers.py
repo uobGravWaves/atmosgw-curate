@@ -97,12 +97,6 @@ Usage
 >>> from atmosgw.sample.fields.readers import open_model  # doctest: +SKIP
 >>> t = np.datetime64("2007-01-01T06:00")  # doctest: +SKIP
 >>> field = open_model("era5", (t, t))  # doctest: +SKIP
-
-Change log
-----------
-2026/12/02 [Claude] first version
-2026/12/02 [Claude] check the units of the level and PL variables; no personal name
-2026/12/03 [Claude] time_range may be the observations or a plan (their time span)
 """
 
 import re

@@ -153,23 +153,6 @@ Usage
 >>> sampled = sample_model(obs, model_ds, name)  # doctest: +SKIP
 >>> obs_g = grid_limb_sounders(obs)  # doctest: +SKIP
 >>> model_g = grid_limb_sounders(sampled, like=obs_g)  # doctest: +SKIP
-
-Change log
-----------
-2026/12/02 [Claude] first version
-2026/12/02 [Claude] mode="matlab" (MATLAB-matching mode)
-2026/12/02 [Claude] nodes and extent_sigma default to the instrument's [sampling]
-2026/12/03 [Claude] fine_grid=None chooses counts within fine_grid_tolerance; recorded
-2026/12/03 [Claude] a sampling plan accepted in place of the observations
-2026/12/03 [Claude] from a plan: the plan's characterisation hash recorded
-2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
-2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
-2026/12/03 [Claude] method defaults to "auto" (was "direct"; same result to rounding)
-2026/12/04 [Claude] native observations in, native levels out; grid with like= (docs)
-2026/12/04 [Claude] kept observation flags carry only "no value" states (not qualifiers)
-2026/12/04 [Claude] ... and derived (estimated pressures stay flagged)
-2026/12/04 [Claude] native swaths (AIRS 3-D and 2-D) in, native swaths out
-2026/12/04 [Claude] method "column" (nadir plans; "auto" chooses it for them)
 """
 
 import json

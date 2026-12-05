@@ -46,12 +46,6 @@ Usage
 >>> from atmosgw.sample import save_plan, load_plan  # doctest: +SKIP
 >>> save_plan(plan, "plan.nc"); plan = load_plan("plan.nc")  # doctest: +SKIP
 >>> table.save("table.nc"); table = load_weights("table.nc")  # doctest: +SKIP
-
-Change log
-----------
-2026/12/03 [Claude] first version
-2026/12/03 [Claude] review: dtypes of times and strings kept; second step checked
-2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 """
 
 import json

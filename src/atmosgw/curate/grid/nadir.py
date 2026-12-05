@@ -241,17 +241,6 @@ Usage
 >>> obs = load_nadir_sounders("2007-01-01", "AIRS")  # doctest: +SKIP
 >>> obs_g = grid_nadir_sounders(obs)  # doctest: +SKIP
 >>> model_g = grid_nadir_sounders(model, like=obs_g)  # doctest: +SKIP
-
-Change log
-----------
-2026/12/04 [Claude] initial version: gap fill and regridding moved from
-  obs/nadir.py; dx, dy; like=
-2026/12/04 [Claude] dx, dy from grid/_common.distance_to_previous (shared; unchanged)
-2026/12/04 [Claude] review: coordinates read; default vertical grid's anchor documented
-2026/12/04 [Claude] other datetime64 by nearest, kept as times; like's keep_outliers
-2026/12/04 [Claude] docstring: default grid after the loader's trusted height range
-2026/12/05 [Claude] main variable from the data; all float level variables interpolated
-
 """
 
 import numbers

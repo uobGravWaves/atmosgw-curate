@@ -39,11 +39,6 @@ No screening: the User's Guide says the temperature retrievals are not
 screened (section 2) and not cloud-screened (section 3).
 
 Origin: new code (no MATLAB equivalent).
-
-Change log:
-2026/11/27 [Claude] initial version
-2026/11/27 [Claude] next day's file also read (two files start before their day)
-2026/11/27 [Claude] files_without_data recorded
 """
 
 import math

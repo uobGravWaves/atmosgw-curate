@@ -62,11 +62,6 @@ Usage
 [0, 1, 2]
 >>> levels.independent(np.array([0.05, 1.0, 100.0])).tolist()
 [True, True, False]
-
-Change log
-----------
-2026/12/02 [Claude] first version
-2026/12/02 [Claude] a level with b == 0 is at a even for a NaN surface pressure
 """
 
 import numpy as np

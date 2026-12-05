@@ -125,15 +125,6 @@ Usage
 >>> from atmosgw.curate.obs import load_trajectories  # doctest: +SKIP
 >>> ds = load_trajectories("2020-01-07", "DWDsondes",  # doctest: +SKIP
 ...                        stations="Greifswald")
-
-Change log
-----------
-2026/11/27 [Claude] initial version (DWD radiosondes)
-2026/11/27 [Claude] IAGOS and FAAM; per-variable instrument flags; upward_wind
-2026/11/27 [Claude] upward_wind not_measured (DWD, IAGOS); flag rules in comments
-2026/12/04 [Claude] state flags from profiles.state_flags (moved; outputs unchanged)
-2026/12/04 [Claude] positions NaN at bad_geolocation samples (output validates)
-
 """
 
 import os

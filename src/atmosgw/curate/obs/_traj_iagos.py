@@ -56,19 +56,6 @@ the first time in the file); only files whose name time is within a day of
 the request are opened.
 
 Origin: new code (no MATLAB equivalent).
-
-Change log:
-2026/11/27 [Claude] initial version
-2026/11/27 [Claude] review fixes: sources from usable values; copies only among the
-  flights asked for; -9999.9 fill
-2026/11/27 [Claude] unzipped files preferred, the zip as backup, silently;
-  copies matched by flight, not file name; newest version among copies
-2026/11/27 [Claude] copies ranked by version, then file date, then unzipped first
-2026/11/27 [Claude] review: scale_factor/add_offset applied if not 1 and 0;
-  no variable but the time assumed present (absent ones NaN, source "none");
-  an unreadable or undated tied copy ranks last
-2026/11/28 [Claude] review: time fill removed for any declared fill;
-  flagged altitudes NaN
 """
 
 import math

@@ -143,12 +143,6 @@ Usage
 >>> from atmosgw.sample._compat import colon
 >>> colon(0.0, 0.25, 1.0).tolist()
 [0.0, 0.25, 0.5, 0.75, 1.0]
-
-Change log
-----------
-2026/12/02 [Claude] first version
-2026/12/02 [Claude] arithmetic, colon, trigonometry, reckon, normpdf, quadadd, log10
-follow the MATLAB arithmetic fixture
 """
 
 import numpy as np

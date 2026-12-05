@@ -76,13 +76,6 @@ Usage
 >>> from atmosgw.sample.budget import Shares
 >>> Shares(1 << 30).work
 536870912
-
-Change log
-----------
-2026/12/02 [Claude] first version
-2026/12/02 [Claude] NODE_LEVEL_BYTES for rows decided node by node
-2026/12/04 [Claude] SLANT_BYTES for the slanted blobs of nadir plans
-2026/12/04 [Claude] column_bytes for the slant-column method
 """
 
 DEFAULT_MEMORY_BUDGET = 1 << 30

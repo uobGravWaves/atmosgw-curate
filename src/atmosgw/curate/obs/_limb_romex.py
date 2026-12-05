@@ -37,11 +37,6 @@ close together in the files (2026-11-27: the block read was at most 1.7 times
 the profiles wanted), so one contiguous block of rows is read per file.
 
 Origin: new code (no MATLAB equivalent).
-
-Change log:
-2026/11/27 [Claude] initial version
-2026/11/27 [Claude] altitude found to be geometric (hypsometric and ERA5 checks)
-2026/11/27 [Claude] files_without_data recorded; is_bad rule in the comments
 """
 
 import math

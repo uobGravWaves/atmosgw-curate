@@ -38,11 +38,6 @@ Status
 ------
 Matching MATLAB (see Validation). AI-written (Claude); not yet reviewed
 line by line.
-
-Change log
-----------
-2026/11/28 [Claude] initial version
-
 """
 
 import numpy as np

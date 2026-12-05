@@ -363,52 +363,6 @@ Usage
 >>> from atmosgw.curate.grid import grid_limb_sounders  # doctest: +SKIP
 >>> ds = load_limb_sounders("2007-01-01", "SABER")  # doctest: +SKIP
 >>> grid_limb_sounders(ds).temperature.isel(level=0)  # doctest: +SKIP
-
-Change log
-----------
-2026/11/24 [Claude] initial version: core, ACE/GNSS/Misc, PW and Sampler readers
-2026/11/24 [Claude] added HIRDLS, SABER, MLS, MIPAS, SOFIE and ALOMAR readers
-2026/11/25 [Claude] verbose: a progress line for each variable interpolated
-2026/11/25 [Claude] source indices not interpolated unless file_source (faster)
-2026/11/25 [Claude] status: checked; released in 0.1.0
-2026/11/25 [Claude] shared helpers moved to obs/_common.py (outputs unchanged)
-2026/11/25 [Claude] output in the profile format: state flags, origins, attributes
-2026/11/25 [Claude] states: estimated pressure marked per point; extrapolated
-2026/11/25 [Claude] states: missing (gaps inside a profile) vs no_observation
-2026/11/25 [Claude] preprocessing attribute (GNSS files pre-interpolated); shared
-  warning and attributes
-2026/11/25 [Claude] pressure interpolated in log(pressure), not linearly (Q6)
-2026/11/25 [Claude] height <-> pressure: U.S. Standard Atmosphere 1976 (Q1-Q3)
-2026/11/25 [Claude] MLS: newest version if several match a day (Q8); warn on duplicates
-2026/11/25 [Claude] attributes: version, options, files read/not found, variable sources
-2026/11/25 [Claude] clearer error for dates that do not exist (e.g. "2022-01-34")
-2026/11/25 [Claude] less memory (about -35% peak): fewer copies; outputs unchanged
-2026/11/26 [Claude] ALOMAR: warning pointing to load_time_height (outputs unchanged)
-2026/11/26 [Claude] docstring: Validation updated to the current MATLAB reference
-2026/11/26 [Claude] instrument_qc: MLS data quality document screening (Q15)
-2026/11/26 [Claude] boxes on valid positions, dateline boxes (Q12); extras may not
-  replace output names; file points screened before interpolating (Q13)
-2026/11/26 [Claude] source_versions attribute, original_file_version, mixed-version
-  warning
-2026/11/26 [Claude] ACE/GNSS pressure to hPa; GNSS fills, times, positions, one copy
-  per occultation (Q9-Q11; keep_duplicate_occultations)
-2026/11/26 [Claude] lon_range in any longitude convention (any number of turns)
-2026/11/26 [Claude] pchip/spline/makima: no extrapolation or bridging of gaps (Q18);
-  warning when no data lie in the requested times
-2026/11/27 [Claude] LIMS, ROMEX, Aeolus (HLOS winds, profile format v2); sampled_from
-2026/11/27 [Claude] profile format v3 (winds listed); newest file version (Q19)
-2026/11/28 [Claude] review: azimuths interpolated on the circle; MLS qc_incomplete;
-  original_z marks raw longitudes outside -180..360 bad (Q13)
-2026/11/29 [Claude] SABER: saber_files="orbit" (per-orbit Level 2A files)
-2026/11/29 [Claude] SABER: saber_los=True (line_of_sight_azimuth from the tangent track)
-2026/12/01 [Claude] MLS: mls_height "gph" (default), "hydrostatic", "pressure" (Q23)
-2026/12/04 [Claude] native levels only: interpolation moved to grid_limb_sounders;
-  heights kept at removed points; heights attribute removed
-2026/12/04 [Claude] INSTRUMENTS: per_profile (SABER), default_grid_warning (Aeolus) for
-  grid_limb_sounders
-2026/12/04 [Claude] positions NaN at bad_geolocation points with keep_outliers too;
-  longitudes wrapped with wrap_file_longitudes (output validates)
-
 """
 
 import math

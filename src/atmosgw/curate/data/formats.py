@@ -84,19 +84,6 @@ Usage
 -----
 >>> from atmosgw.curate.data import validate  # doctest: +SKIP
 >>> validate(ds, "swath")  # doctest: +SKIP
-
-Change log
-----------
-2026/11/25 [Claude] initial version
-2026/11/25 [Claude] profile format: data variables may be float64
-2026/11/26 [Claude] time_height format; checks of uncertainty variables
-2026/11/27 [Claude] profile format version 2 (HLOS wind product); trajectory format
-2026/11/27 [Claude] profile version 3, swath version 2: T, P and winds always listed
-2026/11/28 [Claude] <data variable>_perturbation and _background are checked
-2026/12/04 [Claude] swath: gridded means a gridding attribute (grid, grid_spacing_km
-  no longer required: native swaths have neither)
-2026/12/05 [Claude] swath: 2-D main variable may be temperature per channel
-
 """
 
 import re

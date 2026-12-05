@@ -33,10 +33,6 @@ value is that at the reference height; WGS84 azimuths differ from spherical
 ones by 0.075 deg rms.
 
 Status: New code, AI-written (Claude); not reviewed line by line.
-
-Change log
-----------
-2026/11/29 [Claude] initial version
 """
 
 import numpy as np

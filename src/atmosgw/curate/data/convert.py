@@ -159,18 +159,6 @@ Usage
 >>> from atmosgw.curate.data.convert import to_profiles  # doctest: +SKIP
 >>> profiles = to_profiles(grid_nadir_sounders(load_nadir_sounders(
 ...     ["2007-01-01T00:00", "2007-01-01T01:00"], "AIRS")))  # doctest: +SKIP
-
-Change log
-----------
-2026/11/25 [Claude] initial version
-2026/11/25 [Claude] keep source_file, source_row, original_files; inherit availability
-2026/11/26 [Claude] time_height to profiles
-2026/11/28 [Claude] review: time_height file versions, pressure uncertainty, copies
-2026/11/28 [Claude] radiosonde trajectories to profiles on a regular height grid
-2026/11/28 [Claude] docstring: aliasing stated as a limitation
-2026/12/04 [Claude] swaths must be gridded; radiosonde profiles record a gridding
-2026/12/04 [Claude] obsolete 'grid' attribute no longer removed (swaths have none)
-
 """
 
 import json

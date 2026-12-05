@@ -118,12 +118,6 @@ Usage
 >>> from atmosgw.curate.data import load_netcdf, to_netcdf  # doctest: +SKIP
 >>> to_netcdf(ds, "/path/to/saber_2007-01-01.nc")  # doctest: +SKIP
 >>> back = load_netcdf("/path/to/saber_2007-01-01.nc")  # doctest: +SKIP
-
-Change log
-----------
-2026/11/26 [Claude] initial version
-2026/11/28 [Claude] review: new files published by hard link (atomic no-clobber)
-
 """
 
 import os

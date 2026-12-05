@@ -174,20 +174,6 @@ Usage
 -----
 >>> from atmosgw.sample.engine import sample_direct  # doctest: +SKIP
 >>> result = sample_direct(plan, field, fine_grid=(33, 9, 13))  # doctest: +SKIP
-
-Change log
-----------
-2026/12/02 [Claude] first version
-2026/12/02 [Claude] sample_factored; shared stencil and pair-sum helpers
-2026/12/02 [Claude] memory budget and block reads; column-dependent levels;
-    linear time
-2026/12/02 [Claude] budgeted direct fallback and pair sums; linear time at f = 0, 1
-2026/12/03 [Claude] fine_grid=None/"auto": counts chosen from fine_grid_tolerance
-2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
-2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
-2026/12/04 [Claude] nadir plans: slanted blobs on a shared vertical grid (direct only)
-2026/12/04 [Claude] nadir nodes' horizontal stencil computed once (was twice)
-2026/12/04 [Claude] sample_column: the slant-column method for nadir plans
 """
 
 import numpy as np

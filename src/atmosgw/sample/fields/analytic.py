@@ -64,11 +64,6 @@ Usage
 >>> v, on = synthetic_field([wave], background=250.0).evaluate(0.0, 0.0, 100.0)
 >>> float(v)
 251.0
-
-Change log
-----------
-2026/12/02 [Claude] first version
-2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 """
 
 from dataclasses import dataclass

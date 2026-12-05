@@ -323,22 +323,6 @@ Usage
 ...     "along_track": 3}}), "polynomial"])  # doctest: +SKIP
 >>> out = detrend(ds, fill_nan="linear")  # doctest: +SKIP
 >>> out = detrend(ds, fill_nan="zero", fill_ends=True)  # doctest: +SKIP
-
-Change log
-----------
-2026/11/28 [Claude] initial version
-2026/11/28 [Claude] hindley23 outlier removal (H23_OutRem); kept outliers keep states
-2026/11/28 [Claude] tropopause kink mask (sharp gradient reversal, 2 km),
-    not a tropopause mask
-2026/11/28 [Claude] require_regular; all-NaN-height profiles NaN; kink figures redone
-2026/11/28 [Claude] fill_nan ("linear", "zero"): interior NaN of outputs, state filled
-2026/11/28 [Claude] no filled on NaN outputs (inherited from the nadir gap fill)
-2026/11/28 [Claude] fill_ends: perturbation NaN beyond a row's first/last value set to 0
-2026/11/30 [Claude] kink mask off by default (it fires on waves); warns below 15 km
-2026/12/01 [Claude] verbose: progress lines
-2026/12/04 [Claude] requires gridded data (gridding attribute); require_regular removed
-2026/12/05 [Claude] 2-D swaths: default variable temperature if present
-
 """
 
 import json

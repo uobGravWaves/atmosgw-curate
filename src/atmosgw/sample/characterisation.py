@@ -86,13 +86,6 @@ Usage
 >>> c = {"widths_fwhm_km": {"along": 150.0, "across": 20.0, "vertical": 1.0}}
 >>> [float(w) for w in widths_at(c, 40.0)]
 [150.0, 20.0, 1.0]
-
-Change log
-----------
-2026/12/02 [Claude] first version
-2026/12/02 [Claude] optional [sampling] table (per-instrument node counts and extent)
-2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
-2026/12/04 [Claude] nadir sounders: vertical_kernel, [scan], tabulated kernels, tables
 """
 
 import hashlib

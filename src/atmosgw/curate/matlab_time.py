@@ -70,11 +70,6 @@ Usage
 True
 >>> make_datetime(2020, 1, 35)
 np.datetime64('2020-02-04T00:00:00.000000')
-
-Change log
-----------
-2026/11/23 [Claude] initial version
-
 """
 
 import numpy as np

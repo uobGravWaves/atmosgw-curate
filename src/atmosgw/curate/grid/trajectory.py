@@ -134,15 +134,6 @@ Usage
 >>> from atmosgw.curate.grid import grid_trajectories  # doctest: +SKIP
 >>> sondes = load_trajectories("2020-01-02", "DWDsondes")  # doctest: +SKIP
 >>> sondes_g = grid_trajectories(sondes, spacing=0.05)  # 50 m  # doctest: +SKIP
-
-Change log
-----------
-2026/12/04 [Claude] initial version (preliminary)
-2026/12/04 [Claude] distance and time keep every sample: shared axis values averaged
-2026/12/04 [Claude] review: bad positions not used; one coverage state; extras by
-  nearest; integers as float64; matlab_compat unwrap and wrap
-2026/12/04 [Claude] other datetime64 variables by nearest, kept as times
-
 """
 
 import numpy as np

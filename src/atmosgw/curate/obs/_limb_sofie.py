@@ -14,9 +14,6 @@ start of the day, although the files give its units as "msec" (checked on
 2007-06-01: values 0.87-23.4). The day of an event is the file's ``Date``
 (yyyyddd), not the day in the file name: the last event of some files is on the
 next day (Q22).
-
-Change log:
-2026/12/01 [Claude] Time: day from the file's Date, not the file name (Q22)
 """
 
 import math

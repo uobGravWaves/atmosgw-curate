@@ -87,12 +87,6 @@ Usage
 >>> from atmosgw.curate.readers import find_files, read_mat  # doctest: +SKIP
 >>> files = find_files("/data/ACE/raw", "*ace_v52_2007d001*.mat")  # doctest: +SKIP
 >>> data = read_mat(files[0])  # doctest: +SKIP
-
-Change log
-----------
-2026/11/24 [Claude] initial version
-2026/11/25 [Claude] docs: Q5 now fixed in the MATLAB wildcardsearch.m
-
 """
 
 import os

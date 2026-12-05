@@ -128,13 +128,6 @@ Usage
 >>> from atmosgw.curate.obs import load_time_height  # doctest: +SKIP
 >>> ds = load_time_height("2007-01-23", "ALOMAR")  # doctest: +SKIP
 >>> ds.temperature.sel(time=slice("2007-01-23T13", "2007-01-23T14"))  # doctest: +SKIP
-
-Change log
-----------
-2026/11/26 [Claude] initial version (ALOMAR)
-2026/11/26 [Claude] docstring: Validation scope (dates, public Datasets)
-2026/12/04 [Claude] heights attribute removed (native data have no gridding attribute)
-
 """
 
 import os

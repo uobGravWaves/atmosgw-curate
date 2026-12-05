@@ -44,15 +44,6 @@ Flights are selected by their start (``time_coverage_start``, else the
 first time).
 
 Origin: new code (no MATLAB equivalent).
-
-Change log:
-2026/11/27 [Claude] initial version
-2026/11/27 [Claude] review fixes: highest revision per flight; flagged positions NaN;
-  extras of rates other than divisors of 32 refused at sample_rate='full'
-2026/11/27 [Claude] flag rule in the variables' comments
-2026/11/27 [Claude] review: highest core version before revision; scale/offset applied
-2026/11/28 [Claude] review: 1 Hz longitude averaged on the circle; out-of-range
-  position samples not averaged
 """
 
 import math

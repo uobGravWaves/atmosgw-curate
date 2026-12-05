@@ -198,10 +198,6 @@ Usage
 >>> floor.to_netcdf("floor.nc")  # doctest: +SKIP
 >>> w = analyse_waves(d, "limb_pairs", n_waves=1)  # doctest: +SKIP
 >>> w = apply_noise_floor(w, floor, mask=99)  # doctest: +SKIP
-
-Change log
-----------
-2026/12/04 [Claude] initial version: make_noise_floor, apply_noise_floor
 """
 
 import itertools

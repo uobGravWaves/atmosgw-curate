@@ -87,12 +87,6 @@ Usage
 >>> from atmosgw.curate.geodesy import haversine
 >>> round(float(haversine(0, 0, 0, 90)))
 10008
-
-Change log
-----------
-2026/11/24 [Claude] initial version
-2026/11/25 [Claude] haversine: a clipped to [0, 1], as nph_haversine.m (Q4)
-
 """
 
 import numpy as np

@@ -86,13 +86,6 @@ Usage
 >>> from atmosgw.curate.atmosphere import height_to_pressure
 >>> round(float(height_to_pressure(11.0)), 2)
 227.0
-
-Change log
-----------
-2026/11/24 [Claude] initial version (port of h2p.m and p2h.m)
-2026/11/24 [Claude] pressure_to_height computes in float32 for float32 input, as MATLAB
-2026/11/25 [Claude] U.S. Standard Atmosphere 1976 to 149 km (Q1-Q3), as new h2p.m/p2h.m
-
 """
 
 import numpy as np

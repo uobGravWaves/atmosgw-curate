@@ -16,9 +16,6 @@ the sampler's netCDF output as in the SWANS DYAMOND runs, e.g.
 ``HIRDLS-dyamond_geos3km-2020d020.nc``, holding the same variables (``Temp``
 for temperature, ``ObsProf`` for ``SourceProf``) as [levels x profiles],
 -9999 (``_FillValue``) as NaN. ``Time`` is a datenum in both.
-
-Change log:
-2026/11/27 [Claude] netCDF sampler output (SWANS) read where there is no .mat file
 """
 
 import os

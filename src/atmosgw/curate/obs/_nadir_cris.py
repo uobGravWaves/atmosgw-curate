@@ -73,12 +73,6 @@ variance ``BTPert``, ``BTVar`` (NaN for 8.1 and 10.4 micron), declared in
 ``DerivedVars`` as for AIRS 2-D.
 
 Origin: new code (no MATLAB equivalent).
-
-Change log:
-2026/11/27 [Claude] initial version
-2026/11/27 [Claude] review: netCDF default fill, granules by time slot, no previous day
-2026/11/28 [Claude] review: fields of regard 1 and 30 left out by a fixed rule
-2026/12/04 [Claude] EMPTY_COLUMNS moved to obs/_nadir_common.py (shared with gridder)
 """
 
 import math

@@ -32,11 +32,6 @@ Moved unchanged from ``obs/nadir.py`` (the loader before the gridding split,
 Status
 ------
 AI-moved (Claude); not yet reviewed line by line.
-
-Change log
-----------
-2026/12/04 [Claude] moved here from obs/nadir.py and obs/_nadir_cris.py (gridding split)
-2026/12/04 [Claude] TRUSTED_HEIGHT_KM: AIRS and IASI 3-D 20-60 km
 """
 
 import numpy as np

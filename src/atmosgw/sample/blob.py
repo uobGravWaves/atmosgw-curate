@@ -113,13 +113,6 @@ Usage
 >>> lat, lon = place_nodes(0.0, 0.0, 90.0, 111.19, 0.0)  # 1 degree east
 >>> round(float(lon), 3)
 1.0
-
-Change log
-----------
-2026/12/02 [Claude] first versions (geometry.py, quadrature.py, templates.py)
-2026/12/02 [Claude] DEFAULT_EXTENT_SIGMA; per-instrument defaults live in the files
-2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
-2026/12/03 [Claude] the three modules merged into blob.py
 """
 
 from typing import NamedTuple

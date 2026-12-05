@@ -61,11 +61,6 @@ Usage
 ...                  np.arange(2), np.arange(3), 4)
 >>> slab.read(None, (0, 2), (1, 2), (3, 2)).tolist()  # wraps: columns 3, 0
 [[[7.0, 4.0]], [[19.0, 16.0]]]
-
-Change log
-----------
-2026/12/02 [Claude] first version
-2026/12/02 [Claude] blocks are always copies, never views of the backing
 """
 
 from collections import OrderedDict

@@ -80,9 +80,6 @@ thickness from 100 hPa agreeing with the product's within
 0.002 hPa or more (the two top levels differ by tens of metres: see below).
 
 Origin: new code. Status: AI-written (Claude), not reviewed line by line.
-
-Change log:
-2026/12/01 [Claude] new: mls_height "gph", "hydrostatic", "pressure" (anchor in time)
 """
 
 import os

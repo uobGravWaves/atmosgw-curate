@@ -32,11 +32,6 @@ Status
 ------
 Placeholder until the global context provides N, density and background
 temperature. AI-written (Claude), 2026-12-04; not yet reviewed by the group.
-
-Change log
-----------
-2026/12/04 [Claude] created
-2026/12/05 [Claude] R_d 287.05 (was 286.9, kept for legacy)
 """
 
 import numpy as np

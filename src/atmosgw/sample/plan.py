@@ -92,16 +92,6 @@ Usage
 -----
 >>> from atmosgw.sample.plan import make_plan  # doctest: +SKIP
 >>> plan = make_plan(obs, "HIRDLS-TEMPERATURE-gaussian/2")  # doctest: +SKIP
-
-Change log
-----------
-2026/12/02 [Claude] first version
-2026/12/02 [Claude] lon_mean option (MATLAB's arithmetic longitude mean)
-2026/12/02 [Claude] per-instrument nodes and extent from [sampling]; sampling_settings
-2026/12/03 [Claude] the plan carries the observation variables the output keeps
-2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
-2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
-2026/12/04 [Claude] native swaths (nadir sounders): plans on the swath's dimensions
 """
 
 import json

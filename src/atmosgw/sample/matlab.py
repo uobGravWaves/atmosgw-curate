@@ -202,15 +202,6 @@ Usage
 >>> kept, weights = thin(w)
 >>> bool(abs(float(weights.sum()) - 1) < 1e-4)  # normalised by a sequential single sum
 True
-
-Change log
-----------
-2026/12/02 [Claude] first version
-2026/12/02 [Claude] arithmetic follows the arithmetic fixture; keep_nodes capped by
-2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
-2026/12/03 [Claude] vertical_viewing_angle is WH2018's beta (90 for limb, was 0)
-MAX_KEPT_VALUES, no Wfull unless asked; vertical_measure; weight_rule; _round_1e4
-and the file classes corrected
 """
 
 import os

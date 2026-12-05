@@ -76,10 +76,6 @@ Status
 ------
 AI-originated (Claude), from the agreed method; not yet reviewed line by
 line.
-
-Change log
-----------
-2026/11/25 [Claude] initial version: rolling, pooled, none; swappable
 """
 
 import warnings

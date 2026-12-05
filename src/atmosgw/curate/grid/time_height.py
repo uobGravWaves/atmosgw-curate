@@ -138,15 +138,6 @@ Usage
 >>> from atmosgw.curate.grid import grid_time_height  # doctest: +SKIP
 >>> th = load_time_height("2007-01-23", "ALOMAR")  # doctest: +SKIP
 >>> th_g = grid_time_height(th)  # (299.5 s bins: see time_step)  # doctest: +SKIP
-
-Change log
-----------
-2026/12/04 [Claude] initial version (preliminary)
-2026/12/04 [Claude] binned in time (no max_gap); default step from acquisitions
-2026/12/04 [Claude] review: median step; NaT refused; one coverage state; extras by
-  nearest; integers as float64; coordinates read
-2026/12/04 [Claude] datetime64 variables by nearest, kept as times
-
 """
 
 import numpy as np
