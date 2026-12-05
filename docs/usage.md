@@ -455,7 +455,7 @@ documents), SOFIE's endorsed heights (15-88 km), ROMEX's `is_bad`, Aeolus's
 `valid` flag, IAGOS's validity flags 3 and 7, and FAAM's flags. HIRDLS
 values dominated by the a priori (negative precision) are marked
 `a_priori_dominated` but kept; so are MLS values with `L2gpPrecision` <= 0
-(since 2026-12-01; before, `instrument_flag` and removed), where no other MLS
+where no other MLS
 rule (Status, Convergence, Quality, the 261-0.00046 hPa range) fails: where
 one does, that rule wins and the value is removed. (MLS keeps 713 of 61
 million points on 322 sampled days: the precision is <= 0 at 20 % of points,
@@ -480,7 +480,7 @@ their states still set; the gridders follow what the loader did (the
 **Not raw data.** `ds.attrs["data"]` is "preprocessed" when the files were
 altered before loading, and `ds.attrs["preprocessing"]` says how. This
 applies to the GNSS files (pre-interpolated to a fixed height grid) and the
-AIRS 3-D daily files (see "Things to know"). It is "sampled" for model data
+AIRS 3-D daily files (README, "Known limitations"). It is "sampled" for model data
 sampled as an instrument (Sampler, or `sampled_from`).
 
 **Variables that do not exist.** Optional variables of the format that are
