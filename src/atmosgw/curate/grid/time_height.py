@@ -110,7 +110,7 @@ Science
    by 3-13 K, so the gridded profile has a step at the lowest height of the
    stream that starts higher (one stream below it, the mean of both above).
 2. Heights: kept, or with ``height_scale`` interpolated linearly in height
-   (pressure in log(pressure) [R3]), not across a level without a value, no
+   (pressure in log(pressure) [C-R3]), not across a level without a value, no
    extrapolation.
 
 Origin

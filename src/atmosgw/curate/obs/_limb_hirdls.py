@@ -10,7 +10,7 @@ Files: one per day, the file below the HIRDLS folder whose path matches
 with the HIRDLS fill value -999 set to NaN. Times are seconds since
 1993-01-01; altitudes are converted from m to km.
 
-Geolocation correction [R2]: HIRDLS gives each profile's position at 30 km,
+Geolocation correction [C-R2]: HIRDLS gives each profile's position at 30 km,
 but the measurement point moves about 0.6 km along track for each km of
 vertical scan. Each point is moved by 0.6 * (z - 30 km) along the direction
 from its profile to the next (at the level nearest 30 km on average), forwards
@@ -70,8 +70,8 @@ def load(settings, inst_info, var_names):
     note_sources(inst_info, {"Temp": "Temperature", "Lat": "Latitude",
                              "Lon": "Longitude", "Alt": "Altitude",
                              "Pres": "Pressure", "Time": "Time"})
-    note(inst_info, "Lat", "moved along track by 0.6 km per km from 30 km [R2]")
-    note(inst_info, "Lon", "moved along track by 0.6 km per km from 30 km [R2]")
+    note(inst_info, "Lat", "moved along track by 0.6 km per km from 30 km [C-R2]")
+    note(inst_info, "Lon", "moved along track by 0.6 km per km from 30 km [C-R2]")
     note(inst_info, "Alt", "file Altitude (m) / 1000")
     note(inst_info, "Time", "file Time: TAI seconds since 1993-01-01, converted "
                             "without leap seconds")
@@ -132,7 +132,7 @@ def load(settings, inst_info, var_names):
         if "ScanUpFlag" in store:
             store["ScanUpFlag"] = np.tile(store["ScanUpFlag"], (1, n_lev))
 
-        # geolocation correction [R2]
+        # geolocation correction [C-R2]
         scan_sign = np.where(scan_sign == 0, -1.0, scan_sign)  # +1 up, -1 down
         scan_sign = np.tile(scan_sign, (1, n_lev))
         m = 0.6  # km along track per km of vertical scan
@@ -144,7 +144,7 @@ def load(settings, inst_info, var_names):
         lat, lon = store["Lat"], store["Lon"]
         if n_prof < 2:  # (no direction to move along: positions as in the file)
             record(inst_info)["notes"]["Lat"] = (  # (replaces "moved along track")
-                "moved along track by 0.6 km per km from 30 km [R2], except in "
+                "moved along track by 0.6 km per km from 30 km [C-R2], except in "
                 "files with one profile (no direction to move along)")
             return conform_vars(store, settings)
         theta = azimuth(lat[:-1, zidx], lon[:-1, zidx], lat[1:, zidx], lon[1:, zidx])

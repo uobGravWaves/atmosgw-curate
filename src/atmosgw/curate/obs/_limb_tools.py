@@ -187,7 +187,7 @@ def newest_version(pattern):
 
 # note for pressure computed from height
 ESTIMATED_PRES = ("estimated from height with atmosphere.height_to_pressure "
-                  "(U.S. Standard Atmosphere 1976 [R1])")
+                  "(U.S. Standard Atmosphere 1976 [C-R1])")
 
 
 def note_estimated_pres(inst_info):

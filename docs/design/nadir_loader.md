@@ -1,3 +1,7 @@
+> **Superseded.** This is the design record of 2026-11-25 and is kept for its
+> decisions. The current behaviour is in `docs/usage.md`
+> and the docstrings; where they differ from this page, they are right.
+
 # Design: `load_nadir_sounders` (port of [`prep_airs_3d`](https://github.com/corwin365/MatlabFunctions/blob/master/DatasetSpecific/AIRS/prep_airs_3d.m))
 
 **Status:** design of 2026-11-25, implemented in 0.4-0.5 (format version 1).

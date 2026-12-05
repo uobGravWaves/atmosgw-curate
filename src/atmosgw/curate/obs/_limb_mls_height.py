@@ -26,27 +26,27 @@ level] point, chosen by ``mls_height``:
 Science
 -------
 Conversion (``geopotential_to_geometric``), after Mahoney's method as set out
-in [R4]: gravity at the geoid g(phi) = ge (1 + g1 sin^2 phi) / sqrt(1 - g2
-sin^2 phi) (WGS84 ellipsoidal gravity, [R4] eq. (2)), decreasing with height
+in [C-R4]: gravity at the geoid g(phi) = ge (1 + g1 sin^2 phi) / sqrt(1 - g2
+sin^2 phi) (WGS84 ellipsoidal gravity, [C-R4] eq. (2)), decreasing with height
 as g(phi) r^2 / (r + z)^2 with r(phi) = 2 / (k1 - k2 sin^2 phi), the radius
-that matches the first-order decrease of [R4] eq. (2) (eq. (5)). The
+that matches the first-order decrease of [C-R4] eq. (2) (eq. (5)). The
 geopotential is g(phi) r z / (r + z); dividing by g0 = 9.80665 m s-2 gives the
 geopotential height H = (g(phi) / g0) r z / (r + z) (the expression after
-eq. (6) of [R4]). Inverted here: z = r h / (r - h), h = H g0 / g(phi). Height z
+eq. (6) of [C-R4]). Inverted here: z = r h / (r - h), h = H g0 / g(phi). Height z
 is above the geoid (orthometric; the product's zero is the EGM96 geoid [data
-quality document], matching [R4]'s H), in the package's geometric convention.
-Constants of [R4]: ge = 9.780327 m s-2, g1 = 0.001931851, g2 = 0.006694380,
+quality document], matching [C-R4]'s H), in the package's geometric convention.
+Constants of [C-R4]: ge = 9.780327 m s-2, g1 = 0.001931851, g2 = 0.006694380,
 k1 = 3.1570428706e-07 m-1, k2 = 2.1026896504e-09 m-1. Assumptions: the
-inverse of a formula checked in [R4] against its own series (eq. (4)) for
+inverse of a formula checked in [C-R4] against its own series (eq. (4)) for
 aircraft heights; used here to 100 km, where the memorandum's series differs
 from the closed form by 0.05 to 0.3 m, a comparison of two forms of the same
 model, not a check against the atmosphere: UNVERIFIED there). The geoid is
-taken as the zero of [R4]'s eq. (2) (the geoid undulation, of the order of
-100 m: UNVERIFIED, is ignored, as [R4] does for its Delta). Not in the MLS
+taken as the zero of [C-R4]'s eq. (2) (the geoid undulation, of the order of
+100 m: UNVERIFIED, is ignored, as [C-R4] does for its Delta). Not in the MLS
 documents, which give no conversion.
 
 Hydrostatic thickness (``hydrostatic_thickness``): the hypsometric relation
-dH = (R / g0) T d ln p [R5], with geopotential height H in geopotential
+dH = (R / g0) T d ln p [C-R5], with geopotential height H in geopotential
 metres and R / g0 = R* / (M0 g0) from ``atmosphere`` (R* = 8.31432e3, M0 =
 28.9644, g0 = 9.80665: 29.2713 m K-1), the integral by the trapezoid rule in
 ln p between the 55 levels (temperature linear in ln p). ``hydrostatic_heights``
@@ -57,11 +57,11 @@ heights use the full thickness, the source code 4 marks where it passed through
 a failing temperature. ``hydrostatic_thickness`` itself stops at levels not
 ``usable``, as the thickness check needs (points usable in both files).
 
-[R4] A. Cooper, Recommendation re a geopotential-height variable, NCAR/EOL
+[C-R4] A. Cooper, Recommendation re a geopotential-height variable, NCAR/EOL
 Research Aviation Facility Algorithm Memorandum, 7 December 2017
 (https://ncar.github.io/aircraft_ProcessingAlgorithms/www/RecommendationReGEOPHT.pdf);
 formulas read from the document text; the inversion is new.
-[R5] hypsometric relation as used in the footnote of [R4] (dH = -(Rd/g0) Tv
+[C-R5] hypsometric relation as used in the footnote of [C-R4] (dH = -(Rd/g0) Tv
 d ln p).
 
 Anchor table (``ANCHOR_GPH``): made by ``tests/tools/make_mls_gph_anchor_table.py``
@@ -103,7 +103,7 @@ ALT_SOURCE_TEXT = ("1 ML2GPH product, 2 hydrostatic from temperature, 3 ML2GPH "
                    "or outside 261-0.00046 hPa), 4 hydrostatic through a "
                    "temperature failing the screening")
 
-# [R4] eq. (2) and the text below it
+# [C-R4] eq. (2) and the text below it
 _GE = 9.780327  # m s-2
 _G1 = 0.001931851
 _G2 = 0.006694380
@@ -466,7 +466,7 @@ def finish_note(inst_info, mode):
     versions = ", ".join(sorted(set(h["gph_versions"]))) or "none read"
     convert = ("converted to geometric height above the geoid with a "
                "latitude-dependent gravity and radius (Mahoney's method as in "
-               "Cooper 2017, NCAR/EOL; docs/theory/relations.md R4)")
+               "Cooper 2017, NCAR/EOL; docs/theory/relations.md C-R4)")
     anchor = ("100 hPa anchor: mean ML2GPH geopotential height by latitude and "
               f"month, linear in time between mid-months ({ANCHOR_SOURCE})")
     if mode == "gph":

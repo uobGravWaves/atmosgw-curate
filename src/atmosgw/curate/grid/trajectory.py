@@ -98,7 +98,7 @@ linear interpolation along the axis between the two (averaged) samples
 either side of each grid point; not across a missing value (NaN if either
 sample that carries weight is NaN); a grid point on a sample takes its
 values (pressure and longitude to rounding: through log and exp, and
-through radians). Pressure in log(pressure) [R3]; longitudes unwrapped
+through radians). Pressure in log(pressure) [C-R3]; longitudes unwrapped
 along the flight, so a flight crossing the dateline interpolates correctly,
 and wrapped back
 (``matlab_compat.unwrap_rows`` and ``wrap_to_pi``, in radians, as

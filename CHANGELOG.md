@@ -5,6 +5,16 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- [Claude] Docs: relation IDs carry the package prefix, `[C-R1]` to `[C-R8]`
+  (were `[R1]` to `[R8]`; earlier entries below keep the old IDs), so they
+  cannot be confused with atmosgw-sample's relations. Output attributes that
+  cite a relation change with them.
+- [Claude] CI: the locked matrix runs every cell to the end (`fail-fast:
+  false`, as atmosgw-sample); ruff is pinned to 0.17.x in the dev extra.
+- [Claude] Docs: README drops the stale note on Stockwell wrappers, lists all
+  relations and summarises the `analyse_waves` checks; the nadir loader
+  design page is marked superseded; CONTRIBUTING describes running the full
+  suite with real data and MATLAB references.
 - [Claude] Changed (behaviour change): the gas constant of dry air in
   `parameters.air_density` is now 287.05 J kg^-1 K^-1 (R* / M0 of the U.S.
   Standard Atmosphere 1976), not 286.9, so the default densities and momentum

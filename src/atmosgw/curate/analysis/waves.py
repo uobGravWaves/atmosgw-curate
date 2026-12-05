@@ -490,7 +490,7 @@ Science
   amplitude as the square root of the inverse density (scale height H); the
   default scale height of the ``legacy`` set is gwanalyse_airs_3d.m's piecewise
   H from pressure levels: the U.S. Standard Atmosphere 1976 layer bases
-  (0, 11, 20, 32, 47, 51, 71 km geopotential [R1]), H the mean log-pressure
+  (0, 11, 20, 32, 47, 51, 71 km geopotential [C-R1]), H the mean log-pressure
   scale height of each layer (checked 2026-12-05), 7.29 km at 42 km. The 2D+1 method:
   Wright et al. (2021, AMT 14, 5873, doi:10.5194/amt-14-5873-2021), Sect. 3.3
   (cospectrum of the levels above and below, Gaussian height weights with c = 1

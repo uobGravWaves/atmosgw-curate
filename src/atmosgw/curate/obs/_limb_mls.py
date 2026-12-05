@@ -89,7 +89,7 @@ def load(settings, inst_info, var_names):
                              "Lon": "Longitude", "Pres": "Pressure", "Time": "Time"})
     note(inst_info, "Alt", "estimated from Pressure with "
                            "atmosphere.pressure_to_height (U.S. Standard "
-                           "Atmosphere 1976 [R1])")
+                           "Atmosphere 1976 [C-R1])")
     note(inst_info, "Time", "file Time: TAI seconds since 1993-01-01, converted "
                             "without leap seconds")
 

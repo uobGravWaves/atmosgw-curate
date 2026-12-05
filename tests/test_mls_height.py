@@ -135,7 +135,7 @@ def test_conversion_agrees_with_ussa_form_where_gravity_is_g0():
 
 
 def test_conversion_against_the_series_of_the_source():
-    # [R4] eq. (4) with the geoid height zero (the source's own statement: the two
+    # [C-R4] eq. (4) with the geoid height zero (the source's own statement: the two
     # forms agree "near-exactly" for the heights of aircraft; the closed form
     # is insensitive to the k3 term): geopotential height from geometric height z,
     # then ours back. Tolerance 0.5 m up to 30 km (observed ~0.01 m).

@@ -65,7 +65,7 @@ Output variables (float32, on the records' dimensions):
 - ``wavenumber_zonal``, ``wavenumber_meridional`` (km^-1, positive
   eastward/northward), swaths. For ``swath_3d`` and ``swath_2dp1`` also
   ``wavenumber_vertical``: the whole vector (k, l, m) is multiplied by -1
-  wherever m > 0, so that m <= 0 (upward propagation assumed [R7], recorded in
+  wherever m > 0, so that m <= 0 (upward propagation assumed [C-R7], recorded in
   the ``parameters`` attribute). ``swath_2d`` has no vertical wavenumber and so
   no such choice: its (k, l) keep the sign of the transform and are
   ambiguous by 180 degrees.
@@ -73,10 +73,10 @@ Output variables (float32, on the records' dimensions):
   For ``swath_3d`` and ``swath_2dp1``, the direction of horizontal propagation
   of an upward-propagating wave.
 - ``momentum_flux`` (mPa, >= 0): ``limb_pairs``: absolute, from the projected
-  horizontal wavenumber, so a lower limit [R6]; ``swath_3d``, ``swath_2dp1``:
+  horizontal wavenumber, so a lower limit [C-R6]; ``swath_3d``, ``swath_2dp1``:
   the magnitude of the vector below. Not ``limb_1d`` or ``swath_2d``.
 - ``momentum_flux_zonal``, ``momentum_flux_meridional`` (mPa, positive
-  eastward/northward): ``swath_3d``, ``swath_2dp1`` [R7].
+  eastward/northward): ``swath_3d``, ``swath_2dp1`` [C-R7].
 
 Values are computed at every point, including flagged ones; ``wave_flag`` is
 passed through and says which to trust. NaN in gives NaN out.
@@ -94,18 +94,18 @@ need winds).
 
 Science
 -------
-- [R6] Potential energy per unit mass and absolute momentum flux in the
+- [C-R6] Potential energy per unit mass and absolute momentum flux in the
   mid-frequency approximation (N >> omega >> f):
   Ep = 1/2 (g/N)^2 (T'/T)^2 and MF = rho Ep kh / |m|, so
   MF = 1/2 rho (kh/m) (g/N)^2 (T'/T)^2 (Ern et al. 2004, eq. 7; Alexander et
   al. 2008, eq. 6, with kh the projected wavenumber). Ern's E_pot includes the
   density; Ep here is E_pot / rho. Fluxes are converted from Pa to mPa.
-- [R7] Signed components [Mz, Mm] = rho/2 ((k, l) / |m|) (g/N)^2 (T'/T)^2
+- [C-R7] Signed components [Mz, Mm] = rho/2 ((k, l) / |m|) (g/N)^2 (T'/T)^2
   (Wright et al. 2017, eq. 7). A measurement fixes (k, l, m) only up to an
   overall sign; upward propagation, m < 0, is assumed to break it (Wright et
   al. 2017, Sect. 4.7.1). Flipping the whole vector leaves kh/|m| and so the
   flux magnitude unchanged; it decides the direction.
-- [R8] Density of dry air from the ideal-gas law (``background``).
+- [C-R8] Density of dry air from the ideal-gas law (``background``).
 - Rotation to east/north: a grid wavenumber is the component of (k, l) along
   that grid direction, f_along = (k, l) . d_along and f_cross = (k, l) .
   d_cross, with d the unit vectors of the local grid directions (bearings from
@@ -141,7 +141,7 @@ Differences from MATLAB (``options="legacy"`` reproduces them)
   pressure (``gwanalyse_limb.m`` lines 599-614); clean: the pair's mean
   temperature and geometric-mean pressure.
 - Density: MATLAB's ``cjw_airdensity.m`` uses R_d = 286.9 J kg^-1 K^-1;
-  clean: 287.05 [R8], so densities and fluxes are 0.05 % smaller.
+  clean: 287.05 [C-R8], so densities and fluxes are 0.05 % smaller.
 - MATLAB computes no flux for swaths in ``gwanalyse_airs_3d.m``; the formula is
   ``wave_properties.m``'s (lines 243-245), whose fixed defaults (T 250 K,
   P 3 hPa) are not used here: temperature and pressure come from the data.
@@ -169,7 +169,7 @@ the flip, pass-through, replaceable inputs) and ``tests/test_parameters_matlab.p
 Status
 ------
 PRELIMINARY (minimal version). AI-written (Claude), 2026-12-04; equations
-[R6]-[R7] checked against the papers by Claude and by C. Wright (2026-12-05).
+[C-R6]-[C-R7] checked against the papers by Claude and by C. Wright (2026-12-05).
 
 Usage
 -----
@@ -253,9 +253,10 @@ def wave_parameters(records, background=None, *, var="temperature",
     out["background_pressure"] = _f32(_on(pres, points), "hPa")
     out["background_density"] = _f32(_on(rho, points), "kg m-3")
 
-    # energy [R6]
+    # energy [C-R6]
     ep = 0.5 * (grav / n_freq) ** 2 * (amp / temp) ** 2
-    out["potential_energy"] = _f32(ep, "J kg-1", "potential energy per unit mass [R6]")
+    out["potential_energy"] = _f32(ep, "J kg-1",
+                                   "potential energy per unit mass [C-R6]")
 
     upward = False
     if preset != "swath_2d":
@@ -268,7 +269,7 @@ def wave_parameters(records, background=None, *, var="temperature",
             1 / kh, "km", "along the line joining the two profiles: an overestimate")
         out["momentum_flux"] = _f32(
             rho * ep * kh / np.abs(m_grid) * 1e3, "mPa",
-            "absolute, from the projected horizontal wavenumber: a lower limit [R6]")
+            "absolute, from the projected horizontal wavenumber: a lower limit [C-R6]")
 
     if preset in SWATH_PRESETS:
         k_east, k_north = _rotate(records, legacy)
@@ -277,15 +278,16 @@ def wave_parameters(records, background=None, *, var="temperature",
             flip = xr.where(m_grid > 0, -1.0, 1.0)
             k_east, k_north, m = k_east * flip, k_north * flip, m_grid * flip
             out["wavenumber_vertical"] = _f32(
-                m, "km-1", "1/wavelength; m <= 0: upward propagation assumed [R7]")
-            # [Mz, Mm] = rho/2 ((k, l) / |m|) (g/N)^2 (A/T)^2, in mPa [R7]
+                m, "km-1", "1/wavelength; m <= 0: upward propagation assumed [C-R7]")
+            # [Mz, Mm] = rho/2 ((k, l) / |m|) (g/N)^2 (A/T)^2, in mPa [C-R7]
             scale = rho / 2 * (grav / n_freq) ** 2 * (amp / temp) ** 2 * 1e3
             mz = scale * k_east / np.abs(m)
             mm = scale * k_north / np.abs(m)
-            out["momentum_flux_zonal"] = _f32(mz, "mPa", "positive eastward [R7]")
+            out["momentum_flux_zonal"] = _f32(mz, "mPa", "positive eastward [C-R7]")
             out["momentum_flux_meridional"] = _f32(mm, "mPa",
-                                                   "positive northward [R7]")
-            out["momentum_flux"] = _f32(np.hypot(mz, mm), "mPa", "magnitude [R6, R7]")
+                                                   "positive northward [C-R7]")
+            out["momentum_flux"] = _f32(np.hypot(mz, mm), "mPa",
+                                        "magnitude [C-R6, C-R7]")
         note = ("" if upward else
                 "; no vertical wavenumber, so ambiguous by 180 degrees")
         out["wavenumber_zonal"] = _f32(k_east, "km-1",
