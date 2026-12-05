@@ -84,7 +84,8 @@ Inputs and outputs
 lon_centres=None, day_centres=None, lat_half_width=5.0, lon_half_width=30.0,
 day_half_width=15.5, per_year=False, keys=None, partners=10,
 min_separation_hours=24.0, paper_pairs=2500, min_tail=10, bootstrap=20,
-seed=0, verbose=False, **wave_options)`` -> ``xarray.Dataset``.
+seed=0, normalise=False, noise_std=None, verbose=False, **wave_options)``
+-> ``xarray.Dataset``.
 
 ``records``: gridded, detrended limb Dataset (what ``analyse_waves``
 accepts); ``var`` (None: ``temperature``) the detrended variable;

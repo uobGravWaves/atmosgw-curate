@@ -21,8 +21,8 @@ waves = analyse_waves(det, "limb_1d")
 ```
 
 Every option is in the docstrings (`help(load_limb_sounders)`,
-`help(grid_limb_sounders)` and so on) and in
-`help(atmosgw.curate.analysis.detrend)`.
+`help(grid_limb_sounders)` and so on) and in the module docstring of
+`atmosgw.curate.analysis.detrend` (`help(detrend)` only points there).
 
 | Loader | Gridder | Format, dimensions | Instruments |
 |---|---|---|---|
@@ -199,7 +199,7 @@ attributes `height_source`, `gph_files_read` and `gph_files_not_found` record
 the choice. MATLAB: `'MLSHeight'`, the same values; `AltSource` for
 `altitude_source`; no screening, as for temperature.
 
-**LIMS** is the one instrument that accepts dates before 1979 (from
+**LIMS** is the one instrument with data before 1979 (from
 1978-10-25). A file holds complete orbits, so it runs into the next day
 (and two start before their own); the neighbouring days' files are read
 too. Each profile takes the position of its 30 km tangent point at every
@@ -392,8 +392,8 @@ ds.upward_wind                     # FAAM only
   GPS on the same terms (MOZAIC-era files have none), else barometric.
   Winds are the files' `zon_wind_AC` and `mer_wind_AC`. Pressure,
   temperature and winds flagged erroneous (3) or missing (7) are
-  `instrument_flag`; "limited" and "not validated" values are kept, and
-  position and altitude flags are not applied.
+  `instrument_flag`; "limited" and "not validated" values are kept.
+  Altitudes flagged 3 or 7 are NaN; position flags are not applied.
 - **FAAM**: with `sample_rate="1hz"` (the default) each second is the mean
   of its unflagged 32 Hz samples (`instrument_flag` if it has none); with
   `"full"` every sample is returned, flagged ones as `instrument_flag`
@@ -900,7 +900,7 @@ amplitude = wp.amplitude_covarying.where(good)
   1 is the single-wave result, or "findpeaks", local maxima only, the `legacy`
   set's); `full_spectrum=True` adds each profile's whole transform as
   `spectrum_real`, `spectrum_imag` on (profile, level, scale) with
-  `spectrum_wavenumber`. Details in `help(analyse_waves)`.
+  `spectrum_wavenumber`. Details in `help(atmosgw.curate.analysis.waves)`.
 - `taper=(bottom_km, top_km)` (with `taper_length_km`) extends each profile with
   zero levels to those limits, the first of them a linear ramp, before the
   transform; the outputs stay on the original levels. Use it to compare
