@@ -1,0 +1,23 @@
+# GNSS radio occultation (merged multi-centre files) temperature: Gaussian
+# weighting-volume widths and line of sight.
+# See docs/characterisations.md. Bump the integer in `id` whenever a value changes.
+id = "GNSS-TEMPERATURE-gaussian/1"
+instrument = "GNSS"
+product = "temperature"
+kernel = "gaussian"
+vertical_kernel = "across_line_of_sight"  # limb geometry, no slant
+
+[widths_fwhm_km]  # full width at half maximum, km
+along = 250.0     # along the horizontal line of sight (the ray path)
+across = 1.2      # across the line of sight
+vertical = 1.2
+
+[line_of_sight]
+rule = "file_variable"
+variable = "Azim"  # occultation-plane azimuth in the files, degrees clockwise from north
+
+[sources]
+along = "Params.GNSS.WeightDetails(1) in CreateTracks/oif_mergedlimb.m (lines 68-72), github.com/corwin365/Model-Sampling commit 88d355d; used by the maintainer's MATLAB GNSS runs (commented out of Settings.Instruments in that commit). Kursinski et al. (1997, JGR 102(D19), 23429-23465, doi:10.1029/97JD01569), Sect. 2.5.3: 'From (13) the horizontal resolution corresponding to a vertical resolution of 1.4 km is about 270 km' (Eq. 13: dL = 2(2R dZ)^1/2); Sect. 2.5.2: 50% bending interval 0.5-2.0 km 'corresponding via (13) to a 50% horizontal interval from 160 to 320 km'. Close to 250 km (kept as MATLAB); a 50% interval, not stated as a FWHM"
+across = "Params.GNSS.WeightDetails(2), same file and commit. Kursinski et al. (1997), Sect. 2.5.3: 'The diffraction limited horizontal resolution of occultation measurements in the cross-beam direction is approximately 1.4 km at all levels'. Close to 1.2 km (kept as MATLAB); FWHM not stated"
+vertical = "Params.GNSS.WeightDetails(3), same file and commit. Kursinski et al. (1997), Sect. 2.5.3 and Eq. 14: first Fresnel zone diameter 1.4 km at GPS L1 for a 700 km orbit, decreasing 'from 1.4 km in the stratosphere to less than 0.5 km near the surface' (Fig. 4b); abstract: 'from 0.5 km in the lower troposphere to 1.4 km in the middle atmosphere'. Close to 1.2 km (kept as MATLAB); height variation not represented; FWHM not stated"
+line_of_sight = "Params.GNSS.ViewAngle = 'Azim', same file and commit. UCAR atmPrf format note (2012-02-10, agsweb.ucsd.edu copy): per-level Azim is the azimuth of the occultation plane at the perigee point, clockwise from north, from the transmitter's azimuth relative to the receiver. UNVERIFIED for ROM SAF; JPL profiles in the merged files have no Azim and are not sampled. The 180-degree ambiguity does not matter for a symmetric Gaussian"
