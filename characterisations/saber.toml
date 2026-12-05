@@ -1,0 +1,27 @@
+# SABER (TIMED) temperature: Gaussian weighting-volume widths and line of sight.
+# See docs/characterisations.md. Bump the integer in `id` whenever a value changes.
+id = "SABER-TEMPERATURE-gaussian/1"
+instrument = "SABER"
+product = "temperature"
+kernel = "gaussian"
+vertical_kernel = "across_line_of_sight"  # limb: the vertical sensitivity lies across the line of sight (no slant)
+
+[widths_fwhm_km]  # full width at half maximum, km
+along = 300.0     # along the horizontal line of sight
+across = 50.0     # across the line of sight
+vertical = 2.0
+
+[line_of_sight]
+rule = "saber_los"      # default: direction computed by the pipeline from the tangent-point drift
+offset_degrees = -90.0  # used only if rule is changed to "track_offset" (line of sight = track bearing minus offset_degrees, here track + 90)
+
+[sampling]  # default integration (not an instrument value: the id is not bumped for it)
+fine_grid = [49, 9, 31]  # along, across, vertical
+extent_sigma = 4.0
+source = "Stage 4 sensitivity study (docs/validation.md): ERA5 on 4 days of 2007 against a refined reference, and gridded analytic waves (0.1 % of the amplitude, grids 1.5 to 0.1 degree)"
+
+[sources]
+along = "From Params.SABER.WeightDetails(1) in CreateTracks/oif_mergedlimb.m, github.com/corwin365/Model-Sampling commit 9e2c32b; checked against Wright and Hindley (2018, ACP 18, 13703), Sect. 2.5: agrees, about 300 km along the line of sight (secondary source; primary SABER documents consulted do not state a horizontal width)"
+across = "From Params.SABER.WeightDetails(2) in CreateTracks/oif_mergedlimb.m, commit 9e2c32b of github.com/corwin365/Model-Sampling; checked against Wright and Hindley (2018, ACP 18, 13703), Sect. 2.5: agrees, about 50 km across the line of sight (secondary source; primary SABER documents NOT STATED)"
+vertical = "From Params.SABER.WeightDetails(3) in CreateTracks/oif_mergedlimb.m, commit 9e2c32b of github.com/corwin365/Model-Sampling; checked against Russell et al. (1999, SPIE 3756, Sect. 1 and abstract): agrees, 2 km altitude resolution and 2 km vertical IFOV; used as an averaging-kernel FWHM (confirmed by the maintainer, 2026-12-05)"
+line_of_sight = "Default rule saber_los is computed by the pipeline; the offset -90 degrees is Params.SABER.ViewAngle in CreateTracks/oif_mergedlimb.m, commit 9e2c32b of github.com/corwin365/Model-Sampling, kept as the alternative; checked against Wright and Hindley (2018), Sect. 2.5: agrees with 90 degrees off-track for the nominal geometry; the yaw cycle about every 60 days flips the side (Russell et al. 1999, Sect. 5); the 17-degree difference from the tangent-point drift axis is the yaw geometry (maintainer, 2026-12-05)"

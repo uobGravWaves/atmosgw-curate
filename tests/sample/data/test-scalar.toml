@@ -1,0 +1,22 @@
+# Test characterisation: scalar widths, line of sight from a file variable.
+# The numbers are for the tests only and are not an instrument's.
+id = "TESTSCALAR-temperature-gaussian/1"
+instrument = "TESTSCALAR"
+product = "temperature"
+kernel = "gaussian"
+
+[widths_fwhm_km]
+along = 150.0
+across = 20.0
+vertical = 1.0
+
+[line_of_sight]
+rule = "file_variable"
+variable = "ViewDirectionAtNominalAltitude"
+offset_degrees = 227.0
+
+[sources]
+along = "test value"
+across = "test value"
+vertical = "test value"
+line_of_sight = "test value"

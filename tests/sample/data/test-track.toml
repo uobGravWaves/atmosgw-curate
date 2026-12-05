@@ -1,0 +1,21 @@
+# Test characterisation: line of sight from the track direction and an offset.
+# The numbers are for the tests only.
+id = "TESTTRACK-temperature-gaussian/1"
+instrument = "TESTTRACK"
+product = "temperature"
+kernel = "gaussian"
+
+[widths_fwhm_km]
+along = 200.0
+across = 50.0
+vertical = 3.0
+
+[line_of_sight]
+rule = "track_offset"
+offset_degrees = 90.0
+
+[sources]
+along = "test value"
+across = "test value"
+vertical = "test value"
+line_of_sight = "test value"
