@@ -5,6 +5,7 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- Lighter process: CI on Python 3.12 only (Linux, Windows); shorter contributing guide; `docs/validation.md` frozen at 0.12.0
 - [Claude] Docs: relation IDs carry the package prefix, `[C-R1]` to `[C-R8]`
   (were `[R1]` to `[R8]`; earlier entries below keep the old IDs), so they
   cannot be confused with atmosgw-sample's relations. Output attributes that

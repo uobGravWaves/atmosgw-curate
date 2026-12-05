@@ -1,5 +1,8 @@
 # What has been checked
 
+This record covers the checks made up to version 0.12.0 and is no longer
+kept up to date; the tests are the current record.
+
 What each part of the package was compared with, at which version, and what
 was not covered. Tolerances, and the largest differences seen, are in the
 tests' docstrings. The MATLAB runs used R2024b Update 6, on Linux.
