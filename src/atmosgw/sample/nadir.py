@@ -23,7 +23,7 @@ with the weighting functions ``kernel_table`` (``kernel_channel``,
 ``kernel_region``, ``kernel_altitude``; km). ``altitude`` is the level's (3-D)
 or the kernel's median height (2-D), ``pressure`` its standard-atmosphere
 pressure. Attributes ``vertical_kernel``, ``kernel``, ``slant`` ("spherical";
-"flat", MATLAB's shear, is private: set the attribute to compare with MATLAB)
+"flat", the older MATLAB shear before Model-Sampling 42bf4c2, is private)
 and ``altitude_range_km``.
 
 Geometry, for scan position i (1-based: ``cross_track`` index + 1) and the
@@ -46,8 +46,9 @@ characterisation's ``[scan]`` (``positions``, ``centre_position`` c,
   of sight at altitude z (km): s solves |r| = R + z on the straight line from
   the ground footprint, s = (2 R z + z^2) / (R cos beta + sqrt(R^2 cos^2 beta +
   2 R z + z^2)), and the distance is R atan2(s sin beta, R + s cos beta).
-  ``flat=True``: z tan(beta), MATLAB's shear (``sampling_core_v3.m`` lines
-  664-671), 0.83 km more at 40 km for beta 56.9 degrees.
+  ``flat=True``: z tan(beta), the older MATLAB shear (``sampling_core_v3.m``
+  before 42bf4c2, lines 664-671), 0.82 km more at 40 km for beta 56.9 degrees;
+  42bf4c2 traces the same spherical line.
 
 Kernels:
 

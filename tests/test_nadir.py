@@ -104,7 +104,7 @@ def test_spherical_slant_against_a_hand_computation():
     """The point of the straight line of sight at 40 km above a footprint seen at
     beta = 56.886 degrees: by the law of cosines, (R + 40)^2 = R^2 + s^2 + 2 R s
     cos(beta), solved with numpy.roots, then the central angle from the sine
-    rule; 60.51 km on the ground, to 1e-9 km. MATLAB's flat shear 40 tan(beta) =
+    rule; 60.51 km on the ground, to 1e-9 km. the older MATLAB flat shear 40 tan(beta) =
     61.33 km is 0.82 km more (the planning note's 0.9 km at 40 km)."""
     beta = 56.886
     b = np.deg2rad(beta)

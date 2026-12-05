@@ -4,10 +4,10 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
-- AIRS stage 2 (needs `atmosgw-curate` 0.12.0): sampled 2-D values named `temperature`;
+- [Claude] AIRS stage 2 (needs `atmosgw-curate` 0.12.0): sampled 2-D values named `temperature`;
   3-D outputs keep `temperature_simple` and the weight fractions; automatic node counts for
   nadir plans (`fine_grid_tolerance` as for limb); AIRS sources completed.
-- [Claude] Changed: requires `atmosgw-curate` 0.11.0 (was 0.10.0). The sampler is
+- [Claude] Changed: required `atmosgw-curate` 0.11.0 (was 0.10.0; now 0.12.0, above). The sampler is
   unchanged, but `load_nadir_sounders` now loads AIRS 3-D at 20-60 km by default
   (`height_range=(0, np.inf)` for all levels), so default-loaded swaths have fewer levels.
 - [Claude] Changed: AIRS 3-D vertical widths are interpolated bilinearly in latitude and day of
@@ -29,8 +29,8 @@ the package stays at 0.x until the first stage is complete and checked.
   sight (straight line, spherical Earth), footprints grow off nadir (13.5 km to
   22.3 x 40.9 km), 3-D vertical widths and 2-D kernels per footprint
   (characterisations `airs-3d.toml`, `airs-2d.toml`, tables made by
-  `characterisations/make_airs_tables.py`). Direct method only; factored,
-  table, MATLAB mode and automatic node counts refuse nadir plans (stage 2).
+  `characterisations/make_airs_tables.py`). Factored,
+  table and MATLAB mode refuse nadir plans.
   New characterisation key `vertical_kernel` ("across_line_of_sight", the
   default, added to the limb files; limb results unchanged, bit for bit).
   `GriddedField.evaluate_layers` for nodes sharing a pressure per level.

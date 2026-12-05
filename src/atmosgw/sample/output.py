@@ -272,7 +272,8 @@ def sample_model(obs, model, characterisation, *, method="auto",
                           "blob_scale": float(blob_scale),
                           "min_signal": float(min_signal)}
     else:
-        given = fine_grid is not None and not isinstance(fine_grid, str)
+        if method != "auto":  # (refuse before any automatic count search)
+            require_method(plan, method)
         fine_grid, extent_sigma, fine_grid_choice = resolve_fine_grid(
             plan, field, fine_grid, extent_sigma, time, fine_grid_tolerance,
             memory_budget, batch_points)
@@ -300,7 +301,7 @@ def sample_model(obs, model, characterisation, *, method="auto",
                 "fine_grid": [int(n) for n in fine_grid],
                 "extent_sigma": float(extent_sigma), "time": time,
                 "memory_budget": int(memory_budget),
-                "fine_grid_choice": _choice_text(fine_grid_choice, given, plan)}
+                "fine_grid_choice": _choice_text(fine_grid_choice)}
     options = {**used,
                "line_of_sight_rule": plan.attrs["line_of_sight_rule"],
                "measurements": int(plan["valid"].size),
@@ -375,7 +376,7 @@ def _sample_matlab(plan, field, fine_spacing, blob_scale, min_signal):
     return sampled
 
 
-def _choice_text(report, given, plan):
+def _choice_text(report):
     """How the counts were chosen, for ``options``."""
     return summary(report) if report is not None else "given"
 
