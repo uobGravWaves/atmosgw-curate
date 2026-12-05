@@ -38,11 +38,8 @@ Corwin's decision, 2026-12-05):
 pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@main"
 ```
 
-On Windows
-(PowerShell), set the data root with `$env:ATMOSGW_DATA = "D:\Data"`, or
-put it in `C:\Users\<you>\.config\atmosgw\config.toml`. A data folder
-that does not exist is an error; days or files that are missing are listed
-in `ds.attrs["files_not_found"]`, with a warning.
+A data folder that does not exist is an error; days or files that are
+missing are listed in `ds.attrs["files_not_found"]`, with a warning.
 
 ```python
 from atmosgw import load_limb_sounders, grid_limb_sounders
@@ -102,9 +99,7 @@ In brief; [`docs/validation.md`](docs/validation.md) has the record (frozen at
 - Newer readers (LIMS, ROMEX, Aeolus, CrIS, trajectories), data states and
   `load_time_height` have no MATLAB counterpart: known-answer tests,
   archive censuses and comparisons with ERA5 or other instruments.
-- Deliberate differences from MATLAB (Q1-Q24, with sizes) are in
-  [`docs/quirks.md`](docs/quirks.md). For a MATLAB-era result, install commit
-  `66630f6` (0.5.1).
+- Deliberate differences from MATLAB: "Known limitations" below.
 
 ## Known limitations
 
@@ -202,8 +197,10 @@ the file names (`docs/data_supply.md`, "Where the loaders look").
 Loaders find instrument data under a data root folder, set once per machine
 by either:
 
-- the environment variable `ATMOSGW_DATA`, or
-- a settings file `~/.config/atmosgw/config.toml` containing, for example,
+- the environment variable `ATMOSGW_DATA` (Windows PowerShell:
+  `$env:ATMOSGW_DATA = "D:\Data"`), or
+- a settings file `~/.config/atmosgw/config.toml` (Windows:
+  `C:\Users\<you>\.config\atmosgw\config.toml`) containing, for example,
   `data_dir = "C:/Data"`.
 
 Each dataset's folder under that root is listed in
@@ -224,8 +221,8 @@ The full lookup rules are in `help(atmosgw.curate.paths)`.
 
 The N-D Stockwell transform is the separate package
 [`ndst`](https://github.com/uobGravWaves/ndst). The model sampler,
-`atmosgw.sample`, is in this repository (merged from `atmosgw-sample` on
-2026-12-05, history kept): [docs/sample/README.md](docs/sample/README.md).
+`atmosgw.sample`, was merged into this repository from `atmosgw-sample` on
+2026-12-05 (history kept).
 
 ## Licence, citation and contact
 

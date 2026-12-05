@@ -936,8 +936,9 @@ threshold, a detection, a mask): noise alone gives a boosted amplitude above
 the voice amplitude at most points (median 1.4 to 2.4 times in the tests).
 
 - Wavenumbers and the chosen voice never depend on `boost`. In the `legacy` set
-  the phase comes from the boosted call and differs from the unboosted one by
-  float32 rounding (up to 5e-7 rad); a point is also flagged where the boosted
+  the phase (`limb_1d`, `swath_3d`, `swath_2d`) comes from the boosted call, as
+  MATLAB's, and differs from the unboosted one by float32 rounding (up to 5e-7
+  rad); a point is also flagged where the boosted
   amplitude is 0 or NaN, so flags can differ from a `boost=False` run in such
   degenerate cases (none on the real data checked).
 - `boost=False` omits `amplitude_boosted` and `boost_factor`.
@@ -1001,9 +1002,7 @@ ws = analyse_waves(d, "swath_2dp1", height_scaling=7.0)  # scale height in km
   of `nph_ndst`, so 1 to 10 % of the points choose another voice (see
   `docs/validation.md`). MATLAB's boosted amplitude `A` is `amplitude_boosted`
   (boosting is on by default here too); `amplitude_voice` is the same voice
-  unboosted. In the `legacy` set the phase (`swath_3d`, `swath_2d`, `limb_1d`) is
-  that of the boosted voice, as MATLAB's; it differs from the unboosted voice's
-  by float32 rounding (up to 5e-7 rad), the wavenumbers not at all.
+  unboosted.
 
 ## Wavelengths, directions, energy and momentum flux (new and preliminary)
 
@@ -1129,8 +1128,6 @@ with room, not to your home folder.
 
 ## Things to know
 
-- The AIRS 3-D daily files store times as float32, so times are up to 8-32 s
-  off, and temperatures rounded to whole kelvin (about 0.3 K rms).
 - Limb data keep the type the files give (mostly float64); nadir data are
   float32. Either is far finer than the data's precision.
 - `day_night=True` marks a pixel as day where the solar zenith angle is
@@ -1138,12 +1135,11 @@ with room, not to your home folder.
   retrieval shares it: `help(atmosgw.curate.solar)`).
 - The UNVERIFIED items and other known limitations (IASI's start date and
   100 K values, ALOMAR, FAAM, leap seconds, MLS heights above the checked
-  range) are listed once, in the README's "Known limitations".
+  range, AIRS 3-D float32 times, GNSS JPL positions and times) are listed
+  once, in the README's "Known limitations".
 - GNSS: the group's merged files hold the same occultation from several
   processing centres; one copy is returned (`keep_duplicate_occultations`
-  for all). JPL profiles have no per-level positions (their profile
-  position is used at every level) and hour-rounded times (the occultation
-  id's time is used). See Q9-Q11 in `docs/quirks.md`.
+  for all). See Q9-Q11 in `docs/quirks.md`.
 - The newer readers leave the data as distributed: known oddities and gaps
   are listed in `docs/data_supply.md`, and open questions in the readers'
   docstrings.
