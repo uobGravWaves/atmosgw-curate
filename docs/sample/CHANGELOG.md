@@ -117,7 +117,7 @@ the package stays at 0.x until the first stage is complete and checked.
   fixtures' tracks are double); the single-class arithmetic (colon, mixed
   single and double operations, `normpdf`, `reckon`, `cumsum`, the rotation,
   `round`, `log10`) is verified function by function against a second fixture
-  (`tests/data/matlab_arithmetic_fixture.mat`), which settled the rules (a
+  (`tests/sample/data/matlab_arithmetic_fixture.mat`), which settled the rules (a
   single with a double is computed in double and rounded once; comparisons are
   exact; `reckon` works in single) and changed `_compat.py` and `matlab.py`
   accordingly. `keep_nodes` limits the total stored values (2e7) instead of the
@@ -134,7 +134,7 @@ the package stays at 0.x until the first stage is complete and checked.
   `memory_budget` (bytes, default 1 GiB) on `sample_direct`, `sample_factored`,
   `build_weights`, `apply_weights` and `sample_model`, with `MemoryBudgetError`;
   `batch_points` is now optional and defaults to a size derived from the budget.
-  A model larger than the budget is sampled within it (`tests/test_lazy.py`).
+  A model larger than the budget is sampled within it (`tests/sample/test_lazy.py`).
 - [Claude] Hybrid and stored-pressure vertical coordinates (`HybridLevels`,
   `StoredPressure`): the field is interpolated vertically within each column and
   then horizontally (R7); the factored route and the weight table handle them (R8),
@@ -155,7 +155,7 @@ the package stays at 0.x until the first stage is complete and checked.
   every layout and on 2007-01-01 against HIRDLS and SABER geometry; the ERA5 arrays
   equal the MATLAB reference's (identical) and the matching mode fed from the reader
   reproduces its `T` to 7.9e-4 K. Fixed a wrap of the surface-pressure block over
-  the dateline (`Hyperslab.read`). `tests/test_matlab_reference.py` now defaults to
+  the dateline (`Hyperslab.read`). `tests/sample/test_matlab_reference.py` now defaults to
   every 100th profile (was 10).
 - [Claude] `benchmarks/stage3_benchmark.py` (lazy ERA5, factored route and table
   reuse on a second variable) and `benchmarks/era5_surface_pressure_difference.py`
@@ -164,7 +164,7 @@ the package stays at 0.x until the first stage is complete and checked.
 - [Claude] Stage 3 review fixes: `build_weights` with a `fixed_mask` and the
   factored route's fallback to the direct route now stay within `memory_budget`
   (with a 64 MiB budget the traced peak was 799 MiB and 204 MiB; now 42 and
-  22 MiB; `tests/test_budget_adverse.py`); the surface-pressure area scanned to
+  22 MiB; `tests/sample/test_budget_adverse.py`); the surface-pressure area scanned to
   choose levels is bounded by the block share. A missing (NaN) surface pressure
   now leaves the levels with b == 0 in every route (before, the routes could
   disagree). Linear time at a fraction of exactly 0 or 1 uses only that step.

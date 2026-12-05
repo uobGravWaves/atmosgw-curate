@@ -3,7 +3,6 @@
 from pathlib import Path
 
 import atmosgw.curate
-
 import atmosgw.sample
 
 

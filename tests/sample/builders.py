@@ -3,11 +3,11 @@ great-circle track, an AIRS-like native swath, and a small gridded field."""
 
 import numpy as np
 import xarray as xr
+
 from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import FORMATS
 from atmosgw.curate.geodesy import km2deg, reckon
-
 from atmosgw.sample.fields.analytic import PlaneWave, field_on_grid, synthetic_field
 
 PL = ("profile", "level")

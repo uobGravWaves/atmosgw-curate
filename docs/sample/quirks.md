@@ -64,7 +64,7 @@ Wright and Hindley (2018, ACP 18, 13703; "WH2018"), Appendix A, differs from the
 
 ## MATLAB-matching mode
 
-`sample_model(..., mode="matlab")` reproduces the MATLAB computation step by step: Q1-Q3 and Q6 undone, sigma = FWHM / 2.355 against the default FWHM / 2.3548 (8.6e-5 relative). Details: `tests/test_matlab_*.py`, `docs/validation.md`. Still UNVERIFIED:
+`sample_model(..., mode="matlab")` reproduces the MATLAB computation step by step: Q1-Q3 and Q6 undone, sigma = FWHM / 2.355 against the default FWHM / 2.3548 (8.6e-5 relative). Details: `tests/sample/test_matlab_*.py`, `docs/validation.md`. Still UNVERIFIED:
 
 - a full run on a single-class (float32) track;
 - summation order of single-precision `sum`;

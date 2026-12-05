@@ -16,7 +16,6 @@ import netCDF4
 import numpy as np
 import pytest
 import xarray as xr
-from atmosgw.curate.atmosphere import height_to_pressure
 from builders import make_obs
 from reader_files import (
     FILL,
@@ -37,6 +36,7 @@ from reader_files import (
 from test_methods import characterisation
 
 import atmosgw.sample.fields.readers as readers
+from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.sample import (
     GriddedField,
     HybridLevels,

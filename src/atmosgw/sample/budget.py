@@ -35,7 +35,7 @@ by the number of nodes (direct) or stencil entries (factored) it allows; the
 shares still apply.
 
 The estimates are bytes per element of the arrays held at once, measured as the
-peak traced allocation (``tests/test_lazy.py::test_estimates_cover_the_traced_
+peak traced allocation (``tests/sample/test_lazy.py::test_estimates_cover_the_traced_
 peak``) and rounded up; nh = nx ny horizontal nodes, nz vertical nodes, m
 measurements, u the number of distinct (measurement, column) pairs of a batch
 on a column-dependent field:
@@ -65,7 +65,7 @@ New code.
 
 Validation
 ----------
-``tests/test_lazy.py``.
+``tests/sample/test_lazy.py``.
 
 Status
 ------

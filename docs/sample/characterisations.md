@@ -134,8 +134,8 @@ Notes: below 20 km the 3-D table's widths exceed 20 km (321 km at 15 km), so tho
 | `characterisations/airs-3d-resolution.nc` | `airs3d_resolution_e5.mat` (group file, 2023-10-24; made by L. Hoffmann for ISSI Team 567), converted unchanged by `make_airs_tables.py` |
 | `characterisations/airs-2d-kernels.nc` | `airs2d_resolution.mat` (group file, 2025-12-09; kernels from L. Hoffmann, personal communication), converted unchanged by `make_airs_tables.py` |
 | `src/atmosgw/sample/fields/data/ecmwf_l137.txt` | ECMWF L137 A and B, from the group's `ecmwf_prs_v3.m`; every row checked against ECMWF's table (header of the file) |
-| `tests/data/test-*.toml` | made up for the tests (not instrument values) |
-| `tests/data/matlab_*_fixture.mat` | written by the scripts in `tests/matlab/` (`tests/matlab/README.md`) |
+| `tests/sample/data/test-*.toml` | made up for the tests (not instrument values) |
+| `tests/sample/data/matlab_*_fixture.mat` | written by the scripts in `tests/sample/matlab/` (`tests/sample/matlab/README.md`) |
 
 The two AIRS `.mat` files are read from a local folder (default `~/Data/AIRS`); where they are published, if anywhere, is UNVERIFIED.
 

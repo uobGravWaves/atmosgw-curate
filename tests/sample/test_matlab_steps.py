@@ -13,11 +13,11 @@ Tolerances (every one stated where used):
 
 import numpy as np
 import pytest
-from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from scipy.interpolate import RegularGridInterpolator
 from scipy.io import savemat
 from scipy.stats import norm
 
+from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from atmosgw.sample._compat import colon
 from atmosgw.sample.blob import offsets_to_east_north, place_nodes
 from atmosgw.sample.matlab import (
@@ -341,7 +341,7 @@ def test_interpolate_propagates_a_nan_corner_and_selects_the_time_step():
     assert np.isfinite(interpolate(model, 0, 100.0, 22.0, 1.3))  # another cell
     assert np.isfinite(interpolate(model, 1, 12.0, 22.0, 1.3))  # another step
     # a corner whose weight is zero (a point exactly on a grid point) also gives
-    # NaN: the rule assumed for MATLAB's interpolant, UNVERIFIED (docs/quirks.md)
+    # NaN: the rule assumed for MATLAB's interpolant, UNVERIFIED (docs/sample/quirks.md)
     model["T"][0, i, j, k] = np.float32(1.0)
     model["T"][0, i + 1, j, k] = np.nan
     assert np.isnan(interpolate(model, 0, float(model["Lon"][i]),

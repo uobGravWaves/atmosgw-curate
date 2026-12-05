@@ -49,7 +49,7 @@ fully supported at both counts (every node has a value): a blob cut by
 missing values, the surface or the model top converges only as n^-1 and its
 value is set by the missing-data rule, so such measurements would drive the
 counts up without bound; they are counted (``partial``) but do not choose
-the counts (a decision; see ``docs/validation.md``). If the estimate from the
+the counts (a decision; see ``docs/sample/validation.md``). If the estimate from the
 all-axes refinement is within the tolerance (rms and largest), the counts are
 accepted; otherwise every axis whose own estimate exceeds half the tolerance
 is refined (or, if none does, the axis with the largest rms/tol_rms +
@@ -103,11 +103,12 @@ the stage 4 study are in that range for the models tested).
 
 Origin
 ------
-New code (stage 4, ``docs/validation.md``).
+New code (stage 4, ``docs/sample/validation.md``).
 
 Validation
 ----------
-``tests/test_fine_grid.py``; ERA5 and GEOS 3 km checks in ``docs/validation.md``.
+``tests/sample/test_fine_grid.py``; ERA5 and GEOS 3 km checks in
+``docs/sample/validation.md``.
 
 Status
 ------

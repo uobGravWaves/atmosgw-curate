@@ -13,11 +13,11 @@ import tracemalloc
 
 import numpy as np
 import pytest
-from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from builders import make_obs
 from test_hybrid import hybrid_field, plan_at
 from test_methods import NODES, assert_same, global_field, plan_for
 
+from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from atmosgw.sample import (
     GriddedField,
     MemoryBudgetError,

@@ -22,15 +22,16 @@ for _name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 resource.setrlimit(resource.RLIMIT_AS,
                    (8 << 30, resource.getrlimit(resource.RLIMIT_AS)[1]))
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests"), str(ROOT / "validation")]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests" / "sample"),
+                str(ROOT / "validation")]
 
 import netCDF4  # noqa: E402
 import numpy as np  # noqa: E402
 import xarray as xr  # noqa: E402
-from atmosgw.curate.grid import grid_limb_sounders  # noqa: E402
-from atmosgw.curate.obs import load_limb_sounders  # noqa: E402
 from builders import make_obs  # noqa: E402
 
+from atmosgw.curate.grid import grid_limb_sounders  # noqa: E402
+from atmosgw.curate.obs import load_limb_sounders  # noqa: E402
 from atmosgw.sample import (  # noqa: E402
     GriddedField,
     choose_fine_grid,

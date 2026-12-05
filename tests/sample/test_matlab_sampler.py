@@ -15,11 +15,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from builders import make_obs
+
 from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from atmosgw.curate.data import validate
 from atmosgw.curate.geodesy import azimuth
-from builders import make_obs
-
 from atmosgw.sample import make_plan, sample_model
 from atmosgw.sample import matlab as ml
 from atmosgw.sample.fields.analytic import PlaneWave, field_on_grid, synthetic_field
@@ -352,7 +352,8 @@ def test_model_time_step_choice_matches_the_default_route():
 
 @pytest.mark.slow  # CI runs it on one cell only
 def test_matching_mode_agrees_with_the_default_route():
-    # Known differences (docs/quirks.md): the matching mode cuts the blob at 3 sigma
+    # Known differences (docs/sample/quirks.md): the matching mode cuts the blob at 3
+    # sigma
     # and keeps 97 % of the weight (Q1), puts the vertical nodes in log p with no
     # Jacobian (Q2), uses sigma = FWHM / 2.355 (relative width 8.6e-5) and float32
     # (Q3). All of them change the blob's response to the wave, so the difference

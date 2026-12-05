@@ -1,6 +1,6 @@
 """The matching mode against the larger local MATLAB references
 ``sampler_reference_synthetic.mat`` and ``sampler_reference_era5.mat`` (made by
-``tests/matlab/make_sampler_reference.m``; same layout as the committed
+``tests/sample/matlab/make_sampler_reference.m``; same layout as the committed
 fixture, see ``test_matlab_fixture.py``).
 
 They are not in the repository. They are looked for in the folder returned by
@@ -36,6 +36,7 @@ from pathlib import Path
 
 import matlab_compare as mc
 import pytest
+
 from atmosgw.curate.paths import DataDirNotSetError, reference_dir
 
 UNSET = "NOT YET SET"

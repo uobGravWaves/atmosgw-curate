@@ -133,7 +133,7 @@ horizontal and a vertical stencil, so the sum over all nx ny nz nodes equals
 sum over columns c and levels k of H[c] V[k] T[k, c], where H adds (horizontal
 node weight x bilinear weight) over the nx ny horizontal nodes and V adds
 (vertical node weight x level weight) over the nz vertical nodes (relation S-R5
-in ``docs/theory/relations.md``). It is the same discrete sum as the direct
+in ``docs/sample/theory/relations.md``). It is the same discrete sum as the direct
 method, not an approximation. Whether a node is on the grid is separable (its
 horizontal position is on the grid and its pressure is in range), so H and V
 are summed over on-grid nodes and normalised by those sums: ``on_grid
@@ -159,10 +159,12 @@ method, block reading, column-dependent levels and linear time are new.
 
 Validation
 ----------
-``tests/test_engine_analytic.py`` (exact plane-wave responses),
-``tests/test_gridded.py``, ``tests/test_methods.py`` (factored against direct),
-``tests/test_lazy.py`` (memory budget), ``tests/test_hybrid.py``,
-``tests/test_time_linear.py``, ``tests/test_nadir.py`` (column against direct).
+``tests/sample/test_engine_analytic.py`` (exact plane-wave responses),
+``tests/sample/test_gridded.py``, ``tests/sample/test_methods.py`` (factored against
+direct),
+``tests/sample/test_lazy.py`` (memory budget), ``tests/sample/test_hybrid.py``,
+``tests/sample/test_time_linear.py``, ``tests/sample/test_nadir.py`` (column against
+direct).
 
 Status
 ------
@@ -190,8 +192,8 @@ Change log
 
 import numpy as np
 import scipy.sparse as sp
-from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 
+from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from atmosgw.sample import nadir
 from atmosgw.sample.auto_fine_grid import DEFAULT_TOLERANCE, resolve_fine_grid
 from atmosgw.sample.blob import (

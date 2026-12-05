@@ -16,7 +16,7 @@ of azimuths in degrees, shape (profile,) or (profile, level), that replaces
 the characterisation's rule. ``lon_mean`` ("circular"): how the ``track_offset``
 rule averages the longitudes of a profile; "arithmetic" is MATLAB's ``nanmean``
 (used by the MATLAB-matching mode, ``matlab``), and is wrong for a profile
-that straddles +/-180 degrees (``docs/quirks.md``, Q6).
+that straddles +/-180 degrees (``docs/sample/quirks.md``, Q6).
 
 Variables, all (profile, level): float64 ``latitude`` (degrees_north),
 ``longitude`` (degrees_east), ``pressure`` (hPa), ``altitude`` (km, copied
@@ -82,7 +82,7 @@ New code; ``track_offset`` ports lines 178-186 of ``oif_mergedlimb.m``
 
 Validation
 ----------
-``tests/test_plan.py``.
+``tests/sample/test_plan.py``.
 
 Status
 ------
@@ -108,8 +108,8 @@ import json
 
 import numpy as np
 import xarray as xr
-from atmosgw.curate.geodesy import azimuth
 
+from atmosgw.curate.geodesy import azimuth
 from atmosgw.sample.blob import DEFAULT_EXTENT_SIGMA, DEFAULT_FINE_GRID, fwhm_to_sigma
 from atmosgw.sample.characterisation import (
     read_characterisation,
@@ -387,7 +387,8 @@ def _track_offset(lat, lon, offset_degrees, lon_mean="circular"):
         mean_lon = _nanmean_rows(lon)
     else:
         # circular mean: a profile whose levels straddle +/-180 has no meaningful
-        # arithmetic mean (MATLAB's nanmean has that fault; see docs/quirks.md Q6)
+        # arithmetic mean (MATLAB's nanmean has that fault; see docs/sample/quirks.md
+        # Q6)
         mean_lon = np.rad2deg(np.arctan2(_nanmean_rows(np.sin(np.deg2rad(lon))),
                                          _nanmean_rows(np.cos(np.deg2rad(lon)))))
     n = mean_lat.size

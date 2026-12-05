@@ -8,7 +8,7 @@ load_dyamond_common.m uses with FixedPFlag (an approximation below about 100
 hPa; it does not matter for a convergence test, which compares node counts on
 the same field).
 
-Geometry: synthetic tracks (tests/builders.make_obs), 25 per instrument, 8
+Geometry: synthetic tracks (tests/sample/builders.make_obs), 25 per instrument, 8
 profiles 50 km apart, random start (seed 20200120) and bearing well inside the
 box, levels 20-60 km every 1 km, line of sight along the track. Part 1 (as
 sensitivity_era5.py): reference (65, 17, 241), extent 4, one axis at a time,
@@ -31,7 +31,7 @@ for _name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 resource.setrlimit(resource.RLIMIT_AS,
                    (8 << 30, resource.getrlimit(resource.RLIMIT_AS)[1]))
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests" / "sample")]
 
 import netCDF4  # noqa: E402
 import numpy as np  # noqa: E402

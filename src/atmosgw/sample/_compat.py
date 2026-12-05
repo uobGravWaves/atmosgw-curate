@@ -39,9 +39,9 @@ toolbox returns a complex latitude near the poles).
 
 Science
 -------
-How MATLAB computes, as shown by ``tests/data/matlab_arithmetic_fixture.mat``
-(MATLAB R2024b; made by ``tests/matlab/make_arithmetic_fixture.m``; compared
-in ``tests/test_matlab_arithmetic.py``):
+How MATLAB computes, as shown by ``tests/sample/data/matlab_arithmetic_fixture.mat``
+(MATLAB R2024b; made by ``tests/sample/matlab/make_arithmetic_fixture.m``; compared
+in ``tests/sample/test_matlab_arithmetic.py``):
 
 - Arithmetic of a ``single`` with a ``double`` (``+ - * /``, scalars, arrays,
   either order): computed in double from the exact values and rounded once to
@@ -130,7 +130,8 @@ MATLAB R2024b to find their order of operations). ``quadadd`` follows the group'
 
 Validation
 ----------
-``tests/test_compat.py`` (known answers) and ``tests/test_matlab_arithmetic.py``
+``tests/sample/test_compat.py`` (known answers) and
+``tests/sample/test_matlab_arithmetic.py``
 (every function against MATLAB output, with the tolerances and their reasons).
 
 Status

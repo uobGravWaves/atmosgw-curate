@@ -7,7 +7,9 @@ obtained, and each Dataset records how it was loaded. Much of the loading
 code is ported from the group's MATLAB code and checked against it; the
 rest is new code, checked against other data (`docs/validation.md`). A
 detrender (`analysis.detrend`) applies the group's current methods to any
-loader's output.
+loader's output. The model sampler, `atmosgw.sample`, samples model fields as
+the instruments see them; it is in this repository too
+([docs/sample/README.md](docs/sample/README.md)).
 
 Status: pre-alpha (0.x). The data formats are proposals: profile version
 3, swath version 2, time_height and trajectory version 1.
@@ -273,8 +275,9 @@ The full lookup rules are in `help(atmosgw.curate.paths)`.
 AtmosGW packages share the import namespace `atmosgw`. `atmosgw-fuse`
 (`atmosgw.fuse`, not started) will combine curated datasets from several
 instruments. The N-D Stockwell transform is a separate package,
-[`ndst`](https://github.com/uobGravWaves/ndst); the model sampler is
-[`atmosgw-sample`](https://github.com/uobGravWaves/atmosgw-sample).
+[`ndst`](https://github.com/uobGravWaves/ndst); the model sampler,
+`atmosgw.sample`, is in this repository (merged from `atmosgw-sample`,
+2026-12-05; guide: [docs/sample/README.md](docs/sample/README.md)).
 
 ## Licence, citation and contact
 

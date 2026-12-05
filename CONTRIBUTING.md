@@ -48,8 +48,9 @@ src/atmosgw/curate/
                   state (N, g, density) to be replaced by the GC
 ```
 
-The model sampler is a separate package,
-[`atmosgw-sample`](https://github.com/uobGravWaves/atmosgw-sample).
+The model sampler, `atmosgw.sample`, lives here too (`src/atmosgw/sample`,
+`tests/sample`, `docs/sample`, `characterisations`, `validation`). Its
+relations are cited `[S-Rn]`.
 
 ## Style
 - Naming is not linted. New code may keep MATLAB names (e.g. UpperCamelCase

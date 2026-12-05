@@ -45,7 +45,7 @@ New code.
 
 Validation
 ----------
-Through ``tests/test_gridded.py`` and ``tests/test_engine_analytic.py``.
+Through ``tests/sample/test_gridded.py`` and ``tests/sample/test_engine_analytic.py``.
 
 Status
 ------

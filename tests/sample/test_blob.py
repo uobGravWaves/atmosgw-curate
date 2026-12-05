@@ -13,8 +13,8 @@ Tolerances:
 
 import numpy as np
 import pytest
-from atmosgw.curate.geodesy import azimuth, haversine
 
+from atmosgw.curate.geodesy import azimuth, haversine
 from atmosgw.sample import (
     fine_grid_required,
     gaussian_axis,

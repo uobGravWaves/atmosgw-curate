@@ -1,5 +1,5 @@
 """The matching mode against the committed MATLAB fixture
-``tests/data/matlab_sampler_fixture.mat`` (made by ``tests/matlab/`` from
+``tests/sample/data/matlab_sampler_fixture.mat`` (made by ``tests/sample/matlab/`` from
 Model-Sampling at commit 9e2c32b, MATLAB R2024b), for both model cases
 (``global`` and ``regional``).
 
@@ -72,7 +72,7 @@ def assert_within_one_spacing(got, want, label):
 @pytest.fixture(scope="module")
 def fixture():
     assert FIXTURE.is_file(), (f"{FIXTURE} is missing: it is a committed file made "
-                               "by the MATLAB side (tests/matlab/)")
+                               "by the MATLAB side (tests/sample/matlab/)")
     return mc.load(FIXTURE)
 
 

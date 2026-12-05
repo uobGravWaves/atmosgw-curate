@@ -10,9 +10,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from atmosgw.curate.geodesy import azimuth
 from builders import LOS_NAME, make_obs
 
+from atmosgw.curate.geodesy import azimuth
 from atmosgw.sample import check_plan, make_plan, read_characterisation
 from atmosgw.sample.blob import FWHM_PER_SIGMA
 

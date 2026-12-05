@@ -19,10 +19,10 @@ the great-circle round trip (about 1e-12).
 
 import numpy as np
 import pytest
-from atmosgw.curate.atmosphere import pressure_to_height
-from atmosgw.curate.geodesy import km2deg, reckon
 from builders import make_obs
 
+from atmosgw.curate.atmosphere import pressure_to_height
+from atmosgw.curate.geodesy import km2deg, reckon
 from atmosgw.sample import (
     PlaneWave,
     fine_grid_required,

@@ -102,14 +102,15 @@ the footprint, and the shared vertical grid are new.
 
 Validation
 ----------
-``tests/test_nadir.py``: geometry numbers, the format-4 blend against an
+``tests/sample/test_nadir.py``: geometry numbers, the format-4 blend against an
 independent computation, analytic waves through the slanted blob, the native
 chain through ``grid_nadir_sounders(..., like=)``.
 
 Status
 ------
 New and preliminary (AIRS stages 1 and 2). AI-written (Claude); not yet reviewed
-line by line. Compared with the MATLAB on three ERA5 granules (docs/validation.md).
+line by line. Compared with the MATLAB on three ERA5 granules
+(docs/sample/validation.md).
 
 Usage
 -----
@@ -128,10 +129,10 @@ from typing import NamedTuple
 
 import numpy as np
 import xarray as xr
+
 from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.geodesy import EARTH_RADIUS_KM, azimuth, haversine, km2deg, reckon
 from atmosgw.curate.solar import day_retrieval
-
 from atmosgw.sample.blob import DEFAULT_EXTENT_SIGMA, fwhm_to_sigma
 from atmosgw.sample.characterisation import table_path
 

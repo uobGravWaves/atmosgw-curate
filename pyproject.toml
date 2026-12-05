@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "atmosgw-curate"
 version = "0.12.0"
-description = "AtmosGW Curate: loading, standardising and analysing atmospheric gravity-wave observations"
+description = "AtmosGW Curate: loading, standardising and analysing atmospheric gravity-wave observations, and sampling models as instruments see them (atmosgw.sample)"
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
@@ -59,6 +59,10 @@ allow-direct-references = true  # for the ndst dependency from Git
 [tool.hatch.build.targets.wheel]
 packages = ["src/atmosgw"]
 
+# atmosgw.sample's hand-editable instrument files, shipped as read-only defaults
+[tool.hatch.build.targets.wheel.force-include]
+"characterisations" = "atmosgw/sample/characterisations"
+
 [tool.ruff]
 line-length = 88
 target-version = "py311"
@@ -69,3 +73,5 @@ select = ["E", "W", "F", "I"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# `-m "not slow"` leaves out the few atmosgw.sample tests that take most of the run time
+markers = ["slow: takes several seconds or more (CI: Linux only)"]

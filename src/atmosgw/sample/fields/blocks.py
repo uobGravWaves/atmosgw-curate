@@ -45,7 +45,7 @@ New code.
 
 Validation
 ----------
-``tests/test_lazy.py``: every storage order, descending latitude, wrapping
+``tests/sample/test_lazy.py``: every storage order, descending latitude, wrapping
 longitude ranges (two reads), masked arrays and the cache.
 
 Status

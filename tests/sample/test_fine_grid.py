@@ -3,7 +3,7 @@ fine_grid=None).
 
 Known answer: a plane wave on an analytic field, whose exact blob response is
 the Gaussian one (``gaussian_response``; the 4 sigma truncation changes it by
-at most 1.1e-4 of the amplitude, ``docs/validation.md``). Starting from counts
+at most 1.1e-4 of the amplitude, ``docs/sample/validation.md``). Starting from counts
 that are too small, the choice must refine them, and the TRUE error of the
 counts chosen (sampled minus exact) must be within the tolerance asked for.
 """

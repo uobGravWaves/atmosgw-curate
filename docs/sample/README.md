@@ -30,18 +30,19 @@ MATLAB.
 
 ## Install
 
-GitHub only (not PyPI); Python 3.11 or newer (3.11 to 3.13 for now, as
-`atmosgw-curate`, which is installed with it). There are no current releases:
-install from `main` (or a commit):
+Part of `atmosgw-curate` since 2026-12-05 (merged from the former
+`atmosgw-sample` repository, history kept): installing `atmosgw-curate`
+installs `atmosgw.sample` too. GitHub only (not PyPI); install from `main` (or a
+commit):
 
 ```bash
-pip install "atmosgw-sample @ git+https://github.com/uobGravWaves/atmosgw-sample@main"
+pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@main"
 ```
 
-For development: `git clone` the repository, then `uv sync --extra dev`. The
+For development: see the top-level README. The
 observation loaders need the data root set as `atmosgw-curate` describes
 (`ATMOSGW_DATA` or its config file); the model readers look there too
-(`docs/usage.md`, "Reading model files").
+(`usage.md`, "Reading model files").
 
 ## Usage
 
@@ -75,8 +76,7 @@ model_g = grid_nadir_sounders(model, like=grid_nadir_sounders(obs))
 ```
 
 For 2-D, load with `product="2d", channels=["4mu", "15mu_low", "15mu_high"]`
-(`8mu` has no kernel) and use `"airs-2d"`. The `atmosgw-curate` version needed
-is in `pyproject.toml`. Guide: [docs/usage.md](docs/usage.md).
+(`8mu` has no kernel) and use `"airs-2d"`. Guide: [usage.md](usage.md).
 
 ## Differences from the MATLAB sampler
 
@@ -96,16 +96,16 @@ is in `pyproject.toml`. Guide: [docs/usage.md](docs/usage.md).
   line of sight (MATLAB 150 km).
 - `mode="matlab"` reproduces MATLAB to 0.001 K.
 
-Details: [docs/quirks.md](docs/quirks.md). Checks and numbers:
-[docs/validation.md](docs/validation.md). Instrument values and their status
-(several UNVERIFIED): [docs/characterisations.md](docs/characterisations.md).
-Possible later upgrades: [docs/upgrade_options.md](docs/upgrade_options.md).
+Details: [quirks.md](quirks.md). Checks and numbers:
+[validation.md](validation.md). Instrument values and their status
+(several UNVERIFIED): [characterisations.md](characterisations.md).
+Possible later upgrades: [upgrade_options.md](upgrade_options.md).
 
 ## Known limitations
 
 Data that are not sampled, approximations, deliberate differences from the
 MATLAB sampler and what is still UNVERIFIED are collected in
-[docs/limitations.md](docs/limitations.md). Read it before comparing sampled
+[limitations.md](limitations.md). Read it before comparing sampled
 models with observations.
 
 ## Citation
@@ -113,5 +113,5 @@ models with observations.
 Please cite Wright, C. J. and Hindley, N. P. (2018), How well do stratospheric
 reanalyses reproduce high-resolution satellite temperature measurements?,
 Atmos. Chem. Phys., 18, 13703-13731, https://doi.org/10.5194/acp-18-13703-2018,
-and this software ([CITATION.cff](CITATION.cff); no DOI yet). Author: Corwin J.
-Wright, University of Bath. Licence: BSD 3-Clause ([LICENSE](LICENSE)).
+and this software ([CITATION.cff](../../CITATION.cff); no DOI yet). Author: Corwin J.
+Wright, University of Bath. Licence: BSD 3-Clause ([LICENSE](../../LICENSE)).

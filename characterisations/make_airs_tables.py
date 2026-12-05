@@ -26,6 +26,7 @@ from pathlib import Path
 import numpy as np
 import scipy.io
 import xarray as xr
+
 from atmosgw.curate.readers import read_mat
 
 FOLDER = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.home() / "Data" / "AIRS"

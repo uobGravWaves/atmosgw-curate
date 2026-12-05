@@ -136,10 +136,10 @@ New code, after ``sampling_core_v3.m`` (Model-Sampling, commit 9e2c32b).
 
 Validation
 ----------
-``tests/test_output.py`` (``validate``; native observations through
+``tests/sample/test_output.py`` (``validate``; native observations through
 ``grid_limb_sounders(..., like=)``, which refuses a model sampled elsewhere;
 a vertical-wave test through ``detrend`` and ``analyse_waves``).
-``docs/validation.md``: sampling at native levels then gridding against
+``docs/sample/validation.md``: sampling at native levels then gridding against
 sampling at the gridded positions (HIRDLS, SABER, MLS; ERA5).
 
 Status
@@ -177,10 +177,10 @@ from importlib.metadata import PackageNotFoundError, version
 
 import numpy as np
 import xarray as xr
+
 from atmosgw.curate import __version__ as curate_version
 from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import FORMATS
-
 from atmosgw.sample import matlab
 from atmosgw.sample.auto_fine_grid import DEFAULT_TOLERANCE, resolve_fine_grid, summary
 from atmosgw.sample.budget import DEFAULT_MEMORY_BUDGET
@@ -218,7 +218,7 @@ _KEEP = {"profile": OBSERVATION_KEEP, "swath": SWATH_KEEP}
 SWATH_2D_NAME = "temperature"
 
 try:
-    __version__ = version("atmosgw-sample")
+    __version__ = version("atmosgw-curate")
 except PackageNotFoundError:
     __version__ = "0+unknown"
 

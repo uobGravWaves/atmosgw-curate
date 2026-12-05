@@ -2,7 +2,7 @@
 MATLAB-matching mode: reproduce what the MATLAB sampler computes for a track.
 
 The default method of this package deliberately differs from the MATLAB
-sampler (``docs/quirks.md``). This module reproduces the MATLAB calculation
+sampler (``docs/sample/quirks.md``). This module reproduces the MATLAB calculation
 step by step, so that Python can be compared with MATLAB reference outputs:
 the same nodes, weights, ranked cut, single-precision arithmetic where MATLAB
 uses single, interpolation and NaN rules. It is for checking, not speed: one
@@ -104,8 +104,8 @@ holds them:
   (744).
 
 Classes and arithmetic, as settled by the arithmetic fixture
-(``tests/data/matlab_arithmetic_fixture.mat``, MATLAB R2024b, compared in
-``tests/test_matlab_arithmetic.py``; the rules and the evidence are in
+(``tests/sample/data/matlab_arithmetic_fixture.mat``, MATLAB R2024b, compared in
+``tests/sample/test_matlab_arithmetic.py``; the rules and the evidence are in
 ``_compat``):
 
 - A ``single`` with a ``double`` in ``+ - * /`` is computed in double from the
@@ -148,7 +148,7 @@ Classes and arithmetic, as settled by the arithmetic fixture
   double). The track files of ``oif_mergedlimb_singlefile.m`` are single except
   ``Time``: pass float32 for those.
 
-Settled by the committed fixtures (``tests/data``): with the double-class track
+Settled by the committed fixtures (``tests/sample/data``): with the double-class track
 of the sampler fixture (9 blobs, 2 model cases) ``Fine.X``, ``Fine.Y``,
 ``Fine.Prs`` and the kept indices (set and order) are bit-identical; ``W`` to
 1.5e-13 relative; positions to 3e-14 degree; the interpolated values at the
@@ -181,12 +181,12 @@ names to Python names: ``Settings.FineGrid`` ``fine_spacing``; ``BlobScale``
 
 Validation
 ----------
-``tests/test_compat.py``, ``tests/test_matlab_steps.py``,
-``tests/test_matlab_sampler.py``: known answers for every step and the agreement
+``tests/sample/test_compat.py``, ``tests/sample/test_matlab_steps.py``,
+``tests/sample/test_matlab_sampler.py``: known answers for every step and the agreement
 with the default method on a smooth field. Against MATLAB:
-``tests/test_matlab_fixture.py`` (committed reference),
-``tests/test_matlab_arithmetic.py`` (the arithmetic fixture: every function, in
-single and double) and ``tests/test_matlab_reference.py`` (larger local
+``tests/sample/test_matlab_fixture.py`` (committed reference),
+``tests/sample/test_matlab_arithmetic.py`` (the arithmetic fixture: every function, in
+single and double) and ``tests/sample/test_matlab_reference.py`` (larger local
 references).
 
 Status
@@ -217,9 +217,9 @@ import os
 import time as _time
 
 import numpy as np
+
 from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from atmosgw.curate.matlab_time import datetime_to_datenum
-
 from atmosgw.sample._compat import (
     arith,
     atan2d,
@@ -383,7 +383,7 @@ def blob(sample_log10_prs, weight_x, weight_y, weight_z, fine_spacing, blob_scal
     its height, as if the nodes were equally spaced in height, though they are
     equally spaced in log10 pressure, so the weight of a node per kilometre of
     height is the Gaussian divided by the local node density (a slow variation
-    across the blob; ``docs/quirks.md``, Q2). ``"height"``: each node's weight
+    across the blob; ``docs/sample/quirks.md``, Q2). ``"height"``: each node's weight
     is multiplied by ``|dz/d log10 p|`` (the height covered by the node, from
     the gradient of the node heights), i.e. the quadrature of the Gaussian in
     height on these nodes. Not MATLAB's; it is the check of how much Q2 matters.
@@ -462,7 +462,7 @@ def rotate_blob(x, y, angle_h):
     clockwise from north (``sampling_core_v3.m`` 683-690); returns (east,
     north) in km. MATLAB's ``R*A`` multiplies the first term and then adds the
     second with one rounding (fused), which is reproduced (bit-identical to
-    MATLAB in ``tests/test_matlab_arithmetic.py``)."""
+    MATLAB in ``tests/sample/test_matlab_arithmetic.py``)."""
     turn = arith(np.subtract, 90.0, angle_h)
     c, s = cosd(turn), sind(turn)
     x, y = np.asarray(x), np.asarray(y)
@@ -530,7 +530,7 @@ def combine(t_nodes, w, include_nans=True):
     the class of the pair (single if either is), the sum of ``W`` in the class of
     ``W``, and the division of a single by a double is rounded once to single.
     The sums use NumPy's order; MATLAB's order for single sums is not known
-    (``docs/validation.md``)."""
+    (``docs/sample/validation.md``)."""
     t_nodes, w = np.asarray(t_nodes), np.asarray(w)
     cls = result_class(t_nodes, w)
     if include_nans:

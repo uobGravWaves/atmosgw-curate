@@ -27,13 +27,13 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from builders import make_obs
+
 from atmosgw.curate import __version__ as curate_version
 from atmosgw.curate.analysis import analyse_waves, detrend
 from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from atmosgw.curate.data import states, validate
 from atmosgw.curate.grid import grid_limb_sounders
-from builders import make_obs
-
 from atmosgw.sample import (
     PlaneWave,
     fine_grid_required,

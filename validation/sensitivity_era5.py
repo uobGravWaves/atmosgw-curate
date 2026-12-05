@@ -65,9 +65,9 @@ def worker(instrument, day, out, check, target, budget_gib):
     import warnings
 
     import numpy as np
+
     from atmosgw.curate.grid import grid_limb_sounders
     from atmosgw.curate.obs import load_limb_sounders
-
     from atmosgw.sample import make_plan, open_era5, sample_factored
     extra = {"HIRDLS": {"additional_vars": ["ViewDirectionAtNominalAltitude"]},
              "SABER": {"saber_los": True},

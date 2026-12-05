@@ -6,7 +6,7 @@
 
 | Product | File | Content |
 | --- | --- | --- |
-| `fixture` | `tests/data/matlab_sampler_fixture.mat` (committed, MAT v7, under 1 MB) | coarse synthetic model, 4 profiles per instrument, 20:5:55 km |
+| `fixture` | `tests/sample/data/matlab_sampler_fixture.mat` (committed, MAT v7, under 1 MB) | coarse synthetic model, 4 profiles per instrument, 20:5:55 km |
 | `synthetic` | `sampler_reference_synthetic.mat` (local) | finer grids, about 300 profiles per instrument, 5:0.5:60 km |
 | `era5` | `sampler_reference_era5.mat` (local) | model `era5`, profiles with median time 00-06 UTC |
 
@@ -47,4 +47,4 @@ Fixture overrides `FineGrid` to `[25,8,1/20]` (default `[10,0.5,1/80]`). The fix
 
 ## Arithmetic fixture
 
-`make_arithmetic_fixture.m` (same `RepoDir`, `FunctionsDir`, `OutFile`; refuses to overwrite) writes `tests/data/matlab_arithmetic_fixture.mat` (about 160 kB), compared by `tests/test_matlab_arithmetic.py`.
+`make_arithmetic_fixture.m` (same `RepoDir`, `FunctionsDir`, `OutFile`; refuses to overwrite) writes `tests/sample/data/matlab_arithmetic_fixture.mat` (about 160 kB), compared by `tests/sample/test_matlab_arithmetic.py`.

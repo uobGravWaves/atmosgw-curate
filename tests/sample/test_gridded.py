@@ -13,10 +13,10 @@ Tolerances:
 import numpy as np
 import pytest
 import xarray as xr
-from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from builders import make_obs, small_grid
 from scipy.interpolate import RegularGridInterpolator
 
+from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from atmosgw.sample import (
     GriddedField,
     PlaneWave,

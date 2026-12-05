@@ -17,9 +17,9 @@ import json
 import numpy as np
 import pytest
 import xarray as xr
-from atmosgw.curate.atmosphere import height_to_pressure
 from builders import make_obs
 
+from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.sample import (
     GriddedField,
     PlaneWave,

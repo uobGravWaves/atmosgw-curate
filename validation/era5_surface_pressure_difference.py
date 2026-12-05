@@ -30,9 +30,9 @@ soft, hard = resource.getrlimit(resource.RLIMIT_AS)
 resource.setrlimit(resource.RLIMIT_AS, (8 * 1024 ** 3, hard))
 
 import numpy as np  # noqa: E402
+
 from atmosgw.curate.grid import grid_limb_sounders  # noqa: E402
 from atmosgw.curate.obs import load_limb_sounders  # noqa: E402
-
 from atmosgw.sample import open_era5, sample_model  # noqa: E402
 
 BANDS = ((0, 12), (12, 18), (18, 30), (30, 1000))

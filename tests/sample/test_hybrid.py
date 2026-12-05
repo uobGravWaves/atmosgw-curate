@@ -15,10 +15,10 @@ column values with the bilinear weights. Tolerances:
 
 import numpy as np
 import pytest
-from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from builders import make_obs
 from test_methods import F_TOL, NODES, T_TOL, assert_same, characterisation
 
+from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from atmosgw.sample import (
     GriddedField,
     HybridLevels,

@@ -101,7 +101,7 @@ def test_track_offset_needs_offset(tmp_path):
 
 @pytest.mark.parametrize("name", ["hirdls", "saber", "mls", "gnss"])
 def test_shipped_instrument_files_parse_and_give_finite_widths(name):
-    path = Path(__file__).parents[1] / "characterisations" / f"{name}.toml"
+    path = Path(__file__).parents[2] / "characterisations" / f"{name}.toml"
     char = read_characterisation(path)
     assert char["id"].startswith(char["instrument"] + "-")
     # the same file is found by its stem in the repository folder
@@ -138,7 +138,7 @@ def test_table_widths_must_be_finite_and_altitudes_strictly_ascending(tmp_path, 
 
 
 def test_lookup_ignores_case_and_checks_a_full_id(tmp_path):
-    repo = Path(__file__).parents[1] / "characterisations"
+    repo = Path(__file__).parents[2] / "characterisations"
     assert find_characterisation("HIRDLS", folder=repo).name == "hirdls.toml"
     assert find_characterisation("Hirdls.TOML", folder=repo).name == "hirdls.toml"
     # a full id is found by the id inside the file whatever the file is called

@@ -97,8 +97,9 @@ New code.
 
 Validation
 ----------
-``tests/test_methods.py``, ``tests/test_weights.py``, ``tests/test_hybrid.py``,
-``tests/test_time_linear.py``, ``tests/test_lazy.py``.
+``tests/sample/test_methods.py``, ``tests/sample/test_weights.py``,
+``tests/sample/test_hybrid.py``,
+``tests/sample/test_time_linear.py``, ``tests/sample/test_lazy.py``.
 
 Status
 ------

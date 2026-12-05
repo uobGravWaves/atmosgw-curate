@@ -1,7 +1,7 @@
 """The arithmetic of the MATLAB-matching mode against MATLAB output.
 
-``tests/data/matlab_arithmetic_fixture.mat`` (made by
-``tests/matlab/make_arithmetic_fixture.m``, MATLAB R2024b, Model-Sampling at
+``tests/sample/data/matlab_arithmetic_fixture.mat`` (made by
+``tests/sample/matlab/make_arithmetic_fixture.m``, MATLAB R2024b, Model-Sampling at
 9e2c32b and the group's MatlabFunctions) holds the inputs and MATLAB's outputs,
 with their classes, for the small pieces of arithmetic the sampler relies on.
 Each table is compared with ``atmosgw.sample._compat`` and ``matlab.py``. The
@@ -33,8 +33,8 @@ from pathlib import Path
 import matlab_compare as mc
 import numpy as np
 import pytest
-from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 
+from atmosgw.curate.atmosphere import height_to_pressure, pressure_to_height
 from atmosgw.sample import _compat as cp
 from atmosgw.sample import matlab as ml
 
@@ -47,7 +47,7 @@ OPS = {"add": np.add, "sub": np.subtract, "mul": np.multiply, "div": np.divide}
 @pytest.fixture(scope="module")
 def fx():
     assert FIXTURE.is_file(), (f"{FIXTURE} is missing: it is a committed file made by "
-                               "tests/matlab/make_arithmetic_fixture.m")
+                               "tests/sample/matlab/make_arithmetic_fixture.m")
     data = mc.load(FIXTURE)
     for name in ("Colon", "Mixed", "Compare", "Pow", "Normpdf", "Sums", "Thin", "Sort",
                  "Geo", "Round", "Atmos", "Blob"):
@@ -435,8 +435,8 @@ def test_plan_to_track_reproduces_the_fixtures_weights():
     # vertical) is a double, FWHM./2.355: the plan holds sigma = FWHM / 2.3548, so
     # the round trip differs in the last bit: 1e-15 relative.
     import xarray as xr
-    from atmosgw.curate.matlab_time import datenum_to_datetime
 
+    from atmosgw.curate.matlab_time import datenum_to_datetime
     from atmosgw.sample.blob import FWHM_PER_SIGMA
     from atmosgw.sample.plan import plan_valid
 

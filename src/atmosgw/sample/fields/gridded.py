@@ -96,9 +96,9 @@ approximately, and one fixed pressure axis for every column.
 
 Validation
 ----------
-``tests/test_gridded.py``: constants, stencil sums, wrap, edges, NaN cells,
-against ``scipy.interpolate.RegularGridInterpolator``. ``tests/test_lazy.py``
-(blocks, storage orders, the memory budget) and ``tests/test_hybrid.py``
+``tests/sample/test_gridded.py``: constants, stencil sums, wrap, edges, NaN cells,
+against ``scipy.interpolate.RegularGridInterpolator``. ``tests/sample/test_lazy.py``
+(blocks, storage orders, the memory budget) and ``tests/sample/test_hybrid.py``
 (column-dependent levels, closed form).
 
 Status

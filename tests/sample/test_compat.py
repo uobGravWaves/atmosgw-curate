@@ -12,9 +12,9 @@ Tolerances:
 
 import numpy as np
 import pytest
-from atmosgw.curate.geodesy import reckon as reckon64
 from scipy.stats import norm
 
+from atmosgw.curate.geodesy import reckon as reckon64
 from atmosgw.sample._compat import (
     arith,
     atan2d,

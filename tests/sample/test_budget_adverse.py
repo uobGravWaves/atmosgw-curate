@@ -18,11 +18,11 @@ import tracemalloc
 
 import numpy as np
 import pytest
-from atmosgw.curate.atmosphere import height_to_pressure
 from builders import make_obs
 from test_hybrid import A, B
 from test_methods import characterisation
 
+from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.sample import (
     DEFAULT_FINE_GRID,
     GriddedField,

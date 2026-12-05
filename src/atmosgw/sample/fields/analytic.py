@@ -51,7 +51,7 @@ New code.
 
 Validation
 ----------
-``tests/test_engine_analytic.py``, ``tests/test_gridded.py``.
+``tests/sample/test_engine_analytic.py``, ``tests/sample/test_gridded.py``.
 
 Status
 ------
@@ -74,9 +74,9 @@ Change log
 from dataclasses import dataclass
 
 import numpy as np
+
 from atmosgw.curate.atmosphere import pressure_to_height
 from atmosgw.curate.geodesy import azimuth, haversine
-
 from atmosgw.sample.fields.base import Field
 from atmosgw.sample.fields.gridded import GriddedField
 

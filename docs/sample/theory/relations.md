@@ -14,7 +14,7 @@ with k_along = k_x sin A + k_y cos A, k_across = -k_x cos A + k_y sin A, where A
 
 - Assumptions: infinite Gaussian; local tangent plane (error of order k d L / R for centre offset d, node distance L).
 - Source: derived here (Fourier transform of a Gaussian).
-- Checked: `tests/test_engine_analytic.py`.
+- Checked: `tests/sample/test_engine_analytic.py`.
 
 ## S-R2 Uniform-node alias bound and node-count rule
 
@@ -26,7 +26,7 @@ and n is the smallest odd number (at least 3) with h = 2 e s / (n - 1) not above
 
 - Assumptions: one axis at a time; no renormalisation in the alias count; one wave of wavenumber at most k.
 - Source: derived here.
-- Checked: `tests/test_blob.py` (`test_nodes_required_follows_the_bound`, `test_discretised_response_is_close_to_gaussian_where_helper_says`).
+- Checked: `tests/sample/test_blob.py` (`test_nodes_required_follows_the_bound`, `test_discretised_response_is_close_to_gaussian_where_helper_says`).
 
 ## S-R3 FWHM to standard deviation
 
@@ -34,7 +34,7 @@ and n is the smallest odd number (at least 3) with h = 2 e s / (n - 1) not above
 
 - Assumptions: the stated instrument width is the FWHM of a Gaussian weighting function (`docs/characterisations.md`).
 - Source: standard identity.
-- Checked: `tests/test_blob.py::test_fwhm_sigma_relation`.
+- Checked: `tests/sample/test_blob.py::test_fwhm_sigma_relation`.
 
 ## S-R4 Blob frame, rotation and great-circle placement
 
@@ -46,7 +46,7 @@ X is along the horizontal line of sight, Y across it (left of +X), z vertical; t
 
 - Assumptions: spherical Earth; standard-atmosphere kilometres (as MATLAB's `p2h`); each loader's azimuth is the bearing of +X (UNVERIFIED per instrument: `docs/characterisations.md`).
 - Source: rotation derived here; matrix form from MATLAB (`sampling_core_v3.m`).
-- Checked: `tests/test_blob.py` (`test_plus_x_is_at_bearing_a_and_plus_y_at_a_minus_90`, `test_zero_offset_is_the_centre_and_matlab_matrix`).
+- Checked: `tests/sample/test_blob.py` (`test_plus_x_is_at_bearing_a_and_plus_y_at_a_minus_90`, `test_zero_offset_is_the_centre_and_matlab_matrix`).
 
 ## S-R5 The factored identity
 
@@ -59,7 +59,7 @@ with sums over on-grid nodes. The valid weight is (sum of w_n over on-grid n)(su
 
 - Assumptions: no missing values (else S-R6 node by node); fixed pressure levels (else S-R7, S-R8); view zenith angle zero.
 - Source: derived here (algebra).
-- Checked: `tests/test_methods.py`; milestone run in `docs/validation.md`.
+- Checked: `tests/sample/test_methods.py`; milestone run in `docs/validation.md`.
 
 ## S-R6 The missing-data rule
 
@@ -67,7 +67,7 @@ A node has no value if it is off the grid or any interpolation neighbour with no
 
 - Assumptions: no down-weighting near a missing value; no minimum `valid_weight_fraction` (the caller thresholds).
 - Source: MATLAB (`IncludeNaNs`, `sampling_core_v3.m` lines 735-738; centre rule 585-588); neighbour rule stated here.
-- Checked: `tests/test_gridded.py::test_nan_cell_drops_the_nodes_that_use_it`; `tests/test_weights.py`.
+- Checked: `tests/sample/test_gridded.py::test_nan_cell_drops_the_nodes_that_use_it`; `tests/sample/test_weights.py`.
 
 ## S-R7 The per-column operator (levels that vary between columns)
 
@@ -79,7 +79,7 @@ then T(lon, lat, p) = sum_c b_c T_c(p). A point has a value only if EVERY column
 
 - Assumptions: level pressures increase with level index in each column (checked); T linear in ln p between levels. Horizontal-first interpolation on model levels is a different operator when level pressures differ within a stencil; not used.
 - Source: derived here (a definition). The choice is UNVERIFIED against any published convention.
-- Checked: `tests/test_hybrid.py` (`test_point_operator_matches_the_closed_form_and_the_alternative_does_not`, `test_blob_value_matches_the_closed_form_in_every_route`).
+- Checked: `tests/sample/test_hybrid.py` (`test_point_operator_matches_the_closed_form_and_the_alternative_does_not`, `test_blob_value_matches_the_closed_form_in_every_route`).
 
 ## S-R8 The factored form on levels that vary between columns
 
@@ -91,7 +91,7 @@ V depends on the column, so a weight-table row is the sparse vector H[c] V[c, k]
 
 - Assumptions: as S-R5, with the nominal `pressure_range` (default none) the only vertical range condition outside the columns.
 - Source: derived here (algebra).
-- Checked: `tests/test_hybrid.py`.
+- Checked: `tests/sample/test_hybrid.py`.
 
 ## S-R9 Dependence of table rows on the surface pressure
 
@@ -99,7 +99,7 @@ A weight-table row (S-R8) depends on the surface pressure through the level pres
 
 - Assumptions: b == 0 levels have the same pressure in every column and increase upward in pressure; a constant a[k] is the same for every time step.
 - Source: derived here.
-- Checked: `tests/test_hybrid.py` (`test_rows_on_fixed_levels_are_reusable_and_the_others_refuse_a_new_ps`, `test_a_reused_row_on_another_time_step_with_different_surface_pressure`).
+- Checked: `tests/sample/test_hybrid.py` (`test_rows_on_fixed_levels_are_reusable_and_the_others_refuse_a_new_ps`, `test_a_reused_row_on_another_time_step_with_different_surface_pressure`).
 
 ## S-R10 Linear interpolation in time
 
@@ -107,4 +107,4 @@ For model steps t_0 < t_1 < ... and an observation at t_i <= t <= t_{i+1}, each 
 
 - Assumptions: nothing about the model between steps; linear interpolation smears the phase fronts of waves moving a fraction of a wavelength between steps (why "nearest" is the default).
 - Source: derived here (definition).
-- Checked: `tests/test_time_linear.py`.
+- Checked: `tests/sample/test_time_linear.py`.

@@ -65,14 +65,15 @@ loader (``load_era5.m``) uses ln ps = 11.06059 for every column and sets level 1
 to 0.01 hPa because its routine gives a NaN there (this reader: 0.010002 hPa,
 set to 0.01 exactly in ``"matlab"`` mode). The L137 coefficients: a copy of the
 group's ``ecmwf_prs_v3.m``, checked against ECMWF's table at every row (see
-``data/ecmwf_l137.txt``; nine rows tested in ``tests/test_readers.py``). The
+``data/ecmwf_l137.txt``; nine rows tested in ``tests/sample/test_sample_readers.py``).
+The
 packed ``t`` and ``lnsp`` of the old files are decoded by netCDF4 (scale and
 offset; the fill value becomes NaN).
 
 JAWARA and JRA-3Q levels are those of the files (JAWARA: 124 levels in hPa
 down to 1e-6 hPa; the top one is entirely missing in the files read, so it is
 dropped; JRA-3Q: 57 levels, 274 hPa to 0.01 hPa). The MATLAB loaders drop the
-two end levels of the 57 or 124 (a quirk, ``docs/quirks.md``).
+two end levels of the 57 or 124 (a quirk, ``docs/sample/quirks.md``).
 
 Origin
 ------
@@ -83,8 +84,9 @@ mode follow ``load_era5.m``, ``load_jawara.m``, ``load_jra3q.m`` and
 
 Validation
 ----------
-``tests/test_readers.py`` (synthetic files in every layout; always run) and
-``tests/test_real_models.py`` (local data).
+``tests/sample/test_sample_readers.py`` (synthetic files in every layout; always run)
+and
+``tests/sample/test_real_models.py`` (local data).
 
 Status
 ------
@@ -108,8 +110,8 @@ from pathlib import Path
 
 import netCDF4
 import numpy as np
-from atmosgw.curate import paths
 
+from atmosgw.curate import paths
 from atmosgw.sample.fields.gridded import GriddedField
 from atmosgw.sample.fields.vertical import HybridLevels, StoredPressure
 

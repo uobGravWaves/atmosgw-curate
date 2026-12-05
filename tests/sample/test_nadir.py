@@ -20,15 +20,15 @@ import numpy as np
 import pytest
 import scipy.io
 import xarray as xr
+from builders import make_obs, make_swath
+from test_hybrid import LAT, LON, PS, A, B, column_pressure, hybrid_field, stored_field
+from test_methods import characterisation
+
 from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.data import states, validate
 from atmosgw.curate.geodesy import azimuth
 from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.readers import read_mat
-from builders import make_obs, make_swath
-from test_hybrid import LAT, LON, PS, A, B, column_pressure, hybrid_field, stored_field
-from test_methods import characterisation
-
 from atmosgw.sample import (
     GriddedField,
     HybridLevels,

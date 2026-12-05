@@ -4,7 +4,7 @@
 %
 %Records what MATLAB itself does in the small pieces of arithmetic the model sampler
 %relies on, with the numerical class of every result, so that the Python port can be
-%made to agree with it and tested against it (tests/test_matlab_arithmetic.py):
+%made to agree with it and tested against it (tests/sample/test_matlab_arithmetic.py):
 %  Colon     the colon operator a:d:b in double and single, near-integer counts, and the
 %            blob-style -3*s:step:3*s
 %  Mixed     single and double operands in + - * / (arrays, scalars, element by element),
@@ -68,7 +68,7 @@ end; clear iS ME
 %% meta, with the paths removed
 Meta = struct();
 Meta.Product       = 'arithmetic fixture';
-Meta.Script        = 'tests/matlab/make_arithmetic_fixture.m';
+Meta.Script        = 'tests/sample/matlab/make_arithmetic_fixture.m';
 Meta.Created       = datestr(now,'yyyy-mm-dd HH:MM:SS');
 Meta.Matlab        = version;
 Meta.MatlabRelease = version('-release');

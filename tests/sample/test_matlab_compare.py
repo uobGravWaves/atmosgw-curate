@@ -15,13 +15,13 @@ from pathlib import Path
 import pytest
 
 TESTS = Path(__file__).parent
-SCRIPT = TESTS.parent / "validation" / "compare_default_with_matlab.py"
+SCRIPT = TESTS.parents[1] / "validation" / "compare_default_with_matlab.py"
 GB = 1024 ** 3
 
 
 def _run(code):
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(
-        [str(TESTS.parent / "src"), str(TESTS), os.environ.get("PYTHONPATH", "")])}
+        [str(TESTS.parents[1] / "src"), str(TESTS), os.environ.get("PYTHONPATH", "")])}
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                          cwd=str(TESTS), env=env)
     assert out.returncode == 0, out.stderr[-2000:]

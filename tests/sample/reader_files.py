@@ -1,5 +1,6 @@
 """Tiny model files in the layouts the readers open, made with netCDF4 from a
-known analytic field, for tests/test_readers.py. Packing: shorts with a scale
+known analytic field, for tests/sample/test_sample_readers.py. Packing: shorts with a
+scale
 and offset and a fill value, as the real files that have them."""
 
 import netCDF4

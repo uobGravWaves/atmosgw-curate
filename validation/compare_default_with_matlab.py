@@ -5,8 +5,9 @@ Run from the repository root with the package's environment:
     python validation/compare_default_with_matlab.py REFERENCE.mat --case CASE \\
         [--default-stride 3] [--variant-stride 24] [--out RESULT.json]
 
-``REFERENCE.mat``: a MATLAB reference made by ``tests/matlab/make_sampler_reference.m``
-(layout in ``tests/matlab/README.md``), e.g. the ERA5 file. ``--case``: its model
+``REFERENCE.mat``: a MATLAB reference made by
+``tests/sample/matlab/make_sampler_reference.m``
+(layout in ``tests/sample/matlab/README.md``), e.g. the ERA5 file. ``--case``: its model
 case (``global`` and ``regional`` for the synthetic files, ``era5``). ``--out``:
 where the JSON record is written (default: print only).
 
@@ -19,7 +20,7 @@ value in one and not in the other. (2) The matching mode is run on every
 ``--variant-stride``-th profile with four settings, and each is compared with the
 MATLAB values and with the default mode: ``a_matlab`` (MATLAB's own: 3 sigma
 extent, 0.97 cut, vertical nodes weighted by the Gaussian at their height), ``b_nocut``
-(extent 4 sigma and no cut, as the default mode: ``docs/quirks.md`` Q1),
+(extent 4 sigma and no cut, as the default mode: ``docs/sample/quirks.md`` Q1),
 ``c_height_measure`` (``vertical_measure="height"``: each vertical node weighted by
 the height it covers, as the default mode: Q2) and ``bc_nocut_height`` (both). The
 differences between these separate the causes of the difference between the default
@@ -63,12 +64,12 @@ try:
 except ImportError:
     # run from a source checkout without installing the package
     sys.path.insert(0, str(REPO / "src"))
-sys.path.insert(0, str(REPO / "tests"))
+sys.path.insert(0, str(REPO / "tests" / "sample"))
 
 import matlab_compare as mc  # noqa: E402
+
 from atmosgw.curate.atmosphere import pressure_to_height  # noqa: E402
 from atmosgw.curate.matlab_time import datenum_to_datetime  # noqa: E402
-
 from atmosgw.sample import GriddedField, sample_direct  # noqa: E402
 from atmosgw.sample import matlab as ml  # noqa: E402
 from atmosgw.sample.plan import plan_valid  # noqa: E402

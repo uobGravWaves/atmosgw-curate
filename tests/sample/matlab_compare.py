@@ -1,5 +1,6 @@
 """Shared helpers for the tests against MATLAB reference files made by
-``tests/matlab/make_sampler_reference.m`` (layout in ``tests/matlab/README.md``).
+``tests/sample/matlab/make_sampler_reference.m`` (layout in
+``tests/sample/matlab/README.md``).
 
 Per file: ``Track``, ``Weight``, ``Recon``; per model case ``<case>``:
 ``Model_<case>`` (the loader's output, before the core's set-up),

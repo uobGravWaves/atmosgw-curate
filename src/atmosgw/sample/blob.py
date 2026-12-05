@@ -20,7 +20,7 @@ up to ``k_max`` is about ``eps`` (relative to the amplitude; at least 3).
 ``DEFAULT_FINE_GRID = (33, 9, 61)`` (points in x, y, z) and
 ``DEFAULT_EXTENT_SIGMA = 4.0``: the fallback for a characterisation without a
 ``[sampling]`` table. The instrument files carry their own defaults, chosen by
-the stage 4 sensitivity study (``docs/validation.md``): HIRDLS (49, 7, 31),
+the stage 4 sensitivity study (``docs/sample/validation.md``): HIRDLS (49, 7, 31),
 SABER (49, 9, 31), MLS (49, 5, 121), all at 4 sigma. These are the STARTING
 counts of the automatic choice (``auto_fine_grid``), which refines them for
 each call until the estimated error is within the tolerance.
@@ -68,7 +68,7 @@ The truncation at +/- extent_sigma * sigma changes the response by up to about
 the Gaussian tail mass 2 Q(extent_sigma): 6.3e-5 for 4 sigma, 3.8e-8 for 5.5
 sigma. The points are not renormalised for that: the weights sum to 1 over the
 points kept. UNVERIFIED against a reference; checked numerically in
-``tests/test_blob.py`` and ``tests/test_engine_analytic.py``.
+``tests/sample/test_blob.py`` and ``tests/sample/test_engine_analytic.py``.
 
 Blob frame (fixed convention): x along the horizontal line of sight, y across
 it, z vertical. ``azimuth`` A (the horizontal viewing angle alpha) is the
@@ -93,7 +93,7 @@ follows the rotation and the ``distdim``/``reckon`` step of ``innercore`` in
 
 Validation
 ----------
-``tests/test_blob.py``: weights and counts; a point at +x lies at bearing A
+``tests/sample/test_blob.py``: weights and counts; a point at +x lies at bearing A
 from the centre and a point at +y at bearing A - 90, for several A; zero
 offset; MATLAB matrix.
 
@@ -125,6 +125,7 @@ Change log
 from typing import NamedTuple
 
 import numpy as np
+
 from atmosgw.curate.geodesy import km2deg, reckon
 
 FWHM_PER_SIGMA = 2.0 * np.sqrt(2.0 * np.log(2.0))

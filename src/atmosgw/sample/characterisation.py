@@ -74,7 +74,7 @@ generators and the sources named in each file.
 
 Validation
 ----------
-``tests/test_characterisation.py`` (small files in ``tests/data``).
+``tests/sample/test_characterisation.py`` (small files in ``tests/sample/data``).
 
 Status
 ------

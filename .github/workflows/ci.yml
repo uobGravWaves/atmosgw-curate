@@ -33,6 +33,6 @@ jobs:
       - name: Lint
         run: uv run --locked --extra dev ruff check .
       - name: Test
-        run: uv run --locked --extra dev pytest -rs
+        run: uv run --locked --extra dev pytest -rs ${{ matrix.os != 'ubuntu-latest' && '-m "not slow"' || '' }}
       - name: Doctests
         run: uv run --locked --extra dev pytest --doctest-modules src -p no:cacheprovider

@@ -35,7 +35,7 @@ New code (stage 5).
 
 Validation
 ----------
-``tests/test_files.py``.
+``tests/sample/test_files.py``.
 
 Status
 ------
