@@ -221,6 +221,7 @@ from atmosgw.curate.obs._nadir_common import (
     derived_variable,
     placeable,
     plausible_width,
+    swap_along_cross,
 )
 from atmosgw.curate.paths import dataset_dir
 from atmosgw.curate.profiles import in_box
@@ -640,9 +641,7 @@ def _to_dataset(data, settings, call=None):
     else:
         main_dims = ac + ("channel",)
 
-    def t(x):  # [cross x along (x ...)] -> [along x cross (x ...)]
-        x = np.asarray(x)
-        return np.swapaxes(x, 0, 1) if x.ndim >= 2 else x
+    t = swap_along_cross  # [cross x along (x ...)] -> [along x cross (x ...)]
 
     def times(x):
         return datenum_to_datetime(np.asarray(x, dtype=float), "us")

@@ -19,7 +19,9 @@ Internal: what the nadir loader and ``grid_nadir_sounders`` share.
   gridder regrids only segments of placeable scans);
 - ``derived_variable``: the values and states of a variable the files
   provide already derived (e.g. a producer's perturbation), from the main
-  variable's states.
+  variable's states;
+- ``swap_along_cross``: [cross x along (x ...)] <-> [along x cross (x ...)],
+  between the readers' arrays and the Dataset's.
 
 Arrays are [cross x along (x ...)], as the nadir readers return them.
 
@@ -149,3 +151,9 @@ def derived_variable(value, flags, keep_outliers):
     states.set_state(dflag, np.isnan(value) & ~states.no_value_mask(dflag),
                      "no_observation")
     return value, dflag
+
+
+def swap_along_cross(x):
+    """[along x cross (x ...)] <-> [cross x along (x ...)] (a view)."""
+    x = np.asarray(x)
+    return np.swapaxes(x, 0, 1) if x.ndim >= 2 else x

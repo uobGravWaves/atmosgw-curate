@@ -268,6 +268,7 @@ from atmosgw.curate.grid._common import (
 from atmosgw.curate.matlab_time import datenum_to_datetime, datetime_to_datenum
 from atmosgw.curate.obs._common import check_flags
 from atmosgw.curate.obs._nadir_common import GEOMETRY, derived_variable, placeable
+from atmosgw.curate.obs._nadir_common import swap_along_cross as _swap
 from atmosgw.curate.solar import day_retrieval
 
 _NAME = "grid_nadir_sounders"
@@ -490,12 +491,6 @@ def _from_dataset(ds):
                 value = times_to_numbers(value)
             data[name] = _swap(value)
     return data, main
-
-
-def _swap(x):
-    """[along x cross (x ...)] <-> [cross x along (x ...)] (a view)."""
-    x = np.asarray(x)
-    return np.swapaxes(x, 0, 1) if x.ndim >= 2 else x
 
 
 def _fill(data, flags, good, settings, instrument, stacklevel):
