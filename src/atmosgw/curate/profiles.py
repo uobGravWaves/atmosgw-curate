@@ -344,18 +344,13 @@ def _interpolate_each(alt, values, new_alt, method, extrap):
     return out
 
 
-def _piecewise_rows(alt, values, q, method, extrapolate):
-    """
-    Linear, nearest, next or previous interpolation of every profile at once,
-    with exactly the arithmetic and rules of matlab_compat.interp1 (so the
-    results are identical to _interpolate_each). alt [profiles x levels],
-    values [profiles x levels x slices], q 1-D -> [profiles x len(q) x slices].
-    """
-    return _apply_rows(_plan_rows(alt, q), values, method, extrapolate)
-
-
 def _plan_rows(alt, q):
-    """The height-only part of _piecewise_rows (see interpolation_plan)."""
+    """
+    The height-only part of linear, nearest, next or previous interpolation of
+    every profile at once (see interpolation_plan), with exactly the
+    arithmetic and rules of matlab_compat.interp1 (so the results are
+    identical to _interpolate_each). alt [profiles x levels], q 1-D.
+    """
     n_prof, n_lev = alt.shape
     if n_prof == 0 or n_lev < 3 or q.size == 0:  # (fewer than 3 levels: NaN)
         return {"empty": True, "shape": (n_prof, q.size)}

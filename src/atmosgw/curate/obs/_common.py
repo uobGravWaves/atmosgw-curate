@@ -12,8 +12,7 @@ the record of a load the same way:
   ``check_additional_vars``, ``check_lon_range`` (any longitude convention),
   ``find_instrument``, ``warn_if_no_data``;
 - finding files: ``locate`` (a file at its usual path in the group's
-  layout, else anywhere below the dataset folder), ``locate_matching``,
-  ``find_in``;
+  layout, else anywhere below the dataset folder), ``find_in``;
 - the load record: ``record``, ``note_sources``, ``note`` (what a load read,
   did not find, and how each variable was obtained), ``choose_file`` (one
   file from those matching a day, recording when there was more than one);
@@ -344,18 +343,6 @@ def _by_name(inst_info, root=None):
                 by_name.setdefault(os.path.basename(path), []).append(path)
         index[root] = by_name
     return index[root]
-
-
-def locate_matching(inst_info, regex, root=None):
-    """Every file below the dataset folder (or root) whose name matches regex
-    (a compiled re), in search order (one folder listing per load)."""
-    from atmosgw.curate.readers import list_tree
-    root = str(inst_info["path"] if root is None else root)
-    listings = inst_info.setdefault("_listings", {})
-    if root not in listings:
-        listings[root] = list_tree(root)
-    return [p for p in listings[root]
-            if not p.endswith(os.sep) and regex.match(os.path.basename(p))]
 
 
 def choose_file(found, inst_info, label, prefer=None):
