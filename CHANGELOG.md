@@ -4,18 +4,9 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
-- [Claude] Changed: requires `atmosgw-curate` 0.12.0 (was 0.11.0), whose 2-D swaths may
-  have `temperature` per channel and whose `grid_nadir_sounders` grids every level variable.
-- [Claude] Changed: a sampled 2-D swath's value is named `temperature` (a kernel average of
-  kinetic temperature, D7), not `brightness_temperature`; 3-D swath outputs have
-  `temperature_simple`, `on_grid_fraction` and `valid_weight_fraction` again (quirk N2 closed).
-- [Claude] Added: automatic node counts for nadir plans (`fine_grid=None`, the default),
-  checked with the column method on whole footprints; `fine_grid_tolerance` applies as for limb
-  sounders. ERA5 granule 100, 2020-01-20: 5 x 5 x 401 (2-D) and 3 x 3 x 401 (3-D) instead of the
-  characterisation's 9 x 9 x 201, whose 0.5 km vertical spacing misses 0.01 K rms.
-- [Claude] Docs: AIRS sources: WH2018's footprint widths checked; the 3-D resolution table made by
-  L. Hoffmann for ISSI International Team 567, used as a FWHM as Hindley et al. (2019); the 2-D
-  kernels from L. Hoffmann (personal communication).
+- AIRS stage 2 (needs `atmosgw-curate` 0.12.0): sampled 2-D values named `temperature`;
+  3-D outputs keep `temperature_simple` and the weight fractions; automatic node counts for
+  nadir plans (`fine_grid_tolerance` as for limb); AIRS sources completed.
 - [Claude] Changed: requires `atmosgw-curate` 0.11.0 (was 0.10.0). The sampler is
   unchanged, but `load_nadir_sounders` now loads AIRS 3-D at 20-60 km by default
   (`height_range=(0, np.inf)` for all levels), so default-loaded swaths have fewer levels.

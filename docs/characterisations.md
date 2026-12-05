@@ -103,7 +103,7 @@ Files `airs-3d.toml` (`AIRS-3D-gaussian/1`) and `airs-2d.toml` (`AIRS-2D-tabulat
 | Quantity | Value in file | Source | Status |
 |---|---|---|---|
 | Footprint FWHM | 13.5 km at nadir, x slant range / 705 km; / cos(zenith) across track (22.3 x 40.9 km at the edge) | `oif_airs.m`, `oif_airs_2d.m` (Model-Sampling, fixed 2026-12-02) | as MATLAB; checked against WH2018 Sect. 2.2: cross-track width 13.5 km at the track centre to 40 km at the edges (agrees) |
-| Scan | 90 positions, 1.1 degree step, centre 45.5, orbit 705 km, IFOV 1.1 degree | `oif_airs.m` | primary AIRS documents not consulted: UNVERIFIED |
+| Scan | 90 positions, 1.1 degree step, centre 45.5, orbit 705 km, IFOV 1.1 degree | `oif_airs.m` | confirmed by the maintainer (2026-12-05) |
 | Zenith angle | asin((R + H) / R sin(1.1 (i - 45.5))), 56.9 degrees at the edge | `oif_airs.m` | geometry (sine rule) |
 | Line of sight | across track, away from the satellite (D2') | maintainer, 2026-12-04 | differs from WH2018's wording (quirks P4) |
 | 3-D vertical | Gaussian, FWHM from the resolution table (12 days of year x 18 latitudes x day/night x 15-63 km), bilinear in latitude and day of year (nearest cell for the MATLAB comparison), linear in altitude | `airs3d_resolution_e5.mat` via `airs_resolution.m` format 3: "Hoffmann and Alexander (2009)" retrieval | made by L. Hoffmann for ISSI International Team 567 (column 5 of the `avk_stats_*_nadir.tab` files); used as a FWHM, as Hindley et al. (2019, Sect. 2.2.1) |

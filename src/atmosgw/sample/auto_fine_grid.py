@@ -124,7 +124,6 @@ Change log
 2026/12/03 [Claude] reduction below the verified counts (coarsen_margin)
 2026/12/03 [Claude] renamed after Wright and Hindley (2018) (fine_grid, x/y/z, ...)
 2026/12/04 [Claude] nadir plans: the characterisation's counts (no automatic choice yet)
-2026/12/05 [Claude] nadir plans: automatic choice (column method, whole footprints)
 """
 
 import warnings
