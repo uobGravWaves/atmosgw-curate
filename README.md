@@ -16,7 +16,7 @@ Pre-alpha; interfaces may change. A Python port of the MATLAB
 | --- | --- | --- | --- | --- |
 | HIRDLS | `"hirdls"` | `load_limb_sounders` | profiles | `grid_limb_sounders(..., like=)` |
 | SABER | `"saber"` | `load_limb_sounders` | profiles | `grid_limb_sounders(..., like=)` |
-| MLS | `"mls"` | `load_limb_sounders` | profiles | `grid_limb_sounders(..., like=)` |
+| MLS | `"mls"` | `load_limb_sounders(..., additional_vars=["LineOfSightAngle"])` | profiles | `grid_limb_sounders(..., like=)` |
 | AIRS 3-D (retrieved temperature) | `"airs-3d"` | `load_nadir_sounders` | native swath | `grid_nadir_sounders(..., like=)` |
 | AIRS 2-D (channel groups 4mu, 15mu_low, 15mu_high) | `"airs-2d"` | `load_nadir_sounders` | native swath | `grid_nadir_sounders(..., like=)` |
 | GNSS radio occultation (merged files) | `"gnss"` | `load_limb_sounders(..., additional_vars=["Azim"])` | profiles | `grid_limb_sounders(..., like=)` |
@@ -59,7 +59,8 @@ waves = analyse_waves(detrend(model_g), "limb_1d")
 ```
 
 `"saber"` names the instrument's characterisation file. HIRDLS needs
-`load_limb_sounders(..., additional_vars=["ViewDirectionAtNominalAltitude"])`.
+`load_limb_sounders(..., additional_vars=["ViewDirectionAtNominalAltitude"])`,
+MLS `additional_vars=["LineOfSightAngle"]`.
 The model is sampled where the instrument measured, then gridded with exactly
 the observations' settings; `like=` refuses a model sampled anywhere else.
 AIRS works the same way:
