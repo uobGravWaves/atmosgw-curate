@@ -49,8 +49,8 @@ trajectory                                      refused: convert radiosondes
 ==============================================  ================================
 
 ``var`` (str, None): the variable to detrend; None is ``temperature``
-(``brightness_temperature`` for 2-D swaths). Any variable on the same grid
-can be named (e.g. a wind); only temperature has defaults.
+(``brightness_temperature`` for 2-D swaths that have no ``temperature``).
+Any variable on the same grid can be named (e.g. a wind); only temperature has defaults.
 
 Methods and their options (``**params`` for a single method; defaults in
 ``DEFAULTS``):
@@ -337,6 +337,7 @@ Change log
 2026/11/30 [Claude] kink mask off by default (it fires on waves); warns below 15 km
 2026/12/01 [Claude] verbose: progress lines
 2026/12/04 [Claude] requires gridded data (gridding attribute); require_regular removed
+2026/12/05 [Claude] 2-D swaths: default variable temperature if present
 
 """
 
@@ -349,6 +350,7 @@ import scipy.linalg
 
 from atmosgw.curate.analysis.smooth import smooth_array
 from atmosgw.curate.data import states
+from atmosgw.curate.data.formats import swath_main_variable
 
 DEFAULTS = {
     "savgol": {"order": 2, "length_km": 18.0, "min_points": None},
@@ -720,10 +722,10 @@ def _default_method(ds):
 
 
 def _default_variable(ds):
-    """temperature, or brightness_temperature for 2-D swaths."""
+    """temperature, or brightness_temperature for 2-D swaths without temperature."""
     if (ds.attrs.get("format") == "swath"
             and str(ds.attrs.get("product", "")).lower() == "2d"):
-        return "brightness_temperature"
+        return swath_main_variable(ds)
     if str(ds.attrs.get("product", "")).lower() == "hlos_wind":
         raise ValueError("No default variable for the 'hlos_wind' product: name "
                          "one (e.g. var='hlos_wind').")
