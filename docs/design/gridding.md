@@ -1,12 +1,12 @@
 # Design: loaders return native data; gridders grid it
 
 **Status:** design of 2026-12-04, agreed with the maintainer the same day
-(decisions marked *agreed*; section 12 lists those settled at the design
+(decisions marked *agreed*; section 10 lists those settled at the design
 checkpoint), and implemented in 0.9.0 (CHANGELOG). It is kept as the design
 record: "today" and "now" below mean before the split. The current
 behaviour is in `docs/usage.md` and the docstrings; where they differ from
 this page (e.g. G2: `grid_time_height` bins instead of interpolating, point
-7 of section 12), they are right.
+7 of section 10), they are right.
 
 Companion documents: [`data_formats.md`](data_formats.md) (the formats),
 [`nadir_loader.md`](nadir_loader.md) (the nadir loader's reader contract and processing order).
@@ -39,7 +39,7 @@ a separate, public step, which also describes the pipeline more truthfully.
   flight, no extrapolation.
 - *agreed* (G4): `detrend` requires the `gridding` attribute; its
   `require_regular` option is removed.
-- *agreed*: the code must stay clean (sections 4 and 9).
+- *agreed*: the code must stay clean (section 4).
 
 ## 3. The pipeline
 
@@ -229,8 +229,9 @@ observations were).
 
 ## 8. Where results will not be bit-identical
 
-The test harness (9.1) compares old `load_*` against new `load_*` +
-`grid_*` on real data. Expected differences, each measured and reported:
+A test harness compared old `load_*` against new `load_*` + `grid_*` on
+real data (every limb instrument and the nadir products, 1-2 days each).
+Expected differences, each measured and reported:
 
 1. **Box selection** (`lat_range`, `lon_range`) moves to native positions;
    profiles or rows near the box edge may enter or leave. Default calls
@@ -275,30 +276,7 @@ The test harness (9.1) compares old `load_*` against new `load_*` +
 Everything else must be bit-identical, every instrument, every option
 combination the old tests cover.
 
-## 9. Tests
-
-1. **Equivalence harness** (scratch, run once per change set): every limb
-   instrument and AIRS 3-D, AIRS 2-D, IASI, CrIS, 1-2 real days each, default
-   options and the option cases the old tests cover; old (main) against new
-   (branch); per instrument: identical, or the differences of 8.
-2. **Existing tests** rewritten mechanically to `grid_*(load_*(...))`;
-   gridding-option tests move to `tests/test_grid_*.py`; MATLAB comparison
-   tests call `_load_*_arrays` then `grid/*._grid_arrays`.
-3. **New tests**: `like=` (same settings reused; other options refused;
-   different geolocation refused); native output has no `gridding`;
-   `detrend` refuses native data with a message naming the gridder;
-   `grid_time_height` (time bins, paired and repeated rows in one bin,
-   default step, lattice from data, empty bins NaN); `grid_trajectories`
-   (sondes, aircraft, shared axis values averaged).
-4. One independent review of the whole change, including a structure
-   check against section 4.
-
-## 10. Documentation changes
-
-Done with the split (0.9.0): every document and docstring that described
-gridding by the loaders was updated; the plan is in the Git history.
-
-## 11. atmosgw-sample (after the split)
+## 9. atmosgw-sample (after the split)
 
 `sample_model` takes native observations and returns the sampled model in
 the same native format (same dimensions, positions and attributes, plus
@@ -307,7 +285,7 @@ therefore moves from the 0.5 km grid to the native levels; the size of that
 change is reported on HIRDLS, SABER and MLS. The MATLAB-matching mode is
 unchanged.
 
-## 12. Points settled at the checkpoint (2026-12-04)
+## 10. Points settled at the checkpoint (2026-12-04)
 
 1. `height_range` in both loader and gridder; the gridder warns when its
    grid reaches heights the loader dropped.
