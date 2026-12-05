@@ -12,7 +12,7 @@ and preliminary) give the noise floor of the adjacent-profile amplitudes from
 pairs of unrelated profiles.
 
 ``detrend``, ``analyse_waves``, ``make_noise_floor`` and ``apply_noise_floor``
-can also be imported from ``atmosgw.curate`` (the same functions).
+are also importable from ``atmosgw`` (the same functions).
 """
 
 from atmosgw.curate.analysis.detrend import (

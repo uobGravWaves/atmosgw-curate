@@ -45,11 +45,10 @@ from atmosgw.curate.data import validate, availability, states
 
 The pipeline functions (loaders, gridders, `to_profiles`, `to_netcdf`,
 `load_netcdf`, `detrend`, `analyse_waves`, `wave_parameters`) import from
-`atmosgw.curate` directly; each also lives in its subpackage
-(`atmosgw.curate.obs`, `.grid`, `.data`, `.analysis`, `.parameters`), which
-is where `help()` and error messages name it. Both are the same function.
-Other names (`validate`, `states`, warnings classes) import from their
-subpackage.
+`atmosgw`; each lives in a subpackage (`atmosgw.curate.obs`, `.grid`,
+`.data`, `.analysis`, `.parameters`), which is where `help()` and error
+messages name it. Other names (`validate`, `states`, warnings classes)
+import from their subpackage.
 
 # Part 1: Load
 

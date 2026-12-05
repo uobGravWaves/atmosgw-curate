@@ -19,7 +19,7 @@ in regular time bins, on regular heights.
 ``grid_trajectories`` (preliminary): each flight of a ``load_trajectories``
 Dataset on a regular axis (altitude, distance along the flight, or time).
 
-All four can also be imported from ``atmosgw.curate`` (the same functions).
+All four are also importable from ``atmosgw`` (the same functions).
 """
 
 from atmosgw.curate.grid.limb import grid_limb_sounders

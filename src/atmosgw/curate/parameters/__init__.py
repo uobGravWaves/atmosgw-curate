@@ -5,8 +5,7 @@ into wavelengths, directions, potential energy and momentum flux. The
 background state it uses (buoyancy frequency, gravity, density) is in
 ``atmosgw.curate.parameters.background``.
 See ``help(atmosgw.curate.parameters.engine)``.
-``wave_parameters`` can also be imported from ``atmosgw.curate`` (the same
-function).
+``wave_parameters`` is also importable from ``atmosgw`` (the same function).
 """
 
 from atmosgw.curate.parameters.background import (

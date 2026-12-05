@@ -9,8 +9,8 @@ swath, a time_height series or radiosonde trajectories as profiles;
 See ``formats.py``, ``states.py``, ``convert.py``, ``netcdf.py`` and
 ``docs/design/data_formats.md``.
 
-``to_profiles``, ``to_netcdf`` and ``load_netcdf`` can also be imported from
-``atmosgw.curate`` (the same functions).
+``to_profiles``, ``to_netcdf`` and ``load_netcdf`` are also importable from
+``atmosgw`` (the same functions).
 """
 
 from atmosgw.curate.data.convert import to_profiles
