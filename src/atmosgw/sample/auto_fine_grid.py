@@ -116,7 +116,7 @@ New and preliminary. AI-written (Claude); not yet reviewed line by line.
 
 Usage
 -----
->>> from atmosgw.sample import choose_fine_grid  # doctest: +SKIP
+>>> from atmosgw import choose_fine_grid  # doctest: +SKIP
 >>> nodes, report = choose_fine_grid(plan, field)  # doctest: +SKIP
 """
 

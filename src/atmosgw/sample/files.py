@@ -43,7 +43,7 @@ New and preliminary. AI-written (Claude); not yet reviewed line by line.
 
 Usage
 -----
->>> from atmosgw.sample import save_plan, load_plan  # doctest: +SKIP
+>>> from atmosgw import save_plan, load_plan  # doctest: +SKIP
 >>> save_plan(plan, "plan.nc"); plan = load_plan("plan.nc")  # doctest: +SKIP
 >>> table.save("table.nc"); table = load_weights("table.nc")  # doctest: +SKIP
 """

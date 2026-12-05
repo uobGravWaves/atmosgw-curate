@@ -18,8 +18,8 @@ as the observations were gridded (``obs_g = grid_limb_sounders(obs)``), for
   levels) or native swath (``load_nadir_sounders``, below): its geolocation,
   times and pressures say where and when to sample; levels padded with NaN
   and points the loader removed (NaN positions) are not sampled. Gridded
-  observations are sampled at their grid points, as until 0.2.0 (the output
-  then keeps their ``gridding`` attribute). Not altered.
+  observations are sampled at their grid points (the output then keeps their
+  ``gridding`` attribute). Not altered.
   Or a sampling plan (``make_plan``, or ``files.load_plan``), which carries the
   observation variables the output keeps: the output is then the same as from
   the observations. ``characterisation`` may be None for a plan (the plan's
@@ -34,17 +34,15 @@ as the observations were gridded (``obs_g = grid_limb_sounders(obs)``), for
 - ``method``: "direct", "factored" (gridded model, limb geometry), "column"
   (nadir plans), "table" (builds a weight table and applies it once) or "auto"
   (the default: column for nadir plans, else factored where it is valid, else
-  direct). The result is the same to rounding; ``options``
-  records ``method`` (asked for) and ``method_used``. ``fine_grid`` (None or "auto",
-  the default: chosen within ``fine_grid_tolerance`` by
-  ``auto_fine_grid.choose_fine_grid``,
+  direct). The result is the same to rounding; ``options`` records ``method``
+  (asked for) and ``method_used``. ``fine_grid`` (None or "auto", the default:
+  chosen within ``fine_grid_tolerance`` by ``auto_fine_grid.choose_fine_grid``,
   starting from the characterisation's ``[sampling]`` counts; or three counts,
   used as given) and ``extent_sigma`` (None: the characterisation's, else 4);
-  ``options`` records the counts used and, as ``fine_grid_choice``, how they were
-  chosen (start, tolerance, estimated error, subsample, rounds, converged; or
-  "given"), ``time`` ("nearest",
-  or "linear" in time), ``memory_budget``
-  (bytes, default 1 GiB) and ``batch_points``: see ``engine`` and ``budget``.
+  ``options`` records the counts used and, as ``fine_grid_choice``, how they
+  were chosen (start, tolerance, estimated error, subsample, rounds, converged;
+  or "given"), ``time`` ("nearest" or "linear"), ``memory_budget`` (bytes,
+  default 1 GiB) and ``batch_points``: see ``engine`` and ``budget``.
   With ``time="linear"`` the output also has ``model_time_before``,
   ``model_time_after`` and ``model_time_fraction``, and ``model_time`` and
   ``model_time_offset_seconds`` are NaT and NaN.
@@ -83,14 +81,13 @@ observation, s) and ``horizontal_viewing_angle`` (degree, as used);
 datetime64[us] ``model_time`` (NaT where the field has no times).
 
 Native swaths (``load_nadir_sounders``; AIRS 3-D and 2-D, column and direct
-methods):
-the output is a native swath on the observations' dimensions, keeping
+methods): the output is a native swath on the observations' dimensions, keeping
 ``latitude``, ``longitude``, ``time``, ``altitude`` (3-D), ``granule``,
 ``granule_day``, ``segment``, the channel names and the other ``SWATH_KEEP``
 variables, so ``grid_nadir_sounders(sampled, like=obs_g)`` accepts it. The
 sampled value is ``temperature``, on levels (3-D) or channels (2-D: a kernel
 average of kinetic temperature, not a radiative-transfer brightness
-temperature; needs atmosgw-curate 0.12 to grid); ``model_time``,
+temperature); ``model_time``,
 ``model_time_offset_seconds``, ``horizontal_viewing_angle`` and
 ``vertical_viewing_angle`` are per footprint (``along_track``,
 ``cross_track``). ``temperature_simple``, ``on_grid_fraction`` and
@@ -103,9 +100,8 @@ the ``availability`` attribute: winds ``not_requested``, uncertainties
 value are NaN with state ``not_computed`` (no observation flags are carried
 over: the sampled value does not depend on whether the observation was good).
 
-Gridding: ``latitude``, ``longitude``, ``time`` and ``altitude`` are the
-observations' own, so ``grid_limb_sounders(..., like=obs_g)`` accepts the
-output (it refuses data at other positions). The kept ``pressure_flag`` (and
+Gridding: ``like=obs_g`` refuses data at other positions than the
+observations'. The kept ``pressure_flag`` (and
 any other kept ``*_flag``) carries only the observations' "no value" states
 (``states.state(name).no_value``: removed as bad, missing, no_observation ...),
 which the gridder spreads to every variable, so the grid points that are NaN in
@@ -148,7 +144,7 @@ New and preliminary. AI-written (Claude); not yet reviewed line by line.
 
 Usage
 -----
->>> from atmosgw.sample import sample_model  # doctest: +SKIP
+>>> from atmosgw import grid_limb_sounders, sample_model  # doctest: +SKIP
 >>> name = "HIRDLS-TEMPERATURE-gaussian/2"  # doctest: +SKIP
 >>> sampled = sample_model(obs, model_ds, name)  # doctest: +SKIP
 >>> obs_g = grid_limb_sounders(obs)  # doctest: +SKIP
@@ -196,8 +192,7 @@ METHODS = ("direct", "factored", "column", "table", "auto")
 MODES = ("default", "matlab")
 # variables of obs that stay true of the sampled data (the lists are in plan.py)
 _KEEP = {"profile": OBSERVATION_KEEP, "swath": SWATH_KEEP}
-# the sampled variable of a 2-D swath: a kernel average of kinetic temperature
-# (D7), which atmosgw-curate 0.12 accepts as a 2-D swath's main variable
+# the sampled variable of a 2-D swath: a kernel average of kinetic temperature (D7)
 SWATH_2D_NAME = "temperature"
 
 try:
@@ -211,15 +206,7 @@ def sample_model(obs, model, characterisation, *, method="auto",
                  instrument=None, mode="default", fine_spacing=None, blob_scale=3.0,
                  min_signal=0.97, memory_budget=DEFAULT_MEMORY_BUDGET,
                  batch_points=None, fine_grid_tolerance=DEFAULT_TOLERANCE):
-    """Sample a model as the instrument would (see the module docstring).
-
-    ``mode="matlab"``: the default ``fine_spacing`` for an instrument named HIRDLS or
-    SABER is (10, 2, 1/80), MATLAB's entry for tracks of that name; the merged-limb
-    generator and the two large references use ``limb_regions``, (10, 0.5, 1/80):
-    give ``fine_spacing="limb_regions"`` to match them. ``options`` then records only
-    the settings that mode uses (``mode``, ``method_used``, ``fine_spacing``,
-    ``blob_scale``, ``min_signal``), not ``method``, ``fine_grid``, ``extent_sigma`` or
-    ``time``."""
+    """Sample a model as the instrument would (see the module docstring)."""
     if method not in METHODS:
         raise ValueError(f"method is {method!r}; available: {', '.join(METHODS)}.")
     if mode not in MODES:
