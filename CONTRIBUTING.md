@@ -18,7 +18,7 @@ Rules marked "as atmosgw-curate" follow its [CONTRIBUTING.md](https://github.com
 - [ ] Change a value only with its source; record in `CHANGELOG.md`.
 
 ## Porting from MATLAB
-- [ ] As atmosgw-curate: match MATLAB references (Model-Sampling commit 9e2c32b) before changing behaviour.
+- [ ] As atmosgw-curate: match MATLAB references (Model-Sampling commit 9e2c32b; AIRS 42bf4c2) before changing behaviour.
 - [ ] List each science fix, with before/after tests, in `docs/quirks.md`.
 - [ ] Say in the docstring which MATLAB file a port comes from.
 
@@ -27,7 +27,7 @@ Rules marked "as atmosgw-curate" follow its [CONTRIBUTING.md](https://github.com
 - [ ] Keep docs short. Docstrings: summary, inputs and outputs, science. No change logs in docstrings (Git and `CHANGELOG.md`, one line per entry).
 
 ## Tests
-- [ ] `uv sync --extra dev`; `uv run ruff check .`; `uv run pytest` (CI: Python 3.12 on Linux and Windows, wheel build).
+- [ ] `uv sync --extra dev`; `uv run ruff check .`; `uv run pytest`; doctests `uv run pytest --doctest-modules src` (CI: Python 3.12 on Linux, on pull requests or by hand; also builds the wheel).
 - [ ] MATLAB-reference tests skip if references are absent; a skip is not a pass.
 - [ ] Prefer known-answer tests.
 - [ ] State tolerance in every numerical comparison; no exact float equality unless bit-for-bit.

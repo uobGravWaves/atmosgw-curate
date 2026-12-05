@@ -18,19 +18,14 @@ Recorded 2026-12-04. None is scheduled. Effect sizes are estimates unless a meas
 
 ## Speed (AIRS)
 
-Measured on ERA5, 2020-01-20, granule 100, one core (`docs/validation.md`, "AIRS speed"): 2-D 1.8 min and 3-D 2.7-2.9 min per granule with the column method, against 9.1 and 21.4 min with the stage-1 direct method on the same machine and load.
+Measured on ERA5, 2020-01-20, granule 100, 4 threads (`docs/validation.md`, "AIRS speed"): 2-D 1.8 min and 3-D 2.7-2.9 min per granule with the column method, against 9.1 and 21.4 min with the stage-1 direct method on the same machine and load.
+
+Done since: automatic node counts for nadir plans (stage 2; 2-D 63 s and 3-D 27 s per granule at the chosen counts, plus 104 and 67 s to choose them; `docs/validation.md`); 3-D AIRS loaded at 20-60 km by default (`atmosgw-curate` 0.11).
 
 - **Stencil columns without sorting.** About 40 % of the column method's time is the sort inside `np.unique` on hybrid levels. A lookup over the bounded column range gives the same result; probably 1.5-2x more (not measured).
-- **Automatic node counts** for nadir plans, to the 0.01 K target: estimated 2-4x.
 - **Weight tables per granule** ("build once, apply to any field"): pays off when several models are sampled on one geometry.
-- **Height range.** 3-D columns span 0-100 km because the 15 km level's width is 321 km. Loading 3-D AIRS and IASI at 20-60 km (the trusted range) makes columns 21 % smaller and drops those levels.
 - **Compiled interpolation (numba).** Estimated 10-30x, but adds a dependency that lags new NumPy and Python releases; not for a first version.
 - **Parallel granules.** Run several processes outside the package, each with its own memory cap.
-
-## Needed in atmosgw-curate
-
-- 2-D sampled output named `temperature`: `grid_nadir_sounders` and the swath format should take the main variable from the data rather than the `product` attribute.
-- `grid_nadir_sounders` should interpolate every (along, cross, level) variable vertically, so that 3-D output keeps `temperature_simple` and the weight fractions (quirk N2).
 
 ## Decided against
 

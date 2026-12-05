@@ -4,6 +4,10 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+- [Claude] Docs: known limitations collected in `docs/limitations.md` (linked from the
+  README); GNSS added to the README's instrument table; bundled data files and their
+  origins listed in `docs/characterisations.md`; stale upgrade options, open questions
+  and CI description corrected.
 - [Claude] AIRS stage 2 (needs `atmosgw-curate` 0.12.0): sampled 2-D values named `temperature`;
   3-D outputs keep `temperature_simple` and the weight fractions; automatic node counts for
   nadir plans (`fine_grid_tolerance` as for limb); AIRS sources completed.
