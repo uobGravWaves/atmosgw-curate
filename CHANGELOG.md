@@ -4,6 +4,7 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+- [Claude] Added: GNSS radio occultation characterisation `gnss.toml` (250 km along, 1.2 km across and vertical, as Model-Sampling; checked against Kursinski et al. 1997; line of sight from the file's `Azim`).
 - [Claude] Fixed (behaviour change): MLS cross-track width is now 6 km below
   12 km, rising to 12 km at 16 km and held above, as the MLS v5.0x Data
   Quality Document states (Sect. 3.22: 6 km field of view in the troposphere,

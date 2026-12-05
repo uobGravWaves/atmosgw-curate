@@ -93,6 +93,19 @@ NOT OBTAINED: Remsberg et al. (2008) (scanned PDF); saber.gats-inc.com documenta
 
 NOT OBTAINED: Schwartz et al. (2008) full text; definition of `LineOfSightAngle`.
 
+## GNSS radio occultation (merged files), temperature
+
+File `gnss.toml` (`GNSS-TEMPERATURE-gaussian/1`). Load with `load_limb_sounders(..., "GNSS", additional_vars=["Azim"])`.
+
+| Quantity | Value in file | Source says | Source | Status |
+|---|---|---|---|---|
+| Along line of sight | 250 km | "the horizontal resolution corresponding to a vertical resolution of 1.4 km is about 270 km" (Eq. 13, ΔL = 2(2RΔZ)^1/2); 50% bending interval "160 to 320 km" | Kursinski et al. (1997), JGR 102(D19), 23429, Sects. 2.5.2-2.5.3, doi:10.1029/97JD01569 | close (MATLAB value kept); a 50% interval, not a FWHM |
+| Across line of sight | 1.2 km | "The diffraction limited horizontal resolution ... in the cross-beam direction is approximately 1.4 km at all levels" | same, Sect. 2.5.3 | close (MATLAB value kept) |
+| Vertical | 1.2 km | first Fresnel zone 1.4 km at L1 (Eq. 14), falling "from 1.4 km in the stratosphere to less than 0.5 km near the surface" | same, Sect. 2.5.3, Fig. 4b | close in the stratosphere; height variation not represented |
+| Line of sight | file variable `Azim` | per-level `Azim`: "Azimuth angle of the occultation plane at perigee point clockwise with respect to North direction" | UCAR atmPrf format note (2012-02-10) | UCAR only; ROM SAF UNVERIFIED |
+
+All widths are `Params.GNSS` in `CreateTracks/oif_mergedlimb.m` (Model-Sampling commit 88d355d, lines 68-72). JPL profiles in the merged files have no `Azim` (nor per-level positions), so they are not sampled (about 6 % of points on 2007-01-01).
+
 ## Open questions for the maintainer
 
 1. HIRDLS along width: settled 2026-12-03 as 200 km from Wright and Hindley (2018) (id /2; MATLAB used 150 km). The paper gives no primary source; OSCAR says about 300 km.

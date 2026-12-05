@@ -99,7 +99,7 @@ def test_track_offset_needs_offset(tmp_path):
         read_characterisation(path)
 
 
-@pytest.mark.parametrize("name", ["hirdls", "saber", "mls"])
+@pytest.mark.parametrize("name", ["hirdls", "saber", "mls", "gnss"])
 def test_shipped_instrument_files_parse_and_give_finite_widths(name):
     path = Path(__file__).parents[1] / "characterisations" / f"{name}.toml"
     char = read_characterisation(path)
