@@ -17,7 +17,7 @@ Units and conventions: characterisation widths are FWHM in km; the sampler's Gau
 
 Main calls:
 
-- `sample_model(obs, model, characterisation)`: the whole job. `obs` comes from `load_limb_sounders`, native levels (AIRS: `load_nadir_sounders`, below) (HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`, GNSS `additional_vars=["Azim"]`); levels padded with NaN and points the loader removed are not sampled. `model` is a `GriddedField`; `characterisation` is an id, name or path.
+- `sample_model(obs, model, characterisation)`: the whole job. `obs` comes from `load_limb_sounders`, native levels (AIRS: `load_nadir_sounders`, below) (HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`, MLS `additional_vars=["LineOfSightAngle"]`, GNSS `additional_vars=["Azim"]`); levels padded with NaN and points the loader removed are not sampled. `model` is a `GriddedField`; `characterisation` is an id, name or path.
 - `method` is `"direct"`, `"factored"`, `"column"` (AIRS), `"table"` or `"auto"` (the default); all agree to rounding.
 - `make_plan`, `sample_direct`, `sample_factored`, `sample_column`: the steps behind it.
 - `build_weights(plan, field)`, `apply_weights(table, field)`: build weights once per grid, apply to many fields.
@@ -57,7 +57,7 @@ The names follow Wright and Hindley (2018, ACP 18, 13703; "WH2018"), Appendix A 
 | WH2018 (Fig. A1) | Here |
 |---|---|
 | OIF, A.i: load original data | `atmosgw.curate.obs.load_limb_sounders`, native levels (not part of this package); the sampled model is gridded afterwards with `atmosgw.curate.grid.grid_limb_sounders(..., like=obs_g)` |
-| OIF, A.ii: θ, φ, p, α, β of each point | `make_plan`: `longitude`, `latitude`, `pressure`, `horizontal_viewing_angle` (α, clockwise from north), `vertical_viewing_angle` (β, anticlockwise from nadir: 90 for limb sounders) |
+| OIF, A.ii: θ, φ, p, α, β of each point | `make_plan`: `longitude`, `latitude`, `pressure`, `horizontal_viewing_angle` (α, clockwise from north), `vertical_viewing_angle` (β, from the local downward vertical: 90 for limb sounders) |
 | OIF, A.iii: weighting parameters in x, y, p | `make_plan`: `sigma_x`, `sigma_y`, `sigma_z` (km) from the characterisation file's `along`, `across`, `vertical` FWHM |
 | MIF, B.i-B.ii: load model output, interpolant | `open_model`, `open_era5`, ..., `from_dataset`: a `GriddedField`, read in blocks and interpolated where needed |
 | Core, C.i-C.ii: fine grid in x, y, p around the measurement | the blob template: `fine_grid` points (counts in x, y, z) within `extent_sigma` (4) standard deviations |
@@ -207,7 +207,7 @@ sampled = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/2", memory_budge
 
 ## Reading model files
 
-`open_model(name, time_range, *, path=None, **options)` (or `open_era5`, `open_jawara`, `open_jra3q`, `open_merra2`) opens daily files lazily as a `GriddedField`. `time_range` is `(first, last)` (datetime64) or the observations or a plan. A missing day raises `FileNotFoundError`. The folder is `path`, else `atmosgw.curate.paths.dataset_dir(name)`, else the settings' `data_dir` plus `ERA5`, `JAWARA/regular`, `JRA-3Q/regular` or `MERRA2`.
+`open_model(name, time_range, *, path=None, **options)` (or `open_era5`, `open_jawara`, `open_jra3q`, `open_merra2`) opens daily files lazily as a `GriddedField`. `time_range` is `(first, last)` (datetime64) or the observations or a plan. A missing day raises `FileNotFoundError`. The folder is `path`, else `atmosgw.curate.paths.dataset_dir(name)`, else the data root (`ATMOSGW_DATA` or the settings' `data_dir`) plus `ERA5`, `JAWARA/regular`, `JRA-3Q/regular` or `MERRA2`.
 
 ```python
 from atmosgw.sample import open_era5, open_jawara, open_jra3q, open_merra2, sample_model
@@ -263,7 +263,7 @@ field = GriddedField(lon, lat, None, temperature, times,
 `time="linear"` (default `"nearest"`) blends the two model steps bracketing each observation by time fraction.
 
 - A measurement outside the model's span, or missing at either step, gets NaN. A field without times raises `ValueError`.
-- The output has `model_time_before`, `model_time_after` and `model_time_fraction` instead of `model_time` and `model_time_offset_seconds`.
+- The output also has `model_time_before`, `model_time_after` and `model_time_fraction`; `model_time` and `model_time_offset_seconds` are then NaT and NaN.
 - Blending smears the phase fronts of fast waves (`docs/theory/relations.md`, S-R10): keep "nearest" unless model steps are close in time.
 
 ## Saving plans and weight tables
@@ -287,7 +287,7 @@ table = load_weights("hirdls_20070101_era5_weights.nc")
 wind = apply_weights(table, open_era5(plan, variable="u"))
 ```
 
-- `sample_model(plan, ...)` returns the same variables as with `obs`, except the observed temperature, its flag and coordinates of other dimensions.
+- `sample_model(plan, ...)` returns the same variables as with `obs`, except coordinates of other dimensions.
 - A given `characterisation` must match the plan's id (and SHA-256 when known). `mode="matlab"` with a `track_offset` line of sight needs a plan made with `lon_mean="arithmetic"`.
 - A table file includes its plan. `apply_weights` checks the grid and, for pressure-dependent rows, the surface pressure.
 

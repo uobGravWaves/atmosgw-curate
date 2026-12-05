@@ -59,7 +59,8 @@ waves = analyse_waves(detrend(model_g), "limb_1d")
 ```
 
 `"saber"` names the instrument's characterisation file. HIRDLS needs
-`load_limb_sounders(..., additional_vars=["ViewDirectionAtNominalAltitude"])`.
+`load_limb_sounders(..., additional_vars=["ViewDirectionAtNominalAltitude"])`,
+MLS `additional_vars=["LineOfSightAngle"]`.
 The model is sampled where the instrument measured, then gridded with exactly
 the observations' settings; `like=` refuses a model sampled anywhere else.
 AIRS works the same way:
