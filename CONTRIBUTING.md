@@ -18,9 +18,8 @@ Rules marked "as atmosgw-curate" follow its [CONTRIBUTING.md](https://github.com
 - [ ] Change a value only with its source; record in `CHANGELOG.md`.
 
 ## Porting from MATLAB
-- [ ] As atmosgw-curate: match MATLAB references (Model-Sampling commit 9e2c32b) before changing behaviour; keep MATLAB operation order; MATLAB-to-Python name map in docstring.
+- [ ] As atmosgw-curate: match MATLAB references (Model-Sampling commit 9e2c32b) before changing behaviour.
 - [ ] List each science fix, with before/after tests, in `docs/quirks.md`.
-- [ ] Direct, factored and weight-table methods agree with MATLAB and each other, tolerance stated.
 - [ ] Say in the docstring which MATLAB file a port comes from.
 
 ## Science and docs
