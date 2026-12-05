@@ -425,7 +425,7 @@ float64 and, as ndst, partly single precision), ``wave_flag`` uint16:
 - Attributes: ``format`` "wave_record_swath" (PRELIMINARY name), ``analysis``
   (JSON: option set, every option, spacing, height scaling, per-segment rows and
   numbers of scales, ndst and package versions); the swath's ``gridding``
-  (and ``grid``, from versions before the gridders) and ``spatial_dims``.
+  and ``spatial_dims``.
 
 Sign convention (PRELIMINARY). 3-D and 2-D voices are built from the half of the
 spectrum with a positive last-axis wavenumber, so their phase advances along
@@ -1922,7 +1922,7 @@ def _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out, segments
         "atmosgw_curate_version": __version__,
     }
     for key in ("instrument", "product", "characterisation", "data", "time_range",
-                "source", "grid", "gridding", "spatial_dims"):
+                "source", "gridding", "spatial_dims"):
         if key in ds.attrs:
             result.attrs[key] = ds.attrs[key]
     result.attrs.update({

@@ -77,12 +77,6 @@ Options (type, default; MATLAB name):
   ``load_limb_sounders`` (including the warning when no granule's mean time
   lies in the requested times although nothing was missing).
 
-The gridding options of versions before 0.9 (``original_grid``,
-``original_z``, ``n_cross``, ``n_along``, ``dx_cross``, ``dx_along``,
-``height_scale``, ``interp_type``, ``extrapolate``, ``fill_gaps``,
-``fill_max_scans``) are options of ``grid_nadir_sounders``;
-``keep_native_geolocation`` is gone (the output is the native geolocation).
-
 **Output**: a Dataset in the swath format, version 2 (see
 ``data.formats``): dimensions ``(along_track, cross_track, level)``, the
 native rows and pixels (AIRS: 135 rows of 90 pixels per granule; IASI: 2
