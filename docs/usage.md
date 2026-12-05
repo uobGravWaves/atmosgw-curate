@@ -15,7 +15,7 @@ The model is sampled at the native levels, where the instrument measured, then g
 
 Main calls:
 
-- `sample_model(obs, model, characterisation)`: the whole job. `obs` comes from `load_limb_sounders`, native levels (HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`); levels padded with NaN and points the loader removed are not sampled. `model` is a `GriddedField`; `characterisation` is an id, name or path.
+- `sample_model(obs, model, characterisation)`: the whole job. `obs` comes from `load_limb_sounders`, native levels (HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`, GNSS `additional_vars=["Azim"]`); levels padded with NaN and points the loader removed are not sampled. `model` is a `GriddedField`; `characterisation` is an id, name or path.
 - `method` is `"direct"`, `"factored"`, `"column"` (AIRS), `"table"` or `"auto"` (the default); all agree to rounding.
 - `make_plan`, `sample_direct`, `sample_factored`, `sample_column`: the steps behind it.
 - `build_weights(plan, field)`, `apply_weights(table, field)`: build weights once per grid, apply to many fields.

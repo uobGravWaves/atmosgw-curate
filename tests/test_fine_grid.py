@@ -70,6 +70,7 @@ def test_counts_are_refined_until_the_true_error_is_within_the_tolerance():
     assert np.nanmax(np.abs(d)) < TOLERANCE[1]
 
 
+@pytest.mark.slow  # CI runs it on one cell only
 def test_generous_start_counts_are_reduced_within_the_margin():
     """A long, smooth wave on an analytic field from large start counts: the
     counts come down, every count kept was tested, and the TRUE error of the
@@ -154,6 +155,7 @@ def test_the_reduction_search_keeps_a_tested_boundary_and_respects_the_floor():
     assert fine_grid == verified
 
 
+@pytest.mark.slow  # CI runs it on one cell only
 def test_a_reduction_that_fails_on_fresh_profiles_is_undone(monkeypatch):
     """Force an aggressive reduction (3, 3, 3) on a wave it cannot resolve: the
     confirmation on a second, disjoint subsample rejects it and the verified
@@ -173,6 +175,7 @@ def test_a_reduction_that_fails_on_fresh_profiles_is_undone(monkeypatch):
     assert fine_grid == tuple(report["verified_fine_grid"])
 
 
+@pytest.mark.slow  # CI runs it on one cell only
 def test_a_sound_reduction_is_confirmed_on_fresh_profiles():
     obs = make_obs(n_profiles=80, spacing_km=50.0, heights=np.arange(25.0, 45.1, 2.5))
     _, char, _, azimuth = wave_case(start=(65, 17, 61))

@@ -34,6 +34,19 @@ the package stays at 0.x until the first stage is complete and checked.
   New characterisation key `vertical_kernel` ("across_line_of_sight", the
   default, added to the limb files; limb results unchanged, bit for bit).
   `GriddedField.evaluate_layers` for nodes sharing a pressure per level.
+- [Claude] Added: GNSS radio occultation characterisation `gnss.toml` (250 km along, 1.2 km across and vertical, as Model-Sampling; checked against Kursinski et al. 1997; line of sight from the file's `Azim`).
+- [Claude] Fixed (behaviour change): MLS cross-track width is now 6 km below
+  12 km, rising to 12 km at 16 km and held above, as the MLS v5.0x Data
+  Quality Document states (Sect. 3.22: 6 km field of view in the troposphere,
+  12 km in the stratosphere and above). It was 6 km up to 55 km (a misreading
+  carried over from Model-Sampling). Characterisation id now
+  `MLS-TEMPERATURE-gaussian/2`. The MATLAB-matching mode, which takes its
+  widths from the track files, is unchanged. The vertical widths were checked
+  against the document's Table 3.22.1 and agree; its pressures are now placed
+  at US Standard Atmosphere 1976 altitudes (they came from an older `p2h`:
+  0.1 to 1.2 km off below 65 km, up to 5.4 km at the top).
+- [Claude] Docs: all 138 rows of the L137 coefficients checked against
+  ECMWF's table (b identical, a within 5e-6 Pa, the file's rounding).
 - [Claude] Changed: requires `atmosgw-curate` 0.10.0 (was 0.9.0), which adds
   the Parameter Engine (`wave_parameters`) and imports from `atmosgw.curate`
   directly. Additive only: the sampler is unchanged.

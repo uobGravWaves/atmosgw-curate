@@ -1,6 +1,6 @@
 # MLS (Aura) temperature: Gaussian weighting-volume widths and line of sight.
 # See docs/characterisations.md. Bump the integer in `id` whenever a value changes.
-id = "MLS-TEMPERATURE-gaussian/1"
+id = "MLS-TEMPERATURE-gaussian/2"
 instrument = "MLS"
 product = "temperature"
 kernel = "gaussian"
@@ -8,10 +8,10 @@ vertical_kernel = "across_line_of_sight"  # limb: the vertical sensitivity lies 
 
 [widths_fwhm_km]  # full width at half maximum, km
 along = 165.0     # along the horizontal line of sight, constant with height
-# across: 6 km up to 55 km altitude, rising linearly to 12 km at 65 km, held above
-across = { altitude_km = [0.0, 55.0, 65.0], fwhm_km = [6.0, 6.0, 12.0] }
+# across: 6 km up to 12 km altitude (troposphere), rising linearly to 12 km at 16 km, held above
+across = { altitude_km = [0.0, 12.0, 16.0], fwhm_km = [6.0, 6.0, 12.0] }
 # vertical: ascending altitude, linear between rows, end values held outside
-vertical = { altitude_km = [0.0, 9.95, 11.33, 16.18, 19.83, 23.58, 28.57, 31.08, 38.42, 47.82, 56.31, 64.45, 80.73, 97.02, 102.51, 107.73], fwhm_km = [3.8, 3.8, 3.5, 4.6, 3.7, 3.6, 3.9, 4.1, 5.5, 6.8, 8.1, 6.4, 11.0, 12.0, 13.0, 12.0] }
+vertical = { altitude_km = [0.0, 10.10, 11.35, 16.22, 19.90, 23.60, 28.63, 31.21, 39.29, 48.18, 57.28, 65.62, 80.30, 93.44, 97.88, 102.32], fwhm_km = [3.8, 3.8, 3.5, 4.6, 3.7, 3.6, 3.9, 4.1, 5.5, 6.8, 8.1, 6.4, 11.0, 12.0, 13.0, 12.0] }
 
 [line_of_sight]
 rule = "file_variable"
@@ -24,7 +24,7 @@ extent_sigma = 4.0
 source = "Stage 4 sensitivity study (docs/validation.md): ERA5 on 4 days of 2007 against a refined reference, and gridded analytic waves (0.1 % of the amplitude, grids 1.5 to 0.1 degree)"
 
 [sources]
-along = "From Params.MLS.WeightDetails.X = [0,165] in CreateTracks/oif_mergedlimb.m, github.com/corwin365/Model-Sampling commit 9e2c32b; checked against the Aura MLS Version 5 NRT User Guide (JPL D-48439), Sect. 3.1: partly agrees, horizontal resolution 165 km degrading to 195 km at the highest and lowest recommended levels; the v5 standard-product table (Sect. 3.22) NOT OBTAINED"
-across = "From Params.MLS.WeightDetails.Y = [0,6;55,6;65,12;9e99,12] in CreateTracks/oif_mergedlimb.m, commit 9e2c32b of github.com/corwin365/Model-Sampling, converted to the altitude_km/fwhm_km form by dropping the 9e99 sentinel row (the last value, 12 km, is held above 65 km); UNVERIFIED: the MLS data quality document table (v5 Sect. 3.22) could not be obtained and no source consulted states a cross-track width"
-vertical = "From Params.MLS.WeightDetails.Z in CreateTracks/oif_mergedlimb.m, commit 9e2c32b of github.com/corwin365/Model-Sampling, attributed there to table 3.22.1 of the MLS v5-0 data quality document; the MATLAB table is in descending height, so rows were reversed to ascending altitude and the dummy first row (99e99, 12) dropped (12 km is held above 107.73 km); the 0 km row (3.8) is kept; UNVERIFIED: the v5 document could not be obtained, and the table appears to be in km altitude against a pressure-based source table"
+along = "From Params.MLS.WeightDetails.X = [0,165] in CreateTracks/oif_mergedlimb.m, github.com/corwin365/Model-Sampling commit 9e2c32b; checked against the Aura MLS Version 5 NRT User Guide (JPL D-48439), Sect. 3.1: partly agrees, horizontal resolution 165 km degrading to 195 km at the highest and lowest recommended levels; the v5.0x Data Quality Document, Table 3.22.1 (p. 167), gives 165-167 km from 261 to 1 hPa, 170 km at 0.316-0.1 hPa and 250-370 km at 0.01-0.00022 hPa (checked 2026-12-05): agrees below about 65 km; the growth above is not represented"
+across = "MLS v5.0x Data Quality Document (JPL D-105336 Rev. B), Sect. 3.22, pp. 160 and 163 (PDF pages 166 and 169): 'The cross-track resolution is set by the 6 km width of the MLS 240 GHz field of view in the troposphere and by the 12 km width of the MLS 118 GHz field of view in the stratosphere and above' (checked 2026-12-05, https://mls.jpl.nasa.gov/data/v5-0_data_quality_document.pdf); the 12 km and 16 km break points are the maintainer's choice for the tropopause (the document gives none). Was 6 km up to 55 km, 12 km from 65 km (Params.MLS.WeightDetails.Y in CreateTracks/oif_mergedlimb.m, Model-Sampling commit 9e2c32b: a misreading)"
+vertical = "From Params.MLS.WeightDetails.Z in CreateTracks/oif_mergedlimb.m, commit 9e2c32b of github.com/corwin365/Model-Sampling; the MATLAB table is in descending height, so rows were reversed to ascending altitude and the dummy first row (99e99, 12) dropped (12 km is held above the top row); the 0 km row (3.8) is kept; checked 2026-12-05 against Table 3.22.1 (V column) of the MLS v5.0x Data Quality Document, p. 167 (PDF page 173): all 15 widths agree. The table is by pressure (261 to 0.00022 hPa); its altitudes are now atmosgw.curate.atmosphere.pressure_to_height (US Standard Atmosphere 1976, as the current p2h). Until characterisation /2 they came from the group's pre-2026-11-25 p2h (0.1 to 1.2 km lower below 65 km, up to 5.4 km higher at the top)"
 line_of_sight = "Params.MLS.ViewAngle = 'LineOfSightAngle' in CreateTracks/oif_mergedlimb.m, commit 9e2c32b of github.com/corwin365/Model-Sampling (file variable); checked against the Aura MLS Version 5 NRT User Guide, Sect. 1.1: agrees in kind, 'The MLS line-of-sight is in the forward direction of the Aura spacecraft flight track'; the variable's definition and sign convention NOT OBTAINED"

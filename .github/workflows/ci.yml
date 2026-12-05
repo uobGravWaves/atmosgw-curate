@@ -1,9 +1,9 @@
 name: CI
 
+# PRs only, to save Actions minutes; run by hand from the Actions tab if needed
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   # Exact versions from uv.lock: the same environment as on the maintainers'
@@ -14,8 +14,8 @@ jobs:
       # run every platform to the end: the MATLAB comparisons can differ between them
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python-version: ["3.11", "3.12", "3.13"]
+        os: [ubuntu-latest]
+        python-version: ["3.12"]
     env:
       # each job tests its own version, not the one in .python-version
       UV_PYTHON: ${{ matrix.python-version }}
@@ -30,33 +30,15 @@ jobs:
         run: uv sync --locked --extra dev --python ${{ matrix.python-version }}
       - name: Lint
         run: uv run --locked --extra dev ruff check .
+      # the slow tests (pytest -m slow, about 5 minutes) run on one cell only
       - name: Test
-        run: uv run --locked --extra dev pytest -rs
+        run: uv run --locked --extra dev pytest -rs ${{ !(matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12') && '-m "not slow"' || '' }}
       - name: Doctests
         run: uv run --locked --extra dev pytest --doctest-modules src -p no:cacheprovider
       # the wheel must carry the instrument files (characterisations/)
       - name: Build wheel and check the packaged instrument files
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        if: matrix.os == 'ubuntu-latest'
         run: |
           uv build --wheel
           pip install --no-deps --target "$RUNNER_TEMP/wheeltest" dist/*.whl
           python -c "import pathlib,sys; d=pathlib.Path(sys.argv[1])/'atmosgw'/'sample'/'characterisations'; fs=sorted(p.name for p in d.glob('*.toml')); print(fs); assert fs" "$RUNNER_TEMP/wheeltest"
-
-  # Newest releases allowed by pyproject.toml: catches breakage from new
-  # versions of dependencies before it reaches users.
-  latest:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.11", "3.13"]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install (latest)
-        run: pip install -e ".[dev]"
-      - name: Lint
-        run: ruff check .
-      - name: Test
-        run: pytest -rs

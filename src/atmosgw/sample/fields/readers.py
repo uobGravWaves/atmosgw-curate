@@ -64,10 +64,10 @@ a_k = (A[k-1] + A[k]) / 2, b_k likewise, describes it exactly. The MATLAB
 loader (``load_era5.m``) uses ln ps = 11.06059 for every column and sets level 1
 to 0.01 hPa because its routine gives a NaN there (this reader: 0.010002 hPa,
 set to 0.01 exactly in ``"matlab"`` mode). The L137 coefficients: a copy of the
-group's ``ecmwf_prs_v3.m``, checked against ECMWF's table at nine rows (see
-``data/ecmwf_l137.txt`` and ``tests/test_readers.py``); the other rows are
-UNVERIFIED against ECMWF. The packed ``t`` and ``lnsp`` of the old files are
-decoded by netCDF4 (scale and offset; the fill value becomes NaN).
+group's ``ecmwf_prs_v3.m``, checked against ECMWF's table at every row (see
+``data/ecmwf_l137.txt``; nine rows tested in ``tests/test_readers.py``). The
+packed ``t`` and ``lnsp`` of the old files are decoded by netCDF4 (scale and
+offset; the fill value becomes NaN).
 
 JAWARA and JRA-3Q levels are those of the files (JAWARA: 124 levels in hPa
 down to 1e-6 hPa; the top one is entirely missing in the files read, so it is
