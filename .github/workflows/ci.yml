@@ -1,8 +1,8 @@
 name: CI
 
-# PRs only, to save Actions minutes; run by hand from the Actions tab if needed
+# Manual only (private repository, org Actions budget is $0): run from the Actions tab.
+# Changes go straight to main; the full local suite on eepc-0184 is the check.
 on:
-  pull_request:
   workflow_dispatch:
 
 jobs:
