@@ -5,6 +5,10 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- [Claude] Docs: README gains the install line (GitHub `main` or a commit)
+  and a "Known limitations" section; IASI data source (Jülich DATA,
+  doi:10.26165/JUELICH-DATA/H2GLJ4) and ALOMAR and FAAM notes in
+  `docs/data_supply.md`; stale test names, snippets and Q ranges corrected.
 - Lighter process: CI on Python 3.12 only (Linux, Windows); shorter contributing guide; `docs/validation.md` frozen at 0.12.0
 - [Claude] Docs: relation IDs carry the package prefix, `[C-R1]` to `[C-R8]`
   (were `[R1]` to `[R8]`; earlier entries below keep the old IDs), so they
@@ -26,7 +30,7 @@ reference outputs.
   Alexander et al. (2008) and Wright et al. (2021, AMT) for the 2D+1 method;
   the piecewise scale height (USSA 1976 layer bases); the MLS v6 screening
   and EGM96 pages (the precision rule's section references corrected to
-  3.23.6) and the Cooper memo's page images (R4); R2, R6 and R7 confirmed;
+  3.23.6) and the Cooper memo's page images (C-R4); C-R2, C-R6 and C-R7 confirmed;
   the 96-degree day/night switch (L. Hoffmann's C code, IASI the same);
   CrIS start date and footprint rotation; Aeolus observation types; ROMEX;
   the IAGOS reference (Wright and Banyard 2020, JGR); the solar-coordinate

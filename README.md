@@ -27,7 +27,16 @@ export ATMOSGW_DATA=/path/to/Data    # the data root: see "Where the data are"
 uv run python
 ```
 
-Without `uv`: `pip install -e ".[dev]"` in a virtual environment. On Windows
+Without `uv`: `pip install -e ".[dev]"` in a virtual environment. To use
+the package from another project, install it from GitHub `main` or a
+commit (it is not on PyPI, and there are no current releases to recommend;
+Corwin's decision, 2026-12-05):
+
+```bash
+pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@main"
+```
+
+On Windows
 (PowerShell), set the data root with `$env:ATMOSGW_DATA = "D:\Data"`, or
 put it in `C:\Users\<you>\.config\atmosgw\config.toml`. A data folder
 that does not exist is an error; days or files that are missing are listed
@@ -84,7 +93,7 @@ bad points blended by interpolation, nadir positions and spacing, MLS
 screening, HIRDLS and SOFIE quality marks, pchip/spline/makima, the choice
 between file versions, the `dx_cross` axis: Q9-Q20 in
 [`docs/quirks.md`](docs/quirks.md)); to
-reproduce a MATLAB-era result, install 0.5.1.
+reproduce a MATLAB-era result, install commit `66630f6` (0.5.1).
 
 In brief; [`docs/validation.md`](docs/validation.md) has the full record,
 with versions, dates and what was not covered.
@@ -142,9 +151,50 @@ with versions, dates and what was not covered.
   3-D, and between its two satellites).
 - Data states and the other metadata have no MATLAB counterpart. They are
   checked against shared rules by tests, and are still being reviewed.
-- Deliberate scientific changes from MATLAB (Q1-Q20) are listed with their
+- Deliberate scientific changes from MATLAB (Q1-Q24) are listed with their
   sizes in [`docs/quirks.md`](docs/quirks.md). Reproducing an older result
   needs the MATLAB version named there.
+
+## Known limitations
+
+Collected here; the details are in the documents named. UNVERIFIED marks
+what could not be checked against a source.
+
+- Deliberate differences from MATLAB: Q1-Q24 in
+  [`docs/quirks.md`](docs/quirks.md) (Q9-Q20 in Python only). For a
+  MATLAB-era result use commit `66630f6` (0.5.1).
+- IASI: values of exactly 100 K are removed (`outside_physical_range`).
+  100 K is the lower temperature limit of the JURASSIC forward model used by
+  the retrieval (`TMIN` in `jurassic.h`); that values there are failed
+  retrievals is inferred, not documented by the producer (UNVERIFIED; only
+  L. Hoffmann can confirm). The loader's IASI start date (2007-05-29, the
+  first day in the group's archive) is also UNVERIFIED.
+- ALOMAR lidar: the files come without documentation (`docs/data_supply.md`).
+  UNVERIFIED: what kind of uncertainty `temperature_uncertainty` is; whether
+  a time stamp marks the start or the centre of an integration (up to an
+  hour apart); whether heights are above sea level or above the lidar
+  (378 m, so up to 0.38 km); why about 29 % of rows repeat a time stamp
+  (probably the twin lidar's two beams; kept as separate rows).
+  `grid_time_height` averages the two streams, so its mean steps where the
+  second begins.
+- FAAM: temperature is the de-iced sensor's (`TAT_DI_R`). FAAM documentation
+  (offline since the facility closed in 2026) gives no preference we could
+  find (UNVERIFIED); flagged samples, including in-cloud ones, are removed.
+- GNSS: JPL profiles have no per-level positions and hour-rounded times; the
+  profile position and the occultation id's time are used (Q10).
+- MLS: `mls_height="gph"` uses the geopotential-to-geometric conversion up
+  to 100 km, beyond the heights its source checks ([C-R4], UNVERIFIED there).
+  HIRDLS and MLS times ignore leap seconds (a few seconds).
+- AIRS 3-D daily files store times as float32 (8-32 s off) and temperatures
+  rounded to whole kelvin.
+- DWD radiosonde field meanings are inferred from the files (no field
+  description is published).
+- The provenance of several input products is not yet documented (ACE,
+  GNSS, ALOMAR, planetary-wave files, AIRS 3-D, ROMEX, CrIS, and where the
+  FAAM copies were downloaded): `docs/data_supply.md`.
+- The data formats are proposals; `analyse_waves`, `wave_parameters`, the
+  noise floor, `grid_time_height` and `grid_trajectories` are new and
+  preliminary.
 
 ## Where to find the detail
 
@@ -156,7 +206,7 @@ with versions, dates and what was not covered.
 | `docs/data_supply.md` | the input files each loader reads, and their provenance |
 | `docs/design/data_formats.md` | the profile, swath, time_height and trajectory formats; data states |
 | `docs/validation.md` | every check against MATLAB and real data, and what was not covered |
-| `docs/quirks.md` | MATLAB behaviour found wrong and fixed (Q1-Q20), with sizes |
+| `docs/quirks.md` | MATLAB behaviour found wrong and fixed (Q1-Q24), with sizes |
 | `docs/theory/relations.md` | physical relations [C-R1]-[C-R8], their sources and checks |
 | `CHANGELOG.md` | changes by version |
 | `CONTRIBUTING.md` | package layout, style, porting, documentation and tests |
@@ -222,7 +272,9 @@ The full lookup rules are in `help(atmosgw.curate.paths)`.
 
 AtmosGW packages share the import namespace `atmosgw`. `atmosgw-fuse`
 (`atmosgw.fuse`, not started) will combine curated datasets from several
-instruments. The 2-D/3-D Stockwell transform is a separate package.
+instruments. The N-D Stockwell transform is a separate package,
+[`ndst`](https://github.com/uobGravWaves/ndst); the model sampler is
+[`atmosgw-sample`](https://github.com/uobGravWaves/atmosgw-sample).
 
 ## Licence, citation and contact
 

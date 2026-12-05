@@ -496,8 +496,9 @@ def outside_physical_range(temp, alt=None, floor_is_bad=False):
     """
     True where a temperature is physically implausible: below 100 K, or above
     400 K (only below 100 km if heights alt are given, as the MATLAB limb
-    loader). With floor_is_bad, exactly 100 K too (a retrieval's lower bound,
-    e.g. IASI). NaN is not flagged. alt broadcasts against temp.
+    loader). With floor_is_bad, exactly 100 K too (a retrieval's floor, e.g.
+    IASI: see the IASI entry in obs/nadir.py). NaN is not flagged. alt
+    broadcasts against temp.
     """
     temp = np.asarray(temp)
     with np.errstate(invalid="ignore"):

@@ -18,11 +18,14 @@ FAAM's naming is the ambient air temperature), ``U_C``, ``V_C``, ``W_C``
 ``revision_number``.
 
 Choices: ``TAT_DI_R`` rather than the non-deiced ``TAT_ND_R`` (available
-as an extra), as it is usable in icing too (UNVERIFIED which FAAM
-recommends for general use); ``Alt`` = ``ALT_GIN`` (GPS, decided
-2026-11-27), pressure altitude ``PALT_RVS`` as an extra. A sample
-whose flag is non-zero is ``instrument_flag`` (``<key>Bad``; the rule is in
-each variable's ``comment``).
+as an extra), as it is usable in icing too. FAAM documentation (offline
+since the facility closed in 2026) gives no preference we could find
+(UNVERIFIED); flagged samples, including in-cloud ones (flag value 4), are
+removed, so the choice matters little (``docs/data_supply.md``);
+``Alt`` = ``ALT_GIN`` (GPS, decided 2026-11-27), pressure altitude
+``PALT_RVS`` as an extra. A sample whose flag is non-zero is
+``instrument_flag`` (``<key>Bad``; the rule is in each variable's
+``comment``).
 
 Sample rate (``sample_rate``, decided 2026-11-27): "1hz"
 (default): for each second, the mean of that second's unflagged samples

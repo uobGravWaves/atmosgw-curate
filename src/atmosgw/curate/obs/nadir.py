@@ -128,8 +128,10 @@ Science
   positions outside [-90, 90] / [-180, 180] or not finite, a missing time,
   or a scan less than half or more than 1.5 times the instrument's nominal
   width (Q14), are ``bad_geolocation``; temperatures below 100 K or above
-  400 K are ``outside_physical_range`` (IASI also at exactly 100 K, its
-  retrieval's lower bound; proposal: MATLAB applies this only to IASI; for
+  400 K are ``outside_physical_range`` (IASI also at exactly 100 K, the
+  lower temperature limit of the JURASSIC forward model used by the
+  retrieval, so taken as failed retrievals: inferred, not documented by the
+  producer, UNVERIFIED; proposal: MATLAB applies this only to IASI; for
   AIRS it changes nothing where no such values exist, as in the test
   granules); values the instrument's statistical screen marks are
   ``statistical_outlier`` (IASI default ``"rolling"``: more than 5
@@ -282,10 +284,13 @@ INSTRUMENTS["IASI"] = {
     "dataset": "IASI", "products": ("3d",),
     "characterisation": {"3d": "IASI-3D-placeholder/0"},
     "screen": ("rolling", {}),
-    # exactly 100 K is the retrieval's lower bound, not a measurement: the
-    # files are float32 and never below 100.0 K, and 100.0 occurs in whole
-    # bad profiles (2010-07-01: 30,805 points in 6,467 profiles); removed as
-    # outside_physical_range (decided 2026-11-25; UNVERIFIED with L. Hoffmann)
+    # exactly 100 K is not a measurement: the files are float32 and never
+    # below 100.0 K, and 100.0 occurs in whole bad profiles (2010-07-01:
+    # 30,805 points in 6,467 profiles). 100 K is the lower temperature limit
+    # (TMIN) of the JURASSIC forward model used by the retrieval, so these are
+    # taken as failed retrievals (inferred, not documented by the producer).
+    # Removed as outside_physical_range (decided 2026-11-25; UNVERIFIED with
+    # L. Hoffmann)
     "floor_is_bad": True,
     "not_in_files": INSTRUMENTS["AIRS"]["not_in_files"],
 }

@@ -153,7 +153,7 @@ entry per instrument; the main fields, as built:
 | `max_row_gap_seconds` (a longer gap ends a segment) | 180 | 12 | 12 |
 | `scan_width_km` (nominal scan width) | 1785 | 2125 | 2145 |
 | granule origin | from the files (granule numbers) | pseudo-granules: [6(k-1), 6k) min after 00:00 UTC | as IASI |
-| `time_range` | 2002-08-30 onwards (the first daily file, `airs_2002d242.nc`) | 2007-05-29 onwards in the group's archive | 2012-01-20 onwards (UNVERIFIED) |
+| `time_range` | 2002-08-30 onwards (the first daily file, `airs_2002d242.nc`) | 2007-05-29 onwards in the group's archive | 2012-01-20 onwards (SNPP CrIS first light) |
 | `products` | `"3d"` (Hoffmann and Alexander retrieval), `"2d"` | `"3d"` | `"2d"` |
 | `screen` (default) | none | rolling | none |
 | `fill_gaps` (default) | none | `"linear"` | none |

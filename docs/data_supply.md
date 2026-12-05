@@ -215,7 +215,30 @@ netCDF file declares.
   `T1_lidar_unc` (K) [times x heights], `time_lidar` (POSIX s), `z_lidar`
   (km).
 - Checked: version V2026-07-27.
-- Provenance: placeholder, to be updated later.
+- Provenance: placeholder, to be updated later: the files carry no
+  documentation, and who made them is not recorded (presumably the
+  instrument group, G. Baumgarten's at IAP Kühlungsborn; UNVERIFIED). The
+  instrument (the ALOMAR RMR lidar, 378 m above sea level, two lasers and two
+  telescopes, usually operated together and tilted up to 30 degrees NW and
+  SE) is described by Fiedler and Baumgarten (2024), AMT 17, 5841,
+  doi:10.5194/amt-17-5841-2024, and Schöch et al. (2008), Ann. Geophys. 26,
+  1681, <https://angeo.copernicus.org/articles/26/1681/2008/angeo-26-1681-2008.pdf>.
+- Open questions for the producer (UNVERIFIED; best information from those
+  papers):
+  - `T1_lidar_unc`: Schöch et al. (2008, App. A2) give 1-sigma statistical
+    errors from photon counts, propagated through the hydrostatic
+    integration including the start-temperature error, systematic errors
+    excluded; not confirmed for these files, which start from ECMWF
+    (`T_ecmwf`), not MSIS.
+  - `time_lidar`: start, centre or end of the integration is not stated
+    (Schöch et al. label profiles by interval); at 1-2 h integrations this
+    is worth up to an hour.
+  - `z_lidar`: the datum (sea level or the lidar, 0.38 km apart) is stated
+    in neither paper. The 0.15 km lattice matches the zenith range
+    resolution of 150 m in Schöch et al. (2008).
+  - Repeated time stamps (about 29 % of rows): plausibly the two beams,
+    which at 30 degrees tilt are each about 29 km from the site at 50 km
+    height, in opposite directions; if so they are not duplicates.
 
 **Planetary-wave-filtered files** ("Hindley23" format, `hindley_pws=True`)
 
@@ -367,9 +390,15 @@ read instead: the first file below `sample_path` whose name ends
   Fills as for AIRS 3-D.
 - Checked: files of 2007-2018 on one machine; no version is stated in the
   files.
-- Provenance: the retrieval of L. Hoffmann (UNVERIFIED: reference to be
-  added); placeholder, to be updated later: who made these files, from which
-  data, and how to obtain them.
+- Provenance: very likely Hoffmann, L., *IASI Stratospheric Temperature
+  Retrieval*, Jülich DATA, V1, 2025, doi:10.26165/JUELICH-DATA/H2GLJ4
+  (<https://datapub.fz-juelich.de/slcs/iasi/retrieval/index.html>;
+  IASI/MetOp-A, 4.3 and 15 micron bands, 2007-2018, a "preliminary research
+  data product", CC BY 4.0; daily .tar downloads of about 0.9 GB). Its
+  2007-2018 span matches the files checked; that these files are that
+  product is inferred, not recorded (UNVERIFIED). The dataset page documents
+  no variables or flags. Values of exactly 100 K: README, "Known
+  limitations".
 
 **CrIS 2-D brightness temperatures** (SNPP, NOAA-20; folder `CrIS`)
 
@@ -489,9 +518,17 @@ read instead: the first file below `sample_path` whose name ends
   version (`_v<nnn>_`), then the highest revision (`_r<rev>_`), is read.
 - Checked: the 27 flights of 2025-07-09 to 2025-08-01 in the group's archive (v005,
   revision 0, processing software 25.0.0); three days against ERA5.
+- Temperature: `TAT_DI_R` (de-iced) rather than `TAT_ND_R`. FAAM
+  documentation (offline since the facility closed in 2026) gives no
+  preference we could find (UNVERIFIED); the de-iced sensor is chosen, and
+  flagged samples, including in-cloud ones (`TAT_DI_R_FLAG` value 4), are
+  removed. The CEDA instrument record
+  (<https://catalogue.ceda.ac.uk/uuid/03ef7231f980496b80ae41f47dacae44/>)
+  and FAAM's processing code state no preference either.
 - Provenance: FAAM core data (the files state the UK Government Open
-  Licence); placeholder, to be updated later: where these copies were
-  downloaded from.
+  Licence). FAAM closed on 31 March 2026; its data are archived at CEDA.
+  Placeholder, to be updated later: where these copies were downloaded
+  from.
 
 ### Time-height series (`load_time_height`)
 
