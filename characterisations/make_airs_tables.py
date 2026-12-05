@@ -14,10 +14,6 @@ Values are copied unchanged (float64). Run from anywhere, with the path of
 the folder holding the .mat files (default ~/Data/AIRS):
 
     python characterisations/make_airs_tables.py [folder]
-
-Change log
-----------
-2026/12/04 [Claude] first version
 """
 
 import sys
