@@ -84,7 +84,7 @@ Options (type, default):
   named)" if not given).
 - ``aeolus_channel`` (str, "rayleigh"): Aeolus only: "rayleigh"
   (Rayleigh-clear observations) or "mie" (Mie-cloudy; the observation-type
-  meanings are inferred from the files, UNVERIFIED).
+  meanings were confirmed by C. Wright, 2026-12-05).
 - ``saber_files`` (str, "monthly"): SABER only: "monthly" (the monthly
   Temp_O3_H2O files) or "orbit" (the per-orbit Level 2A files, data folder
   kind "orbit"; new code, see ``obs/_limb_saber_orbit.py``). With the same
