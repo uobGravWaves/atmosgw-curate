@@ -64,8 +64,8 @@ line-length = 88
 target-version = "py311"
 
 [tool.ruff.lint]
-# E/W pycodestyle, F pyflakes, I isort, N pep8-naming (the agreed PEP 8 naming rule)
-select = ["E", "W", "F", "I", "N"]
+# E/W pycodestyle, F pyflakes, I isort; naming not linted (MATLAB names allowed)
+select = ["E", "W", "F", "I"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

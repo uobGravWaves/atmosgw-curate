@@ -52,9 +52,8 @@ The model sampler is a separate package,
 [`atmosgw-sample`](https://github.com/uobGravWaves/atmosgw-sample).
 
 ## Style
-- PEP 8 naming throughout, including inside functions (`snake_case`
-  variables and functions, `CapWords` classes, `UPPER_CASE` constants).
-  `ruff check .` enforces this (rule set `N`).
+- Naming is not linted. New code may keep MATLAB names (e.g. UpperCamelCase
+  options) to match its MATLAB source; existing snake_case names stay as they are.
 - Functions take and return `xarray.Dataset` objects. Times are
   `datetime64[us]`; convert MATLAB datenums with `atmosgw.curate.matlab_time`.
 - Find data with `atmosgw.curate.paths.local_data_dir()`; never hard-code
