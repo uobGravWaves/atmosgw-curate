@@ -161,11 +161,6 @@ def result_class(*values):
     return np.dtype(np.float64)
 
 
-def as_class(value, dtype):
-    """The value as an array of the given float class."""
-    return np.asarray(value, dtype=dtype)
-
-
 def log10(x):
     """``log10`` in the class of ``x``: the double result rounded to the class."""
     dt = result_class(x)

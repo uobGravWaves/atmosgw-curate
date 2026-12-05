@@ -124,6 +124,7 @@ import numpy as np
 
 from atmosgw.sample.fields.base import Field
 from atmosgw.sample.fields.blocks import (
+    _ALIASES,
     Block,
     BlockCache,
     Hyperslab,
@@ -135,7 +136,6 @@ from atmosgw.sample.fields.vertical import FixedLevels, HybridLevels, StoredPres
 _TOL_INDEX = 1e-9  # grid-index tolerance for a point exactly on an edge
 _TOL_LOG_P = 1e-12
 DEFAULT_CACHE_BYTES = 64 << 20  # block cache outside the sampling functions
-_ALIASES = {"pressure": "level", "lat": "latitude", "lon": "longitude"}
 
 
 class BlockRequest(NamedTuple):
