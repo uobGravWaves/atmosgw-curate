@@ -15,7 +15,7 @@ else the top-level ``characterisations/`` folder of a source checkout (found
 relative to this file, if it exists); (3) the copies packaged at
 ``atmosgw/sample/characterisations/``. In a folder a file is matched by its
 name (``name`` or ``name.toml``; an id such as ``HIRDLS-TEMPERATURE-gaussian/2``
-also as ``HIRDLS-TEMPERATURE-gaussian-1.toml`` or
+also as ``HIRDLS-TEMPERATURE-gaussian-2.toml`` or
 ``HIRDLS-TEMPERATURE-gaussian.toml``) and then by the ``id`` inside each file.
 
 ``widths_at(characterisation, altitude_km)`` -> ``(along, across, vertical)``

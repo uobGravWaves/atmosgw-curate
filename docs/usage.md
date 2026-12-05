@@ -13,9 +13,11 @@ waves = analyse_waves(detrend(model_g), "limb_1d")
 
 The model is sampled at the native levels, where the instrument measured, then gridded with exactly the settings the observations were gridded with (`atmosgw.curate.grid.grid_limb_sounders`), so any smoothing by the gridding is common to both. `like=` refuses a model whose latitude, longitude, time and altitude are not the observations' native ones. The kept `pressure_flag` carries only the observations' "no value" states and `derived` (estimated pressures stay flagged), so the gridded model is NaN where the gridded observations are but does not inherit their other qualifiers (`a_priori_dominated`, `filled` ...). `detrend` needs gridded data.
 
+Units and conventions: characterisation widths are FWHM in km; the sampler's Gaussians use sigma = FWHM / 2.3548 (`docs/theory/relations.md`, R3; the MATLAB-matching mode MATLAB's 2.355). Altitudes and vertical distances are US Standard Atmosphere km (`docs/quirks.md`, K5); pressures hPa. `horizontal_viewing_angle` (alpha) is the bearing of the blob's +X axis, degrees clockwise from north; `vertical_viewing_angle` (beta) is from the local downward vertical (90 for limb sounders, the zenith angle at the footprint for AIRS). `model_time_offset_seconds` is model minus observation. Positions and times are the observations' own, in the `atmosgw-curate` format. Other places point here or to `docs/theory/relations.md` ("Conventions").
+
 Main calls:
 
-- `sample_model(obs, model, characterisation)`: the whole job. `obs` comes from `load_limb_sounders`, native levels (HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`, GNSS `additional_vars=["Azim"]`); levels padded with NaN and points the loader removed are not sampled. `model` is a `GriddedField`; `characterisation` is an id, name or path.
+- `sample_model(obs, model, characterisation)`: the whole job. `obs` comes from `load_limb_sounders`, native levels (AIRS: `load_nadir_sounders`, below) (HIRDLS needs `additional_vars=["ViewDirectionAtNominalAltitude"]`, GNSS `additional_vars=["Azim"]`); levels padded with NaN and points the loader removed are not sampled. `model` is a `GriddedField`; `characterisation` is an id, name or path.
 - `method` is `"direct"`, `"factored"`, `"column"` (AIRS), `"table"` or `"auto"` (the default); all agree to rounding.
 - `make_plan`, `sample_direct`, `sample_factored`, `sample_column`: the steps behind it.
 - `build_weights(plan, field)`, `apply_weights(table, field)`: build weights once per grid, apply to many fields.
@@ -44,7 +46,7 @@ model_g = grid_nadir_sounders(sample_model(obs, open_era5(obs), "airs-3d"), like
 - `"airs-3d"`: retrieved temperature on levels; `"airs-2d"`: the channel groups 4mu, 15mu_low, 15mu_high. 8mu has no kernel: load the others with `load_nadir_sounders(..., product="2d", channels=["4mu", "15mu_low", "15mu_high"])`.
 - The output keeps the swath's dimensions, positions, times, granules and segments, so `like=` accepts it. The sampled value is `temperature` on levels (3-D) or channels (2-D: a kernel average of kinetic temperature, not a radiative-transfer brightness temperature). Times and viewing angles are per footprint; `temperature_simple` and the weight fractions are on the levels or channels.
 - Geometry (`nadir` module): `horizontal_viewing_angle` points across track away from the satellite, `vertical_viewing_angle` is the zenith angle at the footprint (up to 56.9 degrees). Nodes at height z lie on the straight line of sight from the footprint towards the satellite. Footprints are 13.5 km at nadir and grow with slant range to 22.3 km along track x 40.9 km across at the edge.
-- Vertical: one altitude grid for every measurement (`[sampling]` `altitude_range_km`, `fine_grid[2]` nodes; 0-100 km every 0.5 km). 3-D: a Gaussian whose FWHM is the resolution table's at the footprint's latitude and day of year (bilinear, so no steps at the table's 10-degree cell edges; MATLAB takes the nearest cell) and day/night, linear in altitude; levels outside 15-63 km are not sampled, and the table's widths below 20 km are huge (321 km at 15 km), so `height_range=(20, 60)` in the loader matches MATLAB. 2-D: the regional kernels blended per footprint (`airs_resolution.m` format 4); the centre is the kernel's median height.
+- Vertical: one altitude grid for every measurement (`[sampling]` `altitude_range_km`, `fine_grid[2]` nodes; 0-100 km every 0.5 km). 3-D: a Gaussian whose FWHM is the resolution table's at the footprint's latitude and day of year (bilinear, so no steps at the table's 10-degree cell edges; MATLAB takes the nearest cell) and day/night, linear in altitude; levels outside 15-63 km are not sampled, and the table's widths below 20 km are huge (321 km at 15 km); the loader's default 3-D range, 20-60 km, matches MATLAB (`height_range=(0, np.inf)` loads every level). 2-D: the regional kernels blended per footprint (`airs_resolution.m` format 4); the centre is the kernel's median height.
 - Methods: `"column"` (the slant-column method; what `method="auto"` uses) and `"direct"`; they agree to rounding (1e-11 K). The direct method interpolates every node of every measurement. The column method averages each footprint's slanted horizontal nodes once at each altitude of the shared grid; each level or channel is then a weighted 1-D sum of that column with its own vertical weights. Missing data, the centre rule, the weight fractions and both time options give the same results as in the direct method. "factored", "table" and `mode="matlab"` raise `NotImplementedError` for nadir plans; the column method refuses limb plans.
 - Node counts are chosen automatically (`fine_grid_tolerance`, as for limb sounders), checked with the column method on a subsample of footprints; the characterisation's 9 x 9 x 201 is the start. Cost at those start counts on ERA5, 2020-01-20 granule 100 (4 threads, `memory_budget` 2 GiB): column method 2.7 min per 3-D granule, 1.8 min per 2-D granule, about 1 GiB; the direct method 15 and 7 min (`docs/validation.md`).
 
@@ -71,7 +73,7 @@ Here the fine grid is set by counts out to `extent_sigma`, with z in height, not
 
 ## Worked example
 
-This runs as it stands (synthetic observations and model; about 10 s). In practice the observations come from `load_limb_sounders` and the model from `GriddedField.from_dataset`.
+This runs as it stands (synthetic observations and model; a few seconds). In practice the observations come from `load_limb_sounders` and the model from `GriddedField.from_dataset`.
 
 ```python
 import numpy as np
@@ -176,7 +178,7 @@ To compare with the MATLAB sampler (Model-Sampling, commit 9e2c32b), use `mode="
 sampled = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/2", mode="matlab")
 ```
 
-- `fine_spacing` (km along, km across, decades of pressure) defaults to MATLAB's HIRDLS/SABER entry (10, 2, 1/80); use `fine_spacing="limb_regions"` for the merged-limb references.
+- `fine_spacing` (km along, km across, decades of pressure) defaults to the instrument's entry of `matlab.FINE_SPACINGS` (HIRDLS, SABER: (10, 2, 1/80)); other instruments (MLS) must give it. Use `fine_spacing="limb_regions"` for the merged-limb references.
 - `blob_scale` (3) and `min_signal` (0.97) are MATLAB's `BlobScale` and `MinSignal`; sigma = FWHM / 2.355.
 - `method`, `fine_grid`, `extent_sigma` and `time` are ignored.
 
@@ -199,7 +201,7 @@ result = matlab.sample_track(track, model=model, fine_spacing="HIRDLS", keep_nod
 A `GriddedField` reads its values lazily in blocks, so the model may exceed memory. Give a NumPy array, a netCDF4 variable, an `xarray.DataArray` on a file, or any object with `shape`, `dtype` and slicing. `axes=` names the stored axes (default `("time", "level", "latitude", "longitude")`).
 
 ```python
-field = GriddedField.from_dataset(xr.open_dataset(path))  # lazy
+field = GriddedField.from_dataset(xr.open_dataset(path))  # lazy; dims longitude, latitude, pressure (hPa)
 sampled = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/2", memory_budget=2 * 2**30)
 ```
 
@@ -294,4 +296,4 @@ wind = apply_weights(table, open_era5(plan, variable="u"))
 - A `GriddedField` has regular longitude and latitude axes; a global grid wraps in longitude, a regional one does not.
 - A table is tied to one grid and one plan; pass `plan=` to `apply_weights` to confirm the plan. It takes a `GriddedField` only.
 - A `fixed_mask` (from `mask_from_field(field)`, stored in the table) wins over the field: a cell it marks invalid is missing everywhere, even if the field is finite there.
-- Fine-grid counts are chosen automatically (`fine_grid=None`) to within `fine_grid_tolerance` (0.01 K rms, 0.1 K largest). Choose once with `fine_grid, report = choose_fine_grid(plan, field)` and pass `fine_grid=fine_grid`; explicit counts are used unchecked. The estimate is not a guarantee for every measurement (`docs/validation.md`).
+- Fine-grid counts are chosen automatically (`fine_grid=None`) to within `fine_grid_tolerance=(rms, largest)` (K; default (0.01, 0.1)), for every instrument, limb and AIRS; a looser tolerance is faster. Choose once with `fine_grid, report = choose_fine_grid(plan, field)` and pass `fine_grid=fine_grid`; explicit counts are used unchecked. The estimate is not a guarantee for every measurement (`docs/validation.md`).

@@ -5,7 +5,7 @@ Inputs and outputs
 ------------------
 ``choose_fine_grid(plan, field, *, start=None, extent_sigma=None, time="nearest",
 tolerance=DEFAULT_TOLERANCE, memory_budget=DEFAULT_MEMORY_BUDGET,
-batch_points=None, subsample=None, coarsen_margin=0.5)`` -> ``(nodes,
+batch_points=None, subsample=None, coarsen_margin=0.5)`` -> ``(fine_grid,
 report)``. ``fine_grid``: the three counts (along, across, vertical) to use for
 this plan and field. ``report``: a dict with ``start``, ``fine_grid``,
 ``verified_fine_grid`` (before any reduction), ``coarsen_margin``, ``coarsened``

@@ -29,4 +29,4 @@ pip, which version or commit).
 
 **Anything else**
 Whether it happens for other instruments, times or numerical methods (direct,
-factored, weight table), or only for one model file.
+factored, column, weight table), or only for one model file.

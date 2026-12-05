@@ -5,7 +5,9 @@ Inputs and outputs
 ------------------
 ``sample_model(obs, model, characterisation, *, method="auto",
 fine_grid=None, extent_sigma=None, time="nearest", instrument=None,
-mode="default", fine_spacing=None, blob_scale=3.0, min_signal=0.97)`` -> a
+mode="default", fine_spacing=None, blob_scale=3.0, min_signal=0.97,
+memory_budget=DEFAULT_MEMORY_BUDGET, batch_points=None,
+fine_grid_tolerance=(0.01, 0.1))`` -> a
 "profile" ``xarray.Dataset`` that passes ``atmosgw.curate.data.validate``, in
 the format of ``obs``: native observations give the sampled model on their
 native levels, which ``grid_limb_sounders(sampled, like=obs_g)`` grids exactly
@@ -13,10 +15,11 @@ as the observations were gridded (``obs_g = grid_limb_sounders(obs)``), for
 ``detrend`` and ``analyse_waves``.
 
 - ``obs``: the observations' "profile" Dataset (``load_limb_sounders``, native
-  levels): its geolocation, times and pressures say where and when to sample;
-  levels padded with NaN and points the loader removed (NaN positions) are not
-  sampled. Gridded observations are sampled at their grid points, as until
-  0.2.0 (the output then keeps their ``gridding`` attribute). Not altered.
+  levels) or native swath (``load_nadir_sounders``, below): its geolocation,
+  times and pressures say where and when to sample; levels padded with NaN
+  and points the loader removed (NaN positions) are not sampled. Gridded
+  observations are sampled at their grid points, as until 0.2.0 (the output
+  then keeps their ``gridding`` attribute). Not altered.
   Or a sampling plan (``make_plan``, or ``files.load_plan``), which carries the
   observation variables the output keeps: the output is then the same as from
   the observations. ``characterisation`` may be None for a plan (the plan's
@@ -117,7 +120,7 @@ saved plan gives the same output.)
 Attributes: those of ``obs``, with ``instrument`` (imitated), ``data``
 "sampled", ``sampled_from`` (the model's description),
 ``characterisation`` (the id), ``characterisation_sha256``,
-``atmosgw_sample_version``, ``options`` (JSON: method, nodes, extent_sigma,
+``atmosgw_sample_version``, ``options`` (JSON: method, fine_grid, extent_sigma,
 time, counts and, as ``observation_options``, the observations' own
 ``options``), ``availability`` and ``state_counts`` as the format requires.
 

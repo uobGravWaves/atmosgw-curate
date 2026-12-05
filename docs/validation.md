@@ -1,6 +1,6 @@
 # Validation record
 
-Evidence by stage; detail is in the named tests and scripts. Linux x86-64 (eepc-0184), Python 3.12.4, numpy 2.5.5, scipy 1.18.1, xarray 2026.9.0, netCDF4 1.7.5, `atmosgw-curate` v0.8.0.
+Evidence by stage; detail is in the named tests and scripts. Linux x86-64 (eepc-0184), Python 3.12.4, numpy 2.5.5, scipy 1.18.1, xarray 2026.9.0, netCDF4 1.7.5, `atmosgw-curate` 0.8.0 at stage 1; later sections used later versions, not all recorded.
 
 Results before Release 0.1.0 used `HIRDLS-TEMPERATURE-gaussian/1` (150 km along the line of sight). From 0.1.0 the file is `/2`, 200 km (Wright and Hindley 2018, Sect. 2.4). MATLAB comparisons use MATLAB's widths and are unaffected.
 
@@ -233,16 +233,9 @@ MATLAB reference: Model-Sampling 42bf4c2 (`oif_airs.m`, `oif_airs_2d.m` with all
 - Instrument values (widths, line-of-sight rules): see `docs/characterisations.md` for sources and what is UNVERIFIED.
 - Oblique limb geometry: limb plans with an angle other than 90 degrees raise `NotImplementedError` (`tests/test_methods.py::test_every_route_refuses_a_non_limb_vertical_viewing_angle`); nadir plans slant (AIRS).
 - The relations in `docs/theory/relations.md` are new derivations, checked numerically, not yet reviewed by a second person.
+- The +Y side of the blob is pinned only by `tests/test_blob.py::test_plus_x_is_at_bearing_a_and_plus_y_at_a_minus_90`.
+- GNSS (`gnss.toml`) on real data or against MATLAB.
 
 ## Limitations
 
-- No interpolation between the last latitude row and the pole.
-- No minimum `valid_weight_fraction` (by decision); filter on `on_grid_fraction` and `valid_weight_fraction`.
-- The +Y side of the blob is pinned only by `test_plus_x_is_at_bearing_a_and_plus_y_at_a_minus_90`.
-- Plan, weight table, `fixed_mask` and results are outside `memory_budget`.
-- `time="linear"` costs twice as much as nearest; a changed surface pressure invalidates dependent rows.
-- Default node counts come from ERA5 (four days of 2007) and analytic waves; blobs cut by model top or surface (likely n^-1) were not sampled. The automatic choice relies on a 2 % subsample being representative (`fine_grid_choice` records what was checked).
-- `mask_from_field` and `GriddedField.values` read a whole time step.
-- Non-Gaussian kernels and non-limb viewing are not implemented.
-- Vertical distances are standard-atmosphere kilometres (as MATLAB's `p2h`) (`docs/quirks.md`, K5).
-- A fixed mask given to `build_weights` wins over the field (`docs/usage.md`).
+Collected in `docs/limitations.md`.

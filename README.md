@@ -19,23 +19,29 @@ Pre-alpha; interfaces may change. A Python port of the MATLAB
 | MLS | `"mls"` | `load_limb_sounders` | profiles | `grid_limb_sounders(..., like=)` |
 | AIRS 3-D (retrieved temperature) | `"airs-3d"` | `load_nadir_sounders` | native swath | `grid_nadir_sounders(..., like=)` |
 | AIRS 2-D (channel groups 4mu, 15mu_low, 15mu_high) | `"airs-2d"` | `load_nadir_sounders` | native swath | `grid_nadir_sounders(..., like=)` |
+| GNSS radio occultation (merged files) | `"gnss"` | `load_limb_sounders(..., additional_vars=["Azim"])` | profiles | `grid_limb_sounders(..., like=)` |
 
 Limb blobs lie across the line of sight; AIRS blobs slant along it (spherical
 Earth), with footprints growing off nadir and per-footprint vertical widths
 (3-D) or kernels (2-D). A sampled 2-D AIRS value is named `temperature`: a
 kernel average of kinetic temperature, not a radiative-transfer brightness
-temperature.
+temperature. GNSS is characterised but not yet checked on real data or against
+MATLAB.
 
 ## Install
 
-GitHub only (not PyPI); Python 3.11 or newer. There are no current releases:
+GitHub only (not PyPI); Python 3.11 or newer (3.11 to 3.13 for now, as
+`atmosgw-curate`, which is installed with it). There are no current releases:
 install from `main` (or a commit):
 
 ```bash
 pip install "atmosgw-sample @ git+https://github.com/uobGravWaves/atmosgw-sample@main"
 ```
 
-For development: `git clone` the repository, then `uv sync --extra dev`.
+For development: `git clone` the repository, then `uv sync --extra dev`. The
+observation loaders need the data root set as `atmosgw-curate` describes
+(`ATMOSGW_DATA` or its config file); the model readers look there too
+(`docs/usage.md`, "Reading model files").
 
 ## Usage
 
@@ -93,6 +99,13 @@ Details: [docs/quirks.md](docs/quirks.md). Checks and numbers:
 [docs/validation.md](docs/validation.md). Instrument values and their status
 (several UNVERIFIED): [docs/characterisations.md](docs/characterisations.md).
 Possible later upgrades: [docs/upgrade_options.md](docs/upgrade_options.md).
+
+## Known limitations
+
+Data that are not sampled, approximations, deliberate differences from the
+MATLAB sampler and what is still UNVERIFIED are collected in
+[docs/limitations.md](docs/limitations.md). Read it before comparing sampled
+models with observations.
 
 ## Citation
 
