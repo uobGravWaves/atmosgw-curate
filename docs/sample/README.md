@@ -30,19 +30,10 @@ MATLAB.
 
 ## Install
 
-Part of `atmosgw-curate` since 2026-12-05 (merged from the former
-`atmosgw-sample` repository, history kept): installing `atmosgw-curate`
-installs `atmosgw.sample` too. GitHub only (not PyPI); install from `main` (or a
-commit):
-
-```bash
-pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@main"
-```
-
-For development: see the top-level README. The
-observation loaders need the data root set as `atmosgw-curate` describes
-(`ATMOSGW_DATA` or its config file); the model readers look there too
-(`usage.md`, "Reading model files").
+Part of `atmosgw-curate`: installing it (top-level README) installs
+`atmosgw.sample` too. The observation loaders need the data root set as
+`atmosgw-curate` describes (`ATMOSGW_DATA` or its config file); the model
+readers look there too (`usage.md`, "Reading model files").
 
 ## Usage
 

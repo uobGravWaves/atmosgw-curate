@@ -7,7 +7,7 @@ rests on unchecked information. Details are in the documents linked.
 
 - **GNSS-RO profiles from JPL** in the merged files have no `Azim` (and no
   per-level positions), so they have no line of sight and are not sampled:
-  about 6 % of points on 2007-01-01 (`docs/characterisations.md`, GNSS).
+  about 6 % of points on 2007-01-01 (`docs/sample/characterisations.md`, GNSS).
 - **An AIRS scan line with a missing centre footprint** (positions 45 or 46)
   is dropped: the look direction of every footprint in the scan is taken from
   the midpoint of those two (`nadir.look_azimuth`), so it is NaN and the plan
@@ -17,7 +17,7 @@ rests on unchecked information. Details are in the documents linked.
 - **AIRS 2-D channel 8mu** has no kernel: `make_plan` refuses it.
 - **Any measurement** with NaN latitude, longitude, pressure, time or viewing
   angle, or whose centre pressure is outside the model's levels
-  (`docs/quirks.md`, K1, K3). No observation mask is inherited.
+  (`docs/sample/quirks.md`, K1, K3). No observation mask is inherited.
 
 ## Approximations
 
@@ -25,16 +25,16 @@ rests on unchecked information. Details are in the documents linked.
   (heights above the footprint, taken to be at 0 km), not from the model's
   surface (`nadir` module docstring).
 - Vertical distances are standard-atmosphere kilometres, as MATLAB
-  (`docs/quirks.md`, K5; `docs/upgrade_options.md`, 3 and 7).
+  (`docs/sample/quirks.md`, K5; `docs/sample/upgrade_options.md`, 3 and 7).
 - Widths constant with height for HIRDLS, SABER and GNSS; the MLS width along
-  the line of sight does not grow above about 65 km (`docs/characterisations.md`).
+  the line of sight does not grow above about 65 km (`docs/sample/characterisations.md`).
 - An AIRS 2-D value is a kernel average of kinetic temperature, not a
   radiative-transfer brightness temperature.
 - No interpolation between the last latitude row and the pole.
 - No minimum `valid_weight_fraction` (by decision): filter on it and on
   `on_grid_fraction` yourself.
 - Automatic node counts are checked on a subsample (2 %, at least 300):
-  an estimate, not a guarantee for every measurement (`docs/validation.md`,
+  an estimate, not a guarantee for every measurement (`docs/sample/validation.md`,
   stage 4). Blobs cut by the model top or surface were not in the samples
   used to set the starting counts.
 - Plan, weight table, `fixed_mask` and results are outside `memory_budget`;
@@ -47,7 +47,7 @@ rests on unchecked information. Details are in the documents linked.
 
 ## Deliberate differences from the MATLAB sampler
 
-Python and MATLAB differ by design (`docs/quirks.md`), mainly:
+Python and MATLAB differ by design (`docs/sample/quirks.md`), mainly:
 
 - Q1: every node to 4 sigma, no 97 % cut;
 - Q2: vertical nodes even in height, not in log pressure;
@@ -56,7 +56,7 @@ Python and MATLAB differ by design (`docs/quirks.md`), mainly:
   kernels are weights per km (Corwin's decision, 2026-12-05). With MATLAB's
   rules Python reproduces MATLAB's 2-D values to 0.01-0.02 K rms; with its own
   rules it differs by 0.44-0.63 K rms (3-D) and by up to 1.4 K in 2-D channel
-  means (`docs/validation.md`, "AIRS against MATLAB").
+  means (`docs/sample/validation.md`, "AIRS against MATLAB").
 
 ## UNVERIFIED
 
@@ -66,13 +66,13 @@ Python and MATLAB differ by design (`docs/quirks.md`), mainly:
   Guide v12.0, 2025-09-05, Table 3.1), 180 degrees from UCAR's `Azim`. Harmless
   for a symmetric Gaussian if the merge copied it.
 - Instrument values and line-of-sight conventions marked UNVERIFIED or NOT
-  OBTAINED in `docs/characterisations.md` (e.g. the definitions of HIRDLS
+  OBTAINED in `docs/sample/characterisations.md` (e.g. the definitions of HIRDLS
   `ViewDirectionAtNominalAltitude` and MLS `LineOfSightAngle`; whether quoted
   resolutions are averaging-kernel FWHMs).
-- The MATLAB-matching mode's single-precision details (`docs/quirks.md`,
+- The MATLAB-matching mode's single-precision details (`docs/sample/quirks.md`,
   "MATLAB-matching mode").
-- The relations in `docs/theory/relations.md` marked "derived here" have not
+- The relations in `docs/sample/theory/relations.md` marked "derived here" have not
   been reviewed by a second person.
 - Where the group's AIRS `.mat` files (`airs3d_resolution_e5.mat`,
-  `airs2d_resolution.mat`) are published, if anywhere (`docs/characterisations.md`,
+  `airs2d_resolution.mat`) are published, if anywhere (`docs/sample/characterisations.md`,
   "Bundled data files").

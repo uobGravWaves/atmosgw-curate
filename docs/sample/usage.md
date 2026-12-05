@@ -1,6 +1,6 @@
 # Usage
 
-`atmosgw.sample` takes a model field and an instrument's observation geometry and returns what the instrument would have seen, as a "profile" `xarray.Dataset` that `atmosgw.curate` can detrend and analyse like real data. Instrument numbers come from a characterisation file (`docs/characterisations.md`).
+`atmosgw.sample` takes a model field and an instrument's observation geometry and returns what the instrument would have seen, as a "profile" `xarray.Dataset` that `atmosgw.curate` can detrend and analyse like real data. Instrument numbers come from a characterisation file (`docs/sample/characterisations.md`).
 
 Quick start, SABER on ERA5:
 
@@ -13,7 +13,7 @@ waves = analyse_waves(detrend(model_g), "limb_1d")
 
 The model is sampled at the native levels, where the instrument measured, then gridded with exactly the settings the observations were gridded with (`atmosgw.curate.grid.grid_limb_sounders`), so any smoothing by the gridding is common to both. `like=` refuses a model whose latitude, longitude, time and altitude are not the observations' native ones. The kept `pressure_flag` carries only the observations' "no value" states and `derived` (estimated pressures stay flagged), so the gridded model is NaN where the gridded observations are but does not inherit their other qualifiers (`a_priori_dominated`, `filled` ...). `detrend` needs gridded data.
 
-Units and conventions: characterisation widths are FWHM in km; the sampler's Gaussians use sigma = FWHM / 2.3548 (`docs/theory/relations.md`, S-R3; the MATLAB-matching mode MATLAB's 2.355). Altitudes and vertical distances are US Standard Atmosphere km (`docs/quirks.md`, K5); pressures hPa. `horizontal_viewing_angle` (alpha) is the bearing of the blob's +X axis, degrees clockwise from north; `vertical_viewing_angle` (beta) is from the local downward vertical (90 for limb sounders, the zenith angle at the footprint for AIRS). `model_time_offset_seconds` is model minus observation. Positions and times are the observations' own, in the `atmosgw-curate` format. Other places point here or to `docs/theory/relations.md` ("Conventions").
+Units and conventions: characterisation widths are FWHM in km; the sampler's Gaussians use sigma = FWHM / 2.3548 (`docs/sample/theory/relations.md`, S-R3; the MATLAB-matching mode MATLAB's 2.355). Altitudes and vertical distances are US Standard Atmosphere km (`docs/sample/quirks.md`, K5); pressures hPa. `horizontal_viewing_angle` (alpha) is the bearing of the blob's +X axis, degrees clockwise from north; `vertical_viewing_angle` (beta) is from the local downward vertical (90 for limb sounders, the zenith angle at the footprint for AIRS). `model_time_offset_seconds` is model minus observation. Positions and times are the observations' own, in the `atmosgw-curate` format. Other places point here or to `docs/sample/theory/relations.md` ("Conventions").
 
 Main calls:
 
@@ -31,7 +31,7 @@ The output is in the observations' native profile format and keeps their geoloca
 - `on_grid_fraction`, `valid_weight_fraction` (no threshold applied: apply your own).
 - `model_time`, `model_time_offset_seconds`, `horizontal_viewing_angle`.
 
-Load attributes (`source`, `files_read`, ...) describe the sampled data; the originals are kept as `observation_source`, `observation_files_read`, and so on. Measurements are sampled wherever their geolocation is valid, whatever the observed temperature (`docs/quirks.md`, K3).
+Load attributes (`source`, `files_read`, ...) describe the sampled data; the originals are kept as `observation_source`, `observation_files_read`, and so on. Measurements are sampled wherever their geolocation is valid, whatever the observed temperature (`docs/sample/quirks.md`, K3).
 
 ## AIRS (nadir sounders)
 
@@ -48,7 +48,7 @@ model_g = grid_nadir_sounders(sample_model(obs, open_era5(obs), "airs-3d"), like
 - Geometry (`nadir` module): `horizontal_viewing_angle` points across track away from the satellite, `vertical_viewing_angle` is the zenith angle at the footprint (up to 56.9 degrees). Nodes at height z lie on the straight line of sight from the footprint towards the satellite. Footprints are 13.5 km at nadir and grow with slant range to 22.3 km along track x 40.9 km across at the edge.
 - Vertical: one altitude grid for every measurement (`[sampling]` `altitude_range_km`, `fine_grid[2]` nodes; 0-100 km every 0.5 km). 3-D: a Gaussian whose FWHM is the resolution table's at the footprint's latitude and day of year (bilinear, so no steps at the table's 10-degree cell edges; MATLAB takes the nearest cell) and day/night, linear in altitude; levels outside 15-63 km are not sampled, and the table's widths below 20 km are huge (321 km at 15 km); the loader's default 3-D range, 20-60 km, matches MATLAB (`height_range=(0, np.inf)` loads every level). 2-D: the regional kernels blended per footprint (`airs_resolution.m` format 4); the centre is the kernel's median height.
 - Methods: `"column"` (the slant-column method; what `method="auto"` uses) and `"direct"`; they agree to rounding (1e-11 K). The direct method interpolates every node of every measurement. The column method averages each footprint's slanted horizontal nodes once at each altitude of the shared grid; each level or channel is then a weighted 1-D sum of that column with its own vertical weights. Missing data, the centre rule, the weight fractions and both time options give the same results as in the direct method. "factored", "table" and `mode="matlab"` raise `NotImplementedError` for nadir plans; the column method refuses limb plans.
-- Node counts are chosen automatically (`fine_grid_tolerance`, as for limb sounders), checked with the column method on a subsample of footprints; the characterisation's 9 x 9 x 201 is the start. Cost at those start counts on ERA5, 2020-01-20 granule 100 (4 threads, `memory_budget` 2 GiB): column method 2.7 min per 3-D granule, 1.8 min per 2-D granule, about 1 GiB; the direct method 15 and 7 min (`docs/validation.md`).
+- Node counts are chosen automatically (`fine_grid_tolerance`, as for limb sounders), checked with the column method on a subsample of footprints; the characterisation's 9 x 9 x 201 is the start. Cost at those start counts on ERA5, 2020-01-20 granule 100 (4 threads, `memory_budget` 2 GiB): column method 2.7 min per 3-D granule, 1.8 min per 2-D granule, about 1 GiB; the direct method 15 and 7 min (`docs/sample/validation.md`).
 
 ## How this maps onto Wright and Hindley (2018)
 
@@ -62,9 +62,9 @@ The names follow Wright and Hindley (2018, ACP 18, 13703; "WH2018"), Appendix A 
 | MIF, B.i-B.ii: load model output, interpolant | `open_model`, `open_era5`, ..., `from_dataset`: a `GriddedField`, read in blocks and interpolated where needed |
 | Core, C.i-C.ii: fine grid in x, y, p around the measurement | the blob template: `fine_grid` points (counts in x, y, z) within `extent_sigma` (4) standard deviations |
 | Core, C.iii-C.iv: weights in x, y, p, combined into a 3-D volume | the product of three Gaussian weights |
-| Core, C.v: points needed to reach ΣW = 0.99 | not done: every point is kept (`docs/quirks.md`, Q1) |
+| Core, C.v: points needed to reach ΣW = 0.99 | not done: every point is kept (`docs/sample/quirks.md`, Q1) |
 | Core, C.vi: rotate to horizontal viewing angle α | `place_nodes` |
-| Core, C.vii: rotate to vertical viewing angle β | limb: none; AIRS: a shear along the line of sight instead of the rotation (`docs/quirks.md`, P3, P4) |
+| Core, C.vii: rotate to vertical viewing angle β | limb: none; AIRS: a shear along the line of sight instead of the rotation (`docs/sample/quirks.md`, P3, P4) |
 | Core, C.viii-C.x: to θ, φ, p, interpolate, multiply by weight and sum | the direct method (the factored method, the weight table and, for AIRS, the column method give the same sum) |
 | "synthetic measurement" (A3.3) | `temperature` in the output |
 | single-point approximation, SPA (Sect. 5, App. C); ΔT_SPA | `temperature_simple`; ΔT_SPA = `temperature` - `temperature_simple` |
@@ -79,20 +79,21 @@ This runs as it stands (synthetic observations and model; a few seconds). In pra
 import numpy as np
 import xarray as xr
 
-from atmosgw import analyse_waves, detrend
-from atmosgw.curate.atmosphere import height_to_pressure
-from atmosgw.curate.data import states, validate
-from atmosgw.curate.data.formats import FORMATS
-from atmosgw import grid_limb_sounders
 from atmosgw import (
     PlaneWave,
+    analyse_waves,
     apply_weights,
     build_weights,
+    detrend,
     field_on_grid,
+    grid_limb_sounders,
     make_plan,
     sample_model,
     synthetic_field,
 )
+from atmosgw.curate.atmosphere import height_to_pressure
+from atmosgw.curate.data import states, validate
+from atmosgw.curate.data.formats import FORMATS
 
 # 1. Observations: a minimal valid "profile" Dataset (in practice: the native
 #    output of atmosgw.curate.obs.load_limb_sounders, loaded with
@@ -172,7 +173,7 @@ The levels here are already the default grid, so gridding changes no value. The 
 
 ## MATLAB-matching mode
 
-To compare with the MATLAB sampler (Model-Sampling, commit 9e2c32b), use `mode="matlab"`. It reproduces MATLAB node by node, slowly, and needs a `GriddedField` and limb geometry (`docs/quirks.md`, "MATLAB-matching mode").
+To compare with the MATLAB sampler (Model-Sampling, commit 9e2c32b), use `mode="matlab"`. It reproduces MATLAB node by node, slowly, and needs a `GriddedField` and limb geometry (`docs/sample/quirks.md`, "MATLAB-matching mode").
 
 ```python
 sampled = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/2", mode="matlab")
@@ -222,7 +223,7 @@ sampled = sample_model(obs, era5, "HIRDLS-TEMPERATURE-gaussian/2")
 ```
 
 - **ERA5**: a file without `lnsp` raises an error suggesting `surface_pressure="matlab"` (levels fixed at ln ps = 11.06059, 636 hPa); `as_matlab_model(field)` then gives the MATLAB loader's arrays.
-- **JAWARA, JRA-3Q**: `matlab_levels=True` drops the top and bottom level as the MATLAB loaders do (`docs/quirks.md`).
+- **JAWARA, JRA-3Q**: `matlab_levels=True` drops the top and bottom level as the MATLAB loaders do (`docs/sample/quirks.md`).
 - **MERRA-2**: a `StoredPressure` field using `PL`; fill value 1e15 becomes NaN.
 
 For your own regular gridded dataset, name the dimensions in `from_dataset`:
@@ -264,7 +265,7 @@ field = GriddedField(lon, lat, None, temperature, times,
 
 - A measurement outside the model's span, or missing at either step, gets NaN. A field without times raises `ValueError`.
 - The output also has `model_time_before`, `model_time_after` and `model_time_fraction`; `model_time` and `model_time_offset_seconds` are then NaT and NaN.
-- Blending smears the phase fronts of fast waves (`docs/theory/relations.md`, S-R10): keep "nearest" unless model steps are close in time.
+- Blending smears the phase fronts of fast waves (`docs/sample/theory/relations.md`, S-R10): keep "nearest" unless model steps are close in time.
 
 ## Saving plans and weight tables
 
@@ -303,4 +304,4 @@ wind = apply_weights(table, open_era5(plan, variable="u"))
 - A `GriddedField` has regular longitude and latitude axes; a global grid wraps in longitude, a regional one does not.
 - A table is tied to one grid and one plan; pass `plan=` to `apply_weights` to confirm the plan. It takes a `GriddedField` only.
 - A `fixed_mask` (from `mask_from_field(field)`, stored in the table) wins over the field: a cell it marks invalid is missing everywhere, even if the field is finite there.
-- Fine-grid counts are chosen automatically (`fine_grid=None`) to within `fine_grid_tolerance=(rms, largest)` (K; default (0.01, 0.1)), for every instrument, limb and AIRS; a looser tolerance is faster. Choose once with `fine_grid, report = choose_fine_grid(plan, field)` and pass `fine_grid=fine_grid`; explicit counts are used unchecked. The estimate is not a guarantee for every measurement (`docs/validation.md`).
+- Fine-grid counts are chosen automatically (`fine_grid=None`) to within `fine_grid_tolerance=(rms, largest)` (K; default (0.01, 0.1)), for every instrument, limb and AIRS; a looser tolerance is faster. Choose once with `fine_grid, report = choose_fine_grid(plan, field)` and pass `fine_grid=fine_grid`; explicit counts are used unchecked. The estimate is not a guarantee for every measurement (`docs/sample/validation.md`).

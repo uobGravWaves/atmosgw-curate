@@ -48,7 +48,7 @@ source = "..."
 | `line_of_sight.rule` | `file_variable` (loader variable `variable`), `saber_los` (pipeline computes it), `track_offset` (track bearing minus `offset_degrees`, wrapped to [-180, 180]), or `across_track` (swaths: away from the satellite). |
 | `line_of_sight.offset_degrees` | `track_offset` only. |
 | `sources` | One line per value: origin; checked against a document or UNVERIFIED. |
-| `sampling` | Default `fine_grid` (odd counts x, y, z = along, across, vertical; starting counts of the automatic choice; nadir: z is the number of nodes over `altitude_range_km`), `extent_sigma` (cut in sigma), `source` (`docs/validation.md`, stage 4). Else package defaults (nadir range 0-100 km). |
+| `sampling` | Default `fine_grid` (odd counts x, y, z = along, across, vertical; starting counts of the automatic choice; nadir: z is the number of nodes over `altitude_range_km`), `extent_sigma` (cut in sigma), `source` (`docs/sample/validation.md`, stage 4). Else package defaults (nadir range 0-100 km). |
 
 To edit a value: change it, update its `sources` entry, bump `id`. (T) marks a quote from a web-fetch summary, not the PDF; re-check it.
 
