@@ -9,8 +9,8 @@ Inputs and outputs
 one measurement cannot be handled within the budget; the message names the
 budget, the quantity that exceeded its share and its size. ``Shares(budget)``
 gives the three shares below; ``direct_bytes``, ``factored_bytes``,
-``slant_bytes``, ``column_bytes`` and ``apply_bytes`` estimate the working
-memory of a batch.
+``slant_bytes`` and ``column_bytes`` estimate the working memory of a batch
+(``P_BYTES`` per entry pair for the table apply).
 
 Science
 -------
@@ -130,12 +130,6 @@ def column_bytes(f, nh, nz, m):
     """Estimated working bytes of a batch of f slant columns (nadir plans)
     serving m measurements."""
     return int(f * SLANT_BYTES * nh * nz + m * Z_COLUMN_BYTES * nz)
-
-
-def apply_bytes(pairs):
-    """Estimated working bytes of applying separable rows with ``pairs``
-    entry pairs at once."""
-    return int(P_BYTES * pairs)
 
 
 def too_big(what, size, share, budget):

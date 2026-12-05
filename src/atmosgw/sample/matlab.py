@@ -715,13 +715,13 @@ def reconstruction_order(recon):
 
 
 def plan_to_track(plan, *, track_dtype=np.float64, weight_dtype=np.float64,
-                  sigma_divisor=_SIGMA_DIVISOR, weight_rule="single"):
+                  weight_rule="single"):
     """A sampling plan as the MATLAB track: ``(track, weight, recon)`` dicts of
     flat arrays, profiles in order and levels fastest (as MATLAB's
     ``flatten(X')`` of a [profile x level] array), as ``read_track`` returns.
 
     Track values are converted to ``track_dtype`` except ``Time`` (datenum,
-    float64); weights are sigma = FWHM / ``sigma_divisor`` (MATLAB's 2.355, not
+    float64); weights are sigma = FWHM / 2.355 (MATLAB's divisor, not
     2 sqrt(2 ln 2)), stored in ``weight_dtype``. The generator forms them in two
     ways (``oif_mergedlimb.m`` 205-232): a width given by one number is
     ``single(ones).*FWHM./2.355``, a single divided by a double scalar, computed in
@@ -768,9 +768,9 @@ def plan_to_track(plan, *, track_dtype=np.float64, weight_dtype=np.float64,
         if rule == "single":
             # single(ones).*FWHM./2.355: a single divided by a double scalar is
             # computed in double and rounded once to single
-            sigma = arith(np.divide, fwhm.astype(np.float32), sigma_divisor)
+            sigma = arith(np.divide, fwhm.astype(np.float32), _SIGMA_DIVISOR)
         elif rule == "double":
-            sigma = fwhm / sigma_divisor
+            sigma = fwhm / _SIGMA_DIVISOR
         else:
             raise ValueError(f"weight_rule is {weight_rule!r}; use 'single' or "
                              "'double', or a dict of them for 'X', 'Y' and 'Z'.")
