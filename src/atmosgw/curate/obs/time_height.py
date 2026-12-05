@@ -84,14 +84,20 @@ Science
 - ALOMAR: ``temperature`` is ``T1_lidar`` (the higher-resolution product, as
   the limb loader), ``temperature_uncertainty`` ``T1_lidar_unc``. What kind
   of uncertainty it is (e.g. 1-sigma random) is not stated in the files
-  (UNVERIFIED). Site 69.38 N, 16.08 E (as ``module_load_ALOMAR.m``).
+  (UNVERIFIED; for this lidar Schöch et al. 2008, App. A2, give 1-sigma
+  photon-count errors, not confirmed for these files). Site 69.38 N,
+  16.08 E (as ``module_load_ALOMAR.m``).
 - Heights: every session's heights lie on a 0.15 km lattice, so the output
   holds every value at its own height, without interpolation; heights are
-  the lattice values, within 1e-11 km of those in the files.
+  the lattice values, within 1e-11 km of those in the files. Whether they
+  are above sea level or above the lidar (378 m, Fiedler and Baumgarten
+  2024) is not stated (UNVERIFIED).
 - Repeated times: about 29% of ALOMAR rows (77,579 of 270,317 in the files
   of 2003-2026) share their time stamp with one to three other rows, with
   different values, mostly at overlapping heights. Why is not stated in the
-  files (UNVERIFIED; two beams?). All rows are kept, as by the limb loader.
+  files (UNVERIFIED; plausibly the lidar's two tilted beams, Fiedler and
+  Baumgarten 2024). All rows are kept, as by the limb loader. Sources and
+  details: ``docs/data_supply.md``, ALOMAR.
 - Time stamps: what a stamp means (start or centre of the integration) is
   not stated in the files (UNVERIFIED).
 - Memory: a whole archive (24 years) is about 1.7 GB per float64 variable.

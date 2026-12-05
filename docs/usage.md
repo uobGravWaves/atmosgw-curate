@@ -12,6 +12,8 @@ gridding are separate steps (`docs/design/gridding.md`):
    the data.
 
 ```python
+from atmosgw.curate import load_limb_sounders, grid_limb_sounders, detrend, analyse_waves
+
 obs = load_limb_sounders("2007-01-01", "HIRDLS")     # native levels
 obs_g = grid_limb_sounders(obs)                      # 18-60 km every 0.5 km
 det = detrend(obs_g)
@@ -347,7 +349,8 @@ ds = load_time_height("2007-01-23", "ALOMAR", additional_vars=["T2_lidar", "T_ec
 
 Times can repeat: about 29% of ALOMAR rows in the whole archive share their
 time stamp with another row, all in 2003-2010 (20-80 % of each year's rows;
-none from 2011 on); the files do not say why. `ds.sel(time=slice(...))`
+none from 2011 on); the files do not say why (probably the lidar's two
+beams: README, "Known limitations"). `ds.sel(time=slice(...))`
 works, but aligning or merging with another Dataset on `time` does not.
 `grid_time_height(ds)` averages them in time bins (Part 2). `to_profiles(ds)`
 gives one profile per row (pressure estimated from height). A whole archive
@@ -396,8 +399,8 @@ ds.upward_wind                     # FAAM only
   `"full"` every sample is returned, flagged ones as `instrument_flag`
   (extras at 20 or 64 Hz need `"1hz"`). A flagged position has no value.
   Of several copies of a flight, the newest is read (core version, then
-  revision). Altitude is GPS-inertial, and temperature is from the deiced
-  sensor (`TAT_DI_R`).
+  revision). Altitude is GPS-inertial, and temperature is from the de-iced
+  sensor (`TAT_DI_R`; why: README, "Known limitations").
 
 Every data variable is as measured (`origin` "measured"). The readers'
 docstrings (`help(atmosgw.curate.obs._traj_dwd_sondes)`, `_traj_iagos`,
@@ -407,7 +410,9 @@ docstrings (`help(atmosgw.curate.obs._traj_dwd_sondes)`, `_traj_iagos`,
 
 Each loader returns an `xarray.Dataset` in the format named in the table at
 the top (defined in `docs/design/data_formats.md`); the gridders return the
-same format, gridded.
+same format, gridded. Units and conventions (times UTC as `datetime64[us]`,
+longitude -180 to 180, altitude in km, pressure in hPa, wave signs) are
+stated once, in section 2 of that document.
 
 ```python
 ds.attrs["format"]                 # "profile", "swath", "time_height" or "trajectory"
@@ -432,7 +437,7 @@ ds.attrs["state_counts"]                           # e.g. "temperature: no_obser
 | `missing` | NaN | a gap inside what was measured: a fill value at a scanned point, or between a profile's first and last value |
 | `outside_requested_range` | NaN | outside the heights asked for (loader or gridder `height_range`; the gridder's height scale) |
 | `bad_geolocation` | NaN | position out of range (nadir: also NaN, time missing, or a scan of implausible width; limb and trajectories: out of range only) |
-| `outside_physical_range` | NaN | temperature < 100 K (IASI: also exactly 100 K, the retrieval's lower bound), or > 400 K (limb, time-height and trajectories: only below 100 km; nadir: at any height) |
+| `outside_physical_range` | NaN | temperature < 100 K (IASI: also exactly 100 K, taken as failed retrievals: README, "Known limitations"), or > 400 K (limb, time-height and trajectories: only below 100 km; nadir: at any height) |
 | `statistical_outlier` | NaN | marked by the instrument's screen (IASI) |
 | `derived` | value | computed, not measured or retrieved (e.g. pressure from height) |
 | `filled` | value | filled along track from neighbouring along-track rows (set by `grid_nadir_sounders`, `fill_gaps`; IASI by default), or by `detrend(fill_nan=...)` |
@@ -522,13 +527,14 @@ given, and the input must have the same native hash. A sampled model is gridded
 this way, so the gridding's smoothing is common to model and observations:
 
 ```python
-obs = load_limb_sounders("2007-01-01", "HIRDLS")
-obs_g = grid_limb_sounders(obs)
-det = detrend(obs_g)
-waves = analyse_waves(det, "limb_1d")
+from atmosgw.sample import open_era5, sample_model   # the atmosgw-sample package
 
-model = sample_model(obs, field)                 # atmosgw-sample: native levels
-model_g = grid_limb_sounders(model, like=obs_g)  # same grid, same settings
+obs = load_limb_sounders("2020-01-20", "SABER", saber_los=True)
+obs_g = grid_limb_sounders(obs)
+waves = analyse_waves(detrend(obs_g), "limb_1d")
+
+model = sample_model(obs, open_era5(obs), "saber")   # at the native levels
+model_g = grid_limb_sounders(model, like=obs_g)      # same grid, same settings
 ```
 
 ```python
@@ -783,7 +789,7 @@ in the data, including noise that looks like one.
 ```python
 out = detrend(ds, tropopause_kink_km=16)       # mask at given heights: one, or one per profile
 out = detrend(ds, mask_tropopause_kink=True)   # find the tropopause kinks and mask them
-out = detrend(ds, mask_tropopause_kink=True, mask_half_width_km=3)  # a wider mask (2 km)
+out = detrend(ds, mask_tropopause_kink=True, mask_half_width_km=3)  # a wider mask (default 2 km)
 out = detrend(ds, mask_tropopause_kink=True,
               tropopause_kink_options={"min_strength": 5, "search_km": (8, 20)})
                                                # passed to find_tropopause_kink; also
@@ -878,8 +884,8 @@ wp.wavenumber_link                                   # horizontal, along the pai
   input missing or filled, no peak, not analysed). To mask as MATLAB does:
 
 ```python
-good = w.wave_flag == 0
-amplitude = w.amplitude_covarying.where(good)
+good = wp.wave_flag == 0
+amplitude = wp.amplitude_covarying.where(good)
 ```
 
 - The levels must be evenly spaced and ascending, or a ValueError is raised;
@@ -1128,13 +1134,12 @@ with room, not to your home folder.
   off, and temperatures rounded to whole kelvin (about 0.3 K rms).
 - Limb data keep the type the files give (mostly float64); nadir data are
   float32. Either is far finer than the data's precision.
-- UNVERIFIED: the IASI start date in the loader (AIRS's, 2002-08-30, is
-  the date of its first daily file), and that IASI's retrieval switches
-  between day and night at the same 96 degree solar zenith angle as AIRS.
-- HIRDLS and MLS times are converted without leap seconds (a few seconds).
-- MLS heights (`mls_height="gph"`, default; above): the conversion from geopotential height
-  is used here to 100 km, beyond the heights its source checks (UNVERIFIED
-  there; C-R4).
+- `day_night=True` marks a pixel as day where the solar zenith angle is
+  below 96 degrees, where L. Hoffmann's retrieval switches (his C code; IASI's
+  retrieval shares it: `help(atmosgw.curate.solar)`).
+- The UNVERIFIED items and other known limitations (IASI's start date and
+  100 K values, ALOMAR, FAAM, leap seconds, MLS heights above the checked
+  range) are listed once, in the README's "Known limitations".
 - GNSS: the group's merged files hold the same occultation from several
   processing centres; one copy is returned (`keep_duplicate_occultations`
   for all). JPL profiles have no per-level positions (their profile

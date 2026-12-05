@@ -6,8 +6,11 @@ Added in 0.7.0 (CHANGELOG): `data.to_netcdf` with packing
 version 2 (§4) and the trajectory format (§4b); on 2026-11-28,
 `analysis.detrend` (detrending and smoothing; its variables in §4c), the
 state `not_computed` (§6.2), radiosondes to profiles (§8) and
-`analysis.detrend`'s `fill_nan` and `fill_ends` (state `filled`, §4c). Still
-planned, not implemented: the Stockwell wrappers. Points
+`analysis.detrend`'s `fill_nan` and `fill_ends` (state `filled`, §4c). The
+S-transform analysis (`analysis.analyse_waves`) and the Parameter Engine
+(`parameters.wave_parameters`) came later; their records (`format`
+"wave_record" and "wave_record_swath", preliminary names) are described in
+`help(atmosgw.curate.analysis.waves)`, not here. Points
 marked *agreed* were agreed on 2026-11-25.
 
 On 2026-12-04 the loaders were split from the gridders

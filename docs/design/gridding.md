@@ -2,10 +2,15 @@
 
 **Status:** design of 2026-12-04, agreed with the maintainer the same day
 (decisions marked *agreed*; section 12 lists those settled at the design
-checkpoint).
+checkpoint), and implemented in 0.9.0 (CHANGELOG). It is kept as the design
+record: "today" and "now" below mean before the split. The current
+behaviour is in `docs/usage.md` and the docstrings; where they differ from
+this page (e.g. G2: `grid_time_height` bins instead of interpolating, point
+7 of section 12), they are right.
 
 Companion documents: [`data_formats.md`](data_formats.md) (the formats),
-[`nadir_loader.md`](nadir_loader.md) (the nadir loader as it is now).
+[`nadir_loader.md`](nadir_loader.md) (the nadir loader's original design,
+superseded).
 
 ## 1. Why
 
@@ -41,13 +46,13 @@ a separate, public step, which also describes the pipeline more truthfully.
 
 ```
 observations:  load_*  ->  native  ->  grid_*  ->  gridded  ->  detrend  ->  analyse_waves
-model:         sample_model(native obs, field) -> native -> grid_*(..., like=gridded obs) -> ...
+model:         sample_model(native obs, field, characterisation) -> native -> grid_*(..., like=gridded obs) -> ...
 ```
 
 ```python
 obs   = load_limb_sounders(day, "HIRDLS")              # native levels
 obs_g = grid_limb_sounders(obs)                        # 18-60 km every 0.5 km
-model   = sample_model(obs, era5)                      # atmosgw-sample, native levels
+model   = sample_model(obs, era5, "hirdls")            # atmosgw-sample, native levels
 model_g = grid_limb_sounders(model, like=obs_g)        # same grid, same settings
 ```
 
@@ -291,21 +296,8 @@ combination the old tests cover.
 
 ## 10. Documentation changes
 
-The inventory found gridding described in 8 documents (about 450-550
-lines of prose) and 27 test files (about 330 loader calls).
-
-| Document | Change |
-|---|---|
-| `docs/usage.md` (888 lines) | "Load" (native) and new "Grid" sections (four gridders, options, `like=`); examples load-then-grid; `fill_gaps` moves to Grid; detrend loses `require_regular`. About 180 lines. |
-| `docs/design/nadir_loader.md` (419) | Historical for gridding: status note pointing here; steps 4-6, option tables, signature block marked as moved. About 150 lines, mostly moved. |
-| `docs/design/data_formats.md` (538) | Native and gridded forms; `gridding` replaces `grid` and `heights`; `filled`/`extrapolated` set by gridders. About 40 lines. |
-| `docs/design/gridding.md` | This document, kept as the design record. |
-| `README.md` (217) | Quick-start load-then-grid; detrend line. About 15 lines. |
-| `docs/validation.md` (979) | Past results stay; new section for the harness (9.1); sentences on current behaviour point to the gridders. About 40 lines. |
-| `docs/quirks.md` | Q6, Q13, Q14, Q18, Q20: "where" cells point to `grid/`. |
-| `docs/data_supply.md`, `CONTRIBUTING.md` | CrIS regridding sentence; module map gains `grid/`. A few lines. |
-| `CHANGELOG.md` | Unreleased: one "Breaking" entry (loaders native; gridders; `require_regular` removed), "Added" (four gridders). |
-| docstrings | `detrend`, `convert.to_profiles`, `time_height`, readers' comments on the loader's interpolation. |
+Done with the split (0.9.0): every document and docstring that described
+gridding by the loaders was updated; the plan is in the Git history.
 
 ## 11. atmosgw-sample (after the split)
 

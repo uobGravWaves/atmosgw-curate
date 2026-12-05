@@ -41,12 +41,15 @@ src/atmosgw/curate/
                   grid_time_height, grid_trajectories
     instrument/   instrument characterisations (CPs)        (planned)
     context/      global context (GC) interface             (planned)
-    analysis/     detrending and smoothing (detrend, smooth);
-                  Stockwell wrappers                        (planned)
+    analysis/     detrend, smooth; analyse_waves (S-transform
+                  with the ndst package); make_noise_floor,
+                  apply_noise_floor
     parameters/   parameter engine: wave_parameters; background
                   state (N, g, density) to be replaced by the GC
-    sampling/     sampler and synthetic observations        (planned)
 ```
+
+The model sampler is a separate package,
+[`atmosgw-sample`](https://github.com/uobGravWaves/atmosgw-sample).
 
 ## Style
 - PEP 8 naming throughout, including inside functions (`snake_case`
@@ -104,7 +107,8 @@ docstrings: Git and `CHANGELOG.md` are the record.
 - `uv sync --extra dev`, then `uv run ruff check .` and `uv run pytest`.
   `pip install -e ".[dev]"` also works, with the newest allowed versions
   instead of the locked ones. CI runs ruff and pytest with the locked
-  versions on Python 3.12 (Linux and Windows).
+  versions on Python 3.12 (Linux and Windows), on pull requests (or run by
+  hand), plus the doctests (`uv run pytest --doctest-modules src`).
 - Tests that compare against MATLAB reference outputs find them in
   `reference_dir`, set in the settings file described in `README.md`
   ("Where the data are"; the entry itself is described in
@@ -114,13 +118,13 @@ docstrings: Git and `CHANGELOG.md` are the record.
 
 ### The full suite with real data and references
 - About 200 tests (the MATLAB comparisons and real-file readers) skip in CI,
-  which has no data. Optionally, before a release, run the suite on a machine
+  which has no data. Optionally, run the suite on a machine
   with the group's archive (`data_dir` and `reference_dir` set in the
   settings file, `README.md`, "Where the data are").
 
 ## Git
 - Work on a branch and open a pull request; don't push to `main`.
 - Don't commit data, large reference outputs or environments.
-- Semantic versioning (0.x until the ports match MATLAB). Releases are
-  occasional. Note user-visible changes in `CHANGELOG.md` under
-  "Unreleased", one line each.
+- Version numbers follow semantic versioning (0.x until the ports match
+  MATLAB). Note user-visible changes in `CHANGELOG.md` under "Unreleased",
+  one line each. Others install from `main` or a commit (README).

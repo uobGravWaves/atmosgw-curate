@@ -182,7 +182,7 @@ made in Python only (Q9-Q11, ACE and GNSS; Q12, boxes; Q13 with
 MATLAB output in `tests/test_limb_matlab.py` before the comparison, and MLS
 and SOFIE run there with `instrument_qc` off (Q15, Q17), so the rest is
 still checked against MATLAB; to reproduce a MATLAB-era result, install
-0.5.1.
+commit `66630f6` (0.5.1).
 
 ## `load_nadir_sounders`
 

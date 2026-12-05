@@ -3,7 +3,7 @@
 A wide check of the port against the MATLAB [`get_limbsounders`](https://github.com/uobGravWaves/MultiInstrumentFunctions/blob/main/MultiInstrumentLoaders/get_limbsounders.m) on real data:
 many dates for every instrument, rather than the few fixed dates of
 `tests/test_limb_matlab.py`. It needs the data, MATLAB and the group's MATLAB
-code, so it is run by hand (for example before a release), not by `pytest`
+code, so it is run by hand (for example after a change to the limb loader), not by `pytest`
 or CI. Nothing is written outside the work folder you give it; MATLAB outputs
 are deleted as soon as they have been compared.
 
@@ -27,7 +27,9 @@ at the end (`summarise.py` can also be run on a work folder at any time).
    at random (fixed seed) from the days that have files: 4 per year (12 for
    HIRDLS), one of them a 3-day range, and for SABER one the first of a
    month. Each raw-data date is loaded twice: interpolated (`file_source`,
-   `dx`) and with `original_z` (`file_source`). The HIRDLS, SABER, MLS and
+   `dx`) and on the native levels (`original_z`, MATLAB's `OriginalZ`; the
+   Python loader no longer has this option, as it always returns native
+   levels). The HIRDLS, SABER, MLS and
    GNSS PW files get 2 dates per year, interpolated. Calls are grouped into
    batches of at most 30.
 2. `run_batch.m`: MATLAB runs one batch of `get_limbsounders` calls and
