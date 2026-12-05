@@ -102,13 +102,13 @@ Files `airs-3d.toml` (`AIRS-3D-gaussian/1`) and `airs-2d.toml` (`AIRS-2D-tabulat
 
 | Quantity | Value in file | Source | Status |
 |---|---|---|---|
-| Footprint FWHM | 13.5 km at nadir, x slant range / 705 km; / cos(zenith) across track (22.3 x 40.9 km at the edge) | `oif_airs.m`, `oif_airs_2d.m` (Model-Sampling, fixed 2026-12-02) | as MATLAB; WH2018 Sect. 2.2 "13.5 km at nadir to 40 km" from the planning notes, UNVERIFIED |
+| Footprint FWHM | 13.5 km at nadir, x slant range / 705 km; / cos(zenith) across track (22.3 x 40.9 km at the edge) | `oif_airs.m`, `oif_airs_2d.m` (Model-Sampling, fixed 2026-12-02) | as MATLAB; checked against WH2018 Sect. 2.2: cross-track width 13.5 km at the track centre to 40 km at the edges (agrees) |
 | Scan | 90 positions, 1.1 degree step, centre 45.5, orbit 705 km, IFOV 1.1 degree | `oif_airs.m` | primary AIRS documents not consulted: UNVERIFIED |
 | Zenith angle | asin((R + H) / R sin(1.1 (i - 45.5))), 56.9 degrees at the edge | `oif_airs.m` | geometry (sine rule) |
 | Line of sight | across track, away from the satellite (D2') | maintainer, 2026-12-04 | differs from WH2018's wording (quirks P4) |
-| 3-D vertical | Gaussian, FWHM from the resolution table (12 days of year x 18 latitudes x day/night x 15-63 km), nearest cell, linear in altitude | `airs3d_resolution_e5.mat` via `airs_resolution.m` format 3: "Hoffmann and Alexander (2009)" retrieval | FWHM versus 1/A_ii UNVERIFIED; how the file was made UNVERIFIED |
-| 2-D vertical | 4 regional kernels x 3 channel groups on 10-80 km, blended per footprint (latitude weights, polar seasonal taper) | `airs2d_resolution.mat` via `airs_resolution.m` format 4 | origin of the kernels UNVERIFIED; not WH2018's 667.67 cm-1 channel |
-| `[sampling]` | (9, 9, 201), 4 sigma, 0-100 km | `fine_grid_required` for the edge footprint at the Nyquist of a 0.25-degree model, eps 1e-3; 0.5 km as `oif_airs_2d.m` | not checked by the automatic choice (stage 2) |
+| 3-D vertical | Gaussian, FWHM from the resolution table (12 days of year x 18 latitudes x day/night x 15-63 km), bilinear in latitude and day of year (nearest cell for the MATLAB comparison), linear in altitude | `airs3d_resolution_e5.mat` via `airs_resolution.m` format 3: "Hoffmann and Alexander (2009)" retrieval | made by L. Hoffmann for ISSI International Team 567 (column 5 of the `avk_stats_*_nadir.tab` files); used as a FWHM, as Hindley et al. (2019, Sect. 2.2.1) |
+| 2-D vertical | 4 regional kernels x 3 channel groups on 10-80 km, blended per footprint (latitude weights, polar seasonal taper) | `airs2d_resolution.mat` via `airs_resolution.m` format 4 | kernels from L. Hoffmann, personal communication; not WH2018's 667.67 cm-1 channel |
+| `[sampling]` | (9, 9, 201), 4 sigma, 0-100 km | `fine_grid_required` for the edge footprint at the Nyquist of a 0.25-degree model, eps 1e-3; 0.5 km as `oif_airs_2d.m` | starting counts of the automatic choice |
 
 Notes: below 20 km the 3-D table's widths exceed 20 km (321 km at 15 km), so those levels average most of the column (MATLAB samples 20-60 km). Format 4 normalises the polar blend to sum 1 but uses the midlatitude and equatorial kernels as stored (sums 0.93-0.96); ported as is.
 

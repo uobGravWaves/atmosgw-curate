@@ -41,8 +41,8 @@ otherwise). A limb plan ("across_line_of_sight") needs
 (NotImplementedError otherwise). A nadir plan ("along_line_of_sight", see
 ``nadir``) is sampled by the column or the direct method only, and the column
 method samples nadir plans only (``require_method``: NotImplementedError
-otherwise); its counts are the
-characterisation's, with no automatic choice yet. ``fine_grid``: (along, across,
+otherwise); its counts are chosen automatically as below (checked with the
+column method). ``fine_grid``: (along, across,
 vertical) odd node counts, used as given; None or "auto" (default): chosen for
 this plan and field by ``auto_fine_grid.choose_fine_grid`` so that the estimated
 quadrature error is within ``fine_grid_tolerance`` ((rms, largest) in K, default

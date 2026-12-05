@@ -85,15 +85,13 @@ the output is a native swath on the observations' dimensions, keeping
 ``latitude``, ``longitude``, ``time``, ``altitude`` (3-D), ``granule``,
 ``granule_day``, ``segment``, the channel names and the other ``SWATH_KEEP``
 variables, so ``grid_nadir_sounders(sampled, like=obs_g)`` accepts it. The
-sampled value is ``temperature`` (3-D) or ``brightness_temperature`` (2-D, the
-name the swath format requires; the value is a kernel average of kinetic
-temperature); ``model_time``, ``model_time_offset_seconds``,
-``horizontal_viewing_angle`` and ``vertical_viewing_angle`` are per footprint
-(``along_track``, ``cross_track``). ``temperature_simple``, ``on_grid_fraction``
-and ``valid_weight_fraction`` are on the channels of 2-D swaths, and left out of
-3-D swaths: ``grid_nadir_sounders`` interpolates no level variable but the main
-one, so they would stop the gridding (an atmosgw-curate change will bring them
-back).
+sampled value is ``temperature``, on levels (3-D) or channels (2-D: a kernel
+average of kinetic temperature, not a radiative-transfer brightness
+temperature; needs atmosgw-curate 0.12 to grid); ``model_time``,
+``model_time_offset_seconds``, ``horizontal_viewing_angle`` and
+``vertical_viewing_angle`` are per footprint (``along_track``,
+``cross_track``). ``temperature_simple``, ``on_grid_fraction`` and
+``valid_weight_fraction`` are on the levels or channels, as ``temperature``.
 
 Every other variable of ``obs`` (winds, uncertainties of the observed
 temperature, retrieval extras ...) is dropped as no longer true, and listed in
@@ -212,10 +210,9 @@ METHODS = ("direct", "factored", "column", "table", "auto")
 MODES = ("default", "matlab")
 # variables of obs that stay true of the sampled data (the lists are in plan.py)
 _KEEP = {"profile": OBSERVATION_KEEP, "swath": SWATH_KEEP}
-# the sampled variable of a 2-D swath: the swath format and grid_nadir_sounders
-# require this name for 2-D products (the value is a kernel average of kinetic
-# temperature, D7: "temperature" once atmosgw-curate accepts it)
-SWATH_2D_NAME = "brightness_temperature"
+# the sampled variable of a 2-D swath: a kernel average of kinetic temperature
+# (D7), which atmosgw-curate 0.12 accepts as a 2-D swath's main variable
+SWATH_2D_NAME = "temperature"
 
 try:
     __version__ = version("atmosgw-sample")
@@ -380,11 +377,7 @@ def _sample_matlab(plan, field, fine_spacing, blob_scale, min_signal):
 
 def _choice_text(report, given, plan):
     """How the counts were chosen, for ``options``."""
-    if report is not None:
-        return summary(report)
-    if given or not along_line_of_sight(plan):
-        return "given"
-    return "characterisation (no automatic choice for nadir sounders yet)"
+    return summary(report) if report is not None else "given"
 
 
 def _factored_possible(plan, field):
@@ -457,22 +450,19 @@ def _assemble(obs, plan, sampled, field, char, options, instrument, dropped=None
     add(main, sampled["temperature"].astype(np.float32), {
         "units": "K", "long_name": "temperature sampled from a model",
         "origin": "derived", "comment": comment})
-    # (3-D swaths: per-level variables other than the main one wait until
-    # grid_nadir_sounders grids them; it interpolates only the main one)
-    if "level" not in dims or kind != "swath":
-        add("temperature_simple", sampled["temperature_simple"].astype(np.float32), {
-            "units": "K", "long_name": "model temperature at the measurement centre",
-            "origin": "derived",
-            "comment": "the model interpolated at the measurement position and "
-                       "pressure, with no blob (the control for temperature)"})
-        add("on_grid_fraction", sampled["on_grid_fraction"].astype(np.float32), {
-            "units": "1", "long_name": "weight of the blob inside the model grid"},
-            flagged=False)
-        add("valid_weight_fraction",
-            sampled["valid_weight_fraction"].astype(np.float32), {
-                "units": "1",
-                "long_name": "weight of the blob nodes that had a model value"},
-            flagged=False)
+    add("temperature_simple", sampled["temperature_simple"].astype(np.float32), {
+        "units": "K", "long_name": "model temperature at the measurement centre",
+        "origin": "derived",
+        "comment": "the model interpolated at the measurement position and "
+                   "pressure, with no blob (the control for temperature)"})
+    add("on_grid_fraction", sampled["on_grid_fraction"].astype(np.float32), {
+        "units": "1", "long_name": "weight of the blob inside the model grid"},
+        flagged=False)
+    add("valid_weight_fraction",
+        sampled["valid_weight_fraction"].astype(np.float32), {
+            "units": "1",
+            "long_name": "weight of the blob nodes that had a model value"},
+        flagged=False)
     add("model_time_offset_seconds", sampled["model_time_offset_seconds"], {
         "units": "s", "long_name": "model time step minus observation time"},
         flagged=False, footprint=True)

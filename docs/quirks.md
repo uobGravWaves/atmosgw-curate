@@ -54,9 +54,9 @@ Wright and Hindley (2018, ACP 18, 13703; "WH2018"), Appendix A, differs from the
 
 ## Not implemented
 
-**N1. Oblique viewing (closed for AIRS).** Nadir plans slant as P3 and P4; limb plans with beta other than 90 still raise `NotImplementedError`. Nadir plans are sampled by the direct method only: the factored and table methods, the MATLAB-matching mode and the automatic node counts refuse them until stage 2.
+**N1. Oblique viewing (closed for AIRS).** Nadir plans slant as P3 and P4; limb plans with beta other than 90 still raise `NotImplementedError`. Nadir plans are sampled by the column and direct methods: the factored and table methods and the MATLAB-matching mode refuse them. The automatic node counts handle them (stage 2), checked with the column method on whole footprints.
 
-**N2. AIRS 3-D per-level diagnostics.** `temperature_simple`, `on_grid_fraction` and `valid_weight_fraction` are left out of 3-D swath outputs: `grid_nadir_sounders` (atmosgw-curate 0.9.0) interpolates no level variable but the main one and fails on others. 2-D swaths keep them.
+**N2. AIRS 3-D per-level diagnostics (closed).** `temperature_simple`, `on_grid_fraction` and `valid_weight_fraction` are in 3-D swath outputs again: `grid_nadir_sounders` interpolates every level variable from atmosgw-curate 0.12.
 
 ## Not yet compared
 

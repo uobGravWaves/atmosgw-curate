@@ -42,8 +42,7 @@ table = xr.Dataset(
                               "long_name": "vertical resolution of the AIRS 3-D "
                                            "retrieval",
                               "comment": "used as a FWHM (sigma = value / 2.355, "
-                                         "as oif_airs.m); possibly 1/A_ii, not a "
-                                         "FWHM (UNVERIFIED)"})},
+                                         "as oif_airs.m and Hindley et al. 2019)"})},
     coords={"day_of_year": ("day_of_year", np.asarray(mat["DoY"], float).ravel()),
             "latitude": ("latitude", np.asarray(mat["Lat"], float).ravel(),
                          {"units": "degrees_north"}),
@@ -54,8 +53,9 @@ table = xr.Dataset(
     attrs={"title": "AIRS 3-D retrieval vertical resolution",
            "source": "airs3d_resolution_e5.mat (group file, 2023-10-24), as read by "
                      "airs_resolution.m: 'resolution profile for the Hoffmann and "
-                     "Alexander (2009) [retrieval]'; how the file was made "
-                     "UNVERIFIED",
+                     "Alexander (2009) [retrieval]'; made by L. Hoffmann for ISSI "
+                     "International Team 567: column 5 of the avk_stats_*_nadir.tab "
+                     "files",
            "history": f"converted unchanged by {SCRIPT}"})
 table.to_netcdf(HERE / "airs-3d-resolution.nc")
 
@@ -76,8 +76,8 @@ table = xr.Dataset(
                          {"units": "km"})},
     attrs={"title": "AIRS 2-D (brightness temperature) channel-group kernels",
            "source": "airs2d_resolution.mat (group file, 2025-12-09), as read by "
-                     "airs_resolution.m formats 2 and 4; origin of the kernels "
-                     "UNVERIFIED",
+                     "airs_resolution.m formats 2 and 4; kernels from L. Hoffmann, "
+                     "personal communication",
            "history": f"converted unchanged by {SCRIPT}"})
 table.to_netcdf(HERE / "airs-2d-kernels.nc")
 print("written", HERE / "airs-3d-resolution.nc", HERE / "airs-2d-kernels.nc")

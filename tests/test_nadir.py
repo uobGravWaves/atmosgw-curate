@@ -45,6 +45,7 @@ from atmosgw.sample import (
     save_plan,
     synthetic_field,
 )
+from atmosgw.sample import auto_fine_grid as afg
 from atmosgw.sample import engine as eng
 from atmosgw.sample.budget import Shares, column_bytes, slant_bytes
 from atmosgw.sample.characterisation import table_path
@@ -262,11 +263,12 @@ def test_native_swath_through_grid_nadir_sounders_like_the_observations(product)
     has a footprint with no position (bad geolocation; the loader gives such a
     scan a segment of its own): not sampled, and left out of both grids."""
     obs = make_swath(n_rows=6, product=product)
-    main = "temperature" if product == "3d" else "brightness_temperature"
+    main = "temperature"  # (obs: brightness_temperature in 2-D)
+    obs_main = "temperature" if product == "3d" else "brightness_temperature"
     obs["latitude"].values[3, 10] = np.nan
     obs["longitude"].values[3, 10] = np.nan
-    obs[main].values[3, 10] = np.nan
-    states.set_state(obs[f"{main}_flag"].values[3, 10], True, "bad_geolocation")
+    obs[obs_main].values[3, 10] = np.nan
+    states.set_state(obs[f"{obs_main}_flag"].values[3, 10], True, "bad_geolocation")
     obs["segment"].values[:] = [1, 1, 1, 2, 3, 3]
     field = GriddedField(np.arange(0.0, 360.0, 0.5), np.arange(-90.0, 90.1, 0.5),
                          height_to_pressure(np.arange(0.0, 101.0, 2.0)),
@@ -285,10 +287,14 @@ def test_native_swath_through_grid_nadir_sounders_like_the_observations(product)
     model_g = grid_nadir_sounders(sampled, like=obs_g)
     validate(model_g, "swath")
     assert model_g.attrs["gridding"] == obs_g.attrs["gridding"]
-    assert np.array_equal(np.isnan(model_g[main].values), np.isnan(obs_g[main].values))
+    assert np.array_equal(np.isnan(model_g[main].values),
+                          np.isnan(obs_g[obs_main].values))
     for name in ("latitude", "longitude", "time"):
         assert np.array_equal(model_g[name].values, obs_g[name].values,
                               equal_nan=True), name
+    # the diagnostics on levels or channels, gridded like temperature
+    for name in ("temperature_simple", "on_grid_fraction", "valid_weight_fraction"):
+        assert model_g[name].dims == model_g[main].dims, name
 
 
 # the slant-column method
@@ -363,8 +369,8 @@ def test_a_saved_nadir_plan_samples_as_the_observations(tmp_path):
     again = load_plan(tmp_path / "plan.nc")
     a = sample_model(obs, field, "airs-2d", fine_grid=(3, 3, 101))
     b = sample_model(again, field, None, fine_grid=(3, 3, 101))
-    assert np.array_equal(a["brightness_temperature"].values,
-                          b["brightness_temperature"].values, equal_nan=True)
+    assert np.array_equal(a["temperature"].values,
+                          b["temperature"].values, equal_nan=True)
 
 
 def test_other_methods_refuse_nadir_plans():
@@ -376,8 +382,7 @@ def test_other_methods_refuse_nadir_plans():
     for call in (lambda: sample_factored(plan, field),
                  lambda: build_weights(plan, field),
                  lambda: sample_model(obs, field, "airs-3d", method="table"),
-                 lambda: sample_model(obs, field, "airs-3d", mode="matlab"),
-                 lambda: choose_fine_grid(plan, field)):
+                 lambda: sample_model(obs, field, "airs-3d", mode="matlab")):
         with pytest.raises(NotImplementedError, match="nadir sounders"):
             call()
     limb = make_plan(make_obs(n_profiles=2), characterisation(),
@@ -388,6 +393,49 @@ def test_other_methods_refuse_nadir_plans():
         make_plan(obs, "hirdls")
     with pytest.raises(ValueError, match="native swath"):
         make_plan(make_obs(n_profiles=2), "airs-3d")
+
+
+# automatic node counts
+
+
+@pytest.mark.parametrize("product", ["3d", "2d"])
+def test_automatic_node_counts_for_nadir_plans(product):
+    """choose_fine_grid on a swath plan: checked with the column method on a
+    subsample of whole footprints (all their levels or channels); the counts
+    chosen are within the tolerance of counts refined on every axis, on the
+    whole plan (2 |d| as the estimate; fully supported measurements); a looser
+    tolerance (0.1 K) gives no more nodes on any axis and reaches sample_model's
+    options. The field reaches 100 km: the 2-D kernels run to 80 km, so
+    below that no 2-D measurement is fully supported (nothing to estimate)."""
+    lon, lat = np.arange(0.0, 360.0, 1.0), np.arange(-90.0, 90.1, 1.0)
+    logp = np.log(height_to_pressure(np.arange(0.0, 100.1, 2.0)))
+    lon2, lat2 = np.meshgrid(lon, lat)
+    field = GriddedField(lon, lat, np.exp(logp),
+                         _smooth(lon2[None], lat2[None], logp[:, None, None], 0.0))
+    obs = make_swath(n_rows=3, product=product, start=(10.0, 20.0))
+    plan = make_plan(obs, f"airs-{product}")
+    sub, n, chosen = afg._subsample(plan, 120)
+    keep = np.zeros(obs.latitude.shape, dtype=bool)
+    keep.flat[chosen] = True
+    assert 0 < n <= plan_valid(plan).sum() and n == plan_valid(sub).sum()
+    rows = np.unique(chosen // obs.sizes["cross_track"])
+    np.testing.assert_array_equal(plan_valid(sub).any(axis=-1), keep[rows])
+
+    nodes, report = choose_fine_grid(plan, field, subsample=120)
+    assert report["check_method"] == "column" and report["converged"]
+    assert all(k % 2 == 1 for k in nodes)
+    a = sample_column(plan, field, fine_grid=nodes)
+    b = sample_column(plan, field, fine_grid=tuple(2 * k - 1 for k in nodes))
+    full = ((a["valid_weight_fraction"] >= afg.FULL)
+            & (b["valid_weight_fraction"] >= afg.FULL))
+    d = 2 * np.abs(a["temperature"] - b["temperature"])[full]
+    assert d.size and np.sqrt(np.mean(d * d)) <= afg.DEFAULT_TOLERANCE[0]
+
+    loose, _ = choose_fine_grid(plan, field, subsample=120, tolerance=(0.1, 1.0))
+    assert all(m <= k for m, k in zip(loose, nodes))
+    out = sample_model(obs, field, f"airs-{product}", fine_grid_tolerance=(0.1, 1.0))
+    choice = json.loads(out.attrs["options"])["fine_grid_choice"]
+    assert choice["tolerance"] == [0.1, 1.0]
 
 
 # the field method and the memory estimate
