@@ -28,6 +28,9 @@ the package stays at 0.x until the first stage is complete and checked.
   New characterisation key `vertical_kernel` ("across_line_of_sight", the
   default, added to the limb files; limb results unchanged, bit for bit).
   `GriddedField.evaluate_layers` for nodes sharing a pressure per level.
+- [Claude] Changed: requires `atmosgw-curate` 0.10.0 (was 0.9.0), which adds
+  the Parameter Engine (`wave_parameters`) and imports from `atmosgw.curate`
+  directly. Additive only: the sampler is unchanged.
 - [Claude] Changed (behaviour change): limb sampling now at native levels, then
   gridded like the observations. With `atmosgw-curate` 0.9.0 (now the pinned
   dependency), whose `load_limb_sounders` returns native levels,
