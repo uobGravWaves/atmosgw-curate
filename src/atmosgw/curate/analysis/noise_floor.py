@@ -264,7 +264,7 @@ def make_noise_floor(records, var=None, *, layout="sliding", lat_centres=None,
     # noise_std, of white noise on each profile's valid levels (0 elsewhere)
     source = records
     if noise_std is not None or normalise:
-        data = _prepare(records, var, True, {})  # analyse_waves' valid levels
+        data = _prepare(records, var, True)  # analyse_waves' valid levels
     if noise_std is not None:
         name = f"{var}_perturbation"
         white = rng.normal(0.0, noise_std, data["missing"].shape)
@@ -636,7 +636,7 @@ def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
     amplitude = amp.values.astype(float)
     scale = np.ones(amplitude.shape)  # waves' units per unit of a normalised floor
     if normalised:  # sqrt(sigma_a sigma_b) of the pair, profile_a and _b 1-based
-        sigma = _profile_std(_prepare(records, floor.attrs["variable"], True, {}))
+        sigma = _profile_std(_prepare(records, floor.attrs["variable"], True))
         sigma = np.where(sigma > 0, sigma, np.nan)
         pair = {n: waves[n].broadcast_like(amp).transpose(*dims).values - 1
                 for n in ("profile_a", "profile_b")}

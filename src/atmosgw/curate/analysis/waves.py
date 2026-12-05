@@ -614,7 +614,7 @@ def analyse_waves(ds, preset, var=None, *, verbose=False, **options):
     pairs = preset == "limb_pairs"
 
     # 1 prepare: [profile x level] arrays, checks, valid-input mask
-    data = _prepare(ds, var, pairs, opt)
+    data = _prepare(ds, var, pairs)
     n_prof, n_lev = data["tp"].shape
     # 1b optional taper: zero levels to the taper limits, linear ramp at the ends
     _taper(data, opt, set_name)
@@ -697,7 +697,7 @@ def _resolve_options(preset, set_name, given):
     return opt
 
 
-def _prepare(ds, var, pairs, opt):
+def _prepare(ds, var, pairs):
     """Check the Dataset and return float64 [profile x level] arrays: tp
     (perturbation, 0 where missing or filled), missing (bool), dz (km, per
     profile), and for pairs latitude, longitude, time."""
@@ -1367,7 +1367,7 @@ _P_AT_SEA_LEVEL = ((1013.25, 0), (226.3210, 11), (54.7489, 20), (8.6802, 32),
 def _analyse_swath(ds, preset, var, set_name, opt, faithful, say=_noop, start=0.0):
     """The swath presets: each along-track segment is transformed on its own."""
     var = var or "temperature"
-    data = _prepare_swath(ds, var, preset, opt)
+    data = _prepare_swath(ds, var, preset)
     n_a, n_c, n_l = data["tp"].shape
     shape = (n_a, n_c, n_l)
     say(f"--> Analysing waves: {preset} on {var}, {n_a} along x {n_c} cross x {n_l} "
@@ -1417,7 +1417,7 @@ def _analyse_swath(ds, preset, var, set_name, opt, faithful, say=_noop, start=0.
     return result
 
 
-def _prepare_swath(ds, var, preset, opt):
+def _prepare_swath(ds, var, preset):
     """Check the Dataset and return: tp [along x cross x level] (perturbation, 0
     where missing or filled; float64), missing (bool), spacing [along, cross,
     level] (km, the level one NaN for swath_2d), altitude (level), runs (the
@@ -1577,7 +1577,7 @@ def _swath_segment(preset, tp, data, weights, opt, faithful, say=_noop):
     elif preset == "swath_2dp1":
         res = _swath_2dp1(x, spacing, c, lo, hi, weights, opt, say)
     else:
-        res = _swath_2d(x, spacing, c, lo, hi, weights, opt, faithful, say)
+        res = _swath_2d(x, spacing, c, lo, hi, opt, faithful, say)
     if res is None:
         return None
     back = {k: np.transpose(v, DS_TO_M) for k, v in res["out"].items()}
@@ -1645,7 +1645,7 @@ def _swath_3d(x, spacing, c, lo, hi, weights, opt, faithful):
             "skipped": np.zeros(x.shape, bool), "n_scales": int(scales.shape[1])}
 
 
-def _swath_2d(x, spacing, c, lo, hi, weights, opt, faithful, say=_noop):
+def _swath_2d(x, spacing, c, lo, hi, opt, faithful, say=_noop):
     """swath_2d: the dominant voice of the 2-D transform of each level."""
     began = perf_counter()
     n_c, n_a, n_l = x.shape

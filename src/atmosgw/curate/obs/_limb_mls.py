@@ -111,8 +111,7 @@ def load(settings, inst_info, var_names):
             screened = screen(working, pge_version(path), inst_info, a_priori=True)
         alt = source = None
         if mode != "pressure" and "Alt" in var_names:
-            alt, source, bad_height = _heights(mode, working, path, day, inst_info,
-                                               qc)
+            alt, source, bad_height = _heights(mode, working, path, day, inst_info)
             if qc:  # (a temperature with no height at all is instrument_flag)
                 screened = (np.maximum(screened[0], bad_height), screened[1])
             elif bad_height.any():  # (only fill values removed: no height, no value)
@@ -178,7 +177,7 @@ def load(settings, inst_info, var_names):
                 store[name] = np.tile(field.reshape(-1, 1, order="F"), (1, n_lev))
         return conform_vars(store, settings)
 
-    def _heights(mode, working, path, day, inst_info, qc):
+    def _heights(mode, working, path, day, inst_info):
         """(alt [profile x level] km, source [profile x level], bad [profile x
         level] float 1.0 where there is no height at all) of one day: see
         _limb_mls_height. The source codes use the full rule of the data quality

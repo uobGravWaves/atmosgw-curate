@@ -116,8 +116,7 @@ def load(settings, inst_info, var_names):
                 continue
             events = np.flatnonzero(files[path]["event_day"] == day)
             if events.size:
-                pieces.append(_day_store(path, files[path], events, settings,
-                                         var_names))
+                pieces.append(_day_store(path, files[path], events, var_names))
         if pieces:
             days.append(conform_vars(concat_profiles(pieces, var_names, consume=True),
                                      settings))
@@ -125,7 +124,7 @@ def load(settings, inst_info, var_names):
     return concat_profiles(days, var_names, consume=True), file_list
 
 
-def _day_store(path, info, events, settings, var_names):
+def _day_store(path, info, events, var_names):
     """The variables of the chosen events (0-based rows) of one monthly file."""
     names = ["date", "time"] + [FILE_NAMES.get(n, n) for n in var_names
                                 if n not in ("Time", "SourceProf", "SourceFile")]
