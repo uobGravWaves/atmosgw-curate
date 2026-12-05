@@ -350,6 +350,7 @@ def test_model_time_step_choice_matches_the_default_route():
                                atol=0.02 * 3.0 + 3e-3)
 
 
+@pytest.mark.slow  # CI runs it on one cell only
 def test_matching_mode_agrees_with_the_default_route():
     # Known differences (docs/quirks.md): the matching mode cuts the blob at 3 sigma
     # and keeps 97 % of the weight (Q1), puts the vertical nodes in log p with no
