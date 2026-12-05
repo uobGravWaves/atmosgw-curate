@@ -1,6 +1,6 @@
 """Column-dependent vertical coordinates: hybrid levels and a stored pressure.
 
-The reference operator (relation R7): interpolate vertically within each of the
+The reference operator (relation S-R7): interpolate vertically within each of the
 four columns of the horizontal stencil at the node's pressure (linear in log
 pressure between that column's two bracketing levels), then combine the four
 column values with the bilinear weights. Tolerances:
@@ -92,7 +92,7 @@ def stencil_of(lon, lat):
 
 
 def closed_form(lon, lat, p, ps=PS):
-    """R7 for the linear-in-ln-p field: sum over columns of weight x (alpha +
+    """S-R7 for the linear-in-ln-p field: sum over columns of weight x (alpha +
     beta ln p); NaN where a column with weight does not contain p."""
     alpha, beta = alpha_beta()
     total = 0.0

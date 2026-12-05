@@ -55,7 +55,7 @@ steps), ``settings``, ``grid_hash`` and ``plan_hash`` (SHA-256) and the
 Science
 -------
 Fixed mask. A node is dropped if any neighbour carrying non-zero weight is
-invalid (the node-level missing-data rule, relation R6). Per measurement:
+invalid (the node-level missing-data rule, relation S-R6). Per measurement:
 
 - all nodes valid (or only on-grid ones dropped): a separable row;
 - the validity matrix [horizontal node, vertical node] is an exact outer
@@ -67,7 +67,7 @@ invalid (the node-level missing-data rule, relation R6). Per measurement:
   H V^T can represent.)
 - no valid node: unsupported.
 
-Column-dependent levels (hybrid, stored pressure; R7-R9). The operator
+Column-dependent levels (hybrid, stored pressure; S-R7-R9). The operator
 interpolates vertically within each column, so the weight of a level differs
 from column to column and a row is in general one sparse vector over (level,
 column) with coefficient H[c] V[c, k], not the product of one horizontal and

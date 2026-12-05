@@ -10,11 +10,11 @@ Results before Release 0.1.0 used `HIRDLS-TEMPERATURE-gaussian/1` (150 km along 
 
 | Check | Data | Result (tolerance) | Test |
 |---|---|---|---|
-| Weights, alias bound, bearing | blob nodes | weights sum to 1 within 1e-14; `fine_grid_required` meets the R2 bound, next smaller odd count does not; +X at bearing A, +Y at A - 90 to 1e-6 degree at 100 km | `tests/test_blob.py` |
-| Plane waves vs exact Gaussian response (R1) | direct method, 5 azimuths, 4 waves, eps = 1e-7, extent 6 sigma | largest error 1.9e-8 of amplitude (1e-5); point value equals wave to 1e-9 K | `tests/test_engine_analytic.py` |
+| Weights, alias bound, bearing | blob nodes | weights sum to 1 within 1e-14; `fine_grid_required` meets the S-R2 bound, next smaller odd count does not; +X at bearing A, +Y at A - 90 to 1e-6 degree at 100 km | `tests/test_blob.py` |
+| Plane waves vs exact Gaussian response (S-R1) | direct method, 5 azimuths, 4 waves, eps = 1e-7, extent 6 sigma | largest error 1.9e-8 of amplitude (1e-5); point value equals wave to 1e-9 K | `tests/test_engine_analytic.py` |
 | Oblique-wave geometry | blob 150 x 20 km FWHM | response 0.73597 true and sampled (1e-4); mirrored azimuth (0.33176 or 0.38102) and swapped axes (0.44188) differ by more than 0.29 (0.05); blob 20 km from reference point gets centre phase to 3e-6 of amplitude (1e-4) | same |
 | Gridded fields | `RegularGridInterpolator` (bilinear, linear in log p, periodic lon); 2 K analytic wave, 0.25 degree, 1 km grid | agreement 1e-9 K; blob within 0.0103 K of analytic sample (0.03 K) | `tests/test_gridded.py` |
-| Three methods agree (R5) | non-constant global and regional fields, `temperature_simple`, fractions, times | direct, factored, table agree to 1e-10 K (largest 8e-13 K); `sample_model` datasets equal within one float32 spacing (4e-5 K) | `tests/test_methods.py`, `tests/test_weights.py` |
+| Three methods agree (S-R5) | non-constant global and regional fields, `temperature_simple`, fractions, times | direct, factored, table agree to 1e-10 K (largest 8e-13 K); `sample_model` datasets equal within one float32 spacing (4e-5 K) | `tests/test_methods.py`, `tests/test_weights.py` |
 | Exception rows | non-outer-product mask | equals direct to 1e-10 K; best rank-1 stand-in wrong by 3.9e-4 K | `tests/test_weights.py` |
 | Pipeline | `validate(ds, "profile")`, `detrend`, `analyse_waves(..., "limb_1d")` | 10 km wave through 4 km FWHM vertical blob keeps predicted fraction 0.56425 to 5 figures; all instrument files parse with finite positive widths (0 to 110 km) | `tests/test_output.py` |
 
@@ -95,7 +95,7 @@ HIRDLS 2007-01-01, 472,005 measurements; 1.5 degree model, one analytic wave (50
 | factored | 68-92 MiB | 4 MiB | 0.14 % |
 | table (build and apply) | 61-83 MiB | 6 MiB | 0.2 % |
 
-- **Hybrid levels and stored pressure** (`tests/test_hybrid.py`): the R7 operator equals the closed form to 5.7e-14 K; the alternative order differs by 0.057-0.471 K (tolerance 1e-9 K). Blob values equal closed form to 1e-9 K in all methods; methods agree to 2.8e-13 K. Surface-pressure-dependent rows flagged (1.05 K change); table refuses another surface pressure. Missing cells and `fixed_mask` 1e-10 K.
+- **Hybrid levels and stored pressure** (`tests/test_hybrid.py`): the S-R7 operator equals the closed form to 5.7e-14 K; the alternative order differs by 0.057-0.471 K (tolerance 1e-9 K). Blob values equal closed form to 1e-9 K in all methods; methods agree to 2.8e-13 K. Surface-pressure-dependent rows flagged (1.05 K change); table refuses another surface pressure. Missing cells and `fixed_mask` 1e-10 K.
 - **Linear time** (`tests/test_time_linear.py`): all methods equal (1 - f) a + f b of two single-step samplings to 1e-12 relative; hybrid blend differs from single-pressure blend by up to 1.58 K.
 
 Not checked here: any real file, speed or memory on a real day, block cache on chunked storage.
@@ -229,7 +229,7 @@ MATLAB reference: Model-Sampling 42bf4c2 (`oif_airs.m`, `oif_airs_2d.m` with all
 - Real model files beyond those above (other days; MERRA-2 and JRA-3Q against any reference; `GriddedField.from_dataset` on a real file).
 - Size of differences from the MATLAB sampler (node range and cut, vertical node spacing): ERA5 2007-01-01 only (`docs/quirks.md`).
 - The `track_offset` line-of-sight rule on real data.
-- R7 (interpolate within each column, then horizontally) against a pressure-level product of the same model.
+- S-R7 (interpolate within each column, then horizontally) against a pressure-level product of the same model.
 - Instrument values (widths, line-of-sight rules): see `docs/characterisations.md` for sources and what is UNVERIFIED.
 - Oblique limb geometry: limb plans with an angle other than 90 degrees raise `NotImplementedError` (`tests/test_methods.py::test_every_route_refuses_a_non_limb_vertical_viewing_angle`); nadir plans slant (AIRS).
 - The relations in `docs/theory/relations.md` are new derivations, checked numerically, not yet reviewed by a second person.

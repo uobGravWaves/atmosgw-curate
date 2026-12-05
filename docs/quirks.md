@@ -16,9 +16,9 @@ Reference: `sampling_core_v3.m` and `common/gaussian_blob.m` of github.com/corwi
 
 **Q6. Circular mean of longitude in `track_offset`.** MATLAB averages longitudes arithmetically (`oif_mergedlimb.m` lines 180-181), so bearings across +/-180 degrees are wrong (6 azimuths off by 43 to 175 degrees in 3 of 5553 HIRDLS profiles, 2007-01-01). `make_plan(..., lon_mean="arithmetic")` reproduces MATLAB.
 
-**Q7. Levels that vary between columns.** MATLAB uses one fixed pressure axis (lines 305-339); how the group's loaders convert hybrid levels is UNVERIFIED. Here a `GriddedField` keeps the model's levels and interpolates per column first (R7). Difference not measured; the MATLAB-matching mode refuses such fields.
+**Q7. Levels that vary between columns.** MATLAB uses one fixed pressure axis (lines 305-339); how the group's loaders convert hybrid levels is UNVERIFIED. Here a `GriddedField` keeps the model's levels and interpolates per column first (S-R7). Difference not measured; the MATLAB-matching mode refuses such fields.
 
-**Q8. Linear interpolation in time is available.** `time="linear"` (R10); MATLAB and the default use the nearest step (K4).
+**Q8. Linear interpolation in time is available.** `time="linear"` (S-R10); MATLAB and the default use the nearest step (K4).
 
 **Q9. ERA5 surface pressure.** MATLAB's `load_era5.m` gives every column the pressure axis of ps = 636 hPa. Here each column uses its own `lnsp`; `open_era5(..., surface_pressure="matlab")` reproduces MATLAB. Real minus fixed, 2007-01-01 (HIRDLS geometry, 278 profiles, nodes (33, 9, 61), `validation/era5_surface_pressure_difference.py`): above 18 km rms 2.2e-4 K or less; 12-18 km rms 0.99 K (largest 4.7 K); below 12 km rms 10.9 K (largest 28.7 K).
 
@@ -32,7 +32,7 @@ Reference: `sampling_core_v3.m` and `common/gaussian_blob.m` of github.com/corwi
 
 **K1. Centre rule.** A measurement whose centre pressure is outside the model's vertical range gets no value (lines 585-588); no horizontal equivalent.
 
-**K2. Missing data.** A node with no value is dropped and the other weights renormalised (`IncludeNaNs`, lines 735-738); no minimum valid weight. Neighbour rule: R6.
+**K2. Missing data.** A node with no value is dropped and the other weights renormalised (`IncludeNaNs`, lines 735-738); no minimum valid weight. Neighbour rule: S-R6.
 
 **K3. No inheritance of the observation mask.** Only measurements with NaN geolocation, pressure, time or angles are skipped (lines 578-582), so output has no gaps where the observation had them.
 

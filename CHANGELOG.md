@@ -4,6 +4,8 @@ All notable changes to this package. Versions follow semantic versioning;
 the package stays at 0.x until the first stage is complete and checked.
 
 ## [Unreleased]
+- [Claude] Docs: relation IDs carry the package prefix, `[S-R1]` to `[S-R10]` (were `R1` to
+  `R10`; earlier entries below keep the old IDs), as atmosgw-curate's `[C-R1]` onward.
 - [Claude] Docs: known limitations collected in `docs/limitations.md` (linked from the
   README); GNSS added to the README's instrument table; bundled data files and their
   origins listed in `docs/characterisations.md`; stale upgrade options, open questions

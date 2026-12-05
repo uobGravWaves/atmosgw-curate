@@ -23,7 +23,7 @@ Rules marked "as atmosgw-curate" follow its [CONTRIBUTING.md](https://github.com
 - [ ] Say in the docstring which MATLAB file a port comes from.
 
 ## Science and docs
-- [ ] Relations with sources in `docs/theory/relations.md`, cited by ID (`[R2]`); UNVERIFIED until checked against the source.
+- [ ] Relations with sources in `docs/theory/relations.md`, cited by ID (`[S-R2]`); UNVERIFIED until checked against the source.
 - [ ] Keep docs short. Docstrings: summary, inputs and outputs, science. No change logs in docstrings (Git and `CHANGELOG.md`, one line per entry).
 
 ## Tests

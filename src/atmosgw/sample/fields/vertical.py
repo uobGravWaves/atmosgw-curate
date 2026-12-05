@@ -38,7 +38,7 @@ column: above the first level where b == 0 (the node is outside every column,
 whatever the surface pressure), and between two leading levels where b == 0.
 Anything else (a bracket that reaches a level with b != 0, or lies below the
 lowest level) depends on the surface pressure, and so do the weight-table rows
-that use it (``docs/theory/relations.md``, R9). A stored pressure has no such
+that use it (``docs/theory/relations.md``, S-R9). A stored pressure has no such
 levels.
 
 Origin

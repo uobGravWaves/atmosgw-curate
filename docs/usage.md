@@ -13,7 +13,7 @@ waves = analyse_waves(detrend(model_g), "limb_1d")
 
 The model is sampled at the native levels, where the instrument measured, then gridded with exactly the settings the observations were gridded with (`atmosgw.curate.grid.grid_limb_sounders`), so any smoothing by the gridding is common to both. `like=` refuses a model whose latitude, longitude, time and altitude are not the observations' native ones. The kept `pressure_flag` carries only the observations' "no value" states and `derived` (estimated pressures stay flagged), so the gridded model is NaN where the gridded observations are but does not inherit their other qualifiers (`a_priori_dominated`, `filled` ...). `detrend` needs gridded data.
 
-Units and conventions: characterisation widths are FWHM in km; the sampler's Gaussians use sigma = FWHM / 2.3548 (`docs/theory/relations.md`, R3; the MATLAB-matching mode MATLAB's 2.355). Altitudes and vertical distances are US Standard Atmosphere km (`docs/quirks.md`, K5); pressures hPa. `horizontal_viewing_angle` (alpha) is the bearing of the blob's +X axis, degrees clockwise from north; `vertical_viewing_angle` (beta) is from the local downward vertical (90 for limb sounders, the zenith angle at the footprint for AIRS). `model_time_offset_seconds` is model minus observation. Positions and times are the observations' own, in the `atmosgw-curate` format. Other places point here or to `docs/theory/relations.md` ("Conventions").
+Units and conventions: characterisation widths are FWHM in km; the sampler's Gaussians use sigma = FWHM / 2.3548 (`docs/theory/relations.md`, S-R3; the MATLAB-matching mode MATLAB's 2.355). Altitudes and vertical distances are US Standard Atmosphere km (`docs/quirks.md`, K5); pressures hPa. `horizontal_viewing_angle` (alpha) is the bearing of the blob's +X axis, degrees clockwise from north; `vertical_viewing_angle` (beta) is from the local downward vertical (90 for limb sounders, the zenith angle at the footprint for AIRS). `model_time_offset_seconds` is model minus observation. Positions and times are the observations' own, in the `atmosgw-curate` format. Other places point here or to `docs/theory/relations.md` ("Conventions").
 
 Main calls:
 
@@ -264,7 +264,7 @@ field = GriddedField(lon, lat, None, temperature, times,
 
 - A measurement outside the model's span, or missing at either step, gets NaN. A field without times raises `ValueError`.
 - The output has `model_time_before`, `model_time_after` and `model_time_fraction` instead of `model_time` and `model_time_offset_seconds`.
-- Blending smears the phase fronts of fast waves (`docs/theory/relations.md`, R10): keep "nearest" unless model steps are close in time.
+- Blending smears the phase fronts of fast waves (`docs/theory/relations.md`, S-R10): keep "nearest" unless model steps are close in time.
 
 ## Saving plans and weight tables
 

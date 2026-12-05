@@ -75,7 +75,7 @@ Science
   a point beyond its edge has no value. Latitude is never periodic.
 - Vertical, fixed levels: linear in log(pressure) between the two neighbouring
   levels; outside the levels' range there is no value.
-- Vertical, column-dependent levels (relation R7): the value at (lon, lat, p) is
+- Vertical, column-dependent levels (relation S-R7): the value at (lon, lat, p) is
   found by interpolating VERTICALLY WITHIN EACH of the (up to four) columns of
   the horizontal stencil that carry non-zero weight, linearly in log pressure
   between that column's two levels that bracket p, and then combining the
@@ -713,7 +713,7 @@ class GriddedField(Field):
         return value, on, None
 
     def _evaluate_columns(self, lon, lat, pressure, time_index, block):
-        """Relation R7 at arbitrary broadcast points (vertical interpolation
+        """Relation S-R7 at arbitrary broadcast points (vertical interpolation
         within each weighted column, then the bilinear weights)."""
         lon, lat, p = np.broadcast_arrays(np.asarray(lon, dtype=np.float64),
                                           np.asarray(lat, dtype=np.float64),

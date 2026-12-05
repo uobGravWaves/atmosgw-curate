@@ -90,7 +90,7 @@ fractions when outside the span). ``on_grid_fraction`` and
 ``valid_weight_fraction`` are the smaller of the two steps'. At a fraction of
 exactly 0 or 1 (an observation at a model time) only that step is used. A field without
 times cannot be sampled with ``"linear"`` (ValueError). Linear interpolation
-smears the phase fronts of waves that move between steps (relation R10); it is
+smears the phase fronts of waves that move between steps (relation S-R10); it is
 an option, not the default. Measurements are sampled wherever their
 geolocation is valid, whether or not the observed temperature was.
 
@@ -99,7 +99,7 @@ vertical range the measurement has no value, whatever part of the blob is
 inside (``on_grid_fraction`` is reported, ``valid_weight_fraction`` is 0). For
 column-dependent levels the centre needs vertical support: every column of its
 horizontal stencil that carries weight must support the centre pressure
-(``fields.gridded``, R7). Nothing similar applies horizontally.
+(``fields.gridded``, S-R7). Nothing similar applies horizontally.
 
 Nadir plans (slanted blobs). The vertical nodes are the plan's shared grid
 (``nadir.slant_setup``: ``fine_grid[2]`` nodes over ``altitude_range_km``),
@@ -132,7 +132,7 @@ the same at every height and trilinear interpolation is a product of a
 horizontal and a vertical stencil, so the sum over all nx ny nz nodes equals
 sum over columns c and levels k of H[c] V[k] T[k, c], where H adds (horizontal
 node weight x bilinear weight) over the nx ny horizontal nodes and V adds
-(vertical node weight x level weight) over the nz vertical nodes (relation R5
+(vertical node weight x level weight) over the nz vertical nodes (relation S-R5
 in ``docs/theory/relations.md``). It is the same discrete sum as the direct
 method, not an approximation. Whether a node is on the grid is separable (its
 horizontal position is on the grid and its pressure is in range), so H and V
@@ -141,7 +141,7 @@ _fraction`` is the product of the two sums, and with no missing values
 ``valid_weight_fraction`` equals it. A measurement for which any field value
 with non-zero weight is NaN is recomputed with the direct method (the
 node-level rule: nodes using a NaN value are dropped, the others kept).
-Column-dependent levels (R8): the horizontal weights H[c] are summed over the
+Column-dependent levels (S-R8): the horizontal weights H[c] are summed over the
 columns c the blob touches and the vertical weights V[c, k] separately for each
 such column, and the value is sum over c of H[c] sum over k of V[c, k] T[k, c].
 That equals the direct method when every column supports every vertical node;
