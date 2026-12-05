@@ -1,7 +1,9 @@
 name: CI
 
-# PRs only, to save Actions minutes; run by hand from the Actions tab if needed
+# Changes go straight to main, so run on every push to main (free: public repository)
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
