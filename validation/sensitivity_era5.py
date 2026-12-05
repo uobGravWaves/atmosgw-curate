@@ -34,7 +34,7 @@ DAYS = ("2007-01-01", "2007-04-01", "2007-07-01", "2007-10-01")
 INSTRUMENTS = ("HIRDLS", "SABER", "MLS")
 CHAR = {"HIRDLS": "HIRDLS-TEMPERATURE-gaussian/2",
         "SABER": "SABER-TEMPERATURE-gaussian/1",
-        "MLS": "MLS-TEMPERATURE-gaussian/1"}
+        "MLS": "MLS-TEMPERATURE-gaussian/2"}
 REFERENCE = (65, 17, 241)
 EXTENT = 4.0
 SWEEP = {"along": (9, 13, 17, 21, 25, 33, 41, 49),

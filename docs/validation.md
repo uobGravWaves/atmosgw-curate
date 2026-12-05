@@ -104,7 +104,7 @@ Not checked here: any real file, speed or memory on a real day, block cache on c
 
 2026-12-02; real files read-only, lazily.
 
-- **Coefficients** (`tests/test_readers.py`): L137 half-level coefficients in `fields/data/ecmwf_l137.txt` checked against ECMWF's table at n = 0, 1, 2, 56, 57, 58, 100, 136, 137 (a to 1e-5 Pa, b to 1e-9). The other 129 rows are verified against the MATLAB function only: UNVERIFIED against ECMWF.
+- **Coefficients** (`tests/test_readers.py`): L137 half-level coefficients in `fields/data/ecmwf_l137.txt` checked against ECMWF's table at n = 0, 1, 2, 56, 57, 58, 100, 136, 137 (a to 1e-5 Pa, b to 1e-9); every row checked against the table on 2026-12-05 (b identical, a within 5e-6 Pa, the file's rounding).
 - **Synthetic files in every layout** (`tests/test_readers.py`): ERA5 old and new, JAWARA, JRA-3Q, MERRA-2; decode matches independent decode to 1e-9 K, analytic field to packing resolution (0.005 K); sampling through readers equals in-memory sampling to 1e-9 K.
 - **Real models** (`tests/test_real_models.py`; HIRDLS 278 profiles of 2007-01-01, 18-60 km; SABER 72 profiles; method "auto", nodes (17, 5, 31)): every measurement has a value, `on_grid_fraction` 1. Blob minus point value (rms, largest, lag-1 correlation); bounds rms below 1 K, largest below 8 K, correlation above 0.3:
 

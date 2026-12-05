@@ -55,7 +55,7 @@ from atmosgw.sample.fields import readers
 DAY = "2007-01-01"
 CHAR = {"HIRDLS": "HIRDLS-TEMPERATURE-gaussian/2",
         "SABER": "SABER-TEMPERATURE-gaussian/1",
-        "MLS": "MLS-TEMPERATURE-gaussian/1"}
+        "MLS": "MLS-TEMPERATURE-gaussian/2"}
 MODELS = {"era5": {}, "era5 matlab": {"surface_pressure": "matlab"}, "jawara": {},
           "jra3q": {}, "merra2": {}}
 STRIDE = {"merra2": 40}

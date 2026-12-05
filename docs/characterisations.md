@@ -53,13 +53,13 @@ To edit a value: change it, update its `sources` entry, bump `id`. (T) marks a q
 
 | Quantity | Value in file | Source says | Source | Status |
 |---|---|---|---|---|
-| Vertical FWHM | 1 km | (T) "a vertical resolution of 1 km throughout the stratosphere" | Wright and Hindley (2018), ACP 18, 13703, Sect. 2.4, citing Gille et al. (2013). https://acp.copernicus.org/articles/18/13703/2018/ | agrees; FWHM versus other measure UNVERIFIED |
+| Vertical FWHM | 1 km | (T) "a vertical resolution of 1 km throughout the stratosphere" | Wright and Hindley (2018), ACP 18, 13703, Sect. 2.4, citing Gille et al. (2013). https://acp.copernicus.org/articles/18/13703/2018/; Khosravi et al. (2009), JGR 114, D20304, Sect. 4.1: averaging kernels with 'a FWHM of 1 km at most tangent heights' | agrees; an averaging-kernel FWHM |
 | Vertical, product | 1 km | (T) "Vertical: 1 km, in the altitude range 10-100 km." | WMO OSCAR. https://space.oscar.wmo.int/instruments/view/hirdls | agrees; FWHM not stated |
-| Along line of sight | 200 km (/2; 150 km, MATLAB's, in /1) | (T) "~200 km in the along-line-of-sight direction" | Wright and Hindley (2018), Sect. 2.4 | agrees (package's reference paper, maintainer 2026-12-03); primary source UNVERIFIED |
+| Along line of sight | 200 km (/2; 150 km, MATLAB's, in /1) | (T) "~200 km in the along-line-of-sight direction" | Wright and Hindley (2018), Sect. 2.4 | agrees (package's reference paper, maintainer 2026-12-03); primary source: personal communication, J. Gille |
 | Along (other) | 200 km | (T) "Horizontal effective resolution: ~ 300 km (limb geometry)" | WMO OSCAR | differs: 300 km, undefined |
 | Across line of sight | 20 km | (T) "~20 km in the across-line-of-sight direction." | Wright and Hindley (2018), Sect. 2.4 | agrees (secondary) |
 | Detector field of view | 20 km (across) | (T) "1 km vertical x 10 km horizontal" (search snippet) | https://aura.gsfc.nasa.gov/hirdls.html | UNVERIFIED (page not retrieved) |
-| Line of sight | file variable; alternative track bearing - 227 degrees | (T) "47 degrees off-track in the opposite direction to satellite travel" | Wright and Hindley (2018), Sect. 2.4 | differs in kind; no 227 or 222 stated |
+| Line of sight | file variable; alternative track bearing - 227 degrees | (T) "47 degrees off-track in the opposite direction to satellite travel" | Wright and Hindley (2018), Sect. 2.4; GES DISC HIRDLS L2 README (47 degrees from the orbital plane, anti-Sun side); Smith and Gille (2014), AMT 7, 2775 ('looking backward') | 227 = 180 + 47 from the orbital plane; about 5 degrees from the ground-track bearing (orbital plane vs ground track, not checked) |
 | Variable convention | `ViewDirectionAtNominalAltitude` | NOT OBTAINED | HIRDLS V7 Data Quality Document, ATBD-HIR-01/02 | UNVERIFIED |
 
 NOT OBTAINED: Gille et al. (2008, JGR 113, D16S43); HIRDLS V7 Data Description and Quality document (over fetch limit); Alexander et al. (2008); Wright et al. (2015/2016). NOT STATED: averaging length along the line of sight as a limb path length.
@@ -68,12 +68,12 @@ NOT OBTAINED: Gille et al. (2008, JGR 113, D16S43); HIRDLS V7 Data Description a
 
 | Quantity | Value in file | Source says | Source | Status |
 |---|---|---|---|---|
-| Vertical FWHM | 2 km | "vertical profiles with 2 km altitude resolution" | Russell et al. (1999), SPIE 3756, Abstract. https://data.gats-inc.com/saber/Version2_0/SABER_cooling/Documentation/Russell_1999_SPIE_SABER_Overview_SPIE.pdf | agrees; FWHM not stated |
+| Vertical FWHM | 2 km | "vertical profiles with 2 km altitude resolution" | Russell et al. (1999), SPIE 3756, Abstract. https://data.gats-inc.com/saber/Version2_0/SABER_cooling/Documentation/Russell_1999_SPIE_SABER_Overview_SPIE.pdf | agrees; used as an averaging-kernel FWHM (maintainer, 2026-12-05) |
 | Vertical IFOV | 2 km | "the 2 km vertical IFOV of each detector" | Russell et al. (1999), Sect. 3; https://spdf.gsfc.nasa.gov/pub/data/timed/documentation/mdc/SABER_Fact_Sheet.pdf | agrees |
 | Vertical, why | 2 km | "Higher vertical resolution (2 km compared to 10-15 km) can be obtained because of the limb geometry and the exponential fall of density with altitude" | Russell et al. (1999), Sect. 2 | context |
 | Along line of sight | 300 km | (T) "~300 km in the along-line-of-sight direction" | Wright and Hindley (2018), Sect. 2.5 | agrees (secondary) |
 | Across line of sight | 50 km | (T) "~50 km in the across-line-of-sight direction." | Wright and Hindley (2018), Sect. 2.5 | agrees (secondary) |
-| Line of sight | `saber_los`; alternative track bearing + 90 degrees (offset -90) | (T) "a line of sight lying 90 degrees off-track" | Wright and Hindley (2018), Sect. 2.5 | agrees; 17-degree difference from tangent-point drift axis UNVERIFIED |
+| Line of sight | `saber_los`; alternative track bearing + 90 degrees (offset -90) | (T) "a line of sight lying 90 degrees off-track" | Wright and Hindley (2018), Sect. 2.5 | agrees; 17-degree difference from the tangent-point drift axis: the yaw geometry (maintainer) |
 | Yaw cycle | (pipeline) | "SABER will always view on the anti-Sun side of the spacecraft"; "depending on the spacecraft yaw cycle" | Russell et al. (1999), Sects. 2, 5 | agrees; "about every 60 days" from "during any 60 day period", Sect. 5 |
 
 NOT OBTAINED: Remsberg et al. (2008) (scanned PDF); saber.gats-inc.com documentation beyond Russell. NOT STATED: horizontal width of the sensitivity volume; whether 2 km is an averaging-kernel FWHM; line-of-sight angle relative to velocity.
@@ -87,11 +87,11 @@ NOT OBTAINED: Remsberg et al. (2008) (scanned PDF); saber.gats-inc.com documenta
 | Vertical FWHM | table (3.5 to 13 km) | "The retrieval vertical averaging kernel FWHM is ~5 km at 215 hPa, improving to 4 km at 147-100 hPa and to 3 km in the lower stratosphere. At 10 hPa, the vertical resolution is 4 km and it degrades to 8 km at 1.47 hPa and 10 km at 1 hPa." | same, Sect. 3.1 | in hPa; 3-5 km at 215-10 hPa agree; 1 hPa needs a pressure-height map |
 | Vertical, v2.2 | table | (T) "3 km at 31.6 hPa, degrading to 6 km at 316 hPa and to ~13 km at 0.001 hPa" | Schwartz et al. (2008), JGR 113, D15S11 (abstract) | context only |
 | Vertical, v5 summary | table | (T) "between 3 and 6 km" (261 to 0.001 hPa) | https://www.earthdata.nasa.gov/data/catalog/ges-disc-ml2t-005 | context only |
-| Table 3.22.1 (16 rows) | 16 rows | NOT OBTAINED | MLS v5.0x Data Quality Document https://mls.jpl.nasa.gov/data/v5-0_data_quality_document.pdf (also GES DISC copy, v4.2, v6; over fetch limit) | UNVERIFIED |
-| Across line of sight | 6 km below 55 km, 12 km above 65 km | NOT STATED in any document read | n/a | UNVERIFIED |
+| Table 3.22.1 (16 rows) | 16 rows | V x H, 261 to 0.00022 hPa: 3.5-13 km x 165-370 km | MLS v5.0x Data Quality Document (JPL D-105336 Rev. B), p. 167. https://mls.jpl.nasa.gov/data/v5-0_data_quality_document.pdf | all 15 vertical widths agree (2026-12-05); rows placed at US Standard Atmosphere 1976 altitudes (until `/2`, the old `p2h`) |
+| Across line of sight | 6 km below 12 km, 12 km above 16 km (linear between) | "set by the 6 km width of the MLS 240 GHz field of view in the troposphere and by the 12 km width of the MLS 118 GHz field of view in the stratosphere and above" | same, Sect. 3.22, pp. 160 and 163 | agrees (2026-12-05); 12 and 16 km break points chosen here. Until characterisation `/2`: 6 km below 55 km (a misreading) |
 | Line of sight | file variable `LineOfSightAngle` | "in the forward direction of the Aura spacecraft flight track" | NRT User Guide, Sect. 1.1 | agrees in kind; convention NOT OBTAINED |
 
-NOT OBTAINED: temperature resolution table (3.22.1 or v4.2x equivalent); Schwartz et al. (2008) full text; definition of `LineOfSightAngle`.
+NOT OBTAINED: Schwartz et al. (2008) full text; definition of `LineOfSightAngle`.
 
 ## Open questions for the maintainer
 
