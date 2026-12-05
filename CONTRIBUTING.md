@@ -21,16 +21,14 @@ Rules marked "as atmosgw-curate" follow its [CONTRIBUTING.md](https://github.com
 - [ ] As atmosgw-curate: match MATLAB references (Model-Sampling commit 9e2c32b) before changing behaviour; keep MATLAB operation order; MATLAB-to-Python name map in docstring.
 - [ ] List each science fix, with before/after tests, in `docs/quirks.md`.
 - [ ] Direct, factored and weight-table methods agree with MATLAB and each other, tolerance stated.
-- [ ] Origin section in docstring.
+- [ ] Say in the docstring which MATLAB file a port comes from.
 
 ## Science and docs
-- [ ] Relations with sources in `docs/theory/relations.md`, cited by ID (`[R2]`); UNVERIFIED until checked against the source, by a second person, and by a numerical test.
-- [ ] No citation, equation number or published value unchecked against the source.
-- [ ] One home per fact, linked elsewhere.
-- [ ] Docstring sections: Inputs and outputs, Science, Origin, Validation, Status, Usage, Change log.
+- [ ] Relations with sources in `docs/theory/relations.md`, cited by ID (`[R2]`); UNVERIFIED until checked against the source.
+- [ ] Keep docs short. Docstrings: summary, inputs and outputs, science. No change logs in docstrings (Git and `CHANGELOG.md`, one line per entry).
 
 ## Tests
-- [ ] `uv sync --extra dev`; `uv run ruff check .`; `uv run pytest` (CI: Python 3.11, 3.12, 3.13, wheel build).
+- [ ] `uv sync --extra dev`; `uv run ruff check .`; `uv run pytest` (CI: Python 3.12 on Linux and Windows, wheel build).
 - [ ] MATLAB-reference tests skip if references are absent; a skip is not a pass.
 - [ ] Prefer known-answer tests.
 - [ ] State tolerance in every numerical comparison; no exact float equality unless bit-for-bit.
