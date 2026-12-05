@@ -63,8 +63,6 @@ src/atmosgw/curate/
 - Match the MATLAB reference outputs (from a pinned MATLAB commit) before
   changing any behaviour. Science fixes come afterwards, each in its own
   change with before/after tests, and are listed in `docs/quirks.md`.
-- Keep the MATLAB order of operations so code can be compared line by line,
-  and give a MATLAB → Python name map in the docstring.
 - Common traps: `np.interp` clamps where `interp1` returns NaN (pass
   `left=np.nan, right=np.nan`); MATLAB is column-major (`order="F"`); MATLAB
   `'` is a conjugating transpose; `sort` is stable in MATLAB
