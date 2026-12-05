@@ -5,6 +5,8 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+
+## [0.12.0] - 2026-12-05
 - Added: a 2-D swath's main variable may be `temperature` per channel (e.g. a
   model sampled as the instrument, a kernel average of kinetic temperature)
   instead of `brightness_temperature`; the swath format, `grid_nadir_sounders`
