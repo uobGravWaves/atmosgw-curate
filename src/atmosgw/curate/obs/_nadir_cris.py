@@ -79,7 +79,6 @@ import math
 import os
 import warnings
 
-import netCDF4
 import numpy as np
 
 from atmosgw.curate.obs._common import (
@@ -97,7 +96,7 @@ from atmosgw.curate.obs._common import (
 )
 from atmosgw.curate.obs._nadir_airs import J2000
 from atmosgw.curate.obs._nadir_common import EMPTY_COLUMNS
-from atmosgw.curate.readers import read_netcdf
+from atmosgw.curate.readers import read_netcdf, read_netcdf_present
 
 SCANS_PER_GRANULE = 45
 GRANULES_PER_DAY = 240
@@ -247,7 +246,7 @@ def load(settings, inst_info, var_names):
             names.append(base)
             if CHANNELS[c][3]:
                 names += [base + d["suffix"] for d in DERIVED.values()]
-        values = _read_present(path, names, slice(first, last))
+        values = read_netcdf_present(path, names, slice(first, last))
         for g, scans, mean in chosen:
             take = scans - first
             part, counts = _granule(values, take, day, g, channels,
@@ -319,11 +318,3 @@ def _granule(values, take, day, g, channels, file_number):
     for key, d in DERIVED.items():
         part[key] = np.stack(planes[d["suffix"]], axis=-1)
     return part, counts
-
-
-def _read_present(path, names, rows):
-    """The variables of names that the file has (others left out), rows of
-    the first dimension only."""
-    with netCDF4.Dataset(path) as f:
-        present = [n for n in names if n in f.variables]
-    return read_netcdf(path, present, rows=rows)

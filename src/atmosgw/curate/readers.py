@@ -27,7 +27,8 @@ can return float32.) Text variables are returned as read. Arrays are in the
 file's (C) dimension order: for 2-D variables this is the transpose of what
 ``rCDF`` returns (``rCDF`` reverses dimensions only for 3-D and higher). If
 ``rows`` is given (an index array), only those indices of the first dimension
-are read, which saves memory for large files.
+are read, which saves memory for large files. ``read_netcdf_present``: the
+same, for those of ``names`` that the file has (others left out).
 
 ``find_files`` reproduces the group's MATLAB ``wildcardsearch`` (which calls
 ``regexpdir``):
@@ -191,6 +192,13 @@ def read_netcdf(path, names, rows=None):
                 value = value + np.float64(attrs["add_offset"])
             out[name] = value
     return out
+
+
+def read_netcdf_present(path, names, rows=None):
+    """read_netcdf of those of names that the file has (others left out)."""
+    with netCDF4.Dataset(path) as f:
+        present = [n for n in names if n in f.variables]
+    return read_netcdf(path, present, rows=rows)
 
 
 # supporting functions

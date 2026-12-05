@@ -49,7 +49,6 @@ mean of their times, or given explicitly; missing granules are recorded.
 
 import os
 
-import netCDF4
 import numpy as np
 
 from atmosgw.curate.obs._common import (
@@ -69,7 +68,7 @@ from atmosgw.curate.obs._nadir_airs import (
     J2000,
     candidate_granules,
 )
-from atmosgw.curate.readers import read_netcdf
+from atmosgw.curate.readers import read_netcdf_present
 
 # name: (file variable, nominal wavenumber cm-1, description)
 CHANNELS = {
@@ -160,7 +159,7 @@ def load(settings, inst_info, var_names):
         for c in channels:
             base = CHANNELS[c][0]
             names += [base] + [base + d["suffix"] for d in DERIVED.values()]
-        values = _read_present(path, names, rows)
+        values = read_netcdf_present(path, names, rows)
         if rows is not None and not _granule_rows_match(values["time"], day, g):
             if requested:
                 rec["files_not_found"].append(
@@ -238,11 +237,3 @@ def _granule_rows_match(seconds, day, granule):
     mean = J2000 + np.nanmean(valid) / 86400
     nominal = day + FIRST_START + (granule - 0.5) * GRANULE_DAYS
     return abs(mean - nominal) < 3 / 1440
-
-
-def _read_present(path, names, rows=None):
-    """The variables of names that the file has (others left out); with rows,
-    only those rows of the first dimension."""
-    with netCDF4.Dataset(path) as f:
-        present = [n for n in names if n in f.variables]
-    return read_netcdf(path, present, rows=rows)
