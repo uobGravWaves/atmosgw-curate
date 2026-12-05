@@ -403,8 +403,8 @@ As MATLAB, so the step-by-step core can be compared with it:
 
 - Start dates for the registry: AIRS 2002-08-30 is its first daily file
   (checked 2026-11-28); IASI's 2007-05-29 is the first day in the group's
-  archive and CrIS's 2012-01-20 is not checked against any file
-  (UNVERIFIED).
+  archive and CrIS's 2012-01-20 is SNPP CrIS first light (CIMSS/SSEC weekly
+  report, 27 January 2012; checked 2026-12-05).
 - **AIRS daily files store time as float32**: `l1_time` (seconds since 2000)
   comes in steps of 16 s in 2007 and 64 s in 2025, so times are up to 8-32 s
   off (checked 2025-10-08, granule 93: up to 32.0 s against the granule

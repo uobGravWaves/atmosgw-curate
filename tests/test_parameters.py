@@ -72,23 +72,24 @@ def _pairs():
 
 def test_hand_computed_energy_and_flux():
     # A 2 K, T 250 K, N 0.02, g 9.81: Ep = 0.5 (490.5)^2 (0.008)^2 = 7.698888 J/kg;
-    # rho(10 hPa, 250 K) = 1000 / (286.9 * 250) = 0.0139421; kh/|m| = 0.01/0.1;
-    # MF = rho Ep 0.1 x 1000 = 10.7339 mPa.
+    # rho(10 hPa, 250 K) = 1000 / (287.05 * 250) = 0.01393486; kh/|m| = 0.01/0.1;
+    # MF = rho Ep 0.1 x 1000 = 10.72829 mPa.
     rec = _swath(0.01, 0.0, -0.1)
     out = wave_parameters(rec, temperature=250.0, pressure=10.0)
     assert np.allclose(out["potential_energy"], 7.698888, rtol=RTOL)
-    assert np.allclose(out["background_density"], 0.01394214, rtol=RTOL)
-    assert np.allclose(out["momentum_flux"], 10.7339, rtol=1e-4)
+    assert np.allclose(out["background_density"], 0.01393486, rtol=RTOL)
+    assert np.allclose(out["momentum_flux"], 10.72829, rtol=1e-4)
     # wave along track on a northward grid: all northward flux, direction 0
-    assert np.allclose(out["momentum_flux_meridional"], 10.7339, rtol=1e-4)
-    assert np.allclose(out["momentum_flux_zonal"], 0, atol=10.7339 * RTOL_SPHERE)
+    assert np.allclose(out["momentum_flux_meridional"], 10.72829, rtol=1e-4)
+    assert np.allclose(out["momentum_flux_zonal"], 0, atol=10.72829 * RTOL_SPHERE)
     assert np.allclose(np.cos(np.radians(out["direction"])), 1, atol=1e-6)
     assert np.allclose(out["horizontal_wavelength"], 100, rtol=RTOL)
     assert np.allclose(out["vertical_wavelength"], 10, rtol=RTOL)
 
 
 def test_air_density_ideal_gas():
-    assert np.isclose(air_density(1013.25, 288.15), 101325 / (286.9 * 288.15))
+    assert np.isclose(air_density(1013.25, 288.15), 101325 / (287.05 * 288.15))
+    assert np.isclose(air_density(1013.25, 288.15, 286.9), 101325 / (286.9 * 288.15))
 
 
 def test_upward_flip():
@@ -226,9 +227,10 @@ def test_pairs_clean_and_legacy():
     assert np.allclose(legacy["background_temperature"], t[:2], rtol=RTOL)
     assert np.allclose(legacy["background_pressure"], p[:2], rtol=RTOL)
     # MF = 1/2 rho (kh/m) (g/N)^2 (A/T)^2, kh = |wavenumber_link|, x1000
-    for out, tt, pp in ((clean, 0.5 * (t[:2] + t[1:]), np.sqrt(p[:2] * p[1:])),
-                        (legacy, t[:2], p[:2])):
-        rho = pp * 100 / (286.9 * tt)
+    clean_t, clean_p = 0.5 * (t[:2] + t[1:]), np.sqrt(p[:2] * p[1:])
+    for out, tt, pp, rd in ((clean, clean_t, clean_p, 287.05),
+                            (legacy, t[:2], p[:2], 286.9)):
+        rho = pp * 100 / (rd * tt)
         kh = np.abs(rec["wavenumber_link"].values.astype(float))
         want = 0.5 * rho * (kh / 0.1) * (9.81 / 0.02) ** 2 * (2 / tt) ** 2 * 1000
         assert np.allclose(out["momentum_flux"], want, rtol=RTOL)

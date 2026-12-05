@@ -289,8 +289,8 @@ read instead: the first file below `sample_path` whose name ends
 - Left as distributed: about 0.1% of profiles not marked `is_bad` exceed
   330 K above 30 km (up to about 370 K).
 - Provenance: placeholder, to be updated later: who processed these files
-  and how to obtain them (ROMEX is taken to be the IROWG Radio Occultation
-  Modeling Experiment: UNVERIFIED).
+  and how to obtain them (ROMEX: the IROWG Radio Occultation Modeling
+  Experiment).
 
 **Aeolus** (ALADIN Level 2B HLOS winds)
 
@@ -473,8 +473,8 @@ read instead: the first file below `sample_path` whose name ends
 - Left as distributed: one 2023-11-15 flight (D-AIKE) has 82 take-off
   samples of exactly 173.16 K marked good.
 - Provenance: IAGOS data portal (iagos-data.fr); the archive holds the
-  version used by Wright et al. (2024, ACP; UNVERIFIED: reference not
-  checked) and has not been updated since (`readme.txt` beside it).
+  version used by Wright and Banyard (2020, JGR 125,
+  doi:10.1029/2020JD033445) and has not been updated since (`readme.txt` beside it).
 
 **FAAM** (research aircraft; folder `FAAM`)
 

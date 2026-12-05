@@ -9,21 +9,22 @@ the Aeolus folder. Variables, for each channel (``ray`` Rayleigh, ``mie``
 Mie), one value per observation (range bin): ``<ch>_time`` (s since
 2000-01-01), ``<ch>_lat``, ``<ch>_lon``, ``<ch>_z_bot``, ``<ch>_z_top`` (m),
 ``<ch>_hlos``, ``<ch>_hlos_err`` (cm/s; 32767 and 65535 are missing),
-``<ch>_obs_type`` (1 cloudy, 2 clear: UNVERIFIED, inferred from the files:
-Rayleigh type 2 observations form full columns, the Mie file holds only type
-1), ``<ch>_valid`` (0 or 1), ``<ch>_az`` (degrees). The global attribute
-``Sources`` lists each L2B file with its baseline and processor version.
+``<ch>_obs_type`` (1 cloudy, 2 clear: confirmed by C. Wright, 2026-12-05;
+seen in the files: Rayleigh type 2 observations form full columns, the Mie
+file holds only type 1), ``<ch>_valid`` (0 or 1), ``<ch>_az`` (degrees). The
+global attribute ``Sources`` lists each L2B file with its baseline and
+processor version.
 
 Channel (``aeolus_channel``): "rayleigh" (default) uses Rayleigh-clear
-observations, "mie" Mie-cloudy (taken to be the usual pairing for L2B
-winds: UNVERIFIED; the other types are not read).
+observations, "mie" Mie-cloudy (the usual pairing for L2B winds; the other
+types are not read).
 
 Profiles: the flat files carry no profile identifier, so profiles are
 rebuilt (a heuristic, new code): the observations of one channel and type,
 in time order (stable), start a new profile where (a) the range bin is more
 than 3 km above the previous one (the column starting again at its top),
 (b) a range bin (the same bottom and top) is already in the profile, or (c)
-12 s (taken as about one basic repeat cycle, 87 km: UNVERIFIED) have
+12 s (about one basic repeat cycle, 87 km) have
 passed since the profile's
 first observation. On 2019-01 and 2021-06 Rayleigh-clear data, rule (a)
 alone gave profiles spanning at most 11.6 s. Within a profile the levels

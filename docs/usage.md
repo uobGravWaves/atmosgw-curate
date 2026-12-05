@@ -221,7 +221,7 @@ ds = load_limb_sounders("2019-01-07", "Aeolus", aeolus_channel="mie")
 ```
 
 `aeolus_channel` is "rayleigh" (Rayleigh-clear, the default) or "mie"
-(Mie-cloudy; which type is which is inferred from the files, UNVERIFIED).
+(Mie-cloudy).
 The files hold single observations, so profiles are rebuilt from them by an
 approximate heuristic (`help(atmosgw.curate.obs._limb_aeolus)`); each level
 keeps its own time and position. The sign of HLOS is in `hlos_wind`'s

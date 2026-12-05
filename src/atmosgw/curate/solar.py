@@ -31,12 +31,13 @@ Greenwich mean sidereal time 18.697374558 + 24.06570982441908 D hours; hour
 angle from the local sidereal time; then
 cos(SZA) = sin(lat) sin(dec) + cos(lat) cos(dec) cos(h).
 These are the U.S. Naval Observatory's approximate solar coordinates
-(UNVERIFIED: citation not yet checked against the source); accuracy about
+(confirmed by C. Wright, 2026-12-05); accuracy about
 0.01-0.1 degrees, ample for the day/night switch.
 
 Day/night: the retrieval uses its day set-up where the angle is below 96
-degrees. 96 degrees is where L. Hoffmann's retrieval switches (as stated
-by the group, 2026-11-25), not a property of the Sun.
+degrees. 96 degrees is where L. Hoffmann's retrieval switches (his C code, copied
+at the end of ``which_airs_retrieval.m``: "daytime data ...: SZA < 96"),
+not a property of the Sun. IASI's retrieval shares the code (C. Wright).
 
 Origin
 ------

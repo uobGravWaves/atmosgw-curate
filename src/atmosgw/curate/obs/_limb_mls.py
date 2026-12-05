@@ -271,14 +271,11 @@ def _get_mls(path, swath=_SWATH):
 # against both documents on 2026-11-26. Not applied: cloud screening with
 # the ice water content product (a separate swath), and the optional
 # precision tests for 261-178 hPa.
-# Precision: section 3.23.6 (v6.x) says to use only values whose estimated
-# precision is a positive number; the v6 document's descriptions of the
-# L2GP precision field (section 3.2.3) and of the screening of the GPH product
-# (section 3.8.7) say values under strong a priori influence "are flagged with
-# negative or zero precision" (worse than 50 % of the a priori precision), so
-# a precision of exactly zero is treated like a negative one here (HIRDLS: only
-# < 0, its V7 document says negative). UNVERIFIED against the pages of the
-# document: read from text extracted from the PDF.
+# Precision: section 3.23.6 (v6.x, p. 174) says to use only values whose
+# estimated precision is a positive number: values under strong a priori
+# influence "are flagged with negative or zero precision" (checked on the page,
+# 2026-12-05), so a precision of exactly zero is treated like a negative one here
+# (HIRDLS: only < 0, its V7 document says negative).
 USEFUL_RANGE_HPA = (0.00046, 261.0)  # "not recommended" outside
 QUALITY_LOW_P = 0.2  # at 83 hPa and smaller pressures: Quality must exceed
 QUALITY_HIGH_P = 0.9  # at 100 hPa and larger pressures

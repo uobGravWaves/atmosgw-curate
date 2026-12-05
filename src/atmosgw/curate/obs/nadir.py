@@ -260,7 +260,7 @@ from atmosgw.curate.solar import day_retrieval
 
 _FAR = datenum(9999, 999, 999)
 
-# instruments: dates covered (UNVERIFIED start dates), reader, products and
+# instruments: dates covered (IASI's start date UNVERIFIED), reader, products and
 # what the files hold (the swath geometry, shared with the gridder:
 # obs._nadir_common.GEOMETRY)
 INSTRUMENTS = {
@@ -293,7 +293,7 @@ INSTRUMENTS["IASI"] = {
 # CrIS: L. Hoffmann's daily 2-D files, in the index layout (90 across, 3 rows
 # per 8 s scan) and pseudo-granules of 45 scans
 INSTRUMENTS["CrIS"] = {
-    "time_range": (datenum(2012, 1, 20), _FAR),  # (UNVERIFIED: SNPP data start)
+    "time_range": (datenum(2012, 1, 20), _FAR),  # SNPP CrIS first light
     "reader": {"2d": _nadir_cris}, "dataset_kind": {"2d": "raw"},
     "dataset": "CrIS",
     "products": ("2d",),

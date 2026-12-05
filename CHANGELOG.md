@@ -5,6 +5,21 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- [Claude] Changed (behaviour change): the gas constant of dry air in
+  `parameters.air_density` is now 287.05 J kg^-1 K^-1 (R* / M0 of the U.S.
+  Standard Atmosphere 1976), not 286.9, so the default densities and momentum
+  fluxes of `wave_parameters` are 0.05 % smaller. `options="legacy"` keeps
+  286.9, as MATLAB's `cjw_airdensity.m`. `air_density` takes `gas_constant`.
+- [Claude] Docs: sources checked on 2026-12-05 replace UNVERIFIED notes:
+  McDonald (2012) and the Wright and Gille (2013) summary (noise floor);
+  Alexander et al. (2008) and Wright et al. (2021, AMT) for the 2D+1 method;
+  the piecewise scale height (USSA 1976 layer bases); the MLS v6 screening
+  and EGM96 pages (the precision rule's section references corrected to
+  3.23.6) and the Cooper memo's page images (R4); R2, R6 and R7 confirmed;
+  the 96-degree day/night switch (L. Hoffmann's C code, IASI the same);
+  CrIS start date and footprint rotation; Aeolus observation types; ROMEX;
+  the IAGOS reference (Wright and Banyard 2020, JGR); the solar-coordinate
+  source; the MATLAB commit of the limb waves reference.
 
 ## [0.12.0] - 2026-12-05
 - Added: a 2-D swath's main variable may be `temperature` per channel (e.g. a

@@ -470,8 +470,9 @@ Science
   1996), not re-derived here.
 - Adjacent-profile pairs, cospectrum and horizontal wavenumber from the phase
   difference over the separation: Alexander et al. (2008,
-  doi:10.1029/2007JD008807), as implemented in ``gwanalyse_limb.m``. UNVERIFIED
-  against the paper (not read for this module); verified against the MATLAB code.
+  doi:10.1029/2007JD008807), as implemented in ``gwanalyse_limb.m`` (the method
+  confirmed against the paper by C. Wright, 2026-12-05); verified against the
+  MATLAB code.
 - ``wavenumber_link = phase_difference / (2 pi separation)`` assumes that the
   phase difference is below pi in magnitude (no aliasing: wavelengths shorter
   than twice the separation are folded) and that the separation is along the
@@ -488,9 +489,13 @@ Science
   The height scaling ``exp(-(z - z_ref) / (2 H))`` removes the growth of a wave
   amplitude as the square root of the inverse density (scale height H); the
   default scale height of the ``legacy`` set is gwanalyse_airs_3d.m's piecewise
-  H from pressure levels (UNVERIFIED against the US Standard Atmosphere), 7.29
-  km at 42 km. The 2D+1 method itself is UNVERIFIED against any publication
-  (none read for this module): verified against the MATLAB code only.
+  H from pressure levels: the U.S. Standard Atmosphere 1976 layer bases
+  (0, 11, 20, 32, 47, 51, 71 km geopotential [R1]), H the mean log-pressure
+  scale height of each layer (checked 2026-12-05), 7.29 km at 42 km. The 2D+1 method:
+  Wright et al. (2021, AMT 14, 5873, doi:10.5194/amt-14-5873-2021), Sect. 3.3
+  (cospectrum of the levels above and below, Gaussian height weights with c = 1
+  a FWHM of one level; checked against the code); the paper's 1000 dominant
+  wavenumbers are replaced by ndst's. Verified against the MATLAB code.
 
 Origin
 ------
