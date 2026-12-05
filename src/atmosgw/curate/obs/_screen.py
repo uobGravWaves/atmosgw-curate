@@ -31,8 +31,8 @@ Registered screens
   point in the rows within ``window_minutes`` (10 min) centred on the block,
   separately for day and night points if ``split_day_night`` (solar zenith
   angle below or above 96 degrees, where the retrieval switches between its
-  day and night set-ups: L. Hoffmann's AIRS retrieval; believed the same for
-  IASI, to be confirmed with L. Hoffmann: UNVERIFIED);
+  day and night set-ups: L. Hoffmann's AIRS retrieval; the same for IASI,
+  which shares its code: C. Wright, 2026-12-05);
 - a block's points are outliers if more than ``factor`` (5) interquartile
   ranges beyond the quartiles of their own group (5, agreed 2026-11-25: at 3,
   about 2 % of IASI flags were within 50 K of the level median, most of them

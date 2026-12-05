@@ -10,8 +10,9 @@ profile pairs give the distribution of the covarying amplitude
 of height and vertical wavenumber, localised in space and season. A wave from
 a real adjacent pair is significant if its ``amplitude_covarying`` is above
 the 99th percentile. The paper's method is a modification of McDonald (2012,
-JGR 117, D15): UNVERIFIED (not read). Only the paper's Sect. 3.2, as
-summarised for this module, was used; its numbers and equations are not
+JGR 117, D15106, Sect. 2), whose null is 10,000 Monte Carlo pairs of
+uncorrelated AR(1) profiles; Wright and Gille use real non-adjacent pairs
+instead. Only the paper's Sect. 3.2 was used; its numbers and equations are not
 quoted here.
 
 ``make_noise_floor(records, var)`` builds the table of percentiles;
@@ -157,7 +158,10 @@ mask=None, records=None, method=None)``: ``waves`` is ``limb_pairs`` output of
 Science
 -------
 - Method: Wright and Gille (2013), Sect. 3.2, as summarised above; decisions
-  1, 2 and 6 are the user's departures or additions. McDonald (2012): UNVERIFIED.
+  1, 2 and 6 are the user's departures or additions. The summary (real
+  non-adjacent pairs, 10 x 60 degree monthly boxes, sqrt(abs(S_a conj(S_b))),
+  99th percentile, normalised profiles) confirmed by C. Wright, 2026-12-05;
+  McDonald (2012) Sect. 2 read 2026-12-05.
 - Known answer used in the tests (derived here, not from the paper): for
   independent circular complex Gaussian voices with E|S|^2 = P_a, P_b, the
   product of the two Rayleigh amplitudes divided by sqrt(P_a P_b) / 2 exceeds u

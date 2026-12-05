@@ -1,7 +1,6 @@
 """
 Limb-loader reader for ROMEX GNSS radio-occultation profiles, 2022-09-01 to
-2022-11-30 (ROMEX taken to be the IROWG Radio Occultation Modeling
-Experiment: UNVERIFIED).
+2022-11-30 (ROMEX: the IROWG Radio Occultation Modeling Experiment).
 
 Files: one or more per mission, ``romex_<mission>rmx[...]_100m_v1a[...].nc``,
 anywhere below the ROMEX folder (e.g. ``romex_coseqrmx_100m_v1a-003.nc``,

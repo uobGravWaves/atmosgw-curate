@@ -140,6 +140,8 @@ Differences from MATLAB (``options="legacy"`` reproduces them)
 - ``limb_pairs``: MATLAB uses the first profile's background temperature and
   pressure (``gwanalyse_limb.m`` lines 599-614); clean: the pair's mean
   temperature and geometric-mean pressure.
+- Density: MATLAB's ``cjw_airdensity.m`` uses R_d = 286.9 J kg^-1 K^-1;
+  clean: 287.05 [R8], so densities and fluxes are 0.05 % smaller.
 - MATLAB computes no flux for swaths in ``gwanalyse_airs_3d.m``; the formula is
   ``wave_properties.m``'s (lines 243-245), whose fixed defaults (T 250 K,
   P 3 hPa) are not used here: temperature and pressure come from the data.
@@ -167,7 +169,7 @@ the flip, pass-through, replaceable inputs) and ``tests/test_parameters_matlab.p
 Status
 ------
 PRELIMINARY (minimal version). AI-written (Claude), 2026-12-04; equations
-[R6]-[R7] checked against the papers by Claude; not yet reviewed by the group.
+[R6]-[R7] checked against the papers by Claude and by C. Wright (2026-12-05).
 
 Usage
 -----
@@ -181,6 +183,7 @@ Usage
 Change log
 ----------
 2026/12/04 [Claude] created
+2026/12/05 [Claude] R_d 287.05 by default (legacy 286.9)
 """
 
 import json
@@ -236,8 +239,11 @@ def wave_parameters(records, background=None, *, var="temperature",
                                        point_dims, legacy, geometric=False)
             pres = alt.copy(data=height_to_pressure(alt.values))
     rho = _given(density, point_dims)
+    gas_constant = (bg.GAS_CONSTANT_DRY_AIR_LEGACY if legacy
+                    else bg.GAS_CONSTANT_DRY_AIR)
     if rho is None:
-        rho = xr.apply_ufunc(bg.air_density, pres, temp)
+        rho = xr.apply_ufunc(bg.air_density, pres, temp,
+                             kwargs={"gas_constant": gas_constant})
     n_freq = _given(n_value, point_dims)
     grav = _given(g_value, point_dims)
 
@@ -304,7 +310,7 @@ def wave_parameters(records, background=None, *, var="temperature",
                      "pressure of background" if background is not None
                      and "pressure" in background else "height_to_pressure(altitude)"),
         "density": ("given" if density is not None else
-                    f"air_density, R_d {bg.GAS_CONSTANT_DRY_AIR}"),
+                    f"air_density, R_d {gas_constant}"),
         "upward_propagation_assumed": upward,
         "corrections": "none (no observational filter, no attenuation)",
         "package_version": __version__,

@@ -693,8 +693,8 @@ SABER from 11 km) and not on the default grid.
 
 `options="legacy"` against `gwanalyse_limb_reference.mat` (MATLAB R2024b
 Update 6, 2026-11-29; pinned by SHA-256 in `tests/test_waves_matlab.py`; the
-file does not record the MATLAB commit, so that the `gwanalyse_limb.m` used
-equals `MultiInstrumentFunctions` 52518fc is UNVERIFIED). The reference's own
+file does not record the MATLAB commit, so the `gwanalyse_limb.m` used is taken to
+be `MultiInstrumentFunctions` 52518fc; accepted by C. Wright, 2026-12-05). The reference's own
 real inputs (HIRDLS 462 and SABER 357 profiles x 85 levels, 2007-01-01) go
 through `detrend` (`fill_nan="zero", fill_ends=True`, no tropopause kink mask)
 and `analyse_waves`, so the whole chain from raw profiles is compared; five
@@ -1023,7 +1023,7 @@ context does not exist yet).
 
 Synthetic data only (`tests/test_noise_floor.py`, about 16 s); no MATLAB
 reference exists and none of the method's numbers come from the paper
-(McDonald 2012 was not read: UNVERIFIED). 400 independent white-noise profiles
+(McDonald 2012, Sect. 2, read 2026-12-05). 400 independent white-noise profiles
 of 61 levels, one window, 25 partners each:
 
 | Check | Result | Tolerance and why |

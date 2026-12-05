@@ -50,8 +50,8 @@ FOR centre, 7-9 ahead; 1, 4, 7 on the side of FOR 1). Towards the swath
 edges the FOV pattern of a FOR rotates (about 45-55 degrees in the files)
 and spreads (FOR centres 135 km apart), so neighbours in the array are no
 longer along and across the track there (checked 2026-11-27 on the files of
-2016-01-01 and 2019-01-01; that the rotation follows the scan angle is the
-instrument's design: UNVERIFIED). Each footprint keeps its own position, so
+2016-01-01 and 2019-01-01; the rotation with scan angle is the instrument's
+design: C. Wright, 2026-12-05). Each footprint keeps its own position, so
 ``grid_nadir_sounders`` grids from the true positions instead
 (``swath.regrid_footprints``).
 
