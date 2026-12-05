@@ -33,7 +33,8 @@ What ``validate`` checks:
 - ``format`` and ``format_version`` attributes;
 - dimensions, and the order of each variable's dimensions;
 - required variables (some depend on ``product``, ``gridding`` or the data:
-  e.g. ``temperature`` for 3-D swaths, ``brightness_temperature`` for 2-D;
+  e.g. ``temperature`` for 3-D swaths, ``brightness_temperature`` for 2-D
+  unless it has ``temperature`` per channel (``swath_main_variable``);
   profiles: ``temperature``, or ``hlos_wind`` for the "hlos_wind" product;
   time_height and trajectory: at least one of temperature and the winds);
 - time_height: ``time`` never decreases and has no NaT (repeated times are
@@ -94,6 +95,7 @@ Change log
 2026/11/28 [Claude] <data variable>_perturbation and _background are checked
 2026/12/04 [Claude] swath: gridded means a gridding attribute (grid, grid_spacing_km
   no longer required: native swaths have neither)
+2026/12/05 [Claude] swath: 2-D main variable may be temperature per channel
 
 """
 
@@ -151,8 +153,12 @@ FORMATS = {
             "time": dict(kind="time", dims=_POINT, required=True),
             "altitude": dict(kind="coord", dims=[("level",), _POINT + ("level",)],
                              units="km", required="3d"),
-            "temperature": dict(kind="data", dims=_POINT + ("level",), units="K",
-                                required="3d", tracked=True, tracked_since=2),
+            # (2-D swaths: temperature per channel, e.g. a model sampled as
+            # the instrument, a kernel average of kinetic temperature)
+            "temperature": dict(kind="data", dims=[_POINT + ("level",), _POINT,
+                                                   _POINT + ("channel",)],
+                                units="K", required="3d", tracked=True,
+                                tracked_since=2),
             "pressure": dict(kind="data", dims=_POINT + ("level",), units="hPa",
                              required=False, tracked=True, tracked_since=2),
             **{name: dict(kind="data", dims=_POINT + ("level",), units="m s-1",
@@ -160,7 +166,7 @@ FORMATS = {
                for name in _WINDS},
             "brightness_temperature": dict(
                 kind="data", dims=[_POINT, _POINT + ("channel",)], units="K",
-                required="2d"),
+                required="2d_brightness"),
             "channel_wavenumber": dict(kind="coord", dims=("channel",),
                                        units="cm-1", required=False),
             "channel_name": dict(kind="text", dims=("channel",), required=False),
@@ -318,6 +324,12 @@ def data_variables(format_name):
             if v["kind"] == "data"]
 
 
+def swath_main_variable(ds):
+    """Name of a swath's main variable: ``temperature`` if ds has it (3-D, or
+    2-D per channel), else ``brightness_temperature``."""
+    return "temperature" if "temperature" in ds.variables else "brightness_temperature"
+
+
 def availability(ds, name):
     """'present' if name is in ds, else its state from the 'availability' attribute.
 
@@ -399,6 +411,8 @@ def problems(ds, format_name):
                 out.append(f"optional variable {name!r} is absent but not "
                            "listed in 'availability'")
             continue
+        if name == "temperature" and conditions["3d"]:  # (on levels only)
+            var = {**var, "dims": _POINT + ("level",)}
         out.extend(_check_variable(ds, name, var))
         if var["kind"] == "data":
             out.extend(_check_data_variable(ds, name, var, listed))
@@ -443,6 +457,10 @@ def _conditions(ds, format_name):
     return {
         "3d": format_name == "swath" and product == "3d",
         "2d": format_name == "swath" and product == "2d",
+        # (a 2-D swath's main variable: brightness_temperature unless it has
+        # temperature)
+        "2d_brightness": (format_name == "swath" and product == "2d"
+                          and "temperature" not in ds.variables),
         "regular": "gridding" in ds.attrs,
         "raw": (format_name == "profile" and not data.startswith("planetary")
                 and product != "hlos_wind"),

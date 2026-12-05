@@ -5,6 +5,14 @@ the package stays at 0.x until the ports match the MATLAB
 reference outputs.
 
 ## [Unreleased]
+- Added: a 2-D swath's main variable may be `temperature` per channel (e.g. a
+  model sampled as the instrument, a kernel average of kinetic temperature)
+  instead of `brightness_temperature`; the swath format, `grid_nadir_sounders`
+  and `detrend`'s default variable take it from the data.
+- Fixed: `grid_nadir_sounders` interpolates every float per-pixel variable on
+  the native levels to the height scale, as the main variable (linear, NaN
+  outside); before, such a variable (e.g. a sampled model's extras) made the
+  output inconsistent. Observations' outputs are unchanged.
 
 ## [0.11.0] - 2026-12-05
 - Added (new and preliminary): `make_noise_floor` and `apply_noise_floor`

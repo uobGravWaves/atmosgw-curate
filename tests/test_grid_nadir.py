@@ -35,7 +35,7 @@ from test_nadir_known import D, seconds, write_granule
 
 from atmosgw.curate import swath
 from atmosgw.curate.analysis import detrend
-from atmosgw.curate.data import states, validate
+from atmosgw.curate.data import problems, states, validate
 from atmosgw.curate.geodesy import EARTH_RADIUS_KM
 from atmosgw.curate.grid import grid_limb_sounders, grid_nadir_sounders
 from atmosgw.curate.grid._common import numbers_to_times, times_to_numbers
@@ -617,3 +617,55 @@ def test_dx_cross_axis_centred_first_scan_kept(tmp_path):
                                   swath._matlab_colon(first.min(), 50.0, first.max()))
     # the default n_cross axis: edge to edge, as before
     assert grid_nadir_sounders(native).distance_cross.size == 90
+
+
+# ------------------------------------- main variable, other level variables
+
+
+def test_other_level_variables_interpolated_like_the_main_variable(tmp_path):
+    # a float copy of temperature on the native levels (e.g. a sampled model's
+    # temperature_simple) is regridded and interpolated to the height scale
+    # exactly as temperature is (same weights, same function; float64, as
+    # every other per-pixel variable the gridder regrids); exact
+    native = airs(tmp_path)
+    dims = ("along_track", "cross_track", "level")
+    native["t_copy"] = (dims, native.temperature.values.copy())
+    for options in ({}, {"height_scale": np.arange(4.0, 50.0, 2.0)}):
+        ds = grid_nadir_sounders(native, **options)
+        assert ds.t_copy.dims == dims
+        assert ds.sizes["level"] != native.sizes["level"]
+        np.testing.assert_array_equal(ds.t_copy.values.astype(np.float32),
+                                      ds.temperature.values)
+        validate(ds, "swath")
+
+
+def test_two_d_main_variable_can_be_temperature(tmp_path):
+    # a 2-D swath whose main variable is temperature per channel (a model
+    # sampled as the instrument): gridded and detrended under that name, with
+    # the values of the same swath named brightness_temperature; exact
+    write_2d(tmp_path, 121)
+    obs = load_nadir_sounders(None, "AIRS", product="2d", file_path=tmp_path,
+                              granules=[(DAY_2D, 121)])
+    renamed = obs.rename({"brightness_temperature": "temperature",
+                          "brightness_temperature_flag": "temperature_flag"})
+    renamed["temperature"].attrs["ancillary_variables"] = "temperature_flag"
+    listed = states.parse_availability(renamed.attrs["availability"])
+    listed["temperature_uncertainty"] = listed.pop("brightness_temperature_uncertainty")
+    del listed["temperature"]
+    renamed.attrs["availability"] = states.format_availability(listed)
+    validate(renamed, "swath")
+    a, b = grid_nadir_sounders(obs), grid_nadir_sounders(renamed)
+    assert "temperature" in b and "brightness_temperature" not in b
+    np.testing.assert_array_equal(b.temperature.values, a.brightness_temperature.values)
+    np.testing.assert_array_equal(b.temperature_flag.values,
+                                  a.brightness_temperature_flag.values)
+    validate(b, "swath")
+    out = detrend(b)
+    assert "temperature_perturbation" in out
+    np.testing.assert_array_equal(out.temperature_perturbation.values,
+                                  detrend(a, overwrite=True)
+                                  .brightness_temperature_perturbation.values)
+    # a 3-D swath's temperature must still be on levels
+    (tmp_path / "3d").mkdir()
+    flat = airs(tmp_path / "3d").isel(level=0)
+    assert any("'temperature' has dimensions" in p for p in problems(flat, "swath"))

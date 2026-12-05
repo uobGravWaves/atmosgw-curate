@@ -95,12 +95,16 @@ along-track variables (``granule``, ``granule_day``, ``source_file``,
 ``source_row``) from the nearest native row along track, ``segment`` the
 segment of each row; ``distance_along`` (km from the start of each segment)
 and ``distance_cross`` (km); 3-D: ``altitude`` the height scale (its comment
-names the native heights); ``dx`` and ``dy`` if asked; other variables
-unchanged. Attributes: those of the input (``options`` stays the loader's
-call), with ``state_counts`` recounted, ``grid_spacing_km`` ([along, cross,
-vertical] km: the median along-track spacing over segments, the cross-track
-spacing, the vertical step if regular, else NaN), ``geolocation`` (how the
-positions were made), ``gap_fill`` (e.g. "linear(max_scans=5)", or "none")
+names the native heights), and every float per-pixel variable on the native
+levels interpolated to it like the main variable (linear, NaN outside);
+the main variable is ``temperature`` if the input has it (3-D, or a 2-D
+model sampled as the instrument), else ``brightness_temperature``; ``dx``
+and ``dy`` if asked; other variables unchanged. Attributes: those of the
+input (``options`` stays the loader's call), with ``state_counts``
+recounted, ``grid_spacing_km`` ([along, cross, vertical] km: the median
+along-track spacing over segments, the cross-track spacing, the vertical
+step if regular, else NaN), ``geolocation`` (how the positions were made),
+``gap_fill`` (e.g. "linear(max_scans=5)", or "none")
 and ``gridding`` (JSON): ``{"gridder": "grid_nadir_sounders", "version": 1,
 "settings": {"n_cross": ..., "dx_cross": ..., "cross_axis": [...],
 "n_along": ..., "dx_along": ..., "interp_type": ..., "extrapolate": ...,
@@ -246,6 +250,7 @@ Change log
 2026/12/04 [Claude] review: coordinates read; default vertical grid's anchor documented
 2026/12/04 [Claude] other datetime64 by nearest, kept as times; like's keep_outliers
 2026/12/04 [Claude] docstring: default grid after the loader's trusted height range
+2026/12/05 [Claude] main variable from the data; all float level variables interpolated
 
 """
 
@@ -257,6 +262,7 @@ import xarray as xr
 
 from atmosgw.curate import swath
 from atmosgw.curate.data import states
+from atmosgw.curate.data.formats import swath_main_variable
 from atmosgw.curate.grid._common import (
     check_native,
     distance_to_previous,
@@ -379,6 +385,11 @@ def _grid_arrays(data, settings, instrument, stacklevel=1, nearest=()):
         z = np.asarray(data["Alt"], dtype=float).ravel()
         new_z = settings["height_scale"]
         data["Temp"], flags = _interpolate_with_states(z, data["Temp"], flags, new_z)
+        # other per-pixel variables on the native levels: linearly, NaN outside
+        for name in extra:
+            value = np.asarray(data[name])
+            if value.ndim == 3 and value.shape[2] == z.size and value.dtype.kind == "f":
+                data[name] = swath.interpolate_levels(z, value, new_z)
         data["Alt"] = new_z
         steps = np.diff(new_z)
         if steps.size and np.allclose(steps, steps[0], rtol=0, atol=1e-9):
@@ -465,8 +476,7 @@ def _from_dataset(ds):
     main variable. The main variable gets a trailing axis if it has none (one
     channel); "derived" is cleared from its states (set again by origin).
     """
-    main = ("temperature" if ds.attrs.get("product") == "3d"
-            else "brightness_temperature")
+    main = swath_main_variable(ds)
     value, flags = ds[main].values, ds[f"{main}_flag"].values
     flags = flags & ~states.FLAG_DTYPE(states.state("derived").bit)
     if value.ndim == 2:
