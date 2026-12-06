@@ -267,6 +267,7 @@ Presets set these; any can be overridden.
 | `"smooth"`, `"boxcar"`, `"gaussian"` | lowpass | 0 | give it | smoothing before a highpass step |
 | `"wang05"` | highpass | 2 | bands 2-8.9 and 18-24.9 km | radiosondes, Wang et al. (2005) |
 | `"allen95"` | highpass | 2 | bands 2-9 and 17-24 km | radiosondes, Allen & Vincent (1995) |
+| `"zink01"` | Butterworth band-pass, order 5 | | 0.45-11 km wavelengths, from 12 km up | radiosondes, Zink & Vincent (2001); for `analyse_waves(..., "zink01")` |
 | `"hindley23"` | (stored planetary waves) | | | planetary-wave files (default) |
 
 ```python
@@ -318,6 +319,11 @@ for w in ("eastward_wind", "northward_wind"):
     ds = gw.detrend(ds, "wang05", var=w, skip_nan=True, fill_nan="linear", fill_max_points=10)
 ws = gw.analyse_waves(ds, "sonde_bands")              # one value per (profile, band)
 ps = gw.wave_parameters(ws, ds, buoyancy_frequency=n)  # Ep, Ek, direction, omega/f, lambda_h, upward fraction
+dz = gw.detrend(sondes, "zink01", skip_nan=True)
+for w in ("eastward_wind", "northward_wind"):
+    dz = gw.detrend(dz, "zink01", var=w, skip_nan=True)
+wz = gw.analyse_waves(dz, "zink01")                   # wavelet packets, one per (profile, packet)
+pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, per packet
 ```
 
 - `"sonde_bands"` (radiosondes) gives, per band, the normalised temperature
@@ -331,6 +337,12 @@ ps = gw.wave_parameters(ws, ds, buoyancy_frequency=n)  # Ep, Ek, direction, omeg
   `max_frequency_ratio` (10) is flagged (bit 256), not removed. Sonde Ep is
   the variance form, half the amplitude form of limb and swath records for
   one sinusoid.
+- `"zink01"` (Zink & Vincent 2001) finds packets as maxima of Morlet wavelet
+  power in u and v above 12 km, reconstructs u, v and T over each packet,
+  and gives the same quantities as `"sonde_bands"` per packet, plus its
+  height, extent and peak power. Empty packet slots are flagged
+  `not_analysed`. Upward packets: `upward_fraction > 0.5` (the sign of
+  Stokes Q). Thresholds are the paper's; see [C-R12](theory.md).
 
 - `analyse_waves` is signal processing only: wavenumbers as measured
   (1/wavelength, km^-1), no rotation or upward-propagation flip.

@@ -32,12 +32,13 @@ from atmosgw.curate.analysis.detrend import (
     _spread,
 )
 from atmosgw.curate.analysis.sonde_bands import analyse_sonde_bands
+from atmosgw.curate.analysis.sonde_packets import analyse_sonde_packets
 from atmosgw.curate.data import states
 from atmosgw.curate.geodesy import haversine
 
 LIMB_PRESETS = ("limb_1d", "limb_pairs")
 SWATH_PRESETS = ("swath_3d", "swath_2dp1", "swath_2d")
-PRESETS = LIMB_PRESETS + SWATH_PRESETS + ("sonde_bands",)
+PRESETS = LIMB_PRESETS + SWATH_PRESETS + ("sonde_bands", "zink01")
 # the coordinates giving the spacing along the swath dimensions
 _SPACING_COORDS = {"cross_track": "distance_cross", "along_track": "distance_along"}
 
@@ -124,6 +125,13 @@ def analyse_waves(ds, preset, var=None, *, matlab_compat=False, verbose=False,
         hodograph axis angle and axial ratio, rotary variances and the
         ambiguity covariance (``help(atmosgw.curate.analysis.sonde_bands)``).
         Bands with a NaN or under 8 levels are flagged ``not_analysed``.
+        ``"zink01"`` (radiosondes, Zink & Vincent 2001): Morlet wavelet packets
+        in u, v and T detrended with ``"zink01"``; one record per (profile,
+        packet) with the ``"sonde_bands"`` quantities of each reconstructed
+        packet, plus its height, extent and peak power. Options
+        ``power_threshold`` (0.01 m2 s-2), ``boundary_fraction`` (0.25),
+        ``wavelengths_km`` (450 m x 2^(i/8), i < 40)
+        (``help(atmosgw.curate.analysis.sonde_packets)``, [C-R12]).
         Swaths: each along-track segment (run of equal ``segment``) is
         transformed on its own; transforms run in MATLAB axis order (cross,
         along, level), so ndst's F1/F2/F3 and tie rules are MATLAB's; options
@@ -289,6 +297,8 @@ def analyse_waves(ds, preset, var=None, *, matlab_compat=False, verbose=False,
         raise TypeError("matlab_compat must be True or False.")
     if preset == "sonde_bands":
         return analyse_sonde_bands(ds, var, bool(matlab_compat), say, options)
+    if preset == "zink01":
+        return analyse_sonde_packets(ds, var, bool(matlab_compat), say, options)
     set_name = "legacy" if matlab_compat else "default"
     opt = _resolve_options(preset, set_name, options)
     # the legacy set takes wavenumbers, phases and peaks from the boosted voice, as

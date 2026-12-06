@@ -69,7 +69,8 @@ def wave_parameters(records, background=None, *, var="temperature",
         pressure (hPa) ``background.pressure`` else ``height_to_pressure``;
         density (kg m^-3) ideal gas [C-R8]. Profile pairs: mean temperature and
         geometric-mean pressure of the two profiles (matlab_compat: the
-        first's). Bands: means over the band's levels (pressure geometric).
+        first's). Bands: means over the band's levels (pressure geometric);
+        packets ("zink01"): over packet_bottom to packet_top.
     shear_correction : bool, default False
         Hodograph records: add ``shear_term`` to the axial ratio to get
         omega-hat/f (Wang et al. 2005 eq. 3). Off until the sign convention is
@@ -162,7 +163,8 @@ def wave_parameters(records, background=None, *, var="temperature",
         wave = records[amp_name].astype(float)
     point_dims = tuple(d for d in wave.dims if d != "wave")
     geometry = ("pairs" if "pair" in point_dims else
-                "bands" if "band" in point_dims else "points")
+                "bands" if "band" in point_dims or "packet" in point_dims
+                else "points")
     n_default = buoyancy_frequency is None
     n_value = bg.BUOYANCY_FREQUENCY if n_default else buoyancy_frequency
     g_value = bg.GRAVITY if gravity is None else gravity
@@ -393,8 +395,9 @@ class _Sampler:
     def altitude(self):
         """Altitude (km) on the points, for the pressure fallback."""
         if self.geometry == "bands":
-            mid = 0.5 * (self.records["band_bottom"] + self.records["band_top"])
-            return xr.DataArray(mid.values.astype(float), dims=("band",))
+            lo, hi, dims = _extents(self.records)
+            mid = 0.5 * (lo + hi)
+            return xr.DataArray(mid[0] if dims == ("band",) else mid, dims=dims)
         if self.legacy and self.geometry == "pairs" and self.background is not None:
             return self("altitude", geometric=False)
         return self.records["altitude"]
@@ -411,19 +414,31 @@ class _Sampler:
     def _bands(self, values, reduce, with_height=False):
         from atmosgw.curate.analysis.detrend import BAND_TOLERANCE_KM, _heights
         alt = np.asarray(_heights(self.background, ("profile", "level")), float)
-        lo = self.records["band_bottom"].values
-        hi = self.records["band_top"].values
-        result = np.full((values.shape[0], lo.size), np.nan)
-        for b in range(lo.size):
-            inside = ((alt >= lo[b] - BAND_TOLERANCE_KM)
-                      & (alt <= hi[b] + BAND_TOLERANCE_KM))
+        lo, hi, dims = _extents(self.records)
+        lo = np.broadcast_to(lo, (values.shape[0], lo.shape[-1]))
+        hi = np.broadcast_to(hi, lo.shape)
+        result = np.full(lo.shape, np.nan)
+        for b in range(lo.shape[1]):
             for p in range(values.shape[0]):
-                ok = inside[p] & np.isfinite(values[p])
+                ok = ((alt[p] >= lo[p, b] - BAND_TOLERANCE_KM)
+                      & (alt[p] <= hi[p, b] + BAND_TOLERANCE_KM)
+                      & np.isfinite(values[p]))
                 if np.count_nonzero(ok) < 2:
                     continue
                 result[p, b] = (reduce(alt[p, ok], values[p, ok]) if with_height
                                 else reduce(values[p, ok]))
-        return xr.DataArray(result, dims=("profile", "band"))
+        return xr.DataArray(result, dims=("profile", dims[-1]))
+
+
+def _extents(records):
+    """(bottom, top, dims) in km of the records' height ranges: band_bottom/top
+    on band (sonde_bands), or packet_bottom/top on (profile, packet) (zink01)."""
+    if "packet_bottom" in records:
+        return (records["packet_bottom"].transpose("profile", "packet").values,
+                records["packet_top"].transpose("profile", "packet").values,
+                ("profile", "packet"))
+    return (records["band_bottom"].values[None, :].astype(float),
+            records["band_top"].values[None, :].astype(float), ("band",))
 
 
 def _geometric_mean(x):

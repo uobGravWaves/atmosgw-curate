@@ -181,7 +181,7 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `ds` | required | Gridded Dataset (from a gridder or `to_profiles`). |
-| `preset` | `None` | "savgol", "polynomial", "smooth"/"boxcar"/"gaussian", "wang05", "allen95" or "hindley23"; None chooses by the data. |
+| `preset` | `None` | "savgol", "polynomial", "smooth"/"boxcar"/"gaussian", "wang05", "allen95", "zink01" (Butterworth band-pass) or "hindley23"; None chooses by the data. |
 | `var` | `None` | Variable to detrend; None: `temperature` (`brightness_temperature` for 2-D swaths). |
 | `steps` | `None` | Chain of presets instead of `preset`: names or (name, options) pairs. |
 | `skip_nan` | `False` | Fit with the values present (at least `min_points`); False: any NaN in a frame, row or band gives NaN. |
@@ -196,7 +196,7 @@ Private arguments (leading underscore) are omitted.
 | `fill_max_points` | `None` | Leave runs longer than this many NaN unfilled; None: no limit. |
 | `fill_ends` | `False` | With `fill_nan`: also set the perturbation to 0 beyond each row's first and last value. |
 | `verbose` | `False` | Print progress and timings. |
-| `**params` | — | Override the preset: `filter` ("highpass"/"lowpass"), `order`, `dim`, `window` ("all", sliding length, km bands, or dict by dimension), `kernel` ("box"/"gaussian"), `min_points`; "hindley23": `outlier_removal`. |
+| `**params` | — | Override the preset: `filter` ("highpass"/"lowpass"), `order`, `dim`, `window` ("all", sliding length, km bands, or dict by dimension), `kernel` ("box"/"gaussian"), `min_points`; "hindley23": `outlier_removal`; "zink01": `order`, `wavelengths_km`, `bottom_km`. |
 
 ## Waves and parameters
 
@@ -205,11 +205,11 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `ds` | required | Output of `detrend` with `<var>_perturbation` (NaN-free: use `fill_nan="zero", fill_ends=True`). |
-| `preset` | required | "limb_1d", "limb_pairs", "swath_3d", "swath_2dp1", "swath_2d" or "sonde_bands" (band-detrended radiosondes). |
+| `preset` | required | "limb_1d", "limb_pairs", "swath_3d", "swath_2dp1", "swath_2d" "sonde_bands" (band-detrended radiosondes) or "zink01" (wavelet packets in radiosondes). |
 | `var` | `None` | Detrended variable; None: "temperature". |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour; False uses the clean option set. |
 | `verbose` | `False` | Print progress (about every 10 %, elapsed seconds). |
-| `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`. |
+| `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`; "zink01": `power_threshold`, `boundary_fraction`, `wavelengths_km`. |
 
 ### `wave_parameters`
 

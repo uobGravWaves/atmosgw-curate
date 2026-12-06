@@ -42,7 +42,11 @@ PRESETS = {
     # Allen & Vincent (1995, JGR 100, 1327), section 3
     "allen95": {**_FIT, "dim": "level", "window": ((2.0, 9.0), (17.0, 24.0))},
     "hindley23": {"outlier_removal": True},
+    # Zink & Vincent (2001, JGR 106, 10275), sect. 3.2: Butterworth band-pass
+    # in height from 12 km (stands apart, like "hindley23")
+    "zink01": {"order": 5, "wavelengths_km": (0.45, 11.0), "bottom_km": 12.0},
 }
+ZINK_MIN_LEVELS = 40  # fewer levels from bottom_km up: not filtered
 # options of earlier versions, and what replaced them
 _RENAMED = {"length_km": "window (km along level)",
             "size": "window (odd points per dimension, km along level)",
@@ -130,6 +134,20 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         ``"wang05"``            highpass  2      bands 2-8.9, 18-24.9 km
         ``"allen95"``           highpass  2      bands 2-9, 17-24 km
         ======================  ========  =====  ===============================
+
+        ``"zink01"`` (radiosondes, Zink & Vincent 2001, for
+        ``analyse_waves(..., "zink01")``) is not a fit: a zero-phase
+        Butterworth band-pass along level, options ``order`` (5),
+        ``wavelengths_km`` (half-power wavelengths, (0.45, 11.0); the long one
+        is cut to the profile's extent if shorter, as in the paper) and
+        ``bottom_km`` (12.0: only data above are filtered, NaN below).
+        Background = input - perturbation. UNVERIFIED (the paper does not
+        say): zero phase (filtfilt, so the response is squared), a linear fit
+        removed first, and filtering from bottom_km rather than the whole
+        profile (which would ring at the tropopause). The 11 km cut-off rings
+        for a few km at the ends and at sharp gradient changes. Needs a
+        regular height grid; interior NaN are bridged linearly for the filter
+        and stay NaN (``skip_nan=False``: the profile is not filtered).
     var : str or None
         Variable to detrend; None is ``temperature`` (``brightness_temperature``
         for 2-D swaths without it). Any variable on the grid may be named.
@@ -280,7 +298,8 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     first_is_pw = chain[0][0] == "hindley23"
     if any(name == "hindley23" for name, _ in chain[1:]):
         raise ValueError("'hindley23' must be the first step of a chain.")
-    if not any(name == "hindley23" or o["filter"] == "highpass" for name, o in chain):
+    if not any(name in ("hindley23", "zink01") or o["filter"] == "highpass"
+               for name, o in chain):
         raise ValueError("The chain removes no background: add a highpass step "
                          "(e.g. 'savgol', 'polynomial') or 'hindley23' (smoothing "
                          "alone: analysis.smooth.smooth_array).")
@@ -326,6 +345,11 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         say(f"--> Step {k} of {len(chain)}: {name}")
         if name == "hindley23":
             info = pw_info
+        elif name == "zink01":
+            fit, info, inside = _butterworth_step(_heights(ds, dims), current, dims,
+                                                  options, skip_nan, say)
+            current, background = current - fit, background + fit
+            outside = ~inside if outside is None else outside | ~inside
         else:
             kind = _window_kind(options["window"])
             sliding_vertical = (kind == "sliding" and options["order"] > 0
@@ -546,7 +570,7 @@ def _chain(ds, preset, steps, params):
         if (name == "savgol" and "window" not in options
                 and ds.attrs.get("converted_from") == "trajectory"):
             filled["window"] = SONDE_LENGTH_KM
-        if name != "hindley23":
+        if name not in ("hindley23", "zink01"):
             _check_fit(name, filled)
         chain.append((name, filled))
     return chain
@@ -766,6 +790,55 @@ def _fit_step(ds, current, dims, name, o, skip_nan, say=_noop):
                                "min_points": o["min_points"]}, skip_nan, say), None)
     return _bands_step(_heights(ds, dims), current, dims, order, _bands(o["window"]),
                        skip_nan, o["min_points"], say)
+
+
+def _butterworth_step(altitude, current, dims, o, skip_nan, say=_noop):
+    """The "zink01" band-pass along level, from bottom_km up. Returns
+    (input - filtered, info, mask of the levels filtered)."""
+    from scipy.signal import butter, sosfiltfilt
+    if "level" not in dims:
+        raise ValueError("zink01 filters along 'level'; the data have none.")
+    rows, shape, axis = _level_last(current, dims)
+    alt = _level_last(altitude, dims)[0]
+    short, long_ = (float(w) for w in o["wavelengths_km"])
+    if not 0 < short < long_:
+        raise ValueError("zink01: wavelengths_km must be (short, long), 0 < short "
+                         "< long.")
+    out = np.full_like(rows, np.nan)
+    inside = np.zeros(rows.shape, dtype=bool)
+    done = 0
+    for r in range(rows.shape[0]):
+        ok = np.isfinite(rows[r]) & (alt[r] >= o["bottom_km"] - BAND_TOLERANCE_KM)
+        idx = np.flatnonzero(ok)
+        if idx.size < ZINK_MIN_LEVELS:
+            continue
+        span = slice(idx[0], idx[-1] + 1)
+        z, x = alt[r, span], rows[r, span]
+        gaps = ~np.isfinite(x)
+        if gaps.any():
+            if not skip_nan:
+                continue
+            x = np.interp(z, z[~gaps], x[~gaps])
+        dz = np.diff(z)
+        if abs(_spread(dz)) >= REGULAR_GRID_TOLERANCE:
+            raise ValueError("zink01 needs a regular height grid.")
+        dz = float(np.mean(dz))
+        if short <= 2 * dz:
+            raise ValueError(f"zink01: the short wavelength {short} km is not above "
+                             f"twice the level spacing ({dz:.3f} km).")
+        long_here = min(long_, z[-1] - z[0])  # (paper: or the extent, if less)
+        sos = butter(int(o["order"]), [1 / long_here, 1 / short], btype="bandpass",
+                     fs=1 / dz, output="sos")
+        y = sosfiltfilt(sos, x - np.polyval(np.polyfit(z, x, 1), z))
+        y[gaps] = np.nan
+        out[r, span] = y
+        inside[r, span] = True
+        done += 1
+    say(f"--> zink01: {done} of {rows.shape[0]} profiles filtered")
+    pert = _level_back(out, shape, axis)
+    info = {"dim": "level", "profiles_filtered": done,
+            "zero_phase": True, "min_levels": ZINK_MIN_LEVELS}
+    return current - pert, info, _level_back(inside, shape, axis)
 
 
 def _default_dim(ds):

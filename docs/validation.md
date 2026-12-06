@@ -46,7 +46,10 @@ Qualifications:
 - No MATLAB version (synthetic known answers only): `detrend` band windows
   (`"wang05"`, `"allen95"`), lowpass fits of order >= 1, and
   `analyse_waves(..., "sonde_bands")` (`tests/test_detrend_family.py`,
-  `tests/test_sonde_bands.py`). The older presets keep their MATLAB
+  `tests/test_sonde_bands.py`); `"zink01"` detrend and packets (synthetic
+  packets, both hemispheres and vertical directions:
+  `tests/test_sonde_packets.py`; the ndst voice equals an analytic Morlet to
+  2e-7, `reports/` wavelet sizing note). The older presets keep their MATLAB
   comparisons above: the same calculations run under the new options.
 - `wave_parameters` default rotation against MATLAB before its fix: 8.9
   degrees median, up to 75.5 degrees in direction at the swath edges, under 1 %
