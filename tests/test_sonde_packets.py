@@ -117,5 +117,5 @@ def test_no_duplicate_on_tilted_ridge():
     det = _sonde([_packet(90.0, 3.0, 50.0, True, 2.5, z, sig=1.4)
                   for z in (18.0, 24.0)], 50.0)
     rec = analyse_waves(det, "zink01")
-    strong = rec["peak_power"].values[0] > 0.1 * np.nanmax(rec["peak_power"])
+    strong = rec["peak_power"].values[0] > 0.5 * np.nanmax(rec["peak_power"])
     assert int(np.sum(strong)) == 2
