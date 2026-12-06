@@ -10,7 +10,8 @@ No field description is published; meanings inferred from the files:
 - sample time = ``AE_Start`` + ``MESSZEITPUNKT`` (s since launch), UTC
   (ERA5 wind check); where ``AE_Start`` is invalid or missing the reference
   time ``BEZUGSDATUM_SYNOP`` is used (recorded).
-- ``AE_GPM`` is geopotential height; ``AE_DD`` the direction the wind blows
+- ``AE_GPM`` is geopotential height (exactly 32768: a fill value -> NaN);
+  ``AE_DD`` the direction the wind blows
   from, clockwise from north.
 - positions are the sonde's; where absent (early years) the station position
   for that date is used (recorded). Exactly 0.00 is a fill value -> NaN.
@@ -250,10 +251,12 @@ def _flight(rows, launch, settings):
     # (exactly 0 is a second fill value for positions: German stations)
     lat = np.where(col["AE_GB_POS"] == 0, np.nan, col["AE_GB_POS"])
     lon = np.where(col["AE_GL_POS"] == 0, np.nan, col["AE_GL_POS"])
+    # (exactly 32768 is a second fill value for height, e.g. just after launch)
+    height = np.where(col["AE_GPM"] == 32768, np.nan, col["AE_GPM"])
     out = {
         "Lat": lat, "Lon": lon,
         "Time": launch + col["MESSZEITPUNKT"] / 86400.0,
-        "Alt": col["AE_GPM"] / 1000.0, "Pres": col["AE_P"],
+        "Alt": height / 1000.0, "Pres": col["AE_P"],
         "Temp": col["AE_TT"] + KELVIN,
         "U": -speed * np.sin(direction), "V": -speed * np.cos(direction),
     }

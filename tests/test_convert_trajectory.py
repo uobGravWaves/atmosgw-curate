@@ -235,6 +235,21 @@ def test_removal_state_of_a_sample_is_carried(tmp_path):
     assert p.pressure.attrs["origin"] == "measured"
 
 
+def test_dwd_height_fill_does_not_end_the_ascent(tmp_path):
+    # height 32768 (a fill value) in the second sample (110 m) of each ascent
+    path = write_sondes(tmp_path, n_days=2)
+    path.write_text(path.read_text().replace("; 110; ", "; 32768; "))
+    ds = load_trajectories("2020-01-02", "DWDsondes", file_path=tmp_path)
+    assert np.all(np.isnan(ds.altitude.values[:, 1]))
+    assert np.nanmax(ds.altitude.values) == pytest.approx(0.69)
+    p = to_profiles(ds)
+    g = p.altitude.values[0]
+    np.testing.assert_allclose(g, np.arange(2, 14) * 0.05)
+    ok = ~np.isclose(g, 0.15)  # (50 K there in write_sondes: removed)
+    np.testing.assert_allclose(p.temperature.values[0, ok],
+                               283.15 - (g[ok] - 0.1) / 0.01, rtol=0, atol=1e-10)
+
+
 def test_dateline_longitude():
     z = np.linspace(0.1, 1.0, 91)  # (10 m apart)
     lon = 179.95 + 0.1 * (z - 0.1) / 0.9 * 9  # (179.95 to 180.85 east)
