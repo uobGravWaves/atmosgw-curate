@@ -68,8 +68,10 @@ Options (type, default):
   Level 2A files: same profiles and values, plus levels at 155-158 km without
   temperature and more ``additional_vars``; ``*_top`` variables are refused).
   Not with ``hindley_pws``.
-- ``saber_los`` (bool, False): SABER only, not with ``hindley_pws``: add
-  ``line_of_sight_azimuth`` (degrees clockwise from north, 0-360, from the
+- ``line_of_sight`` (bool, False): load what ``sample_model`` needs for the
+  line of sight. HIRDLS, MLS, GNSS: adds the file variable
+  (``ViewDirectionAtNominalAltitude``, ``LineOfSightAngle``, ``Azim``). SABER:
+  computes ``line_of_sight_azimuth`` (degrees clockwise from north, 0-360, from the
   tangent point towards the satellite, at the level nearest 35 km, repeated
   over levels; NaN where fewer than 8 profiles lie within +-900 s along the
   track) and ``yaw_mode`` (1 north-viewing, -1 south-viewing, 0
@@ -275,7 +277,7 @@ def load_limb_sounders(
     instrument_qc=True,
     aeolus_channel="rayleigh",
     saber_files="monthly",
-    saber_los=False,
+    line_of_sight=False,
     sampled_from=None,
     mls_height=None,
 ):
@@ -482,12 +484,17 @@ def _load_limb_arrays(time_range, instrument, **options):
 # supporting functions
 
 
+# line_of_sight=True: the file variable sample_model reads (SABER: computed)
+LINE_OF_SIGHT_VARS = {"HIRDLS": "ViewDirectionAtNominalAltitude",
+                      "MLS": "LineOfSightAngle", "GNSS": "Azim"}
+
+
 def _prepare(time_range, instrument, options):
     """Check the arguments; return (settings, inst_info, reader)."""
     check_flags(options, ("keep_outliers", "verbose", "date_warning", "hindley_pws",
                           "ignore_non_modal", "file_source",
                           "keep_duplicate_occultations", "instrument_qc",
-                          "saber_los"))
+                          "line_of_sight"))
     check_time_handling(options)
     # (extras may not replace the loader's own variables: MATLAB names, output
     # names and flags, or the internal PresEstimated)
@@ -517,13 +524,17 @@ def _prepare(time_range, instrument, options):
                              "hindley_pws=True (the planetary-wave files are "
                              "monthly).")
         _limb_saber_orbit.check_additional_vars(additional)
-    if options["saber_los"]:
-        if name != "SABER":
-            raise ValueError(f"saber_los=True is for SABER only, not {name}.")
+    if options["line_of_sight"]:
+        if name != "SABER" and name not in LINE_OF_SIGHT_VARS:
+            raise ValueError(f"line_of_sight=True is for "
+                             f"{', '.join(['SABER', *LINE_OF_SIGHT_VARS])} only, "
+                             f"not {name}.")
         if options["hindley_pws"]:
-            raise ValueError("saber_los=True cannot be combined with "
-                             "hindley_pws=True (the planetary-wave files are "
-                             "monthly and hold no tangent-point track).")
+            raise ValueError("line_of_sight=True cannot be combined with "
+                             "hindley_pws=True (the planetary-wave files hold no "
+                             "line-of-sight information).")
+        if name in LINE_OF_SIGHT_VARS and LINE_OF_SIGHT_VARS[name] not in additional:
+            additional = [*additional, LINE_OF_SIGHT_VARS[name]]
     sampled_from = options.get("sampled_from")
     if sampled_from is not None and not isinstance(sampled_from, str):
         raise TypeError("sampled_from must be text naming the model, or None.")
@@ -573,7 +584,8 @@ def _prepare(time_range, instrument, options):
                     sampled_from=sampled_from, mls_height=mls_height,
                     time_range=expanded, scalar_time=scalar, height_range=height_range,
                     lat_range=lat_range, lon_range=lon_range,
-                    additional_vars=list(additional))
+                    additional_vars=list(additional),
+                    saber_los=bool(options["line_of_sight"]) and name == "SABER")
 
     # where the files are
     inst_info = {"path": "", "identifier": "", "inst": name}

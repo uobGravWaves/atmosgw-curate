@@ -44,7 +44,7 @@ CANDIDATES = {"HIRDLS": [(33, 7, 31), (41, 7, 31), (49, 7, 31), (33, 9, 41),
               "MLS": [(49, 5, 121)]}
 DAYS = ("2007-01-01", "2007-04-01", "2007-07-01", "2007-10-01")
 EXTRA = {"HIRDLS": {"additional_vars": ["ViewDirectionAtNominalAltitude"]},
-         "SABER": {"saber_los": True},
+         "SABER": {"line_of_sight": True},
          "MLS": {"additional_vars": ["LineOfSightAngle"]}}
 
 

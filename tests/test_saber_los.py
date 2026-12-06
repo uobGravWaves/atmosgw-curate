@@ -1,4 +1,4 @@
-"""Tests of ``saber_los=True`` (``obs/_saber_los.py``, new code): a synthetic
+"""Tests of ``line_of_sight=True`` (``obs/_saber_los.py``, new code): a synthetic
 circular orbit with a known answer (the function, and the loader on synthetic
 orbit files, which run in CI), the option checks, and, where the data are
 present, SABER 2007-01-01 against the spacecraft positions in the orbit files.
@@ -146,7 +146,8 @@ def _synthetic_orbit(root, t, side, ms0=10 * 3600 * 1000):
 def test_loader_on_synthetic_orbit(tmp_path):
     t = np.arange(0.0, 7200.0, 60.0)  # 10:00 to 11:59
     truth = _synthetic_orbit(tmp_path, t, 1)
-    ds = load_limb_sounders("2007-01-01", "SABER", saber_files="orbit", saber_los=True,
+    ds = load_limb_sounders("2007-01-01", "SABER", saber_files="orbit",
+                            line_of_sight=True,
                             file_path=tmp_path, **KW)
     az = ds.line_of_sight_azimuth
     # (days read only as padding are not reported missing)
@@ -160,13 +161,15 @@ def test_loader_on_synthetic_orbit(tmp_path):
     # a part of the day (strict times) and a latitude box: the profiles kept
     # have the same values as in the whole day (neighbours beyond the range used)
     part = load_limb_sounders(["2007-01-01T10:29:30", "2007-01-01T11:10:30"], "SABER",
-                              saber_files="orbit", saber_los=True, file_path=tmp_path,
+                              saber_files="orbit", line_of_sight=True,
+                              file_path=tmp_path,
                               time_handling="strict", **KW)
     assert part.sizes["profile"] == 41
     np.testing.assert_array_equal(part.line_of_sight_azimuth.values[:, 0],
                                   az.values[30:71, 0])
     boxed = load_limb_sounders("2007-01-01", "SABER", saber_files="orbit",
-                               saber_los=True, file_path=tmp_path, lat_range=(-30, 40),
+                               line_of_sight=True, file_path=tmp_path, lat_range=(-30,
+                               40),
                                **KW)
     keep = (ds.latitude.values[:, 1] >= -30) & (ds.latitude.values[:, 1] <= 40)
     assert 0 < boxed.sizes["profile"] == keep.sum() < t.size
@@ -174,7 +177,7 @@ def test_loader_on_synthetic_orbit(tmp_path):
     # interpolated heights: the profile's value copied to every output level
     grid = grid_limb_sounders(
         load_limb_sounders("2007-01-01", "SABER", saber_files="orbit",
-                           saber_los=True, file_path=tmp_path),
+                           line_of_sight=True, file_path=tmp_path),
         height_scale=np.arange(30.0, 40.5, 1.0))
     rows = grid.line_of_sight_azimuth.values
     np.testing.assert_array_equal(rows, np.repeat(rows[:, :1], rows.shape[1], axis=1))
@@ -197,13 +200,14 @@ def test_loader_on_synthetic_orbit(tmp_path):
 
 
 def test_option_checks(tmp_path):
-    with pytest.raises(ValueError, match="SABER only"):
-        load_limb_sounders("2007-01-01", "HIRDLS", saber_los=True, file_path=tmp_path)
+    with pytest.raises(ValueError, match="not ACE"):
+        load_limb_sounders("2007-01-01", "ACE", line_of_sight=True, file_path=tmp_path)
     with pytest.raises(ValueError, match="hindley_pws"):
-        load_limb_sounders("2007-01-01", "SABER", saber_los=True, hindley_pws=True,
+        load_limb_sounders("2007-01-01", "SABER", line_of_sight=True, hindley_pws=True,
                            file_path=tmp_path)
-    with pytest.raises(TypeError, match="saber_los"):
-        load_limb_sounders("2007-01-01", "SABER", saber_los="yes", file_path=tmp_path)
+    with pytest.raises(TypeError, match="line_of_sight"):
+        load_limb_sounders("2007-01-01", "SABER", line_of_sight="yes",
+                           file_path=tmp_path)
 
 
 # real data: SABER 2007-01-01 against the spacecraft positions (skipped if absent)
@@ -243,7 +247,8 @@ def test_real_day_against_spacecraft_positions(files):
     truth, truth_side = _truth(load_limb_sounders(
         "2007-01-01", "SABER", saber_files="orbit",
         additional_vars=["sclatitude", "sclongitude"], **KW))
-    ds = load_limb_sounders("2007-01-01", "SABER", saber_files=files, saber_los=True,
+    ds = load_limb_sounders("2007-01-01", "SABER", saber_files=files,
+                            line_of_sight=True,
                             **KW)
     az = ds.line_of_sight_azimuth.values[:, 0]
     yaw = ds.yaw_mode.values[:, 0]
@@ -271,10 +276,12 @@ def test_real_selection_does_not_change_values(files):
         t = ds.time.values.astype("datetime64[us]")
         return np.nanmin(np.where(np.isnat(t), np.nan, t.astype(np.int64)), axis=1)
 
-    whole = load_limb_sounders("2007-01-01", "SABER", saber_files=files, saber_los=True,
+    whole = load_limb_sounders("2007-01-01", "SABER", saber_files=files,
+                               line_of_sight=True,
                                **KW)
     part = load_limb_sounders(["2007-01-01T06:00", "2007-01-01T18:30"], "SABER",
-                              saber_files=files, saber_los=True, lat_range=(-30, 40),
+                              saber_files=files, line_of_sight=True, lat_range=(-30,
+                              40),
                               **KW)
     assert 0 < part.sizes["profile"] < whole.sizes["profile"]
     where = {k: i for i, k in enumerate(key(whole))}

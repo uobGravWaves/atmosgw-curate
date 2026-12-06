@@ -72,7 +72,7 @@ def worker(instrument, day, out, check, target, budget_gib):
     from atmosgw.sample.fields import open_era5
     from atmosgw.sample.plan import make_plan
     extra = {"HIRDLS": {"additional_vars": ["ViewDirectionAtNominalAltitude"]},
-             "SABER": {"saber_los": True},
+             "SABER": {"line_of_sight": True},
              "MLS": {"additional_vars": ["LineOfSightAngle"]}}[instrument]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

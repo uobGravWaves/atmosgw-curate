@@ -522,7 +522,7 @@ def test_public_path_is_the_private_composition_a_priori(tmp_path):
 def test_public_path_is_the_private_composition_saber_los(tmp_path):
     _synthetic_orbit(tmp_path, np.arange(0.0, 7200.0, 60.0), 1)
     public, got, masks = _public_and_private(
-        "2007-01-01", "SABER", {"saber_files": "orbit", "saber_los": True,
+        "2007-01-01", "SABER", {"saber_files": "orbit", "line_of_sight": True,
                                 "file_path": tmp_path, "keep_outliers": True},
         {"height_scale": np.arange(30.0, 40.5, 1.0)})
     compared = _assert_public_is_private(public, got, masks)

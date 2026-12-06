@@ -6,7 +6,7 @@ files are absent. Each test caps its address space at 8 GiB while it runs
 and uses every 20th profile of 2007-01-01 (every 40th for MERRA-2, whose 0.5
 degree grid is the slowest) of HIRDLS, SABER and MLS (``load_limb_sounders``,
 native levels; HIRDLS with ``ViewDirectionAtNominalAltitude``, SABER with
-``saber_los=True``, MLS with ``LineOfSightAngle``).
+``line_of_sight=True``, MLS likewise).
 
 What is asserted, and why the bounds are what they are (the numbers observed on
 2026-12-02, on the 0.5 km grid the loader then returned, and on 2026-12-04, on
@@ -97,10 +97,10 @@ def observations(capped):
         try:
             return {
                 "HIRDLS": load_limb_sounders(
-                    DAY, "HIRDLS", additional_vars=["ViewDirectionAtNominalAltitude"]),
-                "SABER": load_limb_sounders(DAY, "SABER", saber_los=True),
+                    DAY, "HIRDLS", line_of_sight=True),
+                "SABER": load_limb_sounders(DAY, "SABER", line_of_sight=True),
                 "MLS": load_limb_sounders(
-                    DAY, "MLS", additional_vars=["LineOfSightAngle"])}
+                    DAY, "MLS", line_of_sight=True)}
         except Exception as error:  # observation data absent
             pytest.skip(f"observations not available: {type(error).__name__}: "
                         f"{str(error)[:100]}")

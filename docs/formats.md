@@ -51,7 +51,7 @@ Dimensions `profile` (may be length 0), `level`; optional `mode`, `file`.
 Optional extras: `hlos_wind_uncertainty` (Aeolus); `altitude_source` (MLS: 1
 GPH product, 2 hydrostatic, 3 product value at a point failing MLS screening,
 4 hydrostatic through such a point); `line_of_sight_azimuth` and `yaw_mode`
-(SABER with `saber_los=True`; `yaw_mode` 1 north-viewing, -1 south, 0
+(SABER with `line_of_sight=True`; `yaw_mode` 1 north-viewing, -1 south, 0
 undetermined).
 
 Native: each profile on its own levels. Gridded: one height scale for all.

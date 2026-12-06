@@ -98,7 +98,7 @@ def test_missing_variable_errors_say_how_to_load_it():
     obs = make_obs(with_los=False)
     with pytest.raises(ValueError, match=r"additional_vars=\['ViewDirection"):
         make_plan(obs, DATA / "test-scalar.toml")
-    with pytest.raises(ValueError, match="saber_los=True"):
+    with pytest.raises(ValueError, match="line_of_sight=True"):
         make_plan(obs, DATA / "test-table.toml")
 
 

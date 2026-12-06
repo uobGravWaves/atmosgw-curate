@@ -11,9 +11,9 @@ differences from MATLAB in [matlab_differences.md](matlab_differences.md).
 ```python
 import atmosgw as gw
 
-obs = gw.load_limb_sounders("2020-01-20", "SABER", saber_los=True)  # native levels
-# saber_los=True adds the line-of-sight azimuth, which the sampler needs
-# to orient the SABER weighting volume
+obs = gw.load_limb_sounders("2020-01-20", "SABER", line_of_sight=True)  # native levels
+# line_of_sight=True adds the line-of-sight direction, which the sampler
+# needs to orient the instrument's weighting volume
 model = gw.sample_model(obs, gw.open_era5(obs), "saber")            # where SABER measured
 obs_g = gw.grid_limb_sounders(obs)                                   # 18-60 km every 0.5 km
 model_g = gw.grid_limb_sounders(model, like=obs_g)                   # exactly as obs_g
@@ -155,7 +155,7 @@ Three inputs: the observations (native, straight from the loader), a model
 field, and the instrument's characterisation name.
 
 ```python
-obs = gw.load_limb_sounders("2020-01-20", "SABER", saber_los=True)
+obs = gw.load_limb_sounders("2020-01-20", "SABER", line_of_sight=True)
 era5 = gw.open_era5(obs)                            # the ERA5 days obs needs, read lazily
 model = gw.sample_model(obs, era5, "saber")
 obs_g = gw.grid_limb_sounders(obs)
@@ -165,21 +165,13 @@ model_g = gw.grid_limb_sounders(model, like=obs_g)  # gridded exactly as obs_g
 AIRS is the same with `load_nadir_sounders`, `"airs-3d"` and
 `grid_nadir_sounders`.
 
-**Characterisations, and what the loader must provide**
-
-| Instrument | Name | Load with |
-|---|---|---|
-| HIRDLS | `"hirdls"` | `additional_vars=["ViewDirectionAtNominalAltitude"]` |
-| SABER | `"saber"` | `saber_los=True` |
-| MLS | `"mls"` | `additional_vars=["LineOfSightAngle"]` |
-| GNSS | `"gnss"` | `additional_vars=["Azim"]` |
-| AIRS 3-D | `"airs-3d"` | defaults |
-| AIRS 2-D | `"airs-2d"` | `product="2d", channels=["4mu", "15mu_low", "15mu_high"]` |
-
-The extra variables give the line of sight, which orients the blob; if one
-is missing, the error says which. AIRS 2-D output is a kernel average of
-kinetic temperature (named `temperature`), not a brightness temperature.
-Widths and their sources: [instruments.md](instruments.md).
+**Characterisations.** Names: `"hirdls"`, `"saber"`, `"mls"`, `"gnss"`,
+`"airs-3d"`, `"airs-2d"` (or a path to a TOML file). Limb sounders must be
+loaded with `line_of_sight=True`, which adds what orients the blob (if it
+is missing, the error says so). AIRS needs nothing extra for 3-D; AIRS 2-D
+needs `product="2d", channels=["4mu", "15mu_low", "15mu_high"]`, and its
+output is a kernel average of kinetic temperature (named `temperature`),
+not a brightness temperature. Widths and their sources: [instruments.md](instruments.md).
 
 **Models.** `open_era5`, `open_jawara`, `open_jra3q` and `open_merra2` read
 the group's files from the data root (or `path=`), lazily, so they need not

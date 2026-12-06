@@ -63,7 +63,7 @@ def make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular")
     from a saved plan.
 
     Line-of-sight rules: ``file_variable`` (load it with ``additional_vars``),
-    ``saber_los`` (load with ``saber_los=True``), ``track_offset`` (as
+    ``saber_los`` (load with ``line_of_sight=True``), ``track_offset`` (as
     ``oif_mergedlimb.m``: wrapTo180(bearing between consecutive profiles -
     offset_degrees)), ``across_track`` (swaths: away from the satellite).
     UNVERIFIED: that each loader's azimuth is the bearing the instrument looks
@@ -270,7 +270,8 @@ def _line_of_sight(obs, char, out, shape, lon_mean="circular"):
             raise ValueError(
                 f"the observations have no variable {name!r}, which the "
                 f"characterisation {char['id']!r} needs for the line of sight. "
-                f"Load it with load_limb_sounders(..., additional_vars=[{name!r}]).")
+                "Load it with load_limb_sounders(..., line_of_sight=True) "
+                f"(or additional_vars=[{name!r}]).")
         return _as_grid(obs[name], shape, name)
     if rule == "saber_los":
         # atmosgw-curate's variable keeps its own name
@@ -278,7 +279,7 @@ def _line_of_sight(obs, char, out, shape, lon_mean="circular"):
             raise ValueError(
                 "the observations have no 'line_of_sight_azimuth', which the "
                 f"characterisation {char['id']!r} needs. Load SABER with "
-                "load_limb_sounders(..., saber_los=True).")
+                "load_limb_sounders(..., line_of_sight=True).")
         return _as_grid(obs["line_of_sight_azimuth"], shape, "line_of_sight_azimuth")
     return _track_offset(out["latitude"], out["longitude"],
                          float(los["offset_degrees"]), lon_mean)

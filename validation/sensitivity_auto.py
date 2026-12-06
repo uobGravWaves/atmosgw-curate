@@ -38,7 +38,7 @@ from atmosgw.sample.fields import GriddedField, open_era5  # noqa: E402
 from atmosgw.sample.plan import make_plan  # noqa: E402
 
 EXTRA = {"HIRDLS": {"additional_vars": ["ViewDirectionAtNominalAltitude"]},
-         "SABER": {"saber_los": True},
+         "SABER": {"line_of_sight": True},
          "MLS": {"additional_vars": ["LineOfSightAngle"]}}
 
 

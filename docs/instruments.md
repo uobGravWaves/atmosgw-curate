@@ -161,9 +161,9 @@ are FWHM (Gaussian sigma = FWHM / 2.3548). When a value changes, update its
 | Instrument | `id` | Along / across (km) | Vertical (km) | Line of sight | Source |
 |---|---|---|---|---|---|
 | HIRDLS | `HIRDLS-TEMPERATURE-gaussian/2` | 200 / 20 | 1 | file `ViewDirectionAtNominalAltitude` | Wright and Hindley (2018, ACP 18, 13703) Sect. 2.4; vertical an averaging-kernel FWHM (Khosravi et al. 2009); MATLAB used 150 km along |
-| SABER | `SABER-TEMPERATURE-gaussian/1` | 300 / 50 | 2 | `saber_los` (computed) | Wright and Hindley (2018) Sect. 2.5; vertical Russell et al. (1999) |
+| SABER | `SABER-TEMPERATURE-gaussian/1` | 300 / 50 | 2 | computed (`line_of_sight=True`) | Wright and Hindley (2018) Sect. 2.5; vertical Russell et al. (1999) |
 | MLS | `MLS-TEMPERATURE-gaussian/2` | 165 / 6 below 12 km, 12 above 16 km | table, 3.5-13 | file `LineOfSightAngle` | MLS v5.0x Data Quality Document, Sect. 3.22 and Table 3.22.1 (pressure rows placed at US Standard Atmosphere heights) |
-| GNSS RO | `GNSS-TEMPERATURE-gaussian/1` | 250 / 1.2 | 1.2 | file `Azim` (load with `additional_vars=["Azim"]`) | MATLAB `oif_mergedlimb.m`; close to Kursinski et al. (1997) |
+| GNSS RO | `GNSS-TEMPERATURE-gaussian/1` | 250 / 1.2 | 1.2 | file `Azim` | MATLAB `oif_mergedlimb.m`; close to Kursinski et al. (1997) |
 | AIRS 3-D | `AIRS-3D-gaussian/1` | 13.5 / 13.5 at nadir, growing with slant range (22.3 x 40.9 at the edge) | table by latitude, day of year, day/night, 15-63 km | across track, away from the satellite | MATLAB `oif_airs.m`; vertical table from L. Hoffmann (ISSI Team 567), used as FWHM as Hindley et al. (2019) |
 | AIRS 2-D | `AIRS-2D-tabulated/1` | as AIRS 3-D | tabulated weighting functions, 4 regions x 3 channel groups, 10-80 km | as AIRS 3-D | MATLAB `oif_airs_2d.m`; kernels from L. Hoffmann (personal communication) |
 

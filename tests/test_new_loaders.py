@@ -1058,3 +1058,26 @@ def test_list_stations(tmp_path):
     assert str(table["last_day"][0])[:10] == "2020-12-31"
     with pytest.raises(ValueError):
         gw.list_stations("IAGOS", file_path=tmp_path)
+
+
+def test_line_of_sight_option(tmp_path):
+    import inspect
+
+    from atmosgw.curate.obs import limb
+    defaults = {k: p.default for k, p in
+                inspect.signature(limb.load_limb_sounders).parameters.items()
+                if k not in ("time_range", "instrument")}
+    def prepare(name, **options):
+        return limb._prepare("2007-01-01", name, {**defaults, "file_path": tmp_path,
+                                                 "date_warning": False, **options})[0]
+    settings = prepare("HIRDLS", line_of_sight=True)
+    assert settings["additional_vars"] == ["ViewDirectionAtNominalAltitude"]
+    assert not settings["saber_los"]
+    settings = prepare("MLS", line_of_sight=True, additional_vars=["LineOfSightAngle"])
+    assert settings["additional_vars"] == ["LineOfSightAngle"]
+    assert prepare("SABER", line_of_sight=True)["saber_los"]
+    assert prepare("GNSS", line_of_sight=True)["additional_vars"] == ["Azim"]
+    with pytest.raises(ValueError, match="line_of_sight"):
+        prepare("ACE", line_of_sight=True)
+    with pytest.raises(ValueError, match="hindley_pws"):
+        prepare("SABER", line_of_sight=True, hindley_pws=True)
