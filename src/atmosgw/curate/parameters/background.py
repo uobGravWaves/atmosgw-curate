@@ -19,7 +19,7 @@ def air_density(pressure, temperature, gas_constant=GAS_CONSTANT_DRY_AIR):
     and temperature (K), broadcast.
 
     R_d (J kg^-1 K^-1) 287.05 (U.S. Standard Atmosphere 1976 [C-R1]);
-    ``options="legacy"`` uses 286.9 (MATLAB ``cjw_airdensity.m``; densities
+    ``matlab_compat=True`` uses 286.9 (MATLAB ``cjw_airdensity.m``; densities
     0.05 % larger).
     """
     pressure = np.asarray(pressure, dtype=float)

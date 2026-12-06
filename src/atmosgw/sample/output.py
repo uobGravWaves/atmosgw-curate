@@ -39,7 +39,6 @@ _OBSERVATION_ATTRS = ("source", "files_read", "files_not_found", "multiple_match
                       "atmosgw_curate_version", "source_versions",
                       "files_without_data")
 METHODS = ("direct", "factored", "column", "table", "auto")
-MODES = ("default", "matlab")
 # variables of obs that stay true of the sampled data (the lists are in plan.py)
 _KEEP = {"profile": OBSERVATION_KEEP, "swath": SWATH_KEEP}
 # the sampled variable of a 2-D swath: a kernel average of kinetic temperature (D7)
@@ -53,7 +52,8 @@ except PackageNotFoundError:
 
 def sample_model(obs, model, characterisation, *, method="auto",
                  fine_grid=None, extent_sigma=None, time="nearest",
-                 instrument=None, mode="default", fine_spacing=None, blob_scale=3.0,
+                 instrument=None, matlab_compat=False, fine_spacing=None,
+                 blob_scale=3.0,
                  min_signal=0.97, memory_budget=DEFAULT_MEMORY_BUDGET,
                  batch_points=None, fine_grid_tolerance=DEFAULT_TOLERANCE):
     """Sample a model as the instrument would; returns a Dataset in the format of obs.
@@ -78,7 +78,7 @@ def sample_model(obs, model, characterisation, *, method="auto",
     times, with a warning. "linear" adds ``model_time_before``/``_after``/
     ``_fraction``.
     instrument: imitated instrument (default the characterisation's).
-    mode ("default" or "matlab"): "matlab" reproduces the MATLAB sampler per
+    matlab_compat (bool, False): True reproduces the MATLAB sampler per
     measurement (GriddedField only; ignores method, fine_grid, extent_sigma,
     time); fine_spacing (km along, km across, pressure decades, or a key of
     ``matlab.FINE_SPACINGS``; default the instrument's entry; MATLAB references
@@ -106,8 +106,9 @@ def sample_model(obs, model, characterisation, *, method="auto",
     """
     if method not in METHODS:
         raise ValueError(f"method is {method!r}; available: {', '.join(METHODS)}.")
-    if mode not in MODES:
-        raise ValueError(f"mode is {mode!r}; available: {', '.join(MODES)}.")
+    if not isinstance(matlab_compat, (bool, np.bool_)):
+        raise TypeError("matlab_compat must be True or False.")
+    mode = "matlab" if matlab_compat else "default"
     given_plan = obs if obs.attrs.get("format") == "sampling_plan" else None
     dropped = None
     if given_plan is not None:
@@ -120,11 +121,10 @@ def sample_model(obs, model, characterisation, *, method="auto",
     char = read_characterisation(characterisation)
     field = model if isinstance(model, Field) else _field_from(model)
     if mode == "matlab" and not isinstance(field, GriddedField):
-        raise TypeError("mode='matlab' needs a GriddedField (fixed pressure "
+        raise TypeError("matlab_compat=True needs a GriddedField (fixed pressure "
                         f"levels), not {type(field).__name__}.")
     if given_plan is None:
-        plan = make_plan(obs, char, lon_mean="arithmetic" if mode == "matlab"
-                         else "circular")
+        plan = make_plan(obs, char, matlab_compat=mode == "matlab")
     else:
         plan = given_plan
         _check_given_plan(plan, char, mode)
@@ -168,9 +168,9 @@ def sample_model(obs, model, characterisation, *, method="auto",
     if mode == "matlab":
         # only the settings this mode used: the method, node counts, extent and time
         # rule belong to the default mode and are not recorded
-        used = {"mode": mode, "method_used": method_used, **matlab_options}
+        used = {"matlab_compat": True, "method_used": method_used, **matlab_options}
     else:
-        used = {"mode": mode, "method": method, "method_used": method_used,
+        used = {"matlab_compat": False, "method": method, "method_used": method_used,
                 "fine_grid": [int(n) for n in fine_grid],
                 "extent_sigma": float(extent_sigma), "time": time,
                 "memory_budget": int(memory_budget),
@@ -204,8 +204,8 @@ def _check_given_plan(plan, char, mode):
     # the longitude mean matters only where the track_offset rule set the azimuth
     exempt = "arithmetic" in rule or "replaced" in rule
     if mode == "matlab" and rule.startswith("track_offset") and not exempt:
-        raise ValueError("mode='matlab' needs a plan made with "
-                         "make_plan(..., lon_mean='arithmetic') for the track_offset "
+        raise ValueError("matlab_compat=True needs a plan made with "
+                         "make_plan(..., matlab_compat=True) for the track_offset "
                          "line-of-sight rule.")
 
 
@@ -216,7 +216,7 @@ def _matlab_fine_spacing(fine_spacing, char):
         return matlab.resolve_fine_spacing(fine_spacing)
     if char["instrument"] in matlab.FINE_SPACINGS:
         return matlab.FINE_SPACINGS[char["instrument"]]
-    raise ValueError(f"mode='matlab' needs fine_spacing for instrument "
+    raise ValueError(f"matlab_compat=True needs fine_spacing for instrument "
                      f"{char['instrument']!r} (MATLAB sets it per track name: "
                      f"{', '.join(matlab.FINE_SPACINGS)}), as (km, km, decades).")
 

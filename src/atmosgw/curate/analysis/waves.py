@@ -79,7 +79,8 @@ FWHM_PER_SIGMA = 2.355
 VERBOSE_LEVELS_MAX_SEGMENTS = 5  # verbose: progress over levels up to this many
 
 
-def analyse_waves(ds, preset, var=None, *, verbose=False, **options):
+def analyse_waves(ds, preset, var=None, *, matlab_compat=False, verbose=False,
+                  **options):
     """Dominant waves in detrended limb profiles or nadir swaths (PRELIMINARY).
 
     Returns a new Dataset; the input is not altered.
@@ -122,10 +123,12 @@ def analyse_waves(ds, preset, var=None, *, verbose=False, **options):
         Detrended variable (default ``"temperature"``).
     verbose : bool, default False
         Print progress (about every 10 %, elapsed seconds); not recorded.
+    matlab_compat : bool, default False
+        True reproduces MATLAB (``gwanalyse_limb``, ``gwanalyse_airs_3d``) as far
+        as the format allows; False is the clean set.
     **options
-        ``options="legacy"`` reproduces MATLAB as far as the format allows;
-        ``"default"`` (or none) is the clean set. Other keywords override the
-        set; unknown names raise. clean | legacy:
+        Override single options of the set; unknown names raise. clean |
+        matlab_compat:
 
         Limb:
 
@@ -250,7 +253,7 @@ def analyse_waves(ds, preset, var=None, *, verbose=False, **options):
 
     Notes
     -----
-    Differences from MATLAB (``options="legacy"`` reverts those marked *):
+    Differences from MATLAB (``matlab_compat=True`` reverts those marked *):
     values kept and flagged instead of NaN; ``phase`` not conjugated
     (``phase_difference`` equals MATLAB's ``angle`` but signed); wavenumbers, not
     ``Lz``/``Lh``, and no g, N or density quantities; no skip of profiles summing
@@ -264,14 +267,18 @@ def analyse_waves(ds, preset, var=None, *, verbose=False, **options):
     with ``isel`` instead of ``ZRange``.
 
     >>> d = detrend(ds, fill_nan="zero", fill_ends=True)  # doctest: +SKIP
-    >>> w = analyse_waves(d, "limb_pairs", options="legacy")  # doctest: +SKIP
+    >>> w = analyse_waves(d, "limb_pairs", matlab_compat=True)  # doctest: +SKIP
     """
     say = print if verbose else _noop
     start = perf_counter()
     if preset not in PRESETS:
         raise ValueError(f"preset {preset!r} is not available; use one of "
                          f"{', '.join(PRESETS)}.")
-    set_name = options.pop("options", None) or "default"
+    if "options" in options:
+        raise TypeError("options= was replaced by matlab_compat=True/False.")
+    if not isinstance(matlab_compat, (bool, np.bool_)):
+        raise TypeError("matlab_compat must be True or False.")
+    set_name = "legacy" if matlab_compat else "default"
     opt = _resolve_options(preset, set_name, options)
     # the legacy set takes wavenumbers, phases and peaks from the boosted voice, as
     # MATLAB; otherwise from the unboosted one (the same voice either way)
@@ -968,7 +975,7 @@ def _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, dims):
     except PackageNotFoundError:
         ndst_version = None
     record = {
-        "preset": preset, "option_set": set_name,
+        "preset": preset, "matlab_compat": set_name == "legacy",
         "options": {k: (v.tolist() if isinstance(v, np.ndarray) else v)
                     for k, v in opt.items()},
         "boost": bool(opt["boost"]),
@@ -1560,7 +1567,7 @@ def _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out, segments
         ndst_version = None
     spacing = data["spacing"]
     record = {
-        "preset": preset, "option_set": set_name,
+        "preset": preset, "matlab_compat": set_name == "legacy",
         "options": {k: (v.tolist() if isinstance(v, np.ndarray) else v)
                     for k, v in opt.items()},
         "boost": bool(opt["boost"]),

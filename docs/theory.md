@@ -86,7 +86,7 @@ with (k, l) the zonal and meridional wavenumbers. The 180-degree ambiguity of a 
 
     rho = p / (R_d T),    R_d = R* / M0 = 8314.32 / 28.9644 = 287.05 J kg^-1 K^-1
 
-(constants of C-R1; dry air well mixed below about 86 km). `options="legacy"` uses MATLAB's 286.9 (`cjw_airdensity.m`, origin unknown; densities 0.05 % larger). A placeholder until density is supplied from elsewhere.
+(constants of C-R1; dry air well mixed below about 86 km). `matlab_compat=True` uses MATLAB's 286.9 (`cjw_airdensity.m`, origin unknown; densities 0.05 % larger). A placeholder until density is supplied from elsewhere.
 
 - Source: ideal-gas law.
 - Used in: `parameters/background.py`.
@@ -120,7 +120,7 @@ and n is the smallest odd number (at least 3) with h = 2 e s / (n - 1) not above
     sigma = FWHM / (2 sqrt(2 ln 2)) = FWHM / 2.35482...
 
 - Assumption: the stated instrument width is the FWHM of a Gaussian weighting function ([`instruments.md`](instruments.md)).
-- Source: standard identity. (`mode="matlab"` uses 2.355.)
+- Source: standard identity. (`matlab_compat=True` uses 2.355.)
 
 ### S-R4 Blob frame, rotation and great-circle placement
 

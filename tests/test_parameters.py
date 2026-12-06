@@ -123,7 +123,7 @@ def test_rotation_recovers_east_north(bearings):
     assert np.allclose(out["direction"], expected, atol=0.05)
     if bearings[1] - bearings[0] == 90:  # MATLAB's rotation assumes right angles
         legacy = wave_parameters(rec, temperature=250.0, pressure=10.0,
-                                 options="legacy")
+                                 matlab_compat=True)
         assert np.allclose(legacy["wavenumber_zonal"], k_east, rtol=RTOL_SPHERE)
         assert np.allclose(legacy["wavenumber_meridional"], k_north, rtol=RTOL_SPHERE)
 
@@ -167,9 +167,9 @@ def test_segments_do_not_bridge():
     lon[4:] += 5.0  # segment 2 sits 5 degrees east: the jump is eastward
     rec["longitude"] = (P3[:2], lon)
     rec["latitude"] = (P3[:2], lat)
-    for options in ("default", "legacy"):
+    for options in (False, True):
         out = wave_parameters(rec, temperature=250.0, pressure=10.0,
-                              options=options)
+                              matlab_compat=options)
         assert np.allclose(out["wavenumber_meridional"], 0.01,
                            rtol=RTOL_SPHERE), options
         assert np.allclose(out["wavenumber_zonal"], 0,
@@ -217,7 +217,7 @@ def test_swath_2d_has_no_flux_or_vertical():
 def test_pairs_clean_and_legacy():
     rec, background = _pairs()
     clean = wave_parameters(rec, background)
-    legacy = wave_parameters(rec, background, options="legacy")
+    legacy = wave_parameters(rec, background, matlab_compat=True)
     t = background["temperature_background"].values
     p = background["pressure"].values
     assert np.allclose(clean["background_temperature"], 0.5 * (t[:2] + t[1:]),
@@ -303,8 +303,8 @@ def test_errors():
         wave_parameters(rec, background, amplitude="boosted")
     with pytest.raises(ValueError, match="amplitude must be"):
         wave_parameters(rec, background, amplitude="biggest")
-    with pytest.raises(ValueError, match="options must be"):
-        wave_parameters(rec, background, options="matlab")
+    with pytest.raises(TypeError, match="matlab_compat"):
+        wave_parameters(rec, background, matlab_compat="yes")
     with pytest.raises(ValueError, match="temperature_background not found"):
         wave_parameters(rec)
     with pytest.raises(ValueError, match="known preset"):

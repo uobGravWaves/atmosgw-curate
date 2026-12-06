@@ -6,7 +6,7 @@ skipped, and a skip is not a pass, if absent) holds the loader's output
 06 UTC), 242 longitudes (the loader's padding columns included), 121 latitudes,
 137 pressures and T [time x lon x lat x prs].
 
-(i) ``open_era5(..., surface_pressure="matlab")`` and ``as_matlab_model`` give
+(i) ``open_era5(..., matlab_compat=True)`` and ``as_matlab_model`` give
 those arrays: Lon, Lat, Prs and Time compared to 1e-9 (coordinates are the same
 float32 values and the same formulas in double: observed 0 or 1e-13), T
 compared at the resolution of its packing: the file stores ``t`` as short
@@ -60,7 +60,7 @@ def reader_model():
         pytest.skip(f"no data folder: {error}")
     if not (root / "ERA5/2007/era5_2007d001.nc").is_file():
         pytest.skip("ERA5 2007-01-01 not found")
-    field = open_era5((FIRST, LAST), surface_pressure="matlab")
+    field = open_era5((FIRST, LAST), matlab_compat=True)
     return field, as_matlab_model(field)
 
 

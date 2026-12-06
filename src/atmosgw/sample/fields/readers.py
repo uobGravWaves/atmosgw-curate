@@ -88,20 +88,20 @@ def open_model(name, time_range, *, path=None, **options):
     return readers[key](time_range, path=path, **options)
 
 
-def open_era5(time_range, *, path=None, surface_pressure="file", variable="t",
+def open_era5(time_range, *, path=None, matlab_compat=False, variable="t",
               min_pressure=None, max_pressure=None):
     """ERA5 on 137 model levels from daily files ``<ERA5>/YYYY/era5_YYYYdDDD.nc``
     (old and new layouts, may be mixed).
 
-    surface_pressure: "file" (default): each column's own ``lnsp``; full-level
+    matlab_compat: False (default): each column's own ``lnsp``; full-level
     pressure is the mean of the bounding half levels p_half = A + B ps
-    (``data/ecmwf_l137.txt``). "matlab": one fixed axis from ln ps = 11.06059
+    (``data/ecmwf_l137.txt``). True: one fixed axis from ln ps = 11.06059
     (636 hPa), top level 0.01 hPa, as ``load_era5.m`` (SQ9); then
     ``min_pressure``, ``max_pressure`` (hPa) keep levels within them.
     variable: "t" (default) or another variable on the same grid ("u", "v").
     """
-    if surface_pressure not in ("file", "matlab"):
-        raise ValueError("surface_pressure must be 'file' or 'matlab'.")
+    if not isinstance(matlab_compat, (bool, np.bool_)):
+        raise TypeError("matlab_compat must be True or False.")
     root = _root("era5", path)
     sources = _collect(root, time_range, lambda day: _era5_file(root, day))
     first, stop = _steps(sources, time_range)
@@ -114,13 +114,13 @@ def open_era5(time_range, *, path=None, surface_pressure="file", variable="t",
     a_half, b_half = ecmwf_l137()
     axes = ("time", "level", "latitude", "longitude")
     times = np.concatenate([s["times"] for s in sources])[first:stop]
-    if surface_pressure == "file":
+    if not matlab_compat:
         lnsp = []
         for ds, s in zip(datasets, sources):
             if "lnsp" not in ds.variables:
                 raise ValueError(
                     f"{s['file']} has no 'lnsp' (log surface pressure): ask for "
-                    "surface_pressure='matlab' (one fixed surface pressure) or "
+                    "matlab_compat=True (one fixed surface pressure) or "
                     "add lnsp to the file.")
             lnsp.append(ds["lnsp"])
         a_full, b_full = 0.5 * (a_half[:-1] + a_half[1:]), 0.5 * (b_half[:-1]
@@ -145,27 +145,27 @@ def open_era5(time_range, *, path=None, surface_pressure="file", variable="t",
     return _finish(field, sources, first, stop, f"ERA5 {variable!r}, {what}")
 
 
-def open_jawara(time_range, *, path=None, matlab_levels=False):
+def open_jawara(time_range, *, path=None, matlab_compat=False):
     """JAWARA temperature on pressure levels:
     ``<JAWARA>/regular/YYYY/jawara_t_YYYYMMDD.nc`` (hourly). Levels entirely
-    missing at the first step are dropped; matlab_levels=True also drops both end
+    missing at the first step are dropped; matlab_compat=True also drops both end
     levels, as MATLAB (SQ10).
     """
     root = _root("jawara", path)
     return _pressure_levels(
         "JAWARA", root, time_range, lambda day: _daily(root, day, "jawara_t_"),
-        "level", 1.0, matlab_levels)
+        "level", 1.0, matlab_compat)
 
 
-def open_jra3q(time_range, *, path=None, matlab_levels=False):
+def open_jra3q(time_range, *, path=None, matlab_compat=False):
     """JRA-3Q temperature on pressure levels:
     ``<JRA-3Q>/regular/YYYY/jra3q_t_YYYYMMDD.nc`` (6-hourly, 57 levels).
-    matlab_levels as ``open_jawara``.
+    matlab_compat as ``open_jawara``.
     """
     root = _root("jra3q", path)
     return _pressure_levels(
         "JRA-3Q", root, time_range, lambda day: _daily(root, day, "jra3q_t_"),
-        "pressure", 0.01, matlab_levels)
+        "pressure", 0.01, matlab_compat)
 
 
 def open_merra2(time_range, *, path=None):
@@ -231,7 +231,7 @@ def as_matlab_model(field):
     from atmosgw.curate.matlab_time import datetime_to_datenum
     if field.column_dependent:
         raise TypeError("the MATLAB layout needs fixed pressure levels (open the "
-                        "model with surface_pressure='matlab').")
+                        "model with matlab_compat=True).")
     lon = np.where(field.longitude > 180.0, field.longitude - 360.0, field.longitude)
     order = np.argsort(lon, kind="stable")
     lon = lon[order]

@@ -45,7 +45,7 @@ def test_counts_are_refined_until_the_true_error_is_within_the_tolerance():
     obs, char, wave, azimuth = wave_case()
     field = synthetic_field([wave], background=250.0)
     plan = make_plan(obs, char)
-    fine_grid, report = choose_fine_grid(plan, field, tolerance=TOLERANCE)
+    fine_grid, report = choose_fine_grid(plan, field, fine_grid_tolerance=TOLERANCE)
     print("chosen", fine_grid, "report", {k: report[k] for k in
                                        ("start", "estimated_error", "subsample")})
     assert report["converged"] and report["check_method"] == "direct"
@@ -237,7 +237,7 @@ def test_given_counts_skip_the_check_and_are_recorded_as_given():
     with pytest.raises(ValueError, match="fine_grid is 'fine'"):
         sample_direct(make_plan(obs, char), field, fine_grid="fine")
     with pytest.raises(ValueError, match="tolerance"):
-        choose_fine_grid(make_plan(obs, char), field, tolerance=(0.0, 0.1))
+        choose_fine_grid(make_plan(obs, char), field, fine_grid_tolerance=(0.0, 0.1))
 
 
 def test_the_cap_and_the_budget_stop_the_refinement_with_a_warning(monkeypatch):
@@ -246,7 +246,8 @@ def test_the_cap_and_the_budget_stop_the_refinement_with_a_warning(monkeypatch):
     plan = make_plan(obs, char)
     monkeypatch.setattr(auto_fine_grid, "MAX_NODES", 9)
     with pytest.warns(UserWarning, match="reached 9 "):
-        fine_grid, report = choose_fine_grid(plan, field, tolerance=(1e-6, 1e-5))
+        fine_grid, report = choose_fine_grid(plan, field,
+                                             fine_grid_tolerance=(1e-6, 1e-5))
     assert not report["converged"] and max(fine_grid) <= 9
     # an axis at the cap is neither checked nor refined
     assert "x" not in report["rounds"][0]["per_axis"]

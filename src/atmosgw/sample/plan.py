@@ -22,7 +22,6 @@ from atmosgw.sample.nadir import swath_measurements
 PLAN_DIMS = ("profile", "level")
 SWATH_DIMS = (("along_track", "cross_track", "level"),
               ("along_track", "cross_track", "channel"))
-LON_MEANS = ("circular", "arithmetic")
 _PLAN_FLOATS = ("latitude", "longitude", "pressure", "altitude",
                 "horizontal_viewing_angle", "vertical_viewing_angle", "sigma_x",
                 "sigma_y", "sigma_z")
@@ -43,15 +42,15 @@ SWATH_KEEP = ("latitude", "longitude", "time", "altitude", "granule", "granule_d
               "source_file", "source_row", "original_files", "original_file_version")
 
 
-def make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular"):
+def make_plan(obs, characterisation, *, line_of_sight=None, matlab_compat=False):
     """The sampling plan of obs.
 
     obs: a "profile" Dataset (``load_limb_sounders``) or a native "swath"
     (``load_nadir_sounders``; plan on the swath's dimensions, ``plan_dims``).
     characterisation: mapping, path or name. line_of_sight (None): azimuths in
     degrees, (profile,) or (profile, level), replacing the characterisation's
-    rule. lon_mean ("circular"): longitude mean for ``track_offset``;
-    "arithmetic" is MATLAB's, wrong across +/-180 (SQ6).
+    rule. matlab_compat (False): True takes MATLAB's arithmetic longitude mean
+    for ``track_offset`` (wrong across +/-180; SQ6), not the circular mean.
 
     Returns a Dataset on (``profile``, ``level``): ``latitude``, ``longitude``,
     ``pressure`` (hPa), ``altitude`` (km), ``time``,
@@ -69,9 +68,9 @@ def make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular")
     UNVERIFIED: that each loader's azimuth is the bearing the instrument looks
     along.
     """
-    if lon_mean not in LON_MEANS:
-        raise ValueError(f"lon_mean is {lon_mean!r}; available: "
-                         f"{', '.join(LON_MEANS)}.")
+    if not isinstance(matlab_compat, (bool, np.bool_)):
+        raise TypeError("matlab_compat must be True or False.")
+    lon_mean = "arithmetic" if matlab_compat else "circular"
     char = read_characterisation(characterisation)
     kind = obs.attrs.get("format")
     if kind not in ("profile", "swath"):

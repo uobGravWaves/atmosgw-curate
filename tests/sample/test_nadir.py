@@ -372,7 +372,7 @@ def test_other_methods_refuse_nadir_plans():
     for call in (lambda: sample_factored(plan, field),
                  lambda: build_weights(plan, field),
                  lambda: sample_model(obs, field, "airs-3d", method="table"),
-                 lambda: sample_model(obs, field, "airs-3d", mode="matlab")):
+                 lambda: sample_model(obs, field, "airs-3d", matlab_compat=True)):
         with pytest.raises(NotImplementedError, match="nadir sounders"):
             call()
     limb = make_plan(make_obs(n_profiles=2), characterisation(),
@@ -421,7 +421,8 @@ def test_automatic_node_counts_for_nadir_plans(product):
     d = 2 * np.abs(a["temperature"] - b["temperature"])[full]
     assert d.size and np.sqrt(np.mean(d * d)) <= afg.DEFAULT_TOLERANCE[0]
 
-    loose, _ = choose_fine_grid(plan, field, subsample=120, tolerance=(0.1, 1.0))
+    loose, _ = choose_fine_grid(plan, field, subsample=120,
+                                fine_grid_tolerance=(0.1, 1.0))
     assert all(m <= k for m, k in zip(loose, nodes))
     out = sample_model(obs, field, f"airs-{product}", fine_grid_tolerance=(0.1, 1.0))
     choice = json.loads(out.attrs["options"])["fine_grid_choice"]

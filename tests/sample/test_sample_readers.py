@@ -162,7 +162,7 @@ def test_a_missing_day_and_a_missing_lnsp_are_clear_errors(tmp_path):
     bare = era5_dir(tmp_path / "bare", lnsp=False)
     with pytest.raises(ValueError, match="no 'lnsp'"):
         open_era5((NIGHT,) * 2, path=bare)
-    fixed = open_era5((NIGHT,) * 2, path=bare, surface_pressure="matlab")
+    fixed = open_era5((NIGHT,) * 2, path=bare, matlab_compat=True)
     assert not fixed.column_dependent
     with pytest.raises(ValueError, match="unknown model"):
         open_model("era6", (NIGHT,) * 2)
@@ -171,7 +171,7 @@ def test_a_missing_day_and_a_missing_lnsp_are_clear_errors(tmp_path):
 def test_matlab_surface_pressure_is_a_fixed_axis_and_the_matlab_layout(tmp_path):
     root = era5_dir(tmp_path)
     field = open_era5((NIGHT + np.timedelta64(30, "m"),) * 2, path=root,
-                      surface_pressure="matlab", min_pressure=0.5, max_pressure=100.0)
+                      matlab_compat=True, min_pressure=0.5, max_pressure=100.0)
     prs = matlab_pressure_axis()
     keep = (prs >= 0.5) & (prs <= 100.0)
     np.testing.assert_allclose(field.pressure, prs[keep], rtol=1e-15)
@@ -217,7 +217,7 @@ def test_pressure_level_readers_drop_dead_levels_and_match_matlab_levels(tmp_pat
         assert np.isnan(block.values[order.tolist().index(0), 0]).all()
         # matlab_levels: drops the two end levels by pressure, and nothing else
         matlab = opener((np.datetime64("2007-01-01T20:00"),) * 2, path=root,
-                        matlab_levels=True)
+                        matlab_compat=True)
         np.testing.assert_allclose(matlab.pressure, np.sort(levels_hpa)[1:-1],
                                    rtol=1e-6)
 

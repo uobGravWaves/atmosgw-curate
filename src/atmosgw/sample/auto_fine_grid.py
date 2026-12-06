@@ -46,16 +46,17 @@ _AXES = ("x", "y", "z")
 
 
 def choose_fine_grid(plan, field, *, start=None, extent_sigma=None, time="nearest",
-                 tolerance=DEFAULT_TOLERANCE, memory_budget=DEFAULT_MEMORY_BUDGET,
+                 fine_grid_tolerance=DEFAULT_TOLERANCE,
+                 memory_budget=DEFAULT_MEMORY_BUDGET,
                  batch_points=None, subsample=None,
                  coarsen_margin=DEFAULT_COARSEN_MARGIN):
     """Node counts (along, across, vertical) for ``plan`` on ``field`` within
-    ``tolerance``.
+    ``fine_grid_tolerance``.
 
     start : counts to begin from (default the plan's ``fine_grid`` attribute from
         the characterisation's ``[sampling]`` table, else ``DEFAULT_FINE_GRID``).
     extent_sigma, time, batch_points : as for sampling.
-    tolerance : (rms, largest) in K, default (0.01, 0.1).
+    fine_grid_tolerance : (rms, largest) in K, default (0.01, 0.1).
     memory_budget : bytes for a check.
     subsample : measurements to check (default 2 % of valid, 300 to 2000):
         whole profiles (nadir: footprints) chosen with the fixed seed ``SEED``,
@@ -86,10 +87,11 @@ def choose_fine_grid(plan, field, *, start=None, extent_sigma=None, time="neares
 
     check_plan(plan)
     start, extent_sigma = sampling_settings(plan, start, extent_sigma)
+    tolerance = fine_grid_tolerance
     tol_rms, tol_max = (float(t) for t in tolerance)
     if not (tol_rms > 0 and tol_max > 0):
-        raise ValueError(f"tolerance must be two positive numbers (rms, largest) in "
-                         f"K, not {tolerance!r}.")
+        raise ValueError(f"fine_grid_tolerance must be two positive numbers (rms, "
+                         f"largest) in K, not {tolerance!r}.")
     if coarsen_margin is not None and not 0 <= float(coarsen_margin) <= 1:
         raise ValueError(f"coarsen_margin must be between 0 and 1, not "
                          f"{coarsen_margin!r}.")
@@ -210,7 +212,7 @@ def resolve_fine_grid(plan, field, fine_grid, extent_sigma, time, tolerance,
                                       and fine_grid == "auto")
     if automatic:
         chosen, report = choose_fine_grid(plan, field, extent_sigma=extent_sigma,
-                                      time=time, tolerance=tolerance,
+                                      time=time, fine_grid_tolerance=tolerance,
                                       memory_budget=memory_budget,
                                       batch_points=batch_points)
         return chosen, report["extent_sigma"], report

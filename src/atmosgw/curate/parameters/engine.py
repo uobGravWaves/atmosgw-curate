@@ -21,11 +21,10 @@ from atmosgw.curate.parameters import background as bg
 LIMB_PRESETS = ("limb_1d", "limb_pairs")
 SWATH_PRESETS = ("swath_3d", "swath_2dp1", "swath_2d")
 VERTICAL_SWATHS = ("swath_3d", "swath_2dp1")
-OPTION_SETS = ("default", "legacy")
 
 
 def wave_parameters(records, background=None, *, var="temperature",
-                    amplitude="unboosted", options="default",
+                    amplitude="voice", matlab_compat=False,
                     buoyancy_frequency=None, gravity=None, temperature=None,
                     pressure=None, density=None):
     """Add physical wave properties to wave records.
@@ -40,20 +39,20 @@ def wave_parameters(records, background=None, *, var="temperature",
         ``<var>_background`` and, if present, ``pressure``. Not needed if
         ``temperature`` is given.
     var : str, default "temperature"
-    amplitude : {"unboosted", "boosted"}
-        Unboosted: ``amplitude_covarying`` (``limb_pairs``) or ``amplitude_voice``;
+    amplitude : {"voice", "boosted"}
+        voice: ``amplitude_covarying`` (``limb_pairs``) or ``amplitude_voice``;
         boosted: ``amplitude_boosted`` (``limb_1d`` and swaths with ``boost=True``,
         single wave only; else ValueError). Energy and flux scale as amplitude
         squared (one AIRS case: amplitudes differed by about 3x).
-    options : {"default", "legacy"}
-        "legacy" reproduces the MATLAB choices in Notes.
+    matlab_compat : bool, default False
+        True reproduces the MATLAB choices in Notes.
     buoyancy_frequency, gravity, temperature, pressure, density : optional
         Number, array on the records' point dimensions, or broadcastable
         DataArray. Defaults: N 0.02 s^-1; g 9.81 m s^-2; temperature (K) the
         detrender's ``<var>_background`` (never raw temperature); pressure (hPa)
         ``background.pressure`` else ``height_to_pressure(altitude)``; density
         (kg m^-3) ideal gas [C-R8]. ``limb_pairs``: mean temperature and
-        geometric-mean pressure of the two profiles (legacy: the first's).
+        geometric-mean pressure of the two profiles (matlab_compat: the first's).
 
     Returns
     -------
@@ -81,10 +80,11 @@ def wave_parameters(records, background=None, *, var="temperature",
     ends; NaN where the directions are parallel). Wavenumbers are 1/wavelength
     (no 2 pi).
 
-    Differences from MATLAB (legacy reverts the first three): rotation from one
-    bearing per row, from the middle column, cross-track at +90 degrees (Q24 in
-    docs/matlab_differences.md); ``limb_pairs`` background from the first
-    profile; R_d 286.9 instead of 287.05 (fluxes 0.05 % larger). Swath flux uses
+    Differences from MATLAB (matlab_compat=True reverts the first three):
+    rotation from one bearing per row, from the middle column, cross-track at
+    +90 degrees (Q24 in docs/matlab_differences.md); ``limb_pairs`` background
+    from the first profile; R_d 286.9 instead of 287.05 (fluxes 0.05 % larger).
+    Swath flux uses
     ``wave_properties.m``'s formula with data temperature and pressure (not its
     250 K, 3 hPa). ``direction`` is the bearing of +(k, l) after the flip, not
     ``wave_properties.m``'s ``Theta = atan2d(-l, -k)``.
@@ -95,9 +95,9 @@ def wave_parameters(records, background=None, *, var="temperature",
     preset = records.attrs.get("preset")
     if preset not in LIMB_PRESETS + SWATH_PRESETS:
         raise ValueError(f"not wave records of a known preset: {preset!r}")
-    if options not in OPTION_SETS:
-        raise ValueError(f"options must be one of {OPTION_SETS}, not {options!r}")
-    legacy = options == "legacy"
+    if not isinstance(matlab_compat, (bool, np.bool_)):
+        raise TypeError("matlab_compat must be True or False.")
+    legacy = bool(matlab_compat)
     n_value = (bg.BUOYANCY_FREQUENCY if buoyancy_frequency is None
                else buoyancy_frequency)
     g_value = bg.GRAVITY if gravity is None else gravity
@@ -190,7 +190,8 @@ def wave_parameters(records, background=None, *, var="temperature",
         out[name] = value.transpose(*[d for d in amp.dims if d in value.dims], ...)
 
     out.attrs["parameters"] = json.dumps({
-        "amplitude": amplitude, "amplitude_variable": amp_name, "options": options,
+        "amplitude": amplitude, "amplitude_variable": amp_name,
+        "matlab_compat": legacy,
         "buoyancy_frequency": _describe(n_value), "gravity": _describe(g_value),
         "temperature": "given" if temperature is not None else f"{var}_background",
         "pressure": ("given" if pressure is not None else
@@ -207,18 +208,18 @@ def wave_parameters(records, background=None, *, var="temperature",
 
 def _amplitude_name(records, preset, amplitude):
     """The records' variable for the chosen amplitude."""
-    if amplitude == "unboosted":
+    if amplitude == "voice":
         return "amplitude_covarying" if preset == "limb_pairs" else "amplitude_voice"
     if amplitude != "boosted":
         raise ValueError(
-            f'amplitude must be "unboosted" or "boosted", not {amplitude!r}')
+            f'amplitude must be "voice" or "boosted", not {amplitude!r}')
     if "amplitude_boosted" not in records:
         raise ValueError(
             "these records hold no boosted amplitude (limb_pairs never do; "
             "the other presets only with boost=True)")
     if "wave" in records.dims:
         raise ValueError("the boosted amplitude is defined for the dominant wave "
-                         "only: use n_waves=1 or amplitude='unboosted'")
+                         "only: use n_waves=1 or amplitude='voice'")
     return "amplitude_boosted"
 
 

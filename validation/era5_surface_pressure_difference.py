@@ -2,7 +2,7 @@
 
 The MATLAB loader gives every column the pressure axis of ln ps = 11.06059
 (ps = 636 hPa); this script samples one day of HIRDLS geometry (every
-``--stride``-th profile) from ERA5 opened with ``surface_pressure="file"`` and
+``--stride``-th profile) from ERA5 opened with ``matlab_compat=False`` and
 with ``"matlab"`` and reports the difference (real minus fixed) by altitude band:
 mean, rms and largest, and the number of measurements that have a value in one
 and not the other. The observations are gridded (``grid_limb_sounders``; default
@@ -59,8 +59,8 @@ def main():
     obs = obs.isel(profile=slice(None, None, args.stride))
     span = (obs["time"].values.min(), obs["time"].values.max())
     result = {}
-    for label, option in (("real", "file"), ("fixed", "matlab")):
-        field = open_era5(span, surface_pressure=option)
+    for label, option in (("real", False), ("fixed", True)):
+        field = open_era5(span, matlab_compat=option)
         out = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/2", method="auto",
                            fine_grid=fine_grid)
         result[label] = out["temperature"].values.astype(np.float64)

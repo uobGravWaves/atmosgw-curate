@@ -1,5 +1,5 @@
 """The MATLAB-matching mode as a whole (``sample_measurement``, ``sample_track``,
-``sample_model(..., mode="matlab")``), without any MATLAB file.
+``sample_model(..., matlab_compat=True)``), without any MATLAB file.
 
 Tolerances (each stated where used, with its reason):
 
@@ -293,10 +293,10 @@ def test_default_fine_grid_of_hirdls_and_saber_is_the_two_km_entry():
 
 def test_sample_model_matlab_mode_output_and_options():
     obs, plan, field = _plan_and_field()
-    out = sample_model(obs, field, SCALAR, mode="matlab", fine_spacing=FINE)
+    out = sample_model(obs, field, SCALAR, matlab_compat=True, fine_spacing=FINE)
     validate(out, "profile")
     options = json.loads(out.attrs["options"])
-    assert options["mode"] == "matlab" and options["method_used"] == "matlab"
+    assert options["matlab_compat"] and options["method_used"] == "matlab"
     assert options["fine_spacing"] == list(FINE) and options["blob_scale"] == 3.0
     # only the settings this mode used (not the default mode's nodes, extent, ...)
     assert not {"fine_grid", "extent_sigma", "time", "method"} & set(options)
@@ -309,7 +309,7 @@ def test_sample_model_matlab_mode_output_and_options():
     assert np.isnan(out["on_grid_fraction"].values).all()
     assert np.all(out["valid_weight_fraction"].values > 0.99)
     assert json.loads(sample_model(obs, field, SCALAR)
-                      .attrs["options"])["mode"] == "default"
+                      .attrs["options"])["matlab_compat"] is False
 
 
 def test_sample_model_matlab_mode_needs_a_gridded_field_and_a_fine_grid():
@@ -317,11 +317,11 @@ def test_sample_model_matlab_mode_needs_a_gridded_field_and_a_fine_grid():
     analytic = synthetic_field([PlaneWave(1.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 40.0)],
                                background=250.0)
     with pytest.raises(TypeError, match="GriddedField"):
-        sample_model(obs, analytic, SCALAR, mode="matlab", fine_spacing=FINE)
+        sample_model(obs, analytic, SCALAR, matlab_compat=True, fine_spacing=FINE)
     with pytest.raises(ValueError, match="fine_spacing"):
-        sample_model(obs, field, SCALAR, mode="matlab")  # TESTSCALAR is not listed
-    with pytest.raises(ValueError, match="mode"):
-        sample_model(obs, field, SCALAR, mode="other")
+        sample_model(obs, field, SCALAR, matlab_compat=True)  # TESTSCALAR is not listed
+    with pytest.raises(TypeError, match="matlab_compat"):
+        sample_model(obs, field, SCALAR, matlab_compat="other")
 
 
 def test_model_time_step_choice_matches_the_default_route():
@@ -337,7 +337,7 @@ def test_model_time_step_choice_matches_the_default_route():
     values = values.reshape(3, base.pressure.size, base.latitude.size,
                             base.longitude.size)
     field = type(base)(base.longitude, base.latitude, base.pressure, values, times)
-    matlab = sample_model(obs, field, SCALAR, mode="matlab", fine_spacing=FINE)
+    matlab = sample_model(obs, field, SCALAR, matlab_compat=True, fine_spacing=FINE)
     default = sample_model(obs, field, SCALAR)
     np.testing.assert_array_equal(matlab["model_time"].values,
                                   default["model_time"].values)
@@ -374,7 +374,8 @@ def test_matching_mode_agrees_with_the_default_route():
         for los in (0.0, 37.0, 120.0):
             obs = make_obs(n_profiles=5, heights=np.arange(25.0, 56.0, 5.0),
                            los_value=los)
-            matlab = sample_model(obs, field, SCALAR, mode="matlab", fine_spacing=FINE)
+            matlab = sample_model(obs, field, SCALAR, matlab_compat=True,
+                                  fine_spacing=FINE)
             default = sample_model(obs, field, SCALAR)
             got = matlab["temperature"].values.astype(float)
             want = default["temperature"].values.astype(float)
@@ -396,7 +397,7 @@ def test_arithmetic_longitude_mean_reproduces_the_matlab_fault():
     half = lon.shape[1] // 2
     lon[2, :half], lon[2, half:] = 179.995, -179.995
     circular = make_plan(obs, DATA / "test-track.toml")
-    arithmetic = make_plan(obs, DATA / "test-track.toml", lon_mean="arithmetic")
+    arithmetic = make_plan(obs, DATA / "test-track.toml", matlab_compat=True)
     assert "arithmetic" in arithmetic.attrs["line_of_sight_rule"]
     assert "arithmetic" not in circular.attrs["line_of_sight_rule"]
     lat = obs["latitude"].values[:, 0]
@@ -411,5 +412,5 @@ def test_arithmetic_longitude_mean_reproduces_the_matlab_fault():
     assert np.all(np.abs((got - expected + 180) % 360 - 180) < 1e-6)
     assert np.abs(circular["horizontal_viewing_angle"].values[2, 0]) < 1.0
     assert abs(got[2]) > 20.0  # the fault: tens of degrees off
-    with pytest.raises(ValueError, match="lon_mean"):
-        make_plan(obs, DATA / "test-track.toml", lon_mean="median")
+    with pytest.raises(TypeError, match="matlab_compat"):
+        make_plan(obs, DATA / "test-track.toml", matlab_compat="arithmetic")

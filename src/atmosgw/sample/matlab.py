@@ -4,7 +4,7 @@ Port of ``sampling_core_v3.m`` (set-up 204-358, 441; ``innercore`` 520-753),
 ``common/gaussian_blob.m``, ``instrument_settings.m`` and
 ``unified_reconstructor.m`` (Model-Sampling 9e2c32b; line numbers below are
 in that commit), for comparison with MATLAB reference outputs, not speed: one
-measurement at a time. ``sample_model(..., mode="matlab")`` runs it for a
+measurement at a time. ``sample_model(..., matlab_compat=True)`` runs it for a
 plan and a ``GriddedField``. Steps, named after the MATLAB code:
 ``read_track``, ``prepare_model``/``model_from_field``, ``blob``, ``thin``,
 ``rotate_blob``, ``place_blob``, ``nearest_time_step``, ``interpolate``,

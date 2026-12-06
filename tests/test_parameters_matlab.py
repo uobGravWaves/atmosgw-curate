@@ -1,8 +1,8 @@
-"""parameters.wave_parameters (options="legacy") against the MATLAB code.
+"""parameters.wave_parameters (matlab_compat=True) against the MATLAB code.
 
 Limb: ``gwanalyse_limb_reference.mat`` (pinned in test_waves_matlab.py). The
 real inputs (HIRDLS and SABER, 2007-01-01) go through ``detrend``,
-``analyse_waves(options="legacy")`` and ``wave_parameters(options="legacy")``;
+``analyse_waves(matlab_compat=True)`` and ``wave_parameters(matlab_compat=True)``;
 MATLAB's MF and Ep are compared where its FailReason is 0 (HIRDLS_A1: Ep only,
 from the boosted amplitude as MATLAB's Analysis 1; HIRDLS_A2, SABER_A2: MF and
 Ep from the covarying amplitude). Pressure is the input's ``Pres``.
@@ -101,9 +101,9 @@ def test_limb_against_gwanalyse_limb(limb_reference, case, source, preset):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # (FilledValuesWarning)
         det = detrend(ds, fill_nan="zero", fill_ends=True, mask_tropopause_kink=False)
-    rec = analyse_waves(det, preset, options="legacy")
-    amplitude = "boosted" if preset == "limb_1d" else "unboosted"
-    got = wave_parameters(rec, det, amplitude=amplitude, options="legacy")
+    rec = analyse_waves(det, preset, matlab_compat=True)
+    amplitude = "boosted" if preset == "limb_1d" else "voice"
+    got = wave_parameters(rec, det, amplitude=amplitude, matlab_compat=True)
     want = limb_reference["Out"][case]
     fail = np.asarray(want["FailReason"])
     if preset == "limb_1d":
@@ -150,9 +150,9 @@ def _close_scaled(got, want, name):
 def test_swath_against_wave_properties(airs_reference, granule, route, preset):
     inp, out = airs_reference["In"][granule], airs_reference["Out"][granule][route]
     rec = _records(inp, out, preset)
-    fixed = wave_parameters(rec, amplitude="boosted", options="legacy",
+    fixed = wave_parameters(rec, amplitude="boosted", matlab_compat=True,
                             temperature=250.0, pressure=3.0)
-    profile = wave_parameters(rec, amplitude="boosted", options="legacy",
+    profile = wave_parameters(rec, amplitude="boosted", matlab_compat=True,
                               temperature=250.0)
     for name, key in (("wavenumber_zonal", "k"), ("wavenumber_meridional", "l")):
         want = _along_first(out["Fixed"][key])
@@ -178,7 +178,7 @@ def test_swath_cross_track_handedness(airs_reference, granule):
     inp, out = airs_reference["In"][granule], airs_reference["Out"][granule]["D3"]
     rec = _records(inp, out, "swath_3d")
     clean = wave_parameters(rec, temperature=250.0, pressure=3.0)
-    legacy = wave_parameters(rec, temperature=250.0, pressure=3.0, options="legacy")
+    legacy = wave_parameters(rec, temperature=250.0, pressure=3.0, matlab_compat=True)
     middle = rec.sizes["cross_track"] // 2 - 1
     diff = (clean["direction"] - legacy["direction"] + 180) % 360 - 180
     assert np.abs(diff.isel(cross_track=middle)).max() < DIRECTION_MIDDLE_DEG

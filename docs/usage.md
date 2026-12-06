@@ -190,7 +190,7 @@ measurement. A measurement outside the model's time span or domain is NaN.
 
 **Usually left alone:** `method="auto"` picks the fastest exact method;
 node counts are chosen automatically to 0.01 K rms; `time="nearest"` (or
-`"linear"`); `mode="matlab"` reproduces the MATLAB sampler (slow; limb
+`"linear"`); `matlab_compat=True` reproduces the MATLAB sampler (slow; limb
 only). Details: `help(gw.sample_model)`.
 
 **Alternative:** gridded observations may be passed instead of native ones;
@@ -290,9 +290,9 @@ p = gw.wave_parameters(w3, d3, amplitude="boosted")
   (1/wavelength, km^-1), no rotation or upward-propagation flip.
   `wave_parameters` adds the physics, using placeholder N (0.02 s^-1), g,
   pressure and density, each replaceable by a number or array.
-- `options="legacy"` reproduces the group's MATLAB analyses
-  (`gwanalyse_limb`, `gwanalyse_airs_3d`); `options="default"` is the clean
-  set. In `wave_parameters`, `"legacy"` also restores MATLAB's single
+- `matlab_compat=True` reproduces the group's MATLAB analyses
+  (`gwanalyse_limb`, `gwanalyse_airs_3d`); `matlab_compat=False` is the clean
+  set. In `wave_parameters`, `matlab_compat=True` also restores MATLAB's single
   centre-line bearing, wrong by up to 40 degrees at swath edges at high
   latitude.
 - Two amplitudes: `amplitude_voice` (the chosen voice, unboosted; use it to

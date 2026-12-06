@@ -86,7 +86,7 @@ def test_measurements_outside_the_coverage_are_not_sampled():
     assert states.has_state(out["temperature_flag"].values[2], "not_computed").all()
     validate(out, "profile")
     # linear time already refused those; MATLAB mode keeps MATLAB's rule
-    matlab = sample_model(obs, field, characterisation(), mode="matlab",
+    matlab = sample_model(obs, field, characterisation(), matlab_compat=True,
                           fine_spacing=(50.0, 10.0, 1 / 20))
     assert np.isfinite(matlab["temperature"].values[2]).any()
 
