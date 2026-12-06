@@ -181,11 +181,11 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `ds` | required | Gridded Dataset (from a gridder or `to_profiles`). |
-| `method` | `None` | "savgol", "polynomial", "hindley23" or "smooth"; None chooses by the data. |
+| `preset` | `None` | "savgol", "polynomial", "smooth"/"boxcar"/"gaussian", "wang05", "allen95" or "hindley23"; None chooses by the data. |
 | `var` | `None` | Variable to detrend; None: `temperature` (`brightness_temperature` for 2-D swaths). |
-| `steps` | `None` | Chain of methods instead of `method`: names or (name, options) pairs. |
-| `skip_nan` | `False` | Fit with the values present (at least `min_points`); False: any NaN in a frame gives NaN. |
-| `mask_tropopause_kink` | `None` | "savgol" only: None masks at `tropopause_kink_km`; True also finds kinks; False never masks. |
+| `steps` | `None` | Chain of presets instead of `preset`: names or (name, options) pairs. |
+| `skip_nan` | `False` | Fit with the values present (at least `min_points`); False: any NaN in a frame, row or band gives NaN. |
+| `mask_tropopause_kink` | `None` | Sliding highpass fits along level ("savgol") only: None masks at `tropopause_kink_km`; True also finds kinks; False never masks. |
 | `tropopause_kink_km` | `None` | Heights (km) of tropopause kinks to mask: one, or one per profile. |
 | `mask_half_width_km` | `2.0` | Half-width (km) of the masked region around each kink. |
 | `tropopause_kink_options` | `None` | Dict of options for `find_tropopause_kink`. |
@@ -196,7 +196,7 @@ Private arguments (leading underscore) are omitted.
 | `fill_max_points` | `None` | Leave runs longer than this many NaN unfilled; None: no limit. |
 | `fill_ends` | `False` | With `fill_nan`: also set the perturbation to 0 beyond each row's first and last value. |
 | `verbose` | `False` | Print progress and timings. |
-| `**params` | — | Options of a single method, e.g. `order`, `length_km`, `min_points`, `size`. |
+| `**params` | — | Override the preset: `filter` ("highpass"/"lowpass"), `order`, `dim`, `window` ("all", sliding length, km bands, or dict by dimension), `kernel` ("box"/"gaussian"), `min_points`; "hindley23": `outlier_removal`. |
 
 ## Waves and parameters
 

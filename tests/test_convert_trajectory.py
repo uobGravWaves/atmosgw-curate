@@ -308,7 +308,7 @@ def test_gridding_recorded_so_detrend_takes_the_profiles():
     assert record["native"]["shape"] == list(ds.latitude.shape)
     out = detrend(p, mask_tropopause_kink=False)  # (the 5 km sonde default)
     assert json.loads(out.temperature_perturbation.attrs["detrending"])[
-        "steps"][0]["length_km"] == 5.0
+        "steps"][0]["window"] == 5.0
 
 
 def test_aircraft_refused():

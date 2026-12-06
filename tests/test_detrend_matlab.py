@@ -203,8 +203,8 @@ def test_savgol_dataset(sgolay, name):
     # irregular heights takes MATLAB's per-profile branch)
     ds = example_profile(case["Temp"], case["Alt"])
     options = sg_options(case)
-    out = detrend(ds, method="savgol", order=options["order"],
-                  length_km=options["length_km"], mask_tropopause_kink=False)
+    out = detrend(ds, "savgol", order=options["order"],
+                  window=options["length_km"], mask_tropopause_kink=False)
     assert_close(out["temperature_background"], case["BG"], PROFILE_F32, "BG")
     assert_close(out["temperature_perturbation"], case["Tp"], PROFILE_F32, "Tp")
     validate(out, "profile")
@@ -232,8 +232,8 @@ def test_polynomial_dataset(airs):
 def test_smooth_then_polynomial_dataset(airs):
     default, smoothed = airs["AIRS_default"], airs["AIRS_presmooth"]
     out = detrend(swath_dataset(default["ret_temp"], default["ret_z"]),
-                  steps=[("smooth", {"size": {"cross_track": 3,
-                                              "along_track": 3}}),
+                  steps=[("smooth", {"window": {"cross_track": 3,
+                                                "along_track": 3}}),
                          "polynomial"])
     assert_close(out["temperature_background"], along_first(smoothed["BG"]),
                  SWATH_F32, "BG")

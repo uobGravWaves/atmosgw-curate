@@ -338,7 +338,7 @@ def test_gridded_time_height_series():
     # vertical filter then run on the regular axis
     series = gridded_series()
     assert series.sizes == {"time": 4, "level": Z.size}
-    out = detrend(series, steps=[("smooth", {"size": {"time": 3}}), "savgol"],
+    out = detrend(series, steps=[("smooth", {"window": {"time": 3}}), "savgol"],
                   mask_tropopause_kink=False)
     validate(out, "time_height")
 
@@ -506,7 +506,7 @@ def test_polynomial_per_channel_in_a_2d_swath():
     bt = polynomial_rows((5, 11, 3), 4, rng)  # [along x cross x channel]
     ds = example_2d_swath(bt)
     out = detrend(ds)
-    assert record(out, "brightness_temperature")["steps"][0]["method"] == "polynomial"
+    assert record(out, "brightness_temperature")["steps"][0]["preset"] == "polynomial"
     # (F32: float32 input and output)
     np.testing.assert_allclose(out["brightness_temperature_perturbation"], 0,
                                atol=F32)
@@ -535,7 +535,7 @@ def _pw_inputs():
 def test_hindley23():
     residual, waves = _pw_inputs()
     ds = example_pw_profile(residual, waves, Z)
-    assert record(detrend(ds))["steps"][0]["method"] == "hindley23"  # the default
+    assert record(detrend(ds))["steps"][0]["preset"] == "hindley23"  # the default
     out = detrend(ds, outlier_removal=False)
     np.testing.assert_array_equal(out["temperature_perturbation"],
                                   residual.astype(np.float32))
@@ -598,9 +598,9 @@ def test_hindley23_rules():
     pw = example_pw_profile(residual, waves, Z)
     raw = example_profile(wave_profiles(), Z)
     with pytest.raises(ValueError, match="hindley_pws"):
-        detrend(raw, method="hindley23")
+        detrend(raw, preset="hindley23")
     with pytest.raises(ValueError, match="hindley23"):
-        detrend(pw, method="savgol")
+        detrend(pw, preset="savgol")
     with pytest.raises(ValueError, match="first step"):
         detrend(pw, steps=["savgol", "hindley23"])
     out = detrend(pw, steps=[("hindley23", {"outlier_removal": False}), "savgol"],
@@ -672,7 +672,7 @@ def test_smooth_nan():
 
 def test_swath_smoothing_stays_within_segments():
     t = np.where(np.arange(6)[:, None, None] < 3, 250.0, 260.0) * np.ones((6, 9, 2))
-    steps = [("smooth", {"size": {"along_track": 3}}), "polynomial"]
+    steps = [("smooth", {"window": {"along_track": 3}}), "polynomial"]
     out = detrend(example_3d_swath(t, segment=[1, 1, 1, 2, 2, 2]), steps=steps,
                   keep_steps=True)
     np.testing.assert_allclose(out["temperature_perturbation_step1"], t, atol=F32)
@@ -681,7 +681,7 @@ def test_swath_smoothing_stays_within_segments():
 
 
 def test_smooth_needs_size():
-    with pytest.raises(TypeError, match="size"):
+    with pytest.raises(TypeError, match="needs window"):
         detrend(example_3d_swath(np.full((3, 9, 2), 250.0)),
                 steps=["smooth", "polynomial"])
 
@@ -698,7 +698,7 @@ def _random_swath(seed=7, segment=None):
 def test_chain_equals_steps_by_hand():
     ds, t = _random_swath()
     dims = ds["temperature"].dims
-    out = detrend(ds, steps=[("smooth", {"size": {"cross_track": 3,
+    out = detrend(ds, steps=[("smooth", {"window": {"cross_track": 3,
                                                   "along_track": 3}}),
                              "polynomial"], keep_steps=True)
     smoothed = smooth_array(t, (3, 3, 1))
@@ -712,7 +712,7 @@ def test_chain_equals_steps_by_hand():
     np.testing.assert_array_equal(out["temperature_perturbation_step2"],
                                   out["temperature_perturbation"])
     steps = record(out)["steps"]
-    assert [s["method"] for s in steps] == ["smooth", "polynomial"]
+    assert [s["preset"] for s in steps] == ["smooth", "polynomial"]
     assert steps[0]["size_by_dimension"] == {"along_track": 3, "cross_track": 3,
                                              "level": 1}
 
@@ -733,27 +733,28 @@ def test_chain_backgrounds_add():
 def test_chain_errors():
     ds, _ = _random_swath()
     with pytest.raises(ValueError, match="no background"):
-        detrend(ds, steps=[("smooth", {"size": 3})])
+        detrend(ds, steps=[("smooth", {"window": 3})])
     with pytest.raises(TypeError, match="not both"):
-        detrend(ds, method="polynomial", steps=["polynomial"])
+        detrend(ds, preset="polynomial", steps=["polynomial"])
     with pytest.raises(TypeError, match="not both"):
         detrend(ds, steps=["polynomial"], order=3)
     with pytest.raises(TypeError, match="no option"):
-        detrend(ds, method="polynomial", frame=3)
-    with pytest.raises(TypeError, match="no option"):
+        detrend(ds, preset="polynomial", frame=3)
+    with pytest.raises(TypeError, match="replaced by window"):
         detrend(ds, steps=[("polynomial", {"length_km": 3})])
-    with pytest.raises(ValueError, match="Unknown method"):
-        detrend(ds, method="fft")
+    with pytest.raises(ValueError, match="Unknown preset"):
+        detrend(ds, preset="fft")
     with pytest.raises(ValueError, match="empty"):
         detrend(ds, steps=[])
 
 
 def test_aliases():
     ds, t = _random_swath()
-    a = detrend(ds, steps=[("boxcar", {"size": {"cross_track": 3}}), "polynomial"])
-    b = detrend(ds, steps=[("smooth", {"size": {"cross_track": 3}}), "polynomial"])
-    xr.testing.assert_identical(a, b)
-    g = detrend(ds, steps=[("gaussian", {"size": {"cross_track": 5}}), "polynomial"])
+    a = detrend(ds, steps=[("boxcar", {"window": {"cross_track": 3}}), "polynomial"])
+    b = detrend(ds, steps=[("smooth", {"window": {"cross_track": 3}}), "polynomial"])
+    np.testing.assert_array_equal(a["temperature_perturbation"],
+                                  b["temperature_perturbation"])
+    g = detrend(ds, steps=[("gaussian", {"window": {"cross_track": 5}}), "polynomial"])
     assert record(g)["steps"][0]["kernel"] == "gaussian"
 
 
@@ -767,31 +768,31 @@ def _method(out, var="temperature"):
 def test_defaults_by_format():
     profile = detrend(example_profile(wave_profiles(), Z))
     step = _method(profile)
-    assert step["method"] == "savgol" and step["length_km"] == 18.0
+    assert step["preset"] == "savgol" and step["window"] == 18.0
     assert step["order"] == 2
 
     out = detrend(gridded_series())
-    assert _method(out)["method"] == "savgol" and _method(out)["length_km"] == 18.0
+    assert _method(out)["preset"] == "savgol" and _method(out)["window"] == 18.0
     validate(out, "time_height")
 
     swath = detrend(_random_swath()[0])
     step = _method(swath)
-    assert step["method"] == "polynomial" and step["order"] == 4
-    assert step["dim"] == "cross_track" and step["abscissa"] == "index"
+    assert step["preset"] == "polynomial" and step["order"] == 4
+    assert step["dim"] == "cross_track" and step["window"] == "all"
 
     rng = np.random.default_rng(8)
     two_d = detrend(example_2d_swath(250 + rng.normal(size=(4, 11, 2))))
     assert "brightness_temperature_perturbation" in two_d
-    assert _method(two_d, "brightness_temperature")["method"] == "polynomial"
+    assert _method(two_d, "brightness_temperature")["preset"] == "polynomial"
 
     sonde = detrend(example_profile(wave_profiles(), Z,
                                     converted_from="trajectory"))
     step = _method(sonde)
-    assert step["length_km"] == 5.0 and step["frame_levels"] == [11, 11]
+    assert step["window"] == 5.0 and step["frame_levels"] == [11, 11]
     # (an explicit length is kept)
     sonde = detrend(example_profile(wave_profiles(), Z, converted_from="trajectory"),
-                    length_km=10.0)
-    assert _method(sonde)["length_km"] == 10.0
+                    window=10.0)
+    assert _method(sonde)["window"] == 10.0
 
 
 def test_trajectory_refused():
@@ -846,7 +847,7 @@ def test_outputs():
     info = record(out)
     assert info["variable"] == "temperature" and info["skip_nan"] is False
     step = info["steps"][0]
-    assert set(DT.DEFAULTS["savgol"]) <= set(step)
+    assert set(DT.PRESETS["savgol"]) <= set(step)
     assert step["frame_levels"] == [37, 37] and step["frame_km"] == 18.5
     assert step["regular_grid"] is True
     assert info["tropopause_kink_mask"]["half_width_km"] == 2.0
@@ -1186,7 +1187,7 @@ def test_tropopause_kink_mask_swath():
     t[0, 1] = kinked_profile(11.0)
     ds = example_3d_swath(t, altitude=Z)
     with pytest.warns(TropopauseKinkWarning):
-        out = detrend_masked(ds, method="savgol")
+        out = detrend_masked(ds, preset="savgol")
     assert out["tropopause_kink_altitude"].dims == ("along_track", "cross_track")
     expected = np.full((2, 3), np.nan)
     expected[0, 1] = 11.0
@@ -1795,7 +1796,7 @@ def _verbose_swath():
     t = (250 + rng.normal(size=(12, 11, 4))).astype(np.float32)
     t[2, 4, 1] = np.nan  # (a row with a gap: the skip_nan loop)
     ds = example_3d_swath(t, segment=[1] * 6 + [2] * 6)
-    return ds, {"steps": [("smooth", {"size": {"cross_track": 3, "along_track": 3}}),
+    return ds, {"steps": [("smooth", {"window": {"cross_track": 3, "along_track": 3}}),
                           "polynomial"], "skip_nan": True,
                 "fill_nan": "linear"}
 

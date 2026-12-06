@@ -1,8 +1,9 @@
 """Remove the background from gridded data, leaving gravity-wave perturbations.
 
-Savitzky-Golay in height (profiles, time-height), polynomial across the scan
-(swaths), the Hindley23 planetary-wave files, and box/Gaussian smoothing;
-methods can be chained. Options: see help(detrend). Output variables and
+One family of least-squares polynomial fits (Savitzky-Golay in height, one
+fit across the scan, fits in height bands, box/Gaussian smoothing) as
+highpass or lowpass steps, plus the Hindley23 planetary-wave files; steps can
+be chained. Options: see help(detrend). Output variables and
 flags: docs/formats.md.
 
 Port of the group's MATLAB ``func_filter_sgolay.m``,
@@ -23,13 +24,32 @@ from atmosgw.curate.analysis.smooth import smooth_array
 from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import swath_main_variable
 
-DEFAULTS = {
-    "savgol": {"order": 2, "length_km": 18.0, "min_points": None},
-    "polynomial": {"order": 4, "dim": "cross_track", "abscissa": "index",
-                   "min_points": None},
+# presets: the options of the polynomial-fit family ("hindley23" stands apart).
+# filter: "highpass" subtracts the fit (the background), "lowpass" keeps it
+# (smoothing); window: "all" (one fit per row), a sliding length (km along level,
+# odd points along other dimensions), (low, high) km bands along level, or a dict
+# by dimension (order 0 only)
+_FIT = {"filter": "highpass", "order": 2, "dim": None, "window": None,
+        "kernel": "box", "min_points": None}
+PRESETS = {
+    "savgol": {**_FIT, "dim": "level", "window": 18.0},
+    "polynomial": {**_FIT, "order": 4, "window": "all"},
+    "smooth": {**_FIT, "filter": "lowpass", "order": 0},
+    "boxcar": {**_FIT, "filter": "lowpass", "order": 0},
+    "gaussian": {**_FIT, "filter": "lowpass", "order": 0, "kernel": "gaussian"},
+    # Wang, Geller & Alexander (2005, JAS 62, 125), section 2b
+    "wang05": {**_FIT, "dim": "level", "window": ((2.0, 8.9), (18.0, 24.9))},
+    # Allen & Vincent (1995, JGR 100, 1327), section 3
+    "allen95": {**_FIT, "dim": "level", "window": ((2.0, 9.0), (17.0, 24.0))},
     "hindley23": {"outlier_removal": True},
-    "smooth": {"size": None, "kernel": "box", "sigma": 0.65},
 }
+# options of earlier versions, and what replaced them
+_RENAMED = {"length_km": "window (km along level)",
+            "size": "window (odd points per dimension, km along level)",
+            "sigma": "nothing: fixed at 0.65 of the half-width",
+            "abscissa": "nothing: fits use the index (the grids are regular)"}
+GAUSSIAN_SIGMA = 0.65  # Gaussian kernel sd, fraction of the half-width (smoothn)
+BAND_TOLERANCE_KM = 1e-6  # a level this close to a band end is inside it
 # Savitzky-Golay frame for radiosondes (as Wright et al. 2016, AMT 9, 877)
 SONDE_LENGTH_KM = 5.0
 REGULAR_GRID_TOLERANCE = 0.01  # spacing spread below which a grid is regular (MATLAB)
@@ -37,9 +57,6 @@ TROPOPAUSE_KINK_DEFAULTS = {"min_strength": 3.0, "depth_km": 2.0,
                      "search_km": (5.0, 22.0), "resolution_km": 0.25}
 # with the mask off by default: warn when the filtered data reach below this (km)
 UNMASKED_WARN_BELOW_KM = 15.0
-_ALIASES = {"boxcar": ("smooth", {"kernel": "box"}),
-            "gaussian": ("smooth", {"kernel": "gaussian"})}
-_BACKGROUND_METHODS = ("savgol", "polynomial", "hindley23")
 # "no value" states that cannot stay on a value that exists (the states of
 # values removed as bad are kept, as with keep_outliers=True)
 _ABSENT_BITS = states.FLAG_DTYPE(sum(s.bit for s in states.STATES if s.no_value
@@ -77,7 +94,7 @@ class FilledValuesWarning(UserWarning):
     """NaN in the detrended outputs were filled (fill_nan)."""
 
 
-def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
+def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
             mask_tropopause_kink=None, tropopause_kink_km=None,
             mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
             keep_steps=False, fill_nan=None, fill_dim=None, fill_max_points=None,
@@ -85,61 +102,83 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
     """Add ``<var>_perturbation`` and ``<var>_background`` to a copy of ``ds``.
 
     ``ds`` must be gridded (have the ``gridding`` attribute of a gridder or
-    ``to_profiles``); native data are a ValueError naming the gridder. The
-    methods work in level/pixel index, so they assume even spacing.
+    ``to_profiles``); native data are a ValueError naming the gridder.
 
-    method : str or None
-        None chooses by the data:
+    Every preset except ``"hindley23"`` is a least-squares polynomial fit along
+    one dimension; they differ in the window (docs/usage.md, "Detrending").
+
+    preset : str or None
+        A preset name (table); None chooses by the data:
 
         ============================  =====================================
         profile, planetary-wave file  ``"hindley23"``
-        profile (limb, GNSS ...)      ``"savgol"``, 18 km, order 2
+        profile (limb, GNSS ...)      ``"savgol"``, 18 km
         profile from radiosondes      ``"savgol"``, 5 km (``SONDE_LENGTH_KM``)
-        time_height                   ``"savgol"``, 18 km (the limb default)
-        swath (3-D or 2-D)            ``"polynomial"``, order 4, cross-track
+        time_height                   ``"savgol"``, 18 km
+        swath (3-D or 2-D)            ``"polynomial"``, cross-track
         trajectory                    refused: use ``to_profiles`` first
         ============================  =====================================
+
+        ======================  ========  =====  ===============================
+        preset                  filter    order  window
+        ======================  ========  =====  ===============================
+        ``"savgol"``            highpass  2      18 km sliding, along level
+        ``"polynomial"``        highpass  4      "all" (cross_track; swaths)
+        ``"smooth"``,           lowpass   0      required (box; ``"gaussian"``:
+        ``"boxcar"``,                            Gaussian kernel)
+        ``"gaussian"``
+        ``"wang05"``            highpass  2      bands 2-8.9, 18-24.9 km
+        ``"allen95"``           highpass  2      bands 2-9, 17-24 km
+        ======================  ========  =====  ===============================
     var : str or None
         Variable to detrend; None is ``temperature`` (``brightness_temperature``
         for 2-D swaths without it). Any variable on the grid may be named.
     **params
-        Options of a single method (defaults in ``DEFAULTS``):
+        Override single options of the preset (``PRESETS``):
 
-        - ``"savgol"``: ``order`` (2), ``length_km`` (18), ``min_points``
-          (``skip_nan`` only; default just over half the frame). Frame =
-          round(length_km / mean spacing), made odd (+1; -1 on a descending
-          grid, as MATLAB): 18 km at 0.5 km is 37 levels. If the spacing varies
-          by 1 % or more (``REGULAR_GRID_TOLERANCE``), each profile gets its own
-          frame from its mean spacing.
-        - ``"polynomial"``: fitted along ``dim`` ("cross_track") for every other
-          index. ``order`` (4), ``abscissa`` ("index": pixel 1..N as MATLAB, or
-          a 1-D coordinate along ``dim``), ``min_points`` (``skip_nan`` only;
-          default half the row, at least order + 2).
-        - ``"hindley23"``: needs ``hindley_pws=True`` at load; perturbation =
-          ``temperature_residual``, background = sum of ``temperature_pw``.
-          ``outlier_removal`` (True, MATLAB ``H23_OutRem``): NaN where the
-          background is < 100 K, or > 400 K below 100 km. Must be the first step.
-        - ``"smooth"`` (aliases ``"boxcar"``, ``"gaussian"``): smooths what is
-          left; removes no background. ``size`` (required; odd points per
-          dimension, dict by name or tuple in dimension order), ``kernel``
-          ("box"/"gaussian"), ``sigma`` (0.65 of the half-width). Swaths are
-          smoothed within each along-track segment.
+        - ``filter``: "highpass" subtracts the fit as the background; "lowpass"
+          keeps the fit (smoothing), leaving the background unchanged.
+        - ``order``: polynomial order (0: moving mean).
+        - ``dim``: dimension to fit along; None: ``level``, or ``cross_track``
+          for swaths.
+        - ``window``: ``"all"`` (one fit per row, as ``airs_4dp_detrend``);
+          a sliding length, keeping each fit's centre value (Savitzky-Golay; km
+          along level, made an odd number of levels as MATLAB, per profile if
+          the spacing varies by 1 % or more; odd points along other
+          dimensions; order >= 1 along level only); a list of ``(low, high)``
+          km bands along level (one fit per band, in height; NaN outside the
+          bands and in a band whose lowest or highest level has no value);
+          or a dict of sliding lengths by dimension (order 0 only).
+        - ``kernel``: "box" or "gaussian" (order-0 sliding windows; sd 0.65
+          of the half-width).
+        - ``min_points``: with ``skip_nan``, the fewest values a gappy fit
+          uses (default: half the frame, row or band, at least order + 2).
+        - ``outlier_removal`` (``"hindley23"`` only, True, MATLAB
+          ``H23_OutRem``): NaN where the background is < 100 K, or > 400 K
+          below 100 km. ``"hindley23"`` needs ``hindley_pws=True`` at load and
+          must be the first step.
+
+        Order-0 sliding windows use the smoothing code (edges repeat the end
+        value; swaths smoothed within each along-track segment); order >= 1
+        sliding windows the Savitzky-Golay code (the ends take the end frame's
+        fit, as ``sgolayfilt``).
     steps : list or None
-        A chain instead of ``method``: names or ``(name, options)`` pairs, e.g.
-        ``[("smooth", {"size": {"cross_track": 3, "along_track": 3}}),
+        A chain instead of ``preset``: names or ``(name, options)`` pairs, e.g.
+        ``[("smooth", {"window": {"cross_track": 3, "along_track": 3}}),
         "polynomial"]``. Each step acts on the previous residual; backgrounds
-        are summed. After a smoothing step, perturbation + background is the
+        are summed. After a lowpass step, perturbation + background is the
         smoothed input.
     skip_nan : bool, default False
-        False (MATLAB): any NaN in a polynomial row or Savitzky-Golay frame gives
+        False (MATLAB): any NaN in a row, band or Savitzky-Golay frame gives
         NaN (one NaN removes half a frame either side); smoothing spreads NaN.
         True: fits use the values present if at least ``min_points``; else
         ``not_computed``. Identical where nothing is missing. Not in MATLAB.
     mask_tropopause_kink : bool or None, default None
-        ``"savgol"`` only. A tropopause kink (cooling below, warming above)
-        leaves a filter spike in the perturbation. None: mask only at heights
-        given in ``tropopause_kink_km``; True: also find the strongest kink per
-        profile (``find_tropopause_kink``, variables in K); False: never. Masked
+        Highpass sliding fits of order >= 1 along level (``"savgol"``) only.
+        A tropopause kink (cooling below, warming above) leaves a filter spike
+        in the perturbation. None: mask only at heights given in
+        ``tropopause_kink_km``; True: also find the strongest kink per profile
+        (``find_tropopause_kink``, variables in K); False: never. Masked
         values (within ``mask_half_width_km``) are NaN, with a
         ``TropopauseKinkWarning``. Off by default because the finding rule also
         fires on waves of 1.5-3 K amplitude (L 3-8 km) and so removes the
@@ -237,14 +276,14 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
         raise ValueError("tropopause_kink_km and tropopause_kink_options need the "
                          "tropopause kink mask: pass mask_tropopause_kink=True (or "
                          "leave it None with tropopause_kink_km).")
-    chain = _chain(ds, method, steps, params)
+    chain = _chain(ds, preset, steps, params)
     first_is_pw = chain[0][0] == "hindley23"
     if any(name == "hindley23" for name, _ in chain[1:]):
         raise ValueError("'hindley23' must be the first step of a chain.")
-    if not any(name in _BACKGROUND_METHODS for name, _ in chain):
-        raise ValueError("The chain removes no background: add 'savgol', "
-                         "'polynomial' or 'hindley23' (smoothing alone: "
-                         "analysis.smooth.smooth_array).")
+    if not any(name == "hindley23" or o["filter"] == "highpass" for name, o in chain):
+        raise ValueError("The chain removes no background: add a highpass step "
+                         "(e.g. 'savgol', 'polynomial') or 'hindley23' (smoothing "
+                         "alone: analysis.smooth.smooth_array).")
 
     # the values the chain starts from (float64 copies)
     if first_is_pw:
@@ -254,7 +293,7 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
         base = var or _default_variable(ds)
         if base not in ds:
             hint = (" This Dataset holds planetary-wave-filtered data: use "
-                    "method='hindley23' (or make it the first step)."
+                    "preset='hindley23' (or make it the first step)."
                     if "temperature_residual" in ds else "")
             raise ValueError(f"Variable {base!r} is not in the Dataset.{hint}")
         dims, attrs = ds[base].dims, ds[base].attrs
@@ -282,26 +321,30 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
                                    if v is not None) + ")" for name, options in chain))
 
     # apply the chain
-    record, kept, frames_km, filtered = [], [], [], None
+    record, kept, frames_km, filtered, outside = [], [], [], None, None
     for k, (name, options) in enumerate(chain, start=1):
         say(f"--> Step {k} of {len(chain)}: {name}")
         if name == "hindley23":
             info = pw_info
-        elif name == "savgol":
-            _need_dim(dims, "level", name)
-            if filtered is None:
+        else:
+            kind = _window_kind(options["window"])
+            sliding_vertical = (kind == "sliding" and options["order"] > 0
+                                and options["filter"] == "highpass")
+            if sliding_vertical and filtered is None:
                 filtered = current.copy()  # (what the vertical filter is given)
-            removed, info = _savgol_step(_heights(ds, dims), current, dims,
-                                         options, skip_nan, say)
-            current, background = current - removed, background + removed
-            frames_km.append(info["frame_km"])
-        elif name == "polynomial":
-            _need_dim(dims, options["dim"], name)
-            removed, info = _polynomial_step(ds, current, dims, options, skip_nan, say)
-            current, background = current - removed, background + removed
-        else:  # smooth
-            current, info = _smooth_step(ds, current, dims, options, skip_nan, say)
-        record.append({"method": name, **_plain(options), **info})
+            fit, info, inside = _fit_step(ds, current, dims, name, options,
+                                          skip_nan, say)
+            if kind != "dict":  # (the dimension used, when the preset left it None)
+                info = {"dim": options["dim"] or _default_dim(ds), **info}
+            if options["filter"] == "highpass":
+                current, background = current - fit, background + fit
+            else:  # lowpass: what is left is smoothed; the background unchanged
+                current = fit
+            if sliding_vertical:
+                frames_km.append(info["frame_km"])
+            if inside is not None:  # (band windows: NaN outside every band)
+                outside = ~inside if outside is None else outside | ~inside
+        record.append({"preset": name, **_plain(options), **info})
         kept.append(current.copy())
 
     # the tropopause kink mask, for vertical filters
@@ -332,6 +375,12 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
             # (the background's ends are never filled)
             background, was_filled[names[1]], *_ = _fill_gaps(
                 background, flag, axis, fill_nan, fill_max_points, segment)
+        if outside is not None:  # (never fill between or beyond the bands)
+            current = np.where(outside, np.nan, current)
+            background = np.where(outside, np.nan, background)
+            for mask in list(was_filled.values()) + [end_filled]:
+                mask[outside] = False
+        if fill_nan == "linear":
             n_background = int(np.count_nonzero(was_filled[names[1]]))
         n_end = int(np.count_nonzero(end_filled))
         n_filled = int(np.count_nonzero(was_filled[names[0]])) - n_end  # (interior)
@@ -369,7 +418,7 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
                          np.isnan(values) & ~states.no_value_mask(flag),
                          "not_computed")
         comment = (f"{what} from analysis.detrend ("
-                   + ", ".join(step["method"] for step in record) + ")")
+                   + ", ".join(step["preset"] for step in record) + ")")
         if name in was_filled:
             # (a filled value: "filled" and "derived", no "no value" state,
             # as the nadir loader's fill_gaps)
@@ -412,7 +461,7 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
             out[f"{names[0]}_step{k}"] = (dims, values.astype(np.float32), {
                 "units": attrs.get("units", ""),
                 "comment": f"what was left after step {k} "
-                           f"({record[k - 1]['method']}) of analysis.detrend; "
+                           f"({record[k - 1]['preset']}) of analysis.detrend; "
                            "before any tropopause kink mask"})
     for name, (var_dims, values, var_attrs) in extra.items():
         out[name] = (var_dims, values, var_attrs)
@@ -467,40 +516,101 @@ def find_tropopause_kink(altitude, temperature, min_strength=3.0, depth_km=2.0,
 # supporting functions: the chain and its starting values
 
 
-def _chain(ds, method, steps, params):
-    """The chain as [(name, options)], aliases resolved and defaults filled."""
+def _chain(ds, preset, steps, params):
+    """The chain as [(preset, options)], defaults filled and checked."""
     if steps is not None:
-        if method is not None or params:
-            raise TypeError("Give either steps, or method with its options, "
+        if preset is not None or params:
+            raise TypeError("Give either steps, or a preset with its options, "
                             "not both.")
         raw = [(s, {}) if isinstance(s, str) else (s[0], dict(s[1])) for s in steps]
         if not raw:
             raise ValueError("steps is empty.")
     else:
-        raw = [(method if method is not None else _default_method(ds), dict(params))]
+        raw = [(preset if preset is not None else _default_preset(ds), dict(params))]
     chain = []
     for name, options in raw:
         name = str(name).lower()
-        if name in _ALIASES:
-            name, fixed = _ALIASES[name]
-            options = {**options, **fixed}
-        if name not in DEFAULTS:
-            raise ValueError(f"Unknown method {name!r}; known: "
-                             f"{', '.join(list(DEFAULTS) + list(_ALIASES))}")
-        unknown = set(options) - set(DEFAULTS[name])
+        if name not in PRESETS:
+            raise ValueError(f"Unknown preset {name!r}; known: {', '.join(PRESETS)}")
+        old = sorted(set(options) & set(_RENAMED))
+        if old:
+            raise TypeError("; ".join(f"{k!r} is replaced by {_RENAMED[k]}"
+                                      for k in old))
+        unknown = set(options) - set(PRESETS[name])
         if unknown:
             raise TypeError(f"{name!r} has no option(s) {sorted(unknown)}; it has: "
-                            f"{', '.join(DEFAULTS[name]) or 'none'}")
-        filled = {**DEFAULTS[name], **options}
-        if (name == "savgol" and "length_km" not in options
+                            f"{', '.join(PRESETS[name])}")
+        filled = {**PRESETS[name], **options}
+        if (name == "savgol" and "window" not in options
                 and ds.attrs.get("converted_from") == "trajectory"):
-            filled["length_km"] = SONDE_LENGTH_KM
+            filled["window"] = SONDE_LENGTH_KM
+        if name != "hindley23":
+            _check_fit(name, filled)
         chain.append((name, filled))
     return chain
 
 
-def _default_method(ds):
-    """The default method for this kind of data (table in detrend)."""
+def _check_fit(name, o):
+    """ValueError/TypeError for fit options that do not go together."""
+    if o["filter"] not in ("highpass", "lowpass"):
+        raise ValueError(f"{name}: filter is {o['filter']!r}; it must be "
+                         "'highpass' or 'lowpass'.")
+    order = o["order"]
+    if isinstance(order, bool) or not isinstance(order, (int, np.integer)) or order < 0:
+        raise ValueError(f"{name}: order is {order!r}; it must be a whole number >= 0.")
+    if o["kernel"] not in ("box", "gaussian"):
+        raise ValueError(f"{name}: kernel is {o['kernel']!r}; it must be 'box' or "
+                         "'gaussian'.")
+    kind = _window_kind(o["window"])
+    if kind is None:
+        raise TypeError(f"{name} needs window: 'all', a sliding length (km along "
+                        "level, odd points along other dimensions), a list of "
+                        "(low, high) km bands, or a dict by dimension.")
+    if kind == "dict" and o["dim"] is not None:
+        raise TypeError(f"{name}: give dim or a window dict by dimension, not both.")
+    if order > 0 and kind == "dict":
+        raise ValueError(f"{name}: a window over several dimensions needs order 0.")
+    if o["kernel"] == "gaussian" and not (order == 0 and kind in ("sliding", "dict")):
+        raise ValueError(f"{name}: the Gaussian kernel needs order 0 and a sliding "
+                         "window.")
+    if kind == "bands":
+        _bands(o["window"])  # (checks them)
+    if o["min_points"] is not None and order == 0 and kind in ("sliding", "dict"):
+        raise TypeError(f"{name}: min_points applies to fits of order >= 1 and to "
+                        "'all' and band windows, not to order-0 sliding windows "
+                        "(skip_nan averages the values present).")
+
+
+def _window_kind(window):
+    """'all', 'sliding', 'bands', 'dict' or None (not a window)."""
+    if isinstance(window, str):
+        return "all" if window == "all" else None
+    if isinstance(window, dict):
+        return "dict"
+    if isinstance(window, bool) or window is None:
+        return None
+    if np.ndim(window) == 0:
+        return "sliding" if float(window) > 0 else None
+    return "bands"
+
+
+def _bands(window):
+    """Bands as ((low, high), ...) floats, ascending and not overlapping."""
+    try:
+        bands = tuple((float(lo), float(hi)) for lo, hi in window)
+    except (TypeError, ValueError):
+        raise ValueError(f"window {window!r}: bands must be (low, high) pairs "
+                         "in km.") from None
+    if not bands or any(not lo < hi for lo, hi in bands):
+        raise ValueError(f"window {window!r}: each band needs low < high (km).")
+    ordered = sorted(bands)
+    if any(ordered[k][1] > ordered[k + 1][0] for k in range(len(ordered) - 1)):
+        raise ValueError(f"window {window!r}: bands overlap.")
+    return tuple(ordered)
+
+
+def _default_preset(ds):
+    """The default preset for this kind of data (table in detrend)."""
     kind = ds.attrs.get("format")
     if kind == "swath":
         return "polynomial"
@@ -617,6 +727,114 @@ def _require_gridded(ds, kind):
 def _spread(steps):
     """Spread of the steps, std / mean (NaN ignored; NaN if fewer than two)."""
     return np.nanstd(steps, ddof=1) / np.nanmean(steps)
+
+
+# supporting functions: the polynomial-fit family
+
+
+def _fit_step(ds, current, dims, name, o, skip_nan, say=_noop):
+    """The fit of one step on current, by window kind (the calculations are the
+    MATLAB-matched savgol, polynomial and smoothing code, and the band fit).
+    Returns (fit, info, inside-bands mask or None)."""
+    kind = _window_kind(o["window"])
+    order = int(o["order"])
+    if kind == "dict":
+        size = {d: _points(ds, dims, d, w) for d, w in o["window"].items()}
+        smooth = {"size": size, "kernel": o["kernel"], "sigma": GAUSSIAN_SIGMA}
+        fit, info = _smooth_step(ds, current, dims, smooth, skip_nan, say)
+        return fit, info, None
+    dim = o["dim"] or _default_dim(ds)
+    _need_dim(dims, dim, name)
+    if kind == "all":
+        return (*_polynomial_step(ds, current, dims,
+                                  {"order": order, "dim": dim, "abscissa": "index",
+                                   "min_points": o["min_points"]}, skip_nan, say),
+                None)
+    if kind == "sliding" and order == 0:
+        size = {dim: _points(ds, dims, dim, o["window"])}
+        smooth = {"size": size, "kernel": o["kernel"], "sigma": GAUSSIAN_SIGMA}
+        fit, info = _smooth_step(ds, current, dims, smooth, skip_nan, say)
+        return fit, info, None
+    if dim != "level":
+        raise ValueError(f"{name}: sliding fits of order >= 1 and band windows work "
+                         f"along 'level' only, not {dim!r}.")
+    if kind == "sliding":
+        return (*_savgol_step(_heights(ds, dims), current, dims,
+                              {"order": order, "length_km": float(o["window"]),
+                               "min_points": o["min_points"]}, skip_nan, say), None)
+    return _bands_step(_heights(ds, dims), current, dims, order, _bands(o["window"]),
+                       skip_nan, o["min_points"], say)
+
+
+def _default_dim(ds):
+    """The fit dimension when a preset leaves it None."""
+    return "cross_track" if ds.attrs.get("format") == "swath" else "level"
+
+
+def _points(ds, dims, dim, window):
+    """A sliding window in points: odd points as given, or (along level) km made
+    odd levels by the Savitzky-Golay frame rule on a regular grid."""
+    if dim not in dims:
+        raise ValueError(f"window: no dimension {dim!r} in {dims}")
+    if dim != "level":
+        if int(window) != window or window < 1 or int(window) % 2 == 0:
+            raise ValueError(f"window along {dim!r} is {window!r}: it must be an odd "
+                             "number of points (km along level only).")
+        return int(window)
+    steps = np.diff(_level_last(_heights(ds, dims), dims)[0], axis=1)
+    with warnings.catch_warnings(), np.errstate(invalid="ignore", divide="ignore"):
+        warnings.simplefilter("ignore", RuntimeWarning)
+        regular = bool(abs(_spread(steps)) < REGULAR_GRID_TOLERANCE)
+        spacing = float(np.nanmean(steps))
+    if not regular:
+        raise ValueError("An order-0 sliding window along level in km needs a "
+                         "regular height grid.")
+    return int(_frame_levels(float(window), spacing))
+
+
+def _bands_step(altitude, current, dims, order, bands, skip_nan, min_points,
+                say=_noop):
+    """One least-squares polynomial (in height) per band and profile; NaN outside
+    the bands and in bands the profile does not cover (no value at the band's
+    lowest or highest level). Returns (fit, info, inside-bands mask)."""
+    alt, shape, axis = _level_last(altitude, dims)
+    values = _level_last(current, dims)[0]
+    fit = np.full(values.shape, np.nan)
+    inside_any = np.zeros(values.shape, dtype=bool)
+    fitted, uncovered = [], []
+    start = time.perf_counter()
+    for lo, hi in bands:
+        inside = ((alt >= lo - BAND_TOLERANCE_KM) & (alt <= hi + BAND_TOLERANCE_KM))
+        inside_any |= inside
+        n_fit = n_out = 0
+        for row in range(values.shape[0]):
+            idx = np.flatnonzero(inside[row])
+            if idx.size <= order:
+                n_out += 1
+                continue
+            z, v = alt[row, idx], values[row, idx]
+            step = np.nanmedian(np.diff(z)) if idx.size > 1 else 0.0
+            here = np.isfinite(v) & np.isfinite(z)
+            if not (here[0] and here[-1] and z[0] <= lo + step + BAND_TOLERANCE_KM
+                    and z[-1] >= hi - step - BAND_TOLERANCE_KM):
+                n_out += 1
+                continue
+            if not here.all():
+                needed = (max(order + 2, (idx.size + 1) // 2) if min_points is None
+                          else max(int(min_points), order + 1))
+                if not skip_nan or here.sum() < needed:
+                    continue
+            centre, half = (lo + hi) / 2.0, (hi - lo) / 2.0  # (conditioning)
+            design = ((z[here] - centre) / half)[:, None] ** np.arange(order + 1)
+            fit[row, idx[here]] = design @ _least_squares(design, v[here])
+            n_fit += 1
+        fitted.append(n_fit)
+        uncovered.append(n_out)
+        _progress(say, "bands", len(fitted), len(bands), start)
+    info = {"bands_km": [list(b) for b in bands], "profiles_fitted": fitted,
+            "profiles_not_covered": uncovered}
+    return (_level_back(fit, shape, axis), info,
+            _level_back(inside_any, shape, axis))
 
 
 # supporting functions: Savitzky-Golay
