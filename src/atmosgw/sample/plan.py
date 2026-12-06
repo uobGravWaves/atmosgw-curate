@@ -336,7 +336,7 @@ def _line_of_sight(obs, char, out, shape, lon_mean="circular"):
                 f"the observations have no variable {name!r}, which the "
                 f"characterisation {char['id']!r} needs for the line of sight. "
                 f"Load it with load_limb_sounders(..., additional_vars=[{name!r}]).")
-        return _as_grid(obs[name], shape, name, obs=obs)
+        return _as_grid(obs[name], shape, name)
     if rule == "saber_los":
         # atmosgw-curate's variable keeps its own name
         if "line_of_sight_azimuth" not in obs.variables:
@@ -344,13 +344,12 @@ def _line_of_sight(obs, char, out, shape, lon_mean="circular"):
                 "the observations have no 'line_of_sight_azimuth', which the "
                 f"characterisation {char['id']!r} needs. Load SABER with "
                 "load_limb_sounders(..., saber_los=True).")
-        return _as_grid(obs["line_of_sight_azimuth"], shape,
-                        "line_of_sight_azimuth", obs=obs)
+        return _as_grid(obs["line_of_sight_azimuth"], shape, "line_of_sight_azimuth")
     return _track_offset(out["latitude"], out["longitude"],
                          float(los["offset_degrees"]), lon_mean)
 
 
-def _as_grid(values, shape, name, obs=None):
+def _as_grid(values, shape, name):
     """Azimuths as a float64 (profile, level) array from (profile,) or 2-D."""
     if isinstance(values, xr.DataArray):
         if values.dims == ("profile",):

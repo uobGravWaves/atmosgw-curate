@@ -647,8 +647,7 @@ def _build_chunk_columns(field, template, where, lat0, lon0, p0, az, time_index,
         keep &= ok_ext[cb.uidx[:, :, a]]
     total = keep.reshape(m, -1) @ template.weights_2d().reshape(-1)
 
-    cols_c, wb_c, levs_c, wl_c, on_c, supported = field.point_stencil(
-        lon0, lat0, p0, block, time_index)
+    cols_c, *_, supported = field.point_stencil(lon0, lat0, p0, block, time_index)
     usable = (total > 0) & supported
 
     # dependence on the surface pressure
@@ -682,8 +681,7 @@ def _build_chunk_columns(field, template, where, lat0, lon0, p0, az, time_index,
         val_frac[where[rows]] = s_h * s_v
     rows = np.flatnonzero(usable & ~separable)
     if rows.size:
-        matrix = _sparse_rows(field, template, cb, keep, node_h, node_v, total, rows,
-                              n_cols, n_levs)
+        matrix = _sparse_rows(cb, keep, node_h, node_v, total, rows, n_cols, n_levs)
         acc["w"].append(matrix)
         acc["exc"].append(where[rows])
         kind[where[rows]] = EXCEPTION
@@ -691,8 +689,7 @@ def _build_chunk_columns(field, template, where, lat0, lon0, p0, az, time_index,
     _point_rows(field, where, lon0, lat0, p0, block, time_index, acc)
 
 
-def _sparse_rows(field, template, cb, keep, node_h, node_v, total, rows, n_cols,
-                 n_levs):
+def _sparse_rows(cb, keep, node_h, node_v, total, rows, n_cols, n_levs):
     """Rows of the weight matrix over (level, column) for the measurements
     ``rows``: coefficient of pair u (a column of measurement i) and vertical node
     j at its two bracketing levels is

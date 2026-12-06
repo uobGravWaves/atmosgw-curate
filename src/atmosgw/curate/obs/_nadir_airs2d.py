@@ -187,7 +187,7 @@ def load(settings, inst_info, var_names):
             file_list.append(name)
         n_along = values["lat"].shape[0]
 
-        def stack(suffix, values=values, n_along=n_along):
+        def stack(suffix, values=values):
             planes = []
             for c in channels:
                 v = values.get(CHANNELS[c][0] + suffix)
