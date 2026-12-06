@@ -205,10 +205,12 @@ def test_end_to_end_from_analyse_waves():
     assert "amplitude_voice" in out and out.attrs["format"] == rec.attrs["format"]
 
 
-def test_swath_2d_has_no_flux_or_vertical():
-    out = wave_parameters(_swath(0.01, 0.0, None, preset="swath_2d"),
-                          temperature=250.0, pressure=10.0)
-    for name in ("momentum_flux", "wavenumber_vertical", "vertical_wavelength"):
+def test_swath_2d_has_no_energy_flux_or_vertical():
+    with pytest.warns(UserWarning, match="potential energy"):
+        out = wave_parameters(_swath(0.01, 0.0, None, preset="swath_2d"),
+                              temperature=250.0, pressure=10.0)
+    for name in ("potential_energy", "momentum_flux", "wavenumber_vertical",
+                 "vertical_wavelength"):
         assert name not in out
     assert "180 degrees" in out["direction"].attrs["comment"]
     assert json.loads(out.attrs["parameters"])["upward_propagation_assumed"] is False

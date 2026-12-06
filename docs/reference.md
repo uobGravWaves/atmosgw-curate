@@ -72,7 +72,6 @@ Private arguments (leading underscore) are omitted.
 | `file_path` | `None` | Read files from this folder instead of the data root. |
 | `verbose` | `False` | Print progress. |
 | `date_warning` | `True` | Warn about missing dates, files or data. |
-| `**other` | — | Not accepted: other `load_limb_sounders` options raise TypeError. |
 
 ### `load_trajectories`
 
@@ -304,8 +303,8 @@ Private arguments (leading underscore) are omitted.
 | `path` | `None` | ERA5 data folder; None as `open_model`. |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour: one fixed pressure axis instead of each column's `lnsp`. |
 | `variable` | `'t'` | Variable to read: "t" or another on the same grid ("u", "v"). |
-| `min_pressure` | `None` | With `matlab_compat`: keep levels at or above this pressure (hPa). |
-| `max_pressure` | `None` | With `matlab_compat`: keep levels at or below this pressure (hPa). |
+| `min_pressure` | `None` | Keep levels at or above this pressure (hPa); needs `matlab_compat=True`, else ValueError. |
+| `max_pressure` | `None` | Keep levels at or below this pressure (hPa); needs `matlab_compat=True`, else ValueError. |
 
 ### `open_jawara`
 
@@ -446,7 +445,7 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `field` | required | `GriddedField` to read. |
-| `time_index` | `None` | Time step (0-based); required if the field has times. |
+| `time_index` | `None` | Time step (0-based); None: the first step. |
 
 ### `choose_fine_grid`
 

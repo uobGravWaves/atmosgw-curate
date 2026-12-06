@@ -9,6 +9,7 @@ corrections, merging waves at one point, packet extents, anything needing winds.
 """
 
 import json
+import warnings
 
 import numpy as np
 import xarray as xr
@@ -59,8 +60,9 @@ def wave_parameters(records, background=None, *, var="temperature",
     xarray.Dataset
         Copy of ``records`` plus (float32): ``background_temperature`` (K),
         ``background_pressure`` (hPa), ``background_density`` (kg m^-3);
-        ``potential_energy`` (J kg^-1); ``vertical_wavelength`` (km, not
-        ``swath_2d``); ``horizontal_wavelength`` (km, not ``limb_1d``; for
+        ``potential_energy`` (J kg^-1, not ``swath_2d``: a warning says so);
+        ``vertical_wavelength`` (km, not ``swath_2d``);
+        ``horizontal_wavelength`` (km, not ``limb_1d``; for
         ``limb_pairs`` along the link, an overestimate); swaths:
         ``wavenumber_zonal``, ``wavenumber_meridional`` (km^-1, positive
         east/north) and ``direction`` (degrees clockwise from north, [0, 360));
@@ -138,10 +140,16 @@ def wave_parameters(records, background=None, *, var="temperature",
     out["background_pressure"] = _f32(_on(pres, points), "hPa")
     out["background_density"] = _f32(_on(rho, points), "kg m-3")
 
-    # energy [C-R6]
-    ep = 0.5 * (grav / n_freq) ** 2 * (amp / temp) ** 2
-    out["potential_energy"] = _f32(ep, "J kg-1",
-                                   "potential energy per unit mass [C-R6]")
+    # energy [C-R6]; not for swath_2d (brightness-temperature amplitudes)
+    if preset == "swath_2d":
+        warnings.warn(
+            "swath_2d: potential energy and momentum flux are not computed; "
+            "2-D swath amplitudes are brightness-temperature amplitudes with no "
+            "vertical wavenumber.", UserWarning, stacklevel=2)
+    else:
+        ep = 0.5 * (grav / n_freq) ** 2 * (amp / temp) ** 2
+        out["potential_energy"] = _f32(ep, "J kg-1",
+                                       "potential energy per unit mass [C-R6]")
 
     upward = False
     if preset != "swath_2d":

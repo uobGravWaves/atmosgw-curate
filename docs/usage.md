@@ -289,7 +289,9 @@ p = gw.wave_parameters(w3, d3, amplitude="boosted")
 - `analyse_waves` is signal processing only: wavenumbers as measured
   (1/wavelength, km^-1), no rotation or upward-propagation flip.
   `wave_parameters` adds the physics, using placeholder N (0.02 s^-1), g,
-  pressure and density, each replaceable by a number or array.
+  pressure and density, each replaceable by a number or array. `swath_2d`
+  gets no potential energy or momentum flux (no vertical wavenumber), with a
+  warning.
 - `matlab_compat=True` reproduces the group's MATLAB analyses
   (`gwanalyse_limb`, `gwanalyse_airs_3d`); `matlab_compat=False` is the clean
   set. In `wave_parameters`, `matlab_compat=True` also restores MATLAB's single

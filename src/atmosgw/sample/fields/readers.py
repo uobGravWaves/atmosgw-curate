@@ -97,11 +97,16 @@ def open_era5(time_range, *, path=None, matlab_compat=False, variable="t",
     pressure is the mean of the bounding half levels p_half = A + B ps
     (``data/ecmwf_l137.txt``). True: one fixed axis from ln ps = 11.06059
     (636 hPa), top level 0.01 hPa, as ``load_era5.m`` (SQ9); then
-    ``min_pressure``, ``max_pressure`` (hPa) keep levels within them.
+    ``min_pressure``, ``max_pressure`` (hPa) keep levels within them (only
+    with matlab_compat=True; otherwise ValueError, as hybrid levels have no
+    fixed pressure).
     variable: "t" (default) or another variable on the same grid ("u", "v").
     """
     if not isinstance(matlab_compat, (bool, np.bool_)):
         raise TypeError("matlab_compat must be True or False.")
+    if not matlab_compat and (min_pressure is not None or max_pressure is not None):
+        raise ValueError("min_pressure/max_pressure need matlab_compat=True (fixed "
+                         "pressure levels); hybrid levels have no fixed pressure.")
     root = _root("era5", path)
     sources = _collect(root, time_range, lambda day: _era5_file(root, day))
     first, stop = _steps(sources, time_range)

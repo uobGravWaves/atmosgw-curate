@@ -118,7 +118,10 @@ class WeightTable:
 
 
 def mask_from_field(field, time_index=None):
-    """Bool array (level, column): True where the field's step is not NaN."""
+    """Bool array (level, column): True where the field's step is not NaN.
+    ``time_index`` None: the first step (if the field has times)."""
+    if time_index is None and field.times is not None:
+        time_index = 0
     return ~np.isnan(np.asarray(field.values(time_index), dtype=np.float64))
 
 

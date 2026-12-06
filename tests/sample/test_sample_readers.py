@@ -51,7 +51,7 @@ from atmosgw.sample.fields import (
 )
 from atmosgw.sample.fields.readers import ecmwf_l137, matlab_pressure_axis
 from atmosgw.sample.plan import make_plan
-from atmosgw.sample.weights import apply_weights, build_weights
+from atmosgw.sample.weights import apply_weights, build_weights, mask_from_field
 
 DAY1, DAY2 = np.datetime64("2007-01-01"), np.datetime64("2007-01-02")
 NIGHT = np.datetime64("2007-01-01T23:00")
@@ -175,6 +175,9 @@ def test_matlab_surface_pressure_is_a_fixed_axis_and_the_matlab_layout(tmp_path)
     prs = matlab_pressure_axis()
     keep = (prs >= 0.5) & (prs <= 100.0)
     np.testing.assert_allclose(field.pressure, prs[keep], rtol=1e-15)
+    assert mask_from_field(field).shape == field.values(0).shape  # first step
+    with pytest.raises(ValueError, match="matlab_compat=True"):
+        open_era5((NIGHT,) * 2, path=root, min_pressure=0.5)
     a, b = ecmwf_l137()
     expected = 0.5 * ((a + b * np.exp(11.06059))[:-1] + (a + b * np.exp(11.06059))[1:])
     np.testing.assert_allclose(prs[1:], expected[1:] / 100.0, rtol=1e-12)

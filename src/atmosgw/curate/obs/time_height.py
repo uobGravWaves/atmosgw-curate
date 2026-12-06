@@ -79,10 +79,6 @@ INSTRUMENTS = {
                                 "upward_wind")},
 }
 
-# options of load_limb_sounders that have no meaning here
-_LIMB_ONLY = ("lat_range", "lon_range", "hindley_pws", "ignore_non_modal",
-              "misc_path", "misc_identifier", "sample_path")
-
 _UNCERTAINTY_COMMENT = ("as supplied in the files; what kind of uncertainty it "
                         "is (e.g. 1-sigma random) is not stated there (UNVERIFIED)")
 
@@ -99,19 +95,10 @@ def load_time_height(
     file_path=None,
     verbose=False,
     date_warning=True,
-    **other,
 ):
     # (the module docstring, so that help(load_time_height) shows it all)
-    if other:
-        limb = [name for name in other if name in _LIMB_ONLY]
-        if limb:
-            raise TypeError(f"load_time_height does not take {', '.join(limb)} "
-                            "(options of load_limb_sounders: time-height data are "
-                            "always on their own heights, at one site).")
-        raise TypeError("load_time_height got unexpected keyword argument(s): "
-                        + ", ".join(other))
     options = {k: v for k, v in locals().items()
-               if k not in ("time_range", "instrument", "other")}
+               if k not in ("time_range", "instrument")}
     call = {"time_range": time_range, "instrument": instrument, **options}
     settings, inst_info, reader = _prepare(time_range, instrument, options)
     rows, file_list = reader.load(settings, inst_info)
