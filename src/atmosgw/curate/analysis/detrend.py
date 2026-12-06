@@ -342,7 +342,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
                 current = fit
             if sliding_vertical:
                 frames_km.append(info["frame_km"])
-            if inside is not None:  # (band windows: NaN outside every band)
+            if inside is not None:  # (band windows: NaN outside the bands fitted)
                 outside = ~inside if outside is None else outside | ~inside
         record.append({"preset": name, **_plain(options), **info})
         kept.append(current.copy())
@@ -375,7 +375,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
             # (the background's ends are never filled)
             background, was_filled[names[1]], *_ = _fill_gaps(
                 background, flag, axis, fill_nan, fill_max_points, segment)
-        if outside is not None:  # (never fill between or beyond the bands)
+        if outside is not None:  # (never fill outside the bands fitted)
             current = np.where(outside, np.nan, current)
             background = np.where(outside, np.nan, background)
             for mask in list(was_filled.values()) + [end_filled]:
@@ -800,13 +800,16 @@ def _bands_step(altitude, current, dims, order, bands, skip_nan, min_points,
     alt, shape, axis = _level_last(altitude, dims)
     values = _level_last(current, dims)[0]
     fit = np.full(values.shape, np.nan)
-    inside_any = np.zeros(values.shape, dtype=bool)
-    fitted, uncovered = [], []
+    with warnings.catch_warnings(), np.errstate(invalid="ignore"):
+        warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN rows)
+        if np.any(np.nanmedian(np.diff(alt, axis=1), axis=1) < 0):
+            raise ValueError("Band windows need ascending heights.")
+    fitted_levels = np.zeros(values.shape, dtype=bool)  # (the bands fitted)
+    fitted, uncovered, gappy = [], [], []
     start = time.perf_counter()
     for lo, hi in bands:
         inside = ((alt >= lo - BAND_TOLERANCE_KM) & (alt <= hi + BAND_TOLERANCE_KM))
-        inside_any |= inside
-        n_fit = n_out = 0
+        n_fit = n_out = n_gap = 0
         for row in range(values.shape[0]):
             idx = np.flatnonzero(inside[row])
             if idx.size <= order:
@@ -823,18 +826,21 @@ def _bands_step(altitude, current, dims, order, bands, skip_nan, min_points,
                 needed = (max(order + 2, (idx.size + 1) // 2) if min_points is None
                           else max(int(min_points), order + 1))
                 if not skip_nan or here.sum() < needed:
+                    n_gap += 1
                     continue
             centre, half = (lo + hi) / 2.0, (hi - lo) / 2.0  # (conditioning)
             design = ((z[here] - centre) / half)[:, None] ** np.arange(order + 1)
             fit[row, idx[here]] = design @ _least_squares(design, v[here])
+            fitted_levels[row, idx] = True
             n_fit += 1
         fitted.append(n_fit)
         uncovered.append(n_out)
+        gappy.append(n_gap)
         _progress(say, "bands", len(fitted), len(bands), start)
     info = {"bands_km": [list(b) for b in bands], "profiles_fitted": fitted,
-            "profiles_not_covered": uncovered}
+            "profiles_not_covered": uncovered, "profiles_with_gaps_not_fitted": gappy}
     return (_level_back(fit, shape, axis), info,
-            _level_back(inside_any, shape, axis))
+            _level_back(fitted_levels, shape, axis))
 
 
 # supporting functions: Savitzky-Golay

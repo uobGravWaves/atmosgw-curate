@@ -167,3 +167,21 @@ def test_old_option_names_say_what_replaced_them():
     for old in ("length_km", "size", "sigma", "abscissa"):
         with pytest.raises(TypeError, match="replaced by"):
             detrend(ds, "savgol", **{old: 1})
+
+
+@pytest.mark.parametrize("fill", [{"fill_nan": "zero", "fill_ends": True},
+                                  {"fill_nan": "linear"}])
+def test_bands_not_fitted_are_never_filled(fill):
+    rng = np.random.default_rng(8)
+    t, _ = _banded(rng, 1)
+    t[0, ZS > 20.0] = np.nan  # bursts inside the upper band
+    out = detrend(example_profile(t, ZS), "wang05", **fill)
+    upper = (ZS >= 18.0) & (ZS <= 24.9)
+    assert np.all(np.isnan(out["temperature_perturbation"].values[0, upper]))
+    assert np.all(np.isnan(out["temperature_background"].values[0, upper]))
+
+
+def test_bands_need_ascending_heights():
+    t = np.full((1, ZS.size), 250.0)
+    with pytest.raises(ValueError, match="ascending"):
+        detrend(example_profile(t, ZS[::-1]), "wang05")
