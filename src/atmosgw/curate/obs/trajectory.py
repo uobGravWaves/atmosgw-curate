@@ -172,6 +172,27 @@ def load_trajectories(
 # supporting functions
 
 
+def list_stations(instrument="DWDsondes", file_path=None):
+    """Stations available for a trajectory instrument (DWDsondes only).
+
+    Returns a pandas DataFrame, one row per station in the data folder (or
+    ``file_path``): ``station_id`` (5 digits), ``name``, ``latitude``,
+    ``longitude`` (latest known station position) and ``first_day``,
+    ``last_day`` (the span of its product files, not of actual ascents).
+    Either column ``station_id`` or ``name`` can be passed as
+    ``load_trajectories(..., stations=...)``.
+
+    >>> gw.list_stations("DWDsondes")  # doctest: +SKIP
+    """
+    name = find_instrument(instrument, ("DWDsondes",),
+                           " (station lists exist for radiosondes only)")
+    path = str(file_path) if file_path is not None else str(
+        dataset_dir(name, "raw", must_exist=False))
+    if not os.path.isdir(path):
+        raise FileNotFoundError(f"The {name} data folder {path} does not exist.")
+    return _traj_dwd_sondes.list_stations({"path": path, "inst": name})
+
+
 def _prepare(time_range, instrument, options):
     """Check the arguments; return (settings, inst_info, reader)."""
     check_flags(options, ("keep_outliers", "file_source", "verbose", "date_warning"))

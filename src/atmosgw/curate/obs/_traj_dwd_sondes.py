@@ -333,6 +333,37 @@ def _read_geography(path):
     return out
 
 
+def list_stations(inst_info):
+    """One row per station found below inst_info["path"]: id, name, latitude,
+    longitude (latest known position) and the first and last day its product
+    files cover. Reads only file names and the geography metadata.
+    """
+    rows = {}
+    for path in find_in(inst_info, "produkt_sec_aero_*.txt"):
+        found = _PRODUCT.search(os.path.basename(path))
+        if not found:
+            continue
+        station, begin, finish = found.group(3), found.group(1), found.group(2)
+        row = rows.setdefault(station, {"station_id": station, "name": "",
+                                        "latitude": np.nan, "longitude": np.nan,
+                                        "first_day": begin, "last_day": finish})
+        row["first_day"] = min(row["first_day"], begin)
+        row["last_day"] = max(row["last_day"], finish)
+        if not row["name"]:
+            geography = _read_geography(os.path.join(
+                os.path.dirname(path), f"Metadaten_Geographie_{station}.txt"))
+            if geography:
+                latest = max(geography, key=lambda g: g[0])
+                row["name"] = latest[3]
+                row["latitude"], row["longitude"] = latest[2]
+    table = pd.DataFrame(sorted(rows.values(), key=lambda r: r["station_id"]),
+                         columns=["station_id", "name", "latitude", "longitude",
+                                  "first_day", "last_day"])
+    for column in ("first_day", "last_day"):
+        table[column] = pd.to_datetime(table[column], format="%Y%m%d")
+    return table
+
+
 def _station_position(geography, day):
     """(lat, lon) of the station on day (yyyymmdd); NaN if not known."""
     for begin, finish, position, _ in geography:

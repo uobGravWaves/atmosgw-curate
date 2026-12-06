@@ -14,7 +14,7 @@ from atmosgw.curate import __version__
 # name -> module it lives in; imported on first use (PEP 562)
 _EXPORTS = {
     **dict.fromkeys(["load_limb_sounders", "load_nadir_sounders", "load_time_height",
-                     "load_trajectories"], "atmosgw.curate.obs"),
+                     "load_trajectories", "list_stations"], "atmosgw.curate.obs"),
     **dict.fromkeys(["grid_limb_sounders", "grid_nadir_sounders", "grid_time_height",
                      "grid_trajectories"], "atmosgw.curate.grid"),
     **dict.fromkeys(["to_profiles", "to_netcdf", "load_netcdf"], "atmosgw.curate.data"),

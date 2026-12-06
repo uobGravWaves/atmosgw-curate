@@ -1045,3 +1045,16 @@ def test_screening_rules_in_comments_and_empty_files_recorded(tmp_path):
     assert "LIMS_2_19790326_V6.ASCII" in on_day.attrs["files_without_data"]
     assert day_before.attrs.get("files_without_data", "") == ""
     assert day_before.sizes["profile"] == 1
+
+
+def test_list_stations(tmp_path):
+    import atmosgw as gw
+    write_sondes(tmp_path)
+    table = gw.list_stations("DWDsondes", file_path=tmp_path)
+    assert list(table["station_id"]) == ["01234"]
+    assert table["name"][0] == "Teststadt"
+    assert (table["latitude"][0], table["longitude"][0]) == (50.0, 10.0)
+    assert str(table["first_day"][0])[:10] == "2020-01-01"
+    assert str(table["last_day"][0])[:10] == "2020-12-31"
+    with pytest.raises(ValueError):
+        gw.list_stations("IAGOS", file_path=tmp_path)
