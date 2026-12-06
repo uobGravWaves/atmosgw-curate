@@ -37,6 +37,9 @@ raw = "sondes/DWDsondes"
 [datasets.UKMOsondes]
 raw = "sondes/UKMOsondes"
 
+[datasets.USsondes]
+raw = "sondes/USsondes"
+
 [datasets.FAAM]
 raw = "FAAM"
 

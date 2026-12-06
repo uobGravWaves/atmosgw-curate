@@ -9,10 +9,11 @@ docs/instruments.md.
 
 time_range : one time (that day) or two (start, end), as for
     ``load_limb_sounders``; a flight is selected by its start time.
-instrument : "DWDsondes", "UKMOsondes", "IAGOS" or "FAAM" (any case).
+instrument : "DWDsondes", "UKMOsondes", "USsondes", "IAGOS" or "FAAM" (any
+    case).
 stations : sondes only; station ids or names (e.g. 1757, "01757",
-    "Greifswald"; 3808, "camborne"), or a list; None: all. Missing ones are
-    listed in ``files_not_found``.
+    "Greifswald"; 3808, "camborne"; 72489, "KREV"), or a list; None: all.
+    Missing ones are listed in ``files_not_found``.
 sample_rate : FAAM only; "1hz" (default; mean of each second's unflagged
     32 Hz samples) or "full". ``stations``/``sample_rate`` for another
     instrument is a TypeError.
@@ -22,7 +23,7 @@ keep_outliers : bool, False. Keep values removed as bad (states still set;
     ``bad_geolocation`` positions stay NaN). IAGOS validity flags 3 and 7
     and FAAM non-zero flags give ``instrument_flag``.
 additional_vars : extra per-sample file variables, as read (e.g. DWD
-    ``AE_RF``, ``AE_TD``; UKMO ``RH``; IAGOS ``O3_P1``; FAAM ``TAT_ND_R``).
+    ``AE_RF``, ``AE_TD``; UKMO and US ``RH``; IAGOS ``O3_P1``; FAAM ``TAT_ND_R``).
 file_source : bool, False. Also return ``source_file``, ``original_files``.
 file_path : folder to read from (default: data root).
 verbose, date_warning : as for ``load_limb_sounders``.
@@ -54,6 +55,7 @@ from atmosgw.curate.obs import (
     _traj_faam,
     _traj_iagos,
     _traj_ukmo_sondes,
+    _traj_us_sondes,
 )
 from atmosgw.curate.obs._common import (
     COORD_ATTRS,
@@ -111,6 +113,12 @@ INSTRUMENTS = {
                    "not_in_files": (), "not_measured": ("upward_wind",),
                    "per_flight": _SONDE_TEXT, "flight_times": {},
                    "options": ("stations",)},
+    "USsondes": {"time_range": (datenum(2005, 8, 1), _FAR),
+                 "reader": _traj_us_sondes, "product": "sounding",
+                 "variables": ("Pres", "Temp", "U", "V"),
+                 "not_in_files": (), "not_measured": ("upward_wind",),
+                 "per_flight": _SONDE_TEXT, "flight_times": {},
+                 "options": ("stations",)},
     "IAGOS": {"time_range": (datenum(1994, 8, 1), _FAR),
               "reader": _traj_iagos, "product": "flight",
               "variables": ("Pres", "Temp", "U", "V"),
@@ -184,7 +192,7 @@ def load_trajectories(
 
 
 def list_stations(instrument="DWDsondes", file_path=None):
-    """Stations available for "DWDsondes" or "UKMOsondes".
+    """Stations available for "DWDsondes", "UKMOsondes" or "USsondes".
 
     Returns a pandas DataFrame, one row per station in the data folder (or
     ``file_path``): ``station_id`` (5 digits), ``name``, ``latitude``,
@@ -195,7 +203,7 @@ def list_stations(instrument="DWDsondes", file_path=None):
 
     >>> gw.list_stations("DWDsondes")  # doctest: +SKIP
     """
-    name = find_instrument(instrument, ("DWDsondes", "UKMOsondes"),
+    name = find_instrument(instrument, ("DWDsondes", "UKMOsondes", "USsondes"),
                            " (station lists exist for radiosondes only)")
     path = str(file_path) if file_path is not None else str(
         dataset_dir(name, "raw", must_exist=False))

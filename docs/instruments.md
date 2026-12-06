@@ -55,6 +55,7 @@ version tested; others may work.
 | CrIS 2-D | nadir | L. Hoffmann's BT perturbation files (SNPP, NOAA-20) | `pert_cris_<snpp\|j1>_yyyy_ddd.nc` |
 | DWD radiosondes | trajectory | DWD CDC high-resolution text files | `produkt_sec_aero_yyyymmdd_yyyymmdd_<station>.txt` |
 | Met Office radiosondes | trajectory | CEDA `badc/ukmo-rad-hires` | `metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>` `.edt`, `.spf`, `_autosonde-launch.tsv` |
+| US radiosondes | trajectory | NOAA NCEI 1 s "B-BUFR", from August 2005 | `<WBAN station>_<yyyymmddHH>[.gz]` |
 | IAGOS | trajectory | L2 time series (incl. MOZAIC), zipped or not | `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` |
 | FAAM | trajectory | core data v005 | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
 
@@ -136,6 +137,13 @@ layout also works, more slowly). 2 s samples; temperature to 0.1 K (0.01 K in th
 only pressure and wind, so have no temperature and sometimes no height. Station
 positions with the wrong sign (e.g. some Mount Pleasant files, 2007-2012) are
 corrected, and stations filed under a number are given place names. Aberporth `.dat` files are not read (246 ascents have no other file).
+
+**US radiosondes** (`USsondes`). Folders `<yyyy>/<mm>/`. Stations are ICAO names, WMO
+or WBAN numbers. The weather service's processed data are read: smoothed and
+screened, with gaps filled by interpolation flagged and removed
+(`keep_outliers=True` keeps them). Sondes of WMO type 154 (from 2021) store winds in
+knots although the file says m/s: converted, found from each sonde's drift.
+Descents are dropped.
 
 **IAGOS.** Point at the folder holding `TimeSeries/iagos_<yyyy>/` or
 `iagos.zip`. Copies of a flight: newest L2 version in the name, then latest

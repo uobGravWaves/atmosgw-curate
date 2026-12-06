@@ -1139,6 +1139,117 @@ def test_ukmo_sondes_tsv_preferred_to_spf(tmp_path):
     assert ds.northward_wind.values[0, 0] == 2.39  # (tsv winds are already "towards")
 
 
+def write_us_sonde(path, wind=10.0, sonde=87, n=400):
+    """A synthetic US B-BUFR file (tables, then compressed messages): launched at
+    23:15:30 on 2020-01-31, drifting east at 10 m/s; the last 20 s descend."""
+    import gzip
+
+    from atmosgw.curate.obs._traj_us_sondes import _EXPECTED
+    table, width = {}, 32
+
+    def key(name):  # (every element: 32 bits, scale 2, reference -1e6)
+        return table.setdefault(name, f"0{len(table) // 200 + 1:02d}"
+                                      f"{len(table) % 200 + 1:03d}")
+
+    def message(category, kind, count, keys, body):
+        codes = b"".join(((int(k[0]) << 14) + (int(k[1:3]) << 8) + int(k[3:]))
+                         .to_bytes(2, "big") for k in keys)
+        one = bytes([0, 0, 18, 0, 0, 0, 0, 0, category, kind, *[0] * 8])
+        three = (8 + len(codes)).to_bytes(3, "big")
+        three += bytes([0, *divmod(count, 256), 192])
+        four = (len(body) + 4).to_bytes(3, "big") + b"\0" + body
+        rest = one + three + codes + b"\0" + four + b"7777"
+        return b"BUFR" + (len(rest) + 8).to_bytes(3, "big") + b"\3" + rest
+
+    def pack(columns):
+        bits = ""
+        for values in columns:
+            if isinstance(values, bytes):
+                bits += "".join(f"{b:08b}" for b in values) + "0" * 6
+                continue
+            raw = [2**width - 1 if np.isnan(v) else round(v * 100) + 10**6
+                   for v in values]
+            # (missing as base + increment = all ones, as in some recent files)
+            bits += f"{0:032b}{33:06b}" + "".join(f"{r:033b}" for r in raw)
+        bits += "0" * (-len(bits) % 8)
+        return int(bits, 2).to_bytes(len(bits) // 8, "big")
+
+    second = np.arange(n, dtype=float)
+    at = 23 * 3600 + 15 * 60 + 30 + second
+    day, at = at // 86400, at % 86400
+    ones = np.ones(n)
+    when = [2020 * ones, 1 + day, 31 - 30 * day, at // 3600, at // 60 % 60, at % 60]
+    launch = [x[0] * ones for x in when]
+    height = 100 + 5 * np.minimum(second, 2 * (n - 21) - second)
+    temperature = 280 - 0.01 * second
+    temperature[5] = np.nan
+    quality = np.where(second == 7, 3.0, 0.0)
+    values = {23: {3: sonde * ones, 11: 40 * ones, 12: -100 * ones,
+                   27: 90000 - 50 * second, 30: 50 * ones, 34: temperature + 1,
+                   38: temperature, 39: quality,
+                   41: 270 * ones, 44: height},
+              24: {22: 40 * ones, 25: -100 + np.round(second * 10 / 85180, 2),
+                   28: height, 31: wind * ones, 34: 0 * ones}}
+    body, sequences = b"", {}
+    head = [("ICLX", b"KXYZ"), ("ICLX", b"KABC"),
+            ("WMOB", ones[:1] * 72), ("WMOS", ones[:1] * 5)]
+    messages = [(19, 1, head)]
+    for kind, size in ((23, 47), (24, 37)):
+        columns = []
+        for k in range(size):
+            column = (launch[k - 5] if 5 <= k <= 10 else when[k - 16] if 16 <= k <= 21
+                      else values[kind].get(k, 0 * ones))
+            columns.append((_EXPECTED[kind].get(k, "OTHER"), column))
+        messages.append((kind, n, columns))
+    for kind, count, columns in messages:
+        sequences[f"3090{kind}"] = [key(name) for name, _ in columns]
+        body += message(2, kind, count, [f"3090{kind}"], pack([v for _, v in columns]))
+    text = bytes([0, len(table)])
+    for name, k in table.items():
+        is_text = name == "ICLX"
+        text += (k + name.ljust(64) + ("CCITT IA5" if is_text else "NUMERIC").ljust(24)
+                 + ("+  0+         0 32" if is_text else "+  2-   1000000 32")).encode()
+    text += bytes([len(sequences)])
+    for k, keys in sequences.items():
+        text += (k + k.ljust(64)).encode() + bytes([len(keys)]) + "".join(keys).encode()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(gzip.compress(message(11, 0, 1, ["103000"], text) + body))
+
+
+def test_us_sondes(tmp_path):
+    import atmosgw as gw
+    write_us_sonde(tmp_path / "2020" / "02" / "01234_2020020100.gz")
+    ds = load_trajectories("2020-01-31", "USsondes", file_path=tmp_path,
+                           additional_vars=["T_UNCORRECTED"])
+    validate(ds, "trajectory")
+    assert ds.sizes == {"flight": 1, "sample": 380}  # (the descent is dropped)
+    assert ds.platform_id.values[0] == "72005" and ds.platform_name.values[0] == "KABC"
+    assert str(ds.time.values[0, 3])[:19] == "2020-01-31T23:15:33"
+    np.testing.assert_allclose(ds.altitude.values[0, [0, 100]], [0.1, 0.6])
+    np.testing.assert_allclose(ds.pressure.values[0, 2], 899)
+    np.testing.assert_allclose(ds.temperature.values[0, [0, 100]], [280, 279])
+    assert ds.T_UNCORRECTED.values[0, 0] == 281
+    assert np.isnan(ds.temperature.values[0, 5])
+    assert np.isnan(ds.temperature.values[0, 7])  # (failed quality control)
+    assert states.has_state(ds.temperature_flag.values, "instrument_flag")[0, 7]
+    np.testing.assert_allclose(ds.eastward_wind.values[0], 10)
+    for station in ("kabc", 72005, "01234"):
+        assert load_trajectories("2020-01-31", "USsondes", file_path=tmp_path,
+                                 stations=station).sizes["flight"] == 1
+    assert gw.list_stations("USsondes", file_path=tmp_path)["longitude"][0] == -100
+
+
+def test_us_sonde_winds_in_knots(tmp_path):
+    write_us_sonde(tmp_path / "01234_2020020100.gz", wind=19.44, sonde=154)
+    ds = load_trajectories("2020-01-31", "USsondes", file_path=tmp_path)
+    np.testing.assert_allclose(ds.eastward_wind.values[0], 10, atol=0.01)
+    assert "1 of 1 flights" in ds.eastward_wind.attrs["comment"]
+    # a 00 UTC file named for the day of its launch, 23 h later
+    (tmp_path / "01234_2020020100.gz").rename(tmp_path / "01234_2020013100.gz")
+    assert load_trajectories(("2020-01-31T23:00", "2020-01-31T23:59"), "USsondes",
+                             file_path=tmp_path).sizes["flight"] == 1
+
+
 def test_line_of_sight_option(tmp_path):
     import inspect
 
