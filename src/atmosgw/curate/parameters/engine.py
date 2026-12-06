@@ -1,11 +1,12 @@
-"""Physical gravity-wave properties from wave records (PRELIMINARY minimal
-version): wavelengths, east/north wavevector with upward propagation assumed,
-direction, potential energy and momentum flux, each wave at each point on its
-own. See ``help(wave_parameters)``; equations [C-R6]-[C-R8] in docs/theory.md.
+"""Physical gravity-wave properties from wave records (PRELIMINARY): each
+quantity is computed from whichever inputs the records hold, not from the
+preset that made them. See ``help(wave_parameters)``; equations [C-R6]-[C-R8],
+[C-R11] in docs/theory.md.
 
-Ported from ``gwanalyse_limb.m`` (lines 597-617), ``gwanalyse_airs_3d.m``
-(348-397) and ``wave_properties.m`` (152-254). Not done: observational-filter
-corrections, merging waves at one point, packet extents, anything needing winds.
+Amplitude and wavevector parts ported from ``gwanalyse_limb.m`` (lines
+597-617), ``gwanalyse_airs_3d.m`` (348-397) and ``wave_properties.m``
+(152-254); hodograph parts (``parameters.hodograph``) new. Not done:
+observational-filter corrections, merging waves at one point, packet extents.
 """
 
 import json
@@ -18,61 +19,106 @@ from atmosgw.curate import __version__
 from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.geodesy import azimuth, haversine
 from atmosgw.curate.parameters import background as bg
+from atmosgw.curate.parameters.hodograph import (
+    HIGH_FREQUENCY,
+    NO_FREQUENCY,
+    hodograph_parameters,
+)
 
-LIMB_PRESETS = ("limb_1d", "limb_pairs")
-SWATH_PRESETS = ("swath_3d", "swath_2dp1", "swath_2d")
-VERTICAL_SWATHS = ("swath_3d", "swath_2dp1")
+_AMPLITUDES = ("amplitude_voice", "amplitude_covarying", "amplitude_boosted")
+_N_WARNING = (
+    "buoyancy_frequency is the fixed placeholder 0.02 s-1, not from the data. "
+    "In the troposphere N is nearer 0.01 s-1, so there potential_energy is about "
+    "4x too low and horizontal_wavelength about 2x too long. Pass "
+    "buoyancy_frequency= (e.g. from a background model) to use real values.")
 
 
 def wave_parameters(records, background=None, *, var="temperature",
                     amplitude="voice", matlab_compat=False,
                     buoyancy_frequency=None, gravity=None, temperature=None,
-                    pressure=None, density=None):
+                    pressure=None, density=None, shear_correction=False,
+                    max_frequency_ratio=10.0):
     """Add physical wave properties to wave records.
+
+    Each quantity is computed wherever the records hold its inputs, whichever
+    ``analyse_waves`` preset made them (table in Returns).
 
     Parameters
     ----------
     records : xarray.Dataset
-        Output of ``analyse_waves`` ("wave_record" or "wave_record_swath"). Every
-        variable is kept and passed through.
+        Output of ``analyse_waves``. Every variable is kept and passed through.
     background : xarray.Dataset, optional
         The detrended Dataset given to ``analyse_waves``: supplies
-        ``<var>_background`` and, if present, ``pressure``. Not needed if
-        ``temperature`` is given.
+        ``<var>_background``, ``pressure`` if present and, for band records,
+        ``eastward_wind_background``/``northward_wind_background``. Not needed
+        if ``temperature`` is given.
     var : str, default "temperature"
     amplitude : {"voice", "boosted"}
-        voice: ``amplitude_covarying`` (``limb_pairs``) or ``amplitude_voice``;
+        voice: ``amplitude_covarying`` (profile pairs) or ``amplitude_voice``;
         boosted: ``amplitude_boosted`` (``limb_1d`` and swaths with ``boost=True``,
         single wave only; else ValueError). Energy and flux scale as amplitude
         squared (one AIRS case: amplitudes differed by about 3x).
     matlab_compat : bool, default False
-        True reproduces the MATLAB choices in Notes.
+        True reproduces the MATLAB choices in Notes (not for hodograph records,
+        which have no MATLAB version).
     buoyancy_frequency, gravity, temperature, pressure, density : optional
         Number, array on the records' point dimensions, or broadcastable
-        DataArray. Defaults: N 0.02 s^-1; g 9.81 m s^-2; temperature (K) the
-        detrender's ``<var>_background`` (never raw temperature); pressure (hPa)
-        ``background.pressure`` else ``height_to_pressure(altitude)``; density
-        (kg m^-3) ideal gas [C-R8]. ``limb_pairs``: mean temperature and
-        geometric-mean pressure of the two profiles (matlab_compat: the first's).
+        DataArray. Defaults: N 0.02 s^-1 (a placeholder: warns for band
+        records, which reach into the troposphere); g 9.81 m s^-2; temperature
+        (K) the detrender's ``<var>_background`` (never raw temperature);
+        pressure (hPa) ``background.pressure`` else ``height_to_pressure``;
+        density (kg m^-3) ideal gas [C-R8]. Profile pairs: mean temperature and
+        geometric-mean pressure of the two profiles (matlab_compat: the
+        first's). Bands: means over the band's levels (pressure geometric).
+    shear_correction : bool, default False
+        Hodograph records: add ``shear_term`` to the axial ratio to get
+        omega-hat/f (Wang et al. 2005 eq. 3). Off until the sign convention is
+        checked against Hines (1989) [C-R11].
+    max_frequency_ratio : float, default 10
+        Hodograph records: omega-hat/|f| above this sets wave_flag bit 256
+        (values kept). Wang et al. exclude them from means.
 
     Returns
     -------
     xarray.Dataset
-        Copy of ``records`` plus (float32): ``background_temperature`` (K),
-        ``background_pressure`` (hPa), ``background_density`` (kg m^-3);
-        ``potential_energy`` (J kg^-1, not ``swath_2d``: a warning says so);
-        ``vertical_wavelength`` (km, not ``swath_2d``);
-        ``horizontal_wavelength`` (km, not ``limb_1d``; for
-        ``limb_pairs`` along the link, an overestimate); swaths:
-        ``wavenumber_zonal``, ``wavenumber_meridional`` (km^-1, positive
-        east/north) and ``direction`` (degrees clockwise from north, [0, 360));
-        ``swath_3d``/``swath_2dp1``: ``wavenumber_vertical``, with (k, l, m)
-        negated where m > 0 so that m <= 0 (upward propagation [C-R7]), and
-        ``momentum_flux_zonal``/``_meridional`` (mPa). ``momentum_flux`` (mPa,
-        >= 0): ``limb_pairs`` (projected kh, a lower limit [C-R6]) and
-        ``swath_3d``/``swath_2dp1``. ``swath_2d`` (k, l) are ambiguous by 180
-        degrees. Computed at every point, flagged or not; NaN in gives NaN out.
-        Attribute ``parameters`` (JSON) records the inputs and choices.
+        Copy of ``records`` plus (float32) ``background_temperature`` (K),
+        ``background_pressure`` (hPa), ``background_density`` (kg m^-3),
+        ``buoyancy_frequency`` (s^-1), and, from the inputs present:
+
+        ===========================  ============================================
+        input                        adds
+        ===========================  ============================================
+        amplitude + wavenumber_level ``potential_energy`` = 1/2 (g/N)^2 (A/T)^2
+        temperature_variance         ``potential_energy`` = 1/2 (g/N)^2 var
+                                     (Wang et al. eq. 2; for one sinusoid half
+                                     the amplitude form)
+        wind_variance                ``kinetic_energy`` = var / 2
+        wavenumber_level             ``vertical_wavelength`` (km)
+        wavenumber_link              ``horizontal_wavelength`` along the link (an
+                                     overestimate), ``momentum_flux`` (a lower
+                                     limit) [C-R6]
+        grid wavenumbers             ``wavenumber_zonal``/``_meridional``,
+                                     ``direction``, ``horizontal_wavelength``;
+                                     with wavenumber_level also
+                                     ``wavenumber_vertical`` (m <= 0: upward
+                                     assumed [C-R7]) and ``momentum_flux``,
+                                     ``_zonal``, ``_meridional`` (mPa)
+        axial_ratio (hodograph)      ``direction``, ``shear_term``,
+                                     ``intrinsic_frequency_ratio``,
+                                     ``intrinsic_frequency``,
+                                     ``coriolis_parameter``,
+                                     ``horizontal_wavelength``,
+                                     ``upward_fraction``; wave_flag bits 256
+                                     (above max_frequency_ratio) and 512 (no
+                                     omega-hat >= f) [C-R11]
+        ===========================  ============================================
+
+        Amplitudes without wavenumber_level (``swath_2d``, brightness
+        temperature): no energy or flux, with a warning. Grid wavenumbers
+        without wavenumber_level are ambiguous by 180 degrees. Directions are
+        degrees clockwise from north, [0, 360). Computed at every point,
+        flagged or not; NaN in gives NaN out. Attribute ``parameters`` (JSON)
+        records the inputs and choices.
 
     Notes
     -----
@@ -84,7 +130,7 @@ def wave_parameters(records, background=None, *, var="temperature",
 
     Differences from MATLAB (matlab_compat=True reverts the first three):
     rotation from one bearing per row, from the middle column, cross-track at
-    +90 degrees (Q24 in docs/matlab_differences.md); ``limb_pairs`` background
+    +90 degrees (Q24 in docs/matlab_differences.md); pair background
     from the first profile; R_d 286.9 instead of 287.05 (fluxes 0.05 % larger).
     Swath flux uses
     ``wave_properties.m``'s formula with data temperature and pressure (not its
@@ -94,36 +140,46 @@ def wave_parameters(records, background=None, *, var="temperature",
     >>> rec = analyse_waves(det, "limb_pairs")  # doctest: +SKIP
     >>> par = wave_parameters(rec, det, buoyancy_frequency=n_model)  # doctest: +SKIP
     """
-    preset = records.attrs.get("preset")
-    if preset not in LIMB_PRESETS + SWATH_PRESETS:
-        raise ValueError(f"not wave records of a known preset: {preset!r}")
     if not isinstance(matlab_compat, (bool, np.bool_)):
         raise TypeError("matlab_compat must be True or False.")
     legacy = bool(matlab_compat)
-    n_value = (bg.BUOYANCY_FREQUENCY if buoyancy_frequency is None
-               else buoyancy_frequency)
+    has_amplitude = any(name in records for name in _AMPLITUDES)
+    has_variance = "temperature_variance" in records
+    hodograph = "axial_ratio" in records
+    if not (has_amplitude or has_variance):
+        raise ValueError("no wave amplitude or temperature_variance: not wave "
+                         "records from analyse_waves (or of a known preset)")
+    if has_variance and not has_amplitude:
+        if legacy:
+            raise ValueError("these records (temperature_variance) have no MATLAB "
+                             "version: matlab_compat=True does not apply.")
+        if amplitude != "voice":
+            raise ValueError("these records hold a variance, not an amplitude: "
+                             "leave amplitude at its default")
+        wave = records["temperature_variance"].astype(float)
+    else:
+        amp_name = _amplitude_name(records, amplitude)
+        wave = records[amp_name].astype(float)
+    point_dims = tuple(d for d in wave.dims if d != "wave")
+    geometry = ("pairs" if "pair" in point_dims else
+                "bands" if "band" in point_dims else "points")
+    n_default = buoyancy_frequency is None
+    n_value = bg.BUOYANCY_FREQUENCY if n_default else buoyancy_frequency
     g_value = bg.GRAVITY if gravity is None else gravity
-
-    # amplitude
-    amp_name = _amplitude_name(records, preset, amplitude)
-    amp = records[amp_name].astype(float)
-    point_dims = tuple(d for d in amp.dims if d != "wave")
+    if n_default and geometry == "bands":
+        warnings.warn(_N_WARNING, UserWarning, stacklevel=2)
 
     # background state on the records' points
+    sample = _Sampler(records, background, geometry, point_dims, legacy)
     temp = _given(temperature, point_dims)
     if temp is None:
-        temp = _from_background(background, f"{var}_background", records, preset,
-                                point_dims, legacy, geometric=False)
+        temp = sample(f"{var}_background", geometric=False)
     pres = _given(pressure, point_dims)
     if pres is None:
         if background is not None and "pressure" in background:
-            pres = _from_background(background, "pressure", records, preset,
-                                    point_dims, legacy, geometric=True)
+            pres = sample("pressure", geometric=True)
         else:
-            alt = records["altitude"]
-            if legacy and preset == "limb_pairs" and background is not None:
-                alt = _from_background(background, "altitude", records, preset,
-                                       point_dims, legacy, geometric=False)
+            alt = sample.altitude()
             pres = alt.copy(data=height_to_pressure(alt.values))
     rho = _given(density, point_dims)
     gas_constant = (bg.GAS_CONSTANT_DRY_AIR_LEGACY if legacy
@@ -135,45 +191,63 @@ def wave_parameters(records, background=None, *, var="temperature",
     grav = _given(g_value, point_dims)
 
     out = records.copy()
-    points = amp.isel(wave=0, drop=True) if "wave" in amp.dims else amp
+    points = wave.isel(wave=0, drop=True) if "wave" in wave.dims else wave
     out["background_temperature"] = _f32(_on(temp, points), "K")
     out["background_pressure"] = _f32(_on(pres, points), "hPa")
     out["background_density"] = _f32(_on(rho, points), "kg m-3")
+    out["buoyancy_frequency"] = _f32(
+        _on(n_freq, points), "s-1",
+        "fixed placeholder 0.02 s-1, not from the data" if n_default else None)
+    n_note = "; N is the 0.02 s-1 placeholder" if n_default else ""
 
-    # energy [C-R6]; not for swath_2d (brightness-temperature amplitudes)
-    if preset == "swath_2d":
+    # energy [C-R6]: amplitude form, variance form (Wang et al. eq. 2)
+    has_m = "wavenumber_level" in records
+    ep = None
+    if has_amplitude and not has_m:
         warnings.warn(
-            "swath_2d: potential energy and momentum flux are not computed; "
-            "2-D swath amplitudes are brightness-temperature amplitudes with no "
-            "vertical wavenumber.", UserWarning, stacklevel=2)
-    else:
-        ep = 0.5 * (grav / n_freq) ** 2 * (amp / temp) ** 2
+            "no vertical wavenumber in these records (swath_2d): potential energy "
+            "and momentum flux are not computed; 2-D swath amplitudes are "
+            "brightness-temperature amplitudes.", UserWarning, stacklevel=2)
+    elif has_amplitude:
+        ep = 0.5 * (grav / n_freq) ** 2 * (wave / temp) ** 2
         out["potential_energy"] = _f32(ep, "J kg-1",
-                                       "potential energy per unit mass [C-R6]")
+                                       "potential energy per unit mass, amplitude "
+                                       "form [C-R6]" + n_note)
+    else:
+        ep = 0.5 * (grav / n_freq) ** 2 * wave
+        out["potential_energy"] = _f32(
+            ep, "J kg-1", "1/2 (g/N)^2 band mean (T'/T)^2, variance form (Wang et "
+            "al. eq. 2): half the amplitude form for one sinusoid" + n_note)
+    if "wind_variance" in records:
+        out["kinetic_energy"] = _f32(0.5 * records["wind_variance"].astype(float),
+                                     "J kg-1", "1/2 band mean (u'^2 + v'^2) (Wang "
+                                     "et al. eq. 1)")
 
     upward = False
-    if preset != "swath_2d":
+    if has_m:
         m_grid = records["wavenumber_level"].astype(float)
         out["vertical_wavelength"] = _f32(1 / np.abs(m_grid), "km")
 
-    if preset == "limb_pairs":
+    if "wavenumber_link" in records:
         kh = np.abs(records["wavenumber_link"].astype(float))
         out["horizontal_wavelength"] = _f32(
             1 / kh, "km", "along the line joining the two profiles: an overestimate")
-        out["momentum_flux"] = _f32(
-            rho * ep * kh / np.abs(m_grid) * 1e3, "mPa",
-            "absolute, from the projected horizontal wavenumber: a lower limit [C-R6]")
+        if ep is not None:
+            out["momentum_flux"] = _f32(
+                rho * ep * kh / np.abs(m_grid) * 1e3, "mPa",
+                "absolute, from the projected horizontal wavenumber: a lower "
+                "limit [C-R6]")
 
-    if preset in SWATH_PRESETS:
+    if "wavenumber_along_track" in records:
         k_east, k_north = _rotate(records, legacy)
-        if preset in VERTICAL_SWATHS:
+        if has_m:
             upward = True
             flip = xr.where(m_grid > 0, -1.0, 1.0)
             k_east, k_north, m = k_east * flip, k_north * flip, m_grid * flip
             out["wavenumber_vertical"] = _f32(
                 m, "km-1", "1/wavelength; m <= 0: upward propagation assumed [C-R7]")
             # [Mz, Mm] = rho/2 ((k, l) / |m|) (g/N)^2 (A/T)^2, in mPa [C-R7]
-            scale = rho / 2 * (grav / n_freq) ** 2 * (amp / temp) ** 2 * 1e3
+            scale = rho / 2 * (grav / n_freq) ** 2 * (wave / temp) ** 2 * 1e3
             mz = scale * k_east / np.abs(m)
             mm = scale * k_north / np.abs(m)
             out["momentum_flux_zonal"] = _f32(mz, "mPa", "positive eastward [C-R7]")
@@ -192,13 +266,33 @@ def wave_parameters(records, background=None, *, var="temperature",
         out["direction"] = _f32(direction, "degrees",
                                 "of (k, l), clockwise from north" + note)
 
+    if hodograph:
+        state = {"temperature": temp, "buoyancy_frequency": n_freq,
+                 "gravity": grav, "gas_constant": gas_constant}
+        winds = [f"{w}_wind_background" for w in ("eastward", "northward")]
+        if background is not None and all(w in background for w in winds):
+            for w in winds:
+                state[w.replace("_background", "_shear")] = sample.slope(w)
+        elif shear_correction:
+            raise ValueError("shear_correction=True needs eastward_wind_background "
+                             "and northward_wind_background in `background`.")
+        found, bits = hodograph_parameters(
+            records, state, shear_correction=bool(shear_correction),
+            max_frequency_ratio=float(max_frequency_ratio))
+        for name, (value, units, comment) in found.items():
+            if name == "horizontal_wavelength":
+                comment += n_note
+            out[name] = _f32(value, units, comment)
+        _add_flags(out, bits)
+
     # new variables in the records' dimension order
     for name in set(out.data_vars) - set(records.data_vars):
         value = out[name]
-        out[name] = value.transpose(*[d for d in amp.dims if d in value.dims], ...)
+        out[name] = value.transpose(*[d for d in wave.dims if d in value.dims], ...)
 
-    out.attrs["parameters"] = json.dumps({
-        "amplitude": amplitude, "amplitude_variable": amp_name,
+    record = {
+        "amplitude": amplitude,
+        "amplitude_variable": None if not has_amplitude else amp_name,
         "matlab_compat": legacy,
         "buoyancy_frequency": _describe(n_value), "gravity": _describe(g_value),
         "temperature": "given" if temperature is not None else f"{var}_background",
@@ -210,14 +304,22 @@ def wave_parameters(records, background=None, *, var="temperature",
         "upward_propagation_assumed": upward,
         "corrections": "none (no observational filter, no attenuation)",
         "package_version": __version__,
-    })
+    }
+    if has_variance and not has_amplitude:
+        record["potential_energy_form"] = "variance (Wang et al. 2005 eq. 2)"
+    if hodograph:
+        record.update(shear_correction=bool(shear_correction),
+                      max_frequency_ratio=float(max_frequency_ratio),
+                      direction="upward energy assumed")
+    out.attrs["parameters"] = json.dumps(record)
     return out
 
 
-def _amplitude_name(records, preset, amplitude):
+def _amplitude_name(records, amplitude):
     """The records' variable for the chosen amplitude."""
     if amplitude == "voice":
-        return "amplitude_covarying" if preset == "limb_pairs" else "amplitude_voice"
+        pairs = "pair" in records.dims
+        return "amplitude_covarying" if pairs else "amplitude_voice"
     if amplitude != "boosted":
         raise ValueError(
             f'amplitude must be "voice" or "boosted", not {amplitude!r}')
@@ -231,6 +333,22 @@ def _amplitude_name(records, preset, amplitude):
     return "amplitude_boosted"
 
 
+def _add_flags(out, bits):
+    """OR bits into wave_flag and name them in its attributes."""
+    flag = out["wave_flag"]
+    out["wave_flag"] = (flag | bits.transpose(*flag.dims)).astype(flag.dtype)
+    out["wave_flag"].attrs = dict(flag.attrs)
+    masks = [int(b) for b in np.atleast_1d(flag.attrs.get("flag_masks", []))]
+    names = flag.attrs.get("flag_meanings", "").split()
+    for bit, name in ((HIGH_FREQUENCY, "high_frequency"),
+                      (NO_FREQUENCY, "no_intrinsic_frequency")):
+        if bit not in masks:
+            masks.append(bit)
+            names.append(name)
+    out["wave_flag"].attrs.update(flag_masks=np.array(masks, dtype=flag.dtype),
+                                  flag_meanings=" ".join(names))
+
+
 def _given(value, point_dims):
     """A given number or array as something that broadcasts to the points."""
     if value is None or isinstance(value, xr.DataArray):
@@ -241,24 +359,75 @@ def _given(value, point_dims):
     return xr.DataArray(value, dims=point_dims)
 
 
-def _from_background(background, name, records, preset, point_dims, legacy,
-                     geometric):
-    """A variable of the detrended Dataset on the records' points. Pairs: the
-    mean of the two profiles (geometric for pressure), legacy the first."""
-    if background is None or name not in background:
-        raise ValueError(f"{name} not found: pass the detrended Dataset as "
-                         f"`background`, or give the values explicitly")
-    field = background[name].astype(float)
-    if preset != "limb_pairs":
-        dims = tuple(d for d in point_dims if d in field.dims)
-        return xr.DataArray(field.transpose(*dims).values, dims=dims)
-    values = field.transpose("profile", "level").values
-    first = values[records["profile_a"].values - 1]  # stored indices are 1-based
-    if legacy:
-        return xr.DataArray(first, dims=("pair", "level"))
-    second = values[records["profile_b"].values - 1]
-    pair = np.sqrt(first * second) if geometric else 0.5 * (first + second)
-    return xr.DataArray(pair, dims=("pair", "level"))
+class _Sampler:
+    """Variables of the detrended Dataset on the records' points: the same
+    points, profile pairs (mean of the two profiles, geometric for pressure;
+    legacy the first) or height bands (mean over the band's levels)."""
+
+    def __init__(self, records, background, geometry, point_dims, legacy):
+        self.records, self.background = records, background
+        self.geometry, self.point_dims, self.legacy = geometry, point_dims, legacy
+
+    def _field(self, name):
+        if self.background is None or name not in self.background:
+            raise ValueError(f"{name} not found: pass the detrended Dataset as "
+                             f"`background`, or give the values explicitly")
+        return self.background[name].astype(float)
+
+    def __call__(self, name, geometric):
+        field = self._field(name)
+        if self.geometry == "points":
+            dims = tuple(d for d in self.point_dims if d in field.dims)
+            return xr.DataArray(field.transpose(*dims).values, dims=dims)
+        values = field.transpose("profile", "level").values
+        if self.geometry == "bands":
+            reduce = _geometric_mean if geometric else np.mean
+            return self._bands(values, reduce)
+        first = values[self.records["profile_a"].values - 1]  # 1-based indices
+        if self.legacy:
+            return xr.DataArray(first, dims=("pair", "level"))
+        second = values[self.records["profile_b"].values - 1]
+        pair = np.sqrt(first * second) if geometric else 0.5 * (first + second)
+        return xr.DataArray(pair, dims=("pair", "level"))
+
+    def altitude(self):
+        """Altitude (km) on the points, for the pressure fallback."""
+        if self.geometry == "bands":
+            mid = 0.5 * (self.records["band_bottom"] + self.records["band_top"])
+            return xr.DataArray(mid.values.astype(float), dims=("band",))
+        if self.legacy and self.geometry == "pairs" and self.background is not None:
+            return self("altitude", geometric=False)
+        return self.records["altitude"]
+
+    def slope(self, name):
+        """Least-squares slope (per metre) over each band's levels."""
+        values = self._field(name).transpose("profile", "level").values
+
+        def fit(z_km, y):
+            z = (z_km - z_km.mean()) * 1e3
+            return float(np.sum(z * (y - y.mean())) / np.sum(z * z))
+        return self._bands(values, fit, with_height=True)
+
+    def _bands(self, values, reduce, with_height=False):
+        from atmosgw.curate.analysis.detrend import BAND_TOLERANCE_KM, _heights
+        alt = np.asarray(_heights(self.background, ("profile", "level")), float)
+        lo = self.records["band_bottom"].values
+        hi = self.records["band_top"].values
+        result = np.full((values.shape[0], lo.size), np.nan)
+        for b in range(lo.size):
+            inside = ((alt >= lo[b] - BAND_TOLERANCE_KM)
+                      & (alt <= hi[b] + BAND_TOLERANCE_KM))
+            for p in range(values.shape[0]):
+                ok = inside[p] & np.isfinite(values[p])
+                if np.count_nonzero(ok) < 2:
+                    continue
+                result[p, b] = (reduce(alt[p, ok], values[p, ok]) if with_height
+                                else reduce(values[p, ok]))
+        return xr.DataArray(result, dims=("profile", "band"))
+
+
+def _geometric_mean(x):
+    return float(np.exp(np.mean(np.log(x))))
 
 
 def _rotate(records, legacy):

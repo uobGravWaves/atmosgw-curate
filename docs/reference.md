@@ -215,16 +215,18 @@ Private arguments (leading underscore) are omitted.
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `records` | required | Output of `analyse_waves` ("wave_record" or "wave_record_swath"). |
-| `background` | `None` | The detrended Dataset given to `analyse_waves` (background temperature, pressure). |
+| `records` | required | Output of `analyse_waves`; each quantity is computed where its inputs are present. |
+| `background` | `None` | The detrended Dataset given to `analyse_waves` (background temperature, pressure; band records also the wind backgrounds). |
 | `var` | `'temperature'` | Detrended variable whose `<var>_background` is used. |
 | `amplitude` | `'voice'` | "voice" (`amplitude_covarying`/`amplitude_voice`) or "boosted" (`amplitude_boosted`). |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour. |
-| `buoyancy_frequency` | `None` | Buoyancy frequency N (s^-1); None: 0.02. |
+| `buoyancy_frequency` | `None` | Buoyancy frequency N (s^-1); None: 0.02, a placeholder (warns for band records: tropospheric Ep ~4x low). |
 | `gravity` | `None` | Gravitational acceleration (m s^-2); None: 9.81. |
 | `temperature` | `None` | Background temperature (K); None: `<var>_background` of `background`. |
 | `pressure` | `None` | Pressure (hPa); None: `background.pressure`, else from altitude. |
 | `density` | `None` | Density (kg m^-3); None: ideal gas from temperature and pressure. |
+| `shear_correction` | `False` | Hodograph records: add `shear_term` to the axial ratio for omega-hat/f (Wang et al. 2005 eq. 3; sign convention UNVERIFIED). |
+| `max_frequency_ratio` | `10.0` | Hodograph records: omega-hat/f above this sets wave_flag bit 256; values kept. |
 
 ### `make_noise_floor`
 

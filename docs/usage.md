@@ -317,18 +317,24 @@ ds = gw.detrend(sondes, "wang05", skip_nan=True, fill_nan="linear", fill_max_poi
 for w in ("eastward_wind", "northward_wind"):
     ds = gw.detrend(ds, "wang05", var=w, skip_nan=True, fill_nan="linear", fill_max_points=10)
 ws = gw.analyse_waves(ds, "sonde_bands")              # one value per (profile, band)
+ps = gw.wave_parameters(ws, ds, buoyancy_frequency=n)  # Ep, Ek, direction, omega/f, lambda_h, upward fraction
 ```
 
 - `"sonde_bands"` (radiosondes) gives, per band, the normalised temperature
   variance (for Ep) and the energy-weighted mean vertical wavenumber; with
   winds also the Stokes parameters, degree of polarisation, hodograph axis
   angle and axial ratio, rotary (clockwise/anticlockwise) variances, and the
-  covariance that resolves the 180-degree ambiguity. `wave_parameters` does
-  not take these records yet.
+  covariance that resolves the 180-degree ambiguity. `wave_parameters` turns
+  them into Wang et al. (2005) parameters. **Pass a real `buoyancy_frequency`:
+  the 0.02 s^-1 default is about 2x too high in the troposphere (Ep ~4x low,
+  lambda_h ~2x long there); it warns.** omega-hat/f above
+  `max_frequency_ratio` (10) is flagged (bit 256), not removed. Sonde Ep is
+  the variance form, half the amplitude form of limb and swath records for
+  one sinusoid.
 
 - `analyse_waves` is signal processing only: wavenumbers as measured
   (1/wavelength, km^-1), no rotation or upward-propagation flip.
-  `wave_parameters` adds the physics, using placeholder N (0.02 s^-1), g,
+  `wave_parameters` adds the physics from whatever inputs the records hold, using placeholder N (0.02 s^-1), g,
   pressure and density, each replaceable by a number or array. `swath_2d`
   gets no potential energy or momentum flux (no vertical wavenumber), with a
   warning.

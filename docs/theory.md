@@ -110,6 +110,17 @@ theta is the major-axis direction (anticlockwise from east; the propagation dire
 - Source: Wang et al. (2005) (under C-R9), Sect. 2b, eqs. (1)-(4), pp. 128-129, citing Eckermann, S. D., and Vincent, R. A.: Falling sphere observations of anisotropic gravity wave motions in the upper stratosphere over Australia, Pure Appl. Geophys., 130, 509-532, 1989 (Stokes parameters) and Vincent, R. A.: Gravity-wave motions in the mesosphere, J. Atmos. Terr. Phys., 46, 119-128, 1984 (rotary spectra); references as listed by Wang et al., the papers themselves not read. Normalisation and signs here are the code's, checked with synthetic hodographs (`tests/test_sonde_bands.py`).
 - Used in: `analysis/sonde_bands.py` (`analyse_waves(..., "sonde_bands")`).
 
+### C-R11 Wave parameters from hodograph records
+
+    Ep = g^2 / (2 N^2) mean((T'/T)^2),   Ek = 1/2 mean(u'^2 + v'^2)
+    omega/f = axial ratio (+ s with shear_correction),   s = (1/N) dV_T/dz
+    K^2 = (m^2 + alpha^2)(omega^2 - f^2) / (N^2 - omega^2),   alpha = 1 / (2 H_rho),   H_rho = R T / g
+
+m, K angular. Direction: the major axis, plus 180 degrees where mean(u_par H[T'/T]) < 0 (H the Hilbert transform in height, cos -> sin). From the linear polarisation relations (b = i N^2 k u / (m omega), T'/T ~ b/g), T'/T leads u_par by 90 degrees in height for both signs of m, so the rule holds for upward and downward energy; checked on synthetic waves (`tests/test_sonde_parameters.py`). V_T is the background wind 90 degrees anticlockwise of the direction, its slope the least-squares slope of the band's background fit. Upward fraction: CW / (CW + AW) north, AW / (CW + AW) south; it underestimates the upward share when omega >> f (Wang et al.: one upward wave splits (1 + f/omega)/2 up; for an elliptical hodograph with r = minor/major this rotary split is (1 + r)^2 / (2 (1 + r^2))). omega/f above 10 is flagged, not removed (Wang et al. drop it from means of omega and lambda_h). Ep here is the variance form: for one sinusoid of amplitude A it is half the amplitude form 1/2 (g/N)^2 (A/T)^2 of C-R6.
+
+- Source: Wang et al. (2005) (under C-R9), Sect. 2b, eqs. (1)-(4) and the 10f exclusion (citing Vincent and Alexander 2000), pp. 128-129. Not in Wang et al. Part I, so derived here and UNVERIFIED against the literature: the direction rule (Wang et al. refer to Vincent and Alexander 2000) and the sign convention of V_T in eq. (3) (Wang et al. cite Hines 1989). A derivation from the f-plane equations with a transverse shear gives a different form, axial ratio = 1 / |f/omega + (1/N) dV_T/dz|, so shear_correction is off by default until Hines (1989) is checked; it adds s without regard to the sign of f, which may also be wrong in the south. H_rho = R T / g is an isothermal approximation (alpha^2 / m^2 ~ 0.05 % at lambda_z = 2 km).
+- Used in: `parameters/hodograph.py` (`wave_parameters` on records with `axial_ratio`).
+
 ## Sampler relations
 
 ### S-R1 Gaussian response of a plane wave
