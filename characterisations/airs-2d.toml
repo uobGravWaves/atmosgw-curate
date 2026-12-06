@@ -1,6 +1,6 @@
 # AIRS (Aqua) 2-D brightness-temperature channel groups (4mu, 15mu_low, 15mu_high):
 # footprint, scan geometry and vertical weighting functions.
-# See docs/characterisations.md. Bump the integer in `id` whenever a value changes.
+# See docs/instruments.md. Bump the integer in `id` whenever a value changes.
 id = "AIRS-2D-tabulated/1"
 instrument = "AIRS"
 product = "2d"
@@ -32,5 +32,5 @@ source = "Horizontal: blob.fine_grid_required for the edge footprint (40.9 x 22.
 along = "13.5 km FWHM at nadir, growing with slant range and divided by cos(zenith angle) across track: oif_airs_2d.m (Model-Sampling CreateTracks, the maintainer's copy fixed 2026-12-02); 22.3 x 40.9 km at the edge; checked against Wright and Hindley (2018, ACP 18, 13703), Sect. 2.2: agrees, \"cross-track footprint width [...] from 13.5 km at the centre of the instrument track to 40 km at the edges\" (Olsen et al. 2007; no along-track width given)"
 across = "13.5 km FWHM at nadir, growing with slant range: oif_airs_2d.m (as along); along track 22.3 km at the edge"
 vertical = "airs2d_resolution.mat (group file) via airs_resolution.m format 4: regional kernels (Equatorial, Midlatitudes, PolarWinter, PolarSummer) blended per footprint by latitude and, at the poles, day of year; kernels from L. Hoffmann, personal communication (maintainer, 2026-12-05); not WH2018's single 667.67 cm-1 channel (Sect. 2.2); 8mu has no kernel; converted unchanged by make_airs_tables.py"
-line_of_sight = "D2' (maintainer, 2026-12-04): alpha the bearing at the footprint away from the sub-satellite point (taken as the midpoint of positions 45 and 46), beta the zenith angle at the footprint; WH2018 Sect. A1 instead names alpha 'directly below' and beta the signed scan angle (docs/quirks.md, P4)"
+line_of_sight = "D2' (maintainer, 2026-12-04): alpha the bearing at the footprint away from the sub-satellite point (taken as the midpoint of positions 45 and 46), beta the zenith angle at the footprint; WH2018 Sect. A1 instead names alpha 'directly below' and beta the signed scan angle (docs/matlab_differences.md, P4)"
 scan = "Zenith angle asin((R + H) / R sin(1.1 (i - 45.5))), R 6371 km, H 705 km, and slant range: oif_airs_2d.m; 90 footprints, 1.1 degree IFOV and orbit height 705 km are the AIRS instrument values as used there (confirmed by the maintainer, 2026-12-05)"

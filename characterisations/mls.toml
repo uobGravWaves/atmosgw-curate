@@ -1,5 +1,5 @@
 # MLS (Aura) temperature: Gaussian weighting-volume widths and line of sight.
-# See docs/characterisations.md. Bump the integer in `id` whenever a value changes.
+# See docs/instruments.md. Bump the integer in `id` whenever a value changes.
 id = "MLS-TEMPERATURE-gaussian/2"
 instrument = "MLS"
 product = "temperature"

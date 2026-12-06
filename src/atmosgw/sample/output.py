@@ -198,7 +198,8 @@ def _check_given_plan(plan, char, mode):
     stored = plan.attrs.get("characterisation_sha256", "")
     if stored and char.get("sha256") and stored != char["sha256"]:
         raise ValueError(f"the characterisation file {char['id']!r} has changed since "
-                         "the plan was made (SHA-256 differs): make the plan again.")
+                         "this saved plan or weight table was made (any edit to the "
+                         "file counts, comments included): make the plan again.")
     rule = str(plan.attrs.get("line_of_sight_rule", ""))
     # the longitude mean matters only where the track_offset rule set the azimuth
     exempt = "arithmetic" in rule or "replaced" in rule

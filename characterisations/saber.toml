@@ -1,5 +1,5 @@
 # SABER (TIMED) temperature: Gaussian weighting-volume widths and line of sight.
-# See docs/characterisations.md. Bump the integer in `id` whenever a value changes.
+# See docs/instruments.md. Bump the integer in `id` whenever a value changes.
 id = "SABER-TEMPERATURE-gaussian/1"
 instrument = "SABER"
 product = "temperature"
