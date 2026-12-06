@@ -243,24 +243,53 @@ it again).
 ## Detrending
 
 `detrend` adds `<var>_perturbation` and `<var>_background` (float32, with
-flags) to a gridded Dataset; native data are refused. The method follows the
-data: Savitzky-Golay in height (18 km, order 2; 5 km for radiosondes) for
-profiles and time-height series, a 4th-order polynomial across track for
-swaths, `"hindley23"` for planetary-wave-filtered profiles. Every number is
-an option (`help(atmosgw.curate.analysis.detrend)`).
+flags) to a gridded Dataset; native data are refused.
+
+Every preset except `"hindley23"` is the same operation: a least-squares
+polynomial fit along one dimension. A `"highpass"` step subtracts the fit
+(it is the background); a `"lowpass"` step keeps it (smoothing). Five options
+describe any of them:
+
+| Option | Values |
+|---|---|
+| `filter` | `"highpass"` or `"lowpass"` |
+| `order` | polynomial order; 0 is a moving mean |
+| `dim` | dimension to fit along; default `level` (`cross_track` for swaths) |
+| `window` | `"all"` (one fit per row); a sliding length, keeping each fit's centre (km along `level`, odd points along other dimensions); a list of `(low, high)` km bands (one fit per band); or a dict of lengths by dimension (order 0 only) |
+| `kernel` | `"box"` or `"gaussian"` (order-0 sliding windows) |
+
+Presets set these; any can be overridden.
+
+| Preset | filter | order | window | Use |
+|---|---|---|---|---|
+| `"savgol"` | highpass | 2 | 18 km sliding (5 km for radiosondes) | profiles, time-height (default) |
+| `"polynomial"` | highpass | 4 | `"all"`, across track | swaths (default) |
+| `"smooth"`, `"boxcar"`, `"gaussian"` | lowpass | 0 | give it | smoothing before a highpass step |
+| `"wang05"` | highpass | 2 | bands 2-8.9 and 18-24.9 km | radiosondes, Wang et al. (2005) |
+| `"allen95"` | highpass | 2 | bands 2-9 and 17-24 km | radiosondes, Allen & Vincent (1995) |
+| `"hindley23"` | (stored planetary waves) | | | planetary-wave files (default) |
 
 ```python
-out = gw.detrend(obs_g)                                # defaults
-out = gw.detrend(obs_g, length_km=10, order=3)
-out = gw.detrend(airs_g, steps=[("smooth", {"size": {"cross_track": 3, "along_track": 3}}),
-                                "polynomial"])
-out = gw.detrend(gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes")))
+out = gw.detrend(obs_g)                                # the default for the data
+out = gw.detrend(obs_g, "savgol", window=10, order=3)
+out = gw.detrend(airs_g, steps=[("smooth", {"window": {"cross_track": 3, "along_track": 3}}),
+                                "polynomial"])         # lowpass, then highpass
+sondes = gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes"))
+out = gw.detrend(sondes)                               # savgol, 5 km
+out = gw.detrend(sondes, "wang05", skip_nan=True, fill_nan="linear", fill_max_points=10)
 out = gw.detrend(obs_g, skip_nan=True)                 # fits use the values present
 out = gw.detrend(obs_g, fill_nan="zero", fill_ends=True)  # as MATLAB before its S-transform
 ```
 
+- Bands: a band is fitted only if the profile has values at its lowest and
+  highest level (a sonde that bursts inside a band gets NaN there). Values
+  outside every band are NaN and are never filled. Detrend winds with
+  `var="eastward_wind"` and `var="northward_wind"` on the same bands.
+- Sliding fits of order >= 1 take the ends from the first and last full
+  frame (as MATLAB `sgolayfilt`); order-0 sliding windows repeat the end
+  values (as `smoothn`).
 - By default NaN spread as in MATLAB: one NaN removes half a Savitzky-Golay
-  frame either side, and a polynomial row with any NaN is NaN. Values the
+  frame either side, and a row or band with any NaN is NaN. Values the
   input had but the output could not compute are `not_computed`.
 - The S-transform cannot take NaN: use `fill_nan` (`"zero"` or
   `"linear"`) before `analyse_waves`. Filled values are flagged `filled`.
@@ -284,7 +313,18 @@ d3 = gw.detrend(airs_g, fill_nan="zero", fill_ends=True)
 w3 = gw.analyse_waves(d3, "swath_3d")                 # also "swath_2dp1", "swath_2d"
 p = gw.wave_parameters(w3, d3)                        # wavelengths, direction, Ep, momentum flux
 p = gw.wave_parameters(w3, d3, amplitude="boosted")
+ds = gw.detrend(sondes, "wang05", skip_nan=True, fill_nan="linear", fill_max_points=10)
+for w in ("eastward_wind", "northward_wind"):
+    ds = gw.detrend(ds, "wang05", var=w, skip_nan=True, fill_nan="linear", fill_max_points=10)
+ws = gw.analyse_waves(ds, "sonde_bands")              # one value per (profile, band)
 ```
+
+- `"sonde_bands"` (radiosondes) gives, per band, the normalised temperature
+  variance (for Ep) and the energy-weighted mean vertical wavenumber; with
+  winds also the Stokes parameters, degree of polarisation, hodograph axis
+  angle and axial ratio, rotary (clockwise/anticlockwise) variances, and the
+  covariance that resolves the 180-degree ambiguity. `wave_parameters` does
+  not take these records yet.
 
 - `analyse_waves` is signal processing only: wavenumbers as measured
   (1/wavelength, km^-1), no rotation or upward-propagation flip.

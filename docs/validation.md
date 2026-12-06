@@ -43,6 +43,11 @@ Qualifications:
   `PWgrid` filters in `analyse_waves`; `limb_1d` with `taper`; `taper` with
   `n_waves` > 1; the clean pair background and the default rotation in
   `wave_parameters` against any independent data.
+- No MATLAB version (synthetic known answers only): `detrend` band windows
+  (`"wang05"`, `"allen95"`), lowpass fits of order >= 1, and
+  `analyse_waves(..., "sonde_bands")` (`tests/test_detrend_family.py`,
+  `tests/test_sonde_bands.py`). The older presets keep their MATLAB
+  comparisons above: the same calculations run under the new options.
 - `wave_parameters` default rotation against MATLAB before its fix: 8.9
   degrees median, up to 75.5 degrees in direction at the swath edges, under 1 %
   in flux magnitude; the pinned reference predates the MATLAB fix, which

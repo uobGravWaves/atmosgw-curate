@@ -205,7 +205,7 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `ds` | required | Output of `detrend` with `<var>_perturbation` (NaN-free: use `fill_nan="zero", fill_ends=True`). |
-| `preset` | required | "limb_1d", "limb_pairs", "swath_3d", "swath_2dp1" or "swath_2d". |
+| `preset` | required | "limb_1d", "limb_pairs", "swath_3d", "swath_2dp1", "swath_2d" or "sonde_bands" (band-detrended radiosondes). |
 | `var` | `None` | Detrended variable; None: "temperature". |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour; False uses the clean option set. |
 | `verbose` | `False` | Print progress (about every 10 %, elapsed seconds). |
