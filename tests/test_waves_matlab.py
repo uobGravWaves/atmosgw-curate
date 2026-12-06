@@ -108,7 +108,7 @@ CASES = [
     ("HIRDLS_A2", "HIRDLS", "limb_pairs", {}, {}),
     ("SABER_A2", "SABER", "limb_pairs", {}, {}),
     ("HIRDLS_nodist", "HIRDLS", "limb_pairs", {}, {"check_link": False}),
-    ("HIRDLS_options", "HIRDLS", "limb_pairs", {"length_km": 12, "order": 3},
+    ("HIRDLS_options", "HIRDLS", "limb_pairs", {"window": 12, "order": 3},
      {"min_wavelength_km": 4, "max_wavelength_km": 25, "c": 0.5,
       "max_distance_km": 500, "min_phase_cycles": 0.05}),
 ]
