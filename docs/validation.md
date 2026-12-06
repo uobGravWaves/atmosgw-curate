@@ -119,7 +119,7 @@ to 6 km. A sample, not the whole archive.
 |---|---|---|---|
 | `load_time_height` (ALOMAR) | `load_limb_sounders("ALOMAR")` native | rows, temperature, states identical; heights 1e-9 km, times 1 ms | `tests/test_time_height_alomar.py`, `tests/test_time_height_known.py` |
 | SABER `saber_files="orbit"` | the monthly files, 2007-01-01 | 1,429 profiles identical; extra levels at 155-158 km have no temperature | `tests/test_limb_saber_orbit.py` |
-| SABER `saber_los=True` | spacecraft positions, 29 GATS L2A orbit files (2,746 profiles) | azimuth 0.18 degree rms, 0.43 max, side correct for all | `tests/test_saber_los.py`; [record][h-saberlos] |
+| SABER `line_of_sight=True` | spacecraft positions, 29 GATS L2A orbit files (2,746 profiles) | azimuth 0.18 degree rms, 0.43 max, side correct for all | `tests/test_saber_los.py`; [record][h-saberlos] |
 | IASI/CrIS `fill_gaps` | known answers; IASI 2007-11-06 | 198 of 291,600 values filled; perturbation NaN 6.13 % -> 0 % | `tests/test_nadir_gapfill.py`, `tests/test_nadir_fill.py` |
 | AIRS 2-D (L. Hoffmann files) | AIRS 3-D, same footprints | the files' perturbation is BT minus a 4th-order cross-track polynomial to 1e-4 K; correlation with 3-D perturbation peaks at 42-45 km (r 0.26-0.41) | `tests/test_nadir_airs2d.py`; [record][h-nadir] |
 | CrIS 2-D | synthetic rotated footprints; real footprints; NOAA-20; AIRS 2-D | regridded values a median 0.2 km (centre) and 1.1 km (outer columns) from their grid point; 95 % within 0.11-0.17 K of a footprint within 4 km; SNPP against NOAA-20 correlation 0.946-0.995 | `tests/test_nadir_cris.py`; [record][h-nadir] |
