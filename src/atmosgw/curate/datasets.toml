@@ -32,7 +32,7 @@ raw = "lidar/ALOMAR"
 raw = "CRIS/hoffmanns"
 
 [datasets.DWDsondes]
-raw = "sondes"
+raw = "sondes/DWDsondes"
 
 [datasets.FAAM]
 raw = "FAAM"
