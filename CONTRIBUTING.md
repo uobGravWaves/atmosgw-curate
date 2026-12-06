@@ -49,8 +49,9 @@ the job, no new layers, tooling or process unless agreed.
   without them; a skip is not a pass. Run the full suite with data before any
   commit that could change numbers. State the tolerance in numerical tests.
 - Commit straight to `main` in small commits. CI (Linux and Windows) runs on
-  every push. No releases or tags unless agreed; install from `main` or a
-  commit. Don't commit data, large reference outputs or environments.
+  every push. No releases or tags unless agreed; users install from the
+  latest tag (now `v0.13.0`, in the README), developers from `main`.
+  Don't commit data, large reference outputs or environments.
 
 ## Argument reference
 `docs/reference.md` has one line per public argument. When you add, remove or

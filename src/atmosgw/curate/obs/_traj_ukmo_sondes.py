@@ -2,8 +2,8 @@
 ``badc/ukmo-rad-hires``, Open Government Licence), one file per launch:
 ``metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>*`` as ``.edt``, ``.spf``
 (both Vaisala binary "edited data") or ``_autosonde-launch.tsv`` (the same data
-as text, temperature to 0.01 K). Where a launch has both (stamps up to 1 s
-apart), the tsv is read.
+as text, temperature to 0.01 K). PRELIMINARY: not reviewed. Where a launch
+has both (stamps up to 1 s apart), the tsv is read.
 Not read: ``.dat[.gz]`` (Aberporth 1990-2000, undocumented; nearly all have an
 .edt).
 

@@ -24,7 +24,7 @@ uv sync --extra dev        # exact versions from uv.lock
 ```
 
 From another project (not on PyPI):
-`pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@main"`.
+`pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.13.0"`.
 Use Python 3.11-3.13: the `mat-io` dependency has no ready-made 3.14 builds.
 
 ## Data root

@@ -1,5 +1,5 @@
 """Nadir-sounder reader for CrIS 2-D brightness temperatures (L. Hoffmann's daily
-perturbation files; SNPP, NOAA-20).
+perturbation files; SNPP, NOAA-20). PRELIMINARY: not reviewed.
 
 Files ``pert_cris_<sat>_<yyyy>_<ddd>.nc`` anywhere below the CrIS folder,
 ``<sat>`` "snpp" or "j1". Dimensions ``NTRACK`` (scans, every 8 s),

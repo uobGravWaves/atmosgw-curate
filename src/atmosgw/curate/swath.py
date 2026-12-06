@@ -227,7 +227,7 @@ def regrid_footprints(lat, lon, fields, cross_axis, n_along=None, dx_along=None,
                       method="linear", extrapolate=False, flags=None, edge=0.0,
                       max_edge_km=200.0, block=135, vertices=None):
     """Regrid footprints at their own positions onto a regular grid in distance (CrIS;
-    new code).
+    new code; PRELIMINARY: not reviewed).
 
     lat, lon : [cross x along] degrees; rows follow the track (CrIS index layout).
         Every row needs positions.

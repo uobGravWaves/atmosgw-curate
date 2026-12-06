@@ -1,5 +1,5 @@
 """Statistical outlier screens for nadir-sounder swaths, registered by name in
-``SCREENS``.
+``SCREENS``. PRELIMINARY: not reviewed.
 
 A screen is ``screen(temp, time, lat, lon, **settings) -> bool array``: temp
 [cross x along x level], time [cross x along] datenums, lat/lon degrees;
