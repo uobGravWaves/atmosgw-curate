@@ -9,10 +9,10 @@ docs/instruments.md.
 
 time_range : one time (that day) or two (start, end), as for
     ``load_limb_sounders``; a flight is selected by its start time.
-instrument : "DWDsondes", "IAGOS" or "FAAM" (any case).
-stations : DWDsondes only; station ids or names (e.g. 1757, "01757",
-    "Greifswald"), or a list; None: all. Missing ones are listed in
-    ``files_not_found``.
+instrument : "DWDsondes", "UKMOsondes", "IAGOS" or "FAAM" (any case).
+stations : sondes only; station ids or names (e.g. 1757, "01757",
+    "Greifswald"; 3808, "camborne"), or a list; None: all. Missing ones are
+    listed in ``files_not_found``.
 sample_rate : FAAM only; "1hz" (default; mean of each second's unflagged
     32 Hz samples) or "full". ``stations``/``sample_rate`` for another
     instrument is a TypeError.
@@ -22,18 +22,18 @@ keep_outliers : bool, False. Keep values removed as bad (states still set;
     ``bad_geolocation`` positions stay NaN). IAGOS validity flags 3 and 7
     and FAAM non-zero flags give ``instrument_flag``.
 additional_vars : extra per-sample file variables, as read (e.g. DWD
-    ``AE_RF``, ``AE_TD``; IAGOS ``O3_P1``; FAAM ``TAT_ND_R``).
+    ``AE_RF``, ``AE_TD``; UKMO ``RH``; IAGOS ``O3_P1``; FAAM ``TAT_ND_R``).
 file_source : bool, False. Also return ``source_file``, ``original_files``.
 file_path : folder to read from (default: data root).
 verbose, date_warning : as for ``load_limb_sounders``.
 
 Output: float64 ``latitude``, ``longitude``, ``time`` (datetime64[us]),
-``altitude`` (km; DWD geopotential, IAGOS/FAAM GPS, IAGOS barometric where
+``altitude`` (km; sondes geopotential, IAGOS/FAAM GPS, IAGOS barometric where
 no GPS), ``pressure``, ``temperature``, winds (``upward_wind`` FAAM only)
 with flags; per flight ``flight_id``, ``platform_id``, ``platform_name``,
 ``platform_type``, ``start_time`` (DWD ``reference_time``; IAGOS airports,
 ``temperature_source``, ``altitude_source``). ``product`` is "sounding"
-(DWD) or "flight". DWD file-field meanings are inferred (see
+(sondes) or "flight". DWD file-field meanings are inferred (see
 ``obs/_traj_dwd_sondes.py``).
 
 >>> ds = load_trajectories("2020-01-07", "DWDsondes",  # doctest: +SKIP
@@ -49,7 +49,12 @@ import xarray as xr
 from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import FORMATS
 from atmosgw.curate.matlab_time import datenum, datenum_to_datetime
-from atmosgw.curate.obs import _traj_dwd_sondes, _traj_faam, _traj_iagos
+from atmosgw.curate.obs import (
+    _traj_dwd_sondes,
+    _traj_faam,
+    _traj_iagos,
+    _traj_ukmo_sondes,
+)
 from atmosgw.curate.obs._common import (
     COORD_ATTRS,
     check_additional_vars,
@@ -100,6 +105,12 @@ INSTRUMENTS = {
                   "flight_times": {"reference_time": "nominal (synoptic) reference "
                                                      "time of the ascent"},
                   "options": ("stations",)},
+    "UKMOsondes": {"time_range": (datenum(1990, 1, 1), _FAR),
+                   "reader": _traj_ukmo_sondes, "product": "sounding",
+                   "variables": ("Pres", "Temp", "U", "V"),
+                   "not_in_files": (), "not_measured": ("upward_wind",),
+                   "per_flight": _SONDE_TEXT, "flight_times": {},
+                   "options": ("stations",)},
     "IAGOS": {"time_range": (datenum(1994, 8, 1), _FAR),
               "reader": _traj_iagos, "product": "flight",
               "variables": ("Pres", "Temp", "U", "V"),
@@ -173,24 +184,24 @@ def load_trajectories(
 
 
 def list_stations(instrument="DWDsondes", file_path=None):
-    """Stations available for a trajectory instrument (DWDsondes only).
+    """Stations available for "DWDsondes" or "UKMOsondes".
 
     Returns a pandas DataFrame, one row per station in the data folder (or
     ``file_path``): ``station_id`` (5 digits), ``name``, ``latitude``,
     ``longitude`` (latest known station position) and ``first_day``,
-    ``last_day`` (the span of its product files, not of actual ascents).
+    ``last_day`` (DWD: the span of its product files, not of actual ascents).
     Either column ``station_id`` or ``name`` can be passed as
     ``load_trajectories(..., stations=...)``.
 
     >>> gw.list_stations("DWDsondes")  # doctest: +SKIP
     """
-    name = find_instrument(instrument, ("DWDsondes",),
+    name = find_instrument(instrument, ("DWDsondes", "UKMOsondes"),
                            " (station lists exist for radiosondes only)")
     path = str(file_path) if file_path is not None else str(
         dataset_dir(name, "raw", must_exist=False))
     if not os.path.isdir(path):
         raise FileNotFoundError(f"The {name} data folder {path} does not exist.")
-    return _traj_dwd_sondes.list_stations({"path": path, "inst": name})
+    return INSTRUMENTS[name]["reader"].list_stations({"path": path, "inst": name})
 
 
 def _prepare(time_range, instrument, options):

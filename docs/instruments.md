@@ -54,6 +54,7 @@ version tested; others may work.
 | IASI 3-D | nadir | L. Hoffmann's retrieval, orbit dumps | `iasi_yyyymmddhhmmss.nc` |
 | CrIS 2-D | nadir | L. Hoffmann's BT perturbation files (SNPP, NOAA-20) | `pert_cris_<snpp\|j1>_yyyy_ddd.nc` |
 | DWD radiosondes | trajectory | DWD CDC high-resolution text files | `produkt_sec_aero_yyyymmdd_yyyymmdd_<station>.txt` |
+| Met Office radiosondes | trajectory | CEDA `badc/ukmo-rad-hires` | `metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>` `.edt`, `.spf`, `_autosonde-launch.tsv` |
 | IAGOS | trajectory | L2 time series (incl. MOZAIC), zipped or not | `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` |
 | FAAM | trajectory | core data v005 | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
 
@@ -128,6 +129,13 @@ file with a gap gives partial or missing granules.
 files beside each product file. Field meanings are inferred from the files (no
 description is published); times are UTC (ERA5 check). Of several copies of a
 file, the one in its own year's folder is used, else the largest.
+
+**Met Office radiosondes** (`UKMOsondes`). Folders `<yyyy>/<station>/` (CEDA's own
+layout also works, more slowly). 2 s samples; temperature to 0.1 K (0.01 K in the
+2017-2020 `.tsv` files), positions to 0.01 degrees. Some 1990s ascents measured
+only pressure and wind, so have no temperature and sometimes no height. Station
+positions with the wrong sign (e.g. some Mount Pleasant files, 2007-2012) are
+corrected, and stations filed under a number are given place names. Aberporth `.dat` files are not read (246 ascents have no other file).
 
 **IAGOS.** Point at the folder holding `TimeSeries/iagos_<yyyy>/` or
 `iagos.zip`. Copies of a flight: newest L2 version in the name, then latest

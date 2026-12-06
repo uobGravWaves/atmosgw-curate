@@ -1060,6 +1060,85 @@ def test_list_stations(tmp_path):
         gw.list_stations("IAGOS", file_path=tmp_path)
 
 
+def write_ukmo_sonde(root, station, year, stamp, suffix, position, minute=15, n=30):
+    """A synthetic Vaisala edited-data file: wind from the west at 10 m/s; the
+    25 standard-level records are junk."""
+    from atmosgw.curate.obs._traj_ukmo_sondes import _RECORD
+    folder = root / str(year) / station
+    folder.mkdir(parents=True, exist_ok=True)
+    ident = np.zeros(98, "<i2")
+    ident[2:6] = 3, 808, round(position[0] * 100), round(position[1] * 100)
+    ident[21] = minute
+    rows = np.zeros(25 + n, _RECORD)
+    rows["T"] = 9999
+    data = rows[25:]
+    data["time"] = 2 * np.arange(n)
+    data["Pscl"], data["T"], data["RH"] = round(4096 * np.log(500)), 2500, 80
+    data["u"], data["Height"] = -1000, 100 + 10 * np.arange(n) - 30000
+    data["Lat"], data["Lon"] = ident[4], ident[5] + np.arange(n)
+    data["T"][5] = data["Lat"][6] = -32768
+    head = b"(C) Vaisala 2.01".ljust(20, b"\0") + np.array(
+        [196, 8087, n, 13, 2, 40], "<i2").tobytes() + b"\1".ljust(18, b"\0")
+    (folder / f"metoffice-radiosonde_{station}_{stamp}{suffix}").write_bytes(
+        head + ident.tobytes() + bytes(8087) + rows.tobytes())
+
+
+def test_ukmo_sondes(tmp_path):
+    import atmosgw as gw
+    write_ukmo_sonde(tmp_path, "camborne", 2000, "2000040111", ".edt", (50.21, -5.32))
+    # named 2020, flown in 2000; the header's station position has the wrong signs
+    write_ukmo_sonde(tmp_path, "mount-pleasant", 2000, "2020040123", ".edt",
+                     (51.81, 58.44))
+    ds = load_trajectories("2000-04-01", "UKMOsondes", file_path=tmp_path,
+                           additional_vars=["RH"])
+    validate(ds, "trajectory")
+    assert list(ds.platform_name.values) == ["camborne", "mount-pleasant"]
+    assert ds.platform_id.values[0] == "03808"
+    assert str(ds.time.values[0, 3])[:19] == "2000-04-01T11:15:06"
+    assert str(ds.start_time.values[1])[:19] == "2000-04-01T23:15:00"
+    assert ds.altitude.values[0, 2] == pytest.approx(0.12)
+    assert ds.pressure.values[0, 0] == pytest.approx(500, rel=2e-4)
+    assert ds.temperature.values[0, 0] == 250 and np.isnan(ds.temperature.values[0, 5])
+    assert ds.eastward_wind.values[0, 0] == 10 and ds.northward_wind.values[0, 0] == 0
+    assert ds.RH.values[0, 0] == 80 and np.isnan(ds.latitude.values[0, 6])
+    # moved to the Falklands, drifting east as in the file
+    np.testing.assert_allclose(ds.latitude.values[1, 0], -51.81, atol=1e-9)
+    np.testing.assert_allclose(ds.longitude.values[1, [0, 10]], [-58.44, -58.34],
+                               atol=1e-9)
+    for station in (3808, "Camborne"):
+        one = load_trajectories("2000-04-01", "UKMOsondes", file_path=tmp_path,
+                                stations=station)
+        assert "camborne" in one.platform_name.values
+    write_ukmo_sonde(tmp_path, "03022", 1996, "1996070612", ".edt", (57.42, -7.40))
+    numbered = load_trajectories("1996-07-06", "UKMOsondes", file_path=tmp_path,
+                                 stations="south-uist")
+    assert list(numbered.platform_name.values) == ["south-uist"]
+    table = gw.list_stations("UKMOsondes", file_path=tmp_path)
+    assert list(table["name"]) == ["camborne", "mount-pleasant", "south-uist"]
+    assert table["latitude"][1] == -51.81
+
+
+def test_ukmo_sondes_tsv_preferred_to_spf(tmp_path):
+    write_ukmo_sonde(tmp_path, "watnall", 2019, "20190201231503", ".spf",
+                     (53.01, -1.25))
+    names = ("time Pscl T RH v u Height P TD MR DD FF AZ Range Lon Lat SpuKey UsrKey "
+             "RadarH").split()
+    values = [("0.00 28241 279.83 90 2.39 0.24 142 987.04 278.32 5.61 186 2.40 -32768 "
+               "0 -1.25 53.01 0 0 -32768").split(),
+              ("2.00 28235 -32768 91 2.76 -0.97 153 985.76 278.41 5.65 161 2.92 63 7 "
+               "-1.25 53.01 0 0 -32768").split()]
+    (tmp_path / "2019" / "watnall" / "metoffice-vaisala-rs41-sg-radiosonde_watnall_"
+     "20190201231504_autosonde-launch.tsv").write_text(
+        "\nStation:       03354 Watnall\nRS type:      RS41-SG\n\n"
+        + "\n".join("\t".join(row) for row in [names, *values]) + "\n")
+    ds = load_trajectories("2019-02-01", "UKMOsondes", file_path=tmp_path)
+    assert ds.sizes["flight"] == 1 and ds.platform_type.values[0] == "RS41-SG"
+    assert str(ds.start_time.values[0])[:19] == "2019-02-01T23:15:04"  # (spf: 03)
+    assert ds.temperature.values[0, 0] == 279.83
+    assert np.isnan(ds.temperature.values[0, 1])
+    assert ds.northward_wind.values[0, 0] == 2.39  # (tsv winds are already "towards")
+
+
 def test_line_of_sight_option(tmp_path):
     import inspect
 

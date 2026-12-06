@@ -78,12 +78,12 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `time_range` | required | One time (that day) or (start, end), as `load_limb_sounders`; flights selected by start time. |
-| `instrument` | required | "DWDsondes", "IAGOS" or "FAAM". |
-| `stations` | `None` | DWDsondes only: station id(s) or name(s), e.g. 1757, "01757", "Greifswald"; None: all. |
+| `instrument` | required | "DWDsondes", "UKMOsondes", "IAGOS" or "FAAM". |
+| `stations` | `None` | Sondes only: station id(s) or name(s), e.g. 1757, "01757", "Greifswald", "camborne"; None: all. |
 | `sample_rate` | `'1hz'` | FAAM only: "1hz" (mean of each second's unflagged 32 Hz samples) or "full". |
 | `time_handling` | `'fuzzy'` | "fuzzy", "strict" or "generous", as `load_limb_sounders`. |
 | `keep_outliers` | `False` | Keep values removed as bad (states still set; `bad_geolocation` positions stay NaN). |
-| `additional_vars` | `()` | Extra per-sample file variables, as read (e.g. DWD `AE_RF`, IAGOS `O3_P1`). |
+| `additional_vars` | `()` | Extra per-sample file variables, as read (e.g. DWD `AE_RF`, UKMO `RH`, IAGOS `O3_P1`). |
 | `file_source` | `False` | Also return `source_file` and `original_files`. |
 | `file_path` | `None` | Folder to read from (default: the data root). |
 | `verbose` | `False` | Print progress. |
@@ -93,7 +93,7 @@ Private arguments (leading underscore) are omitted.
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `instrument` | `'DWDsondes'` | Trajectory instrument; only "DWDsondes" is supported. |
+| `instrument` | `'DWDsondes'` | "DWDsondes" or "UKMOsondes". |
 | `file_path` | `None` | Folder to list instead of the data folder. |
 
 ## Grid and convert
