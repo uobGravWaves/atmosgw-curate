@@ -91,6 +91,25 @@ with (k, l) the zonal and meridional wavenumbers. The 180-degree ambiguity of a 
 - Source: ideal-gas law.
 - Used in: `parameters/background.py`.
 
+### C-R9 Background in fixed height bands
+
+In each band, u, v and T are fitted with a second-order polynomial in height; the perturbation is the profile minus the fit. Bands: 2-8.9 and 18-24.9 km (`"wang05"`; 2-7.4 km for Alaskan stations in the paper), or 2-9 and 17-24 km (`"allen95"`). Wang et al. found linear to fourth-order fits and a low-pass filter gave almost the same wave parameters.
+
+- Source: Wang, L., Geller, M. A., and Alexander, M. J.: Spatial and temporal variations of gravity wave parameters. Part I, J. Atmos. Sci., 62, 125-142, https://doi.org/10.1175/JAS-3364.1, 2005, Sect. 2b, pp. 127-128. Allen, S. J., and Vincent, R. A.: Gravity wave activity in the lower atmosphere: seasonal and latitudinal variations, J. Geophys. Res., 100, 1327-1350, https://doi.org/10.1029/94JD02688, 1995, Sect. 3, p. 1331.
+- Used in: `analysis/detrend.py` (band windows).
+
+### C-R10 Hodograph quantities from Stokes parameters
+
+With U, V the one-sided height spectra of u', v' (wavenumber 0 excluded):
+
+    I = sum(|U|^2 + |V|^2),  D = sum(|U|^2 - |V|^2),  P = 2 sum Re(U V*),  Q = 2 sum Im(U V*)
+    d = sqrt(D^2 + P^2 + Q^2) / I,   theta = 1/2 atan2(P, D),   xi = 1/2 asin(Q / (d I)),   axial ratio = 1 / |tan xi|
+
+theta is the major-axis direction (anticlockwise from east; the propagation direction is theta or theta + 180 degrees). Q > 0: the wind turns anticlockwise with height. The rotary variances split the spectrum of u' + i v' into positive (anticlockwise with height) and negative (clockwise) wavenumbers. The dominant vertical wavenumber is the energy-weighted mean wavenumber of the T'/T spectrum. For a monochromatic wave the axial ratio is |omega/f - (1/N) dV_T/dz| (Wang et al. eq. 3, V_T the background wind across the propagation direction); upward energy is clockwise with height in the north (anticlockwise in the south), so the upward fraction is CW / (CW + AW) in the north.
+
+- Source: Wang et al. (2005) (under C-R9), Sect. 2b, eqs. (1)-(4), pp. 128-129, citing Eckermann, S. D., and Vincent, R. A.: Falling sphere observations of anisotropic gravity wave motions in the upper stratosphere over Australia, Pure Appl. Geophys., 130, 509-532, 1989 (Stokes parameters) and Vincent, R. A.: Gravity-wave motions in the mesosphere, J. Atmos. Terr. Phys., 46, 119-128, 1984 (rotary spectra); references as listed by Wang et al., the papers themselves not read. Normalisation and signs here are the code's, checked with synthetic hodographs (`tests/test_sonde_bands.py`).
+- Used in: `analysis/sonde_bands.py` (`analyse_waves(..., "sonde_bands")`).
+
 ## Sampler relations
 
 ### S-R1 Gaussian response of a plane wave
