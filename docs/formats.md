@@ -138,9 +138,13 @@ Attribute `detrending`: the chain as JSON. `detrend` replaces an existing
 
 ### Whole variables: `availability`
 
-Every "tracked" variable of the format that is absent is listed in the
-attribute `availability` with a reason; `atmosgw.curate.data.availability(ds,
-name)` returns `"present"` or the reason.
+Temperature, pressure and the three wind components are tracked in every
+format: each is returned where the data have it, and is otherwise listed in
+the attribute `availability` with a reason, not returned as an all-NaN
+array. (Pressure is required in profiles, so it is always returned there.)
+Other tracked variables follow the same rule.
+`atmosgw.curate.data.availability(ds, name)` returns `"present"` or the
+reason.
 
 | Reason | Meaning |
 |---|---|

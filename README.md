@@ -49,24 +49,22 @@ Lookup rules: `help(atmosgw.curate.paths)`.
 
 ```mermaid
 flowchart TD
-    L["gw.load_* (native observations)"] --> S["gw.sample_model(obs, gw.open_era5(obs), 'saber')"]
-    L --> GO["gw.grid_* (obs)"]
-    S --> GM["gw.grid_*(model, like=obs_g)"]
-    GO --> GM
-    GO --> D["gw.detrend"]
+    L["load_*<br/>native observations"] --> S["sample_model<br/>(obs, model, 'saber')"]
+    L --> GO["grid_*(obs)<br/>= obs_g"]
+    S --> GM["grid_*(model,<br/>like=obs_g)"]
+    GO --> D["detrend"]
     GM --> D
-    D --> W["gw.analyse_waves"]
-    W --> P["gw.wave_parameters"]
-    GO -. "alternative: sample gridded obs" .-> S2["gw.sample_model(obs_g, ...)"]
+    D --> W["analyse_waves"]
+    W --> P["wave_parameters"]
+    GO -. alternative .-> S2["sample_model<br/>(obs_g, ...)"]
     S2 -.-> D
-    L -.-> TP["gw.to_profiles"]
-    GO -.-> TP
+    GO -.-> TP["to_profiles<br/>(swaths, ALOMAR,<br/>sondes)"]
     TP -.-> D
-    L -.-> NC["gw.to_netcdf / gw.load_netcdf"]
-    D -.-> NF["gw.make_noise_floor"]
-    NF -.-> AN["gw.apply_noise_floor (limb_pairs waves)"]
-    W -.-> AN
+    W -.-> NF["make_noise_floor /<br/>apply_noise_floor"]
 ```
+
+All functions are `gw.<name>` after `import atmosgw as gw`. Any Dataset can
+be saved and reloaded with `gw.to_netcdf` / `gw.load_netcdf`.
 
 The model is sampled where the instrument measured, then gridded with the
 observations' own settings. Worked examples: [docs/usage.md](docs/usage.md).

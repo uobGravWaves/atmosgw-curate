@@ -148,6 +148,8 @@ copies were downloaded from.
 
 ## Sampler characterisations
 
+This TOML system is temporary and will be replaced in a later version.
+
 One TOML file per instrument and product in `characterisations/` defines the
 weighting volume for `sample_model`: `widths_fwhm_km` (along and across the
 horizontal line of sight, vertical; a value or a table

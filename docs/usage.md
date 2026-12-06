@@ -12,6 +12,8 @@ differences from MATLAB in [matlab_differences.md](matlab_differences.md).
 import atmosgw as gw
 
 obs = gw.load_limb_sounders("2020-01-20", "SABER", saber_los=True)  # native levels
+# saber_los=True adds the line-of-sight azimuth, which the sampler needs
+# to orient the SABER weighting volume
 model = gw.sample_model(obs, gw.open_era5(obs), "saber")            # where SABER measured
 obs_g = gw.grid_limb_sounders(obs)                                   # 18-60 km every 0.5 km
 model_g = gw.grid_limb_sounders(model, like=obs_g)                   # exactly as obs_g
@@ -45,7 +47,7 @@ Every loader takes `time_range` as one time or `[start, end]` (ISO strings,
 | `["2007-01-01T06:00", "2007-01-01T12:00"]` | 06:00-12:00 | 1 Jan | 06:00-12:00 |
 | `["2007-01-01", "2007-01-02"]` | 1 and 2 Jan | 1 and 2 Jan | 1 Jan 00:00 to 2 Jan 00:00 |
 
-So `["2007-01-01", "2007-01-02"]` is two days. Nothing is split: profiles
+Nothing is split: profiles
 and granules are selected by their mean time, flights by their start time.
 MATLAB datenums are refused (convert with
 `atmosgw.curate.matlab_time.datenum_to_datetime`), and so are impossible
@@ -59,11 +61,13 @@ import numpy as np
 # limb: (profile, level) on each profile's own heights
 ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", height_range=(20, 80))
 ds = gw.load_limb_sounders("2007-01-01", "SABER", lat_range=(-30, 30), file_source=True)
+#   file_source=True: adds source_file and source_profile, the file and the
+#   profile within it that each profile came from
 ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", hindley_pws=True)  # planetary-wave filtered
 
 # nadir: native pixels; AIRS and IASI 3-D keep 20-60 km by default
 ds = gw.load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T02:00"], "AIRS")
-ds = gw.load_nadir_sounders(None, "AIRS", granules=[("2007-01-01", 5)])
+ds = gw.load_nadir_sounders(None, "AIRS", granules=[("2007-01-01", 5)])  # exact granules (day, number), as MATLAB prep_airs_3d
 ds = gw.load_nadir_sounders(["2020-01-20T00:00", "2020-01-20T01:00"], "AIRS",
                             product="2d", channels=["4mu", "15mu_high"])
 
@@ -103,6 +107,9 @@ ds = gw.load_trajectories("2025-07-09", "FAAM", sample_rate="full")   # 32 Hz
 - Model output in an instrument's layout (e.g. SWANS) loads with
   `load_limb_sounders(..., "Sampler", sample_path=..., sampled_from=...)` or
   `load_nadir_sounders(..., "AIRS", file_path=..., sampled_from=...)`.
+- DWD radiosonde `stations` are names or 5-digit ids. There is no list
+  function: leave `stations` out to load every station in the folder, then
+  `np.unique(ds.platform_name.values)` lists those present that day.
 - `ds.attrs` record the load: `options`, `files_read`,
   `source_versions`, `multiple_matches`, the package version.
 
@@ -119,7 +126,9 @@ prof = gw.to_profiles(airs_g)        # gridded swath, time-height series or sond
 ```
 
 - Every gridder writes a `gridding` attribute (JSON): every setting resolved
-  to values, and a SHA-256 hash of the native positions and times.
+  to values, and a SHA-256 hash of the native positions and times. It makes
+  the gridding reproducible from the output alone, and it is what `like=`
+  reuses to grid a sampled model exactly as its observations.
 - `like=gridded` reuses those settings exactly (no other gridding option
   may be given) and refuses input whose native hash differs. It guarantees
   the same grid and treatment; it does not guarantee the same valid data
@@ -136,80 +145,72 @@ prof = gw.to_profiles(airs_g)        # gridded swath, time-height series or sond
 
 ## Sampling models
 
-`sample_model(obs, model, characterisation)` returns what the instrument
-would have seen: the model averaged over each measurement's weighting volume
-(a 3-D Gaussian "blob"), in the observations' format, with `temperature`
-(sampled), `temperature_simple` (the model at the measurement centre),
-`on_grid_fraction`, `valid_weight_fraction` (no threshold applied: apply
-your own) and the model times used.
+`sample_model` answers: what would this instrument have measured if the
+atmosphere were the model? Each measurement becomes the model averaged over
+the instrument's weighting volume (a 3-D Gaussian "blob" whose widths come
+from a characterisation file). The result has the observations' format, so
+the rest of the pipeline treats it exactly like real data.
+
+Three inputs: the observations (native, straight from the loader), a model
+field, and the instrument's characterisation name.
 
 ```python
-era5 = gw.open_era5(obs)                     # lazy; 137 levels, real surface pressure
+obs = gw.load_limb_sounders("2020-01-20", "SABER", saber_los=True)
+era5 = gw.open_era5(obs)                            # the ERA5 days obs needs, read lazily
 model = gw.sample_model(obs, era5, "saber")
-
-airs = gw.load_nadir_sounders(None, "AIRS", granules=[("2020-01-20", 100)])
-model = gw.sample_model(airs, gw.open_era5(airs), "airs-3d")
-model_g = gw.grid_nadir_sounders(model, like=gw.grid_nadir_sounders(airs))
+obs_g = gw.grid_limb_sounders(obs)
+model_g = gw.grid_limb_sounders(model, like=obs_g)  # gridded exactly as obs_g
 ```
 
-- Point it at native observations: it samples where the instrument measured,
-  and `like=` then grids the model as the observations. Gridded observations
-  are also accepted and sampled at their grid points (the output keeps their
-  `gridding`).
-- Characterisations (in `characterisations/`; values and sources in
-  [instruments.md](instruments.md)) are named by file stem or id:
-  `"hirdls"`, `"saber"`, `"mls"`, `"gnss"`, `"airs-3d"`, `"airs-2d"`, or a
-  path. Some need extra observation variables, and the error says which:
-  HIRDLS `additional_vars=["ViewDirectionAtNominalAltitude"]`, MLS
-  `["LineOfSightAngle"]`, GNSS `["Azim"]`, SABER `saber_los=True`. AIRS 2-D
-  needs `channels=["4mu", "15mu_low", "15mu_high"]` (8mu has no kernel); its
-  sampled value is a kernel average of kinetic temperature, named
-  `temperature`, not a brightness temperature.
-- Models: `open_era5`, `open_jawara`, `open_jra3q`, `open_merra2` (or
-  `open_model("era5", ...)`) read daily files lazily from `path`, else the
-  dataset folder under the data root; `time_range` may be the observations.
-  For your own regular grid,
-  `gw.from_dataset(ds, "temperature", time="time", level="plev", latitude="lat", longitude="lon")`;
-  model levels with column-dependent pressure take
-  `vertical=StoredPressure(ds["P"])`
-  (`from atmosgw.sample.fields.vertical import StoredPressure`) or
-  `HybridLevels`.
-- `method="auto"` (default) picks the fastest valid method; all agree to
-  rounding (`help(gw.sample_model)`).
-- `time="nearest"` (default) or `"linear"`; a measurement outside the
-  model's time span is not sampled (NaN, `not_computed`).
-- `mode="matlab"` reproduces the MATLAB sampler node by node (limb, gridded
-  field; slow); `open_era5(..., surface_pressure="matlab")` gives MATLAB's
-  fixed-level ERA5.
-- Blob node counts are chosen automatically to 0.01 K rms
-  (`fine_grid_tolerance=(rms, largest)`, K). To choose once for many calls:
-  `fine_grid, report = gw.choose_fine_grid(gw.make_plan(obs, "saber"), era5)`,
-  then `sample_model(..., fine_grid=fine_grid)`; explicit counts are used
-  unchecked.
-- `memory_budget` (bytes, default 1 GiB) caps working memory; model fields
-  are read lazily in blocks, so they may exceed memory.
+AIRS is the same with `load_nadir_sounders`, `"airs-3d"` and
+`grid_nadir_sounders`.
 
-Reusing weights for many fields on one grid:
+**Characterisations, and what the loader must provide**
 
-```python
-plan = gw.make_plan(obs, "saber")
-table = gw.build_weights(plan, era5, fixed_mask=gw.mask_from_field(era5))
-gw.save_weights(table, "saber_20200120_era5_weights.nc")    # includes the plan
-table = gw.load_weights("saber_20200120_era5_weights.nc")
-wind = gw.apply_weights(table, gw.open_era5(obs, variable="u"))
-```
+| Instrument | Name | Load with |
+|---|---|---|
+| HIRDLS | `"hirdls"` | `additional_vars=["ViewDirectionAtNominalAltitude"]` |
+| SABER | `"saber"` | `saber_los=True` |
+| MLS | `"mls"` | `additional_vars=["LineOfSightAngle"]` |
+| GNSS | `"gnss"` | `additional_vars=["Azim"]` |
+| AIRS 3-D | `"airs-3d"` | defaults |
+| AIRS 2-D | `"airs-2d"` | `product="2d", channels=["4mu", "15mu_low", "15mu_high"]` |
 
-A table is tied to one plan and one model grid, and `apply_weights` checks
-the grid. A `fixed_mask` wins over the field: a cell it marks invalid is
-missing everywhere. Plans save and reload alone (`save_plan`, `load_plan`);
-`sample_model(plan, model, None)` then needs no observation files.
+The extra variables give the line of sight, which orients the blob; if one
+is missing, the error says which. AIRS 2-D output is a kernel average of
+kinetic temperature (named `temperature`), not a brightness temperature.
+Widths and their sources: [instruments.md](instruments.md).
 
-**Same support.** `like=` does not make the valid data the same: the
+**Models.** `open_era5`, `open_jawara`, `open_jra3q` and `open_merra2` read
+the group's files from the data root (or `path=`), lazily, so they need not
+fit in memory. For any other regular latitude-longitude grid, wrap an
+xarray Dataset:
+`gw.from_dataset(ds, "temperature", time="time", level="plev", latitude="lat", longitude="lon")`.
+Model levels whose pressure varies by column take
+`vertical=StoredPressure(ds["P"])`
+(`from atmosgw.sample.fields.vertical import StoredPressure`).
+
+**What comes back:** `temperature` (sampled), `temperature_simple` (the
+model at the measurement centre, no blob), `on_grid_fraction` and
+`valid_weight_fraction` (how much of the blob fell on the model and on
+valid values; no threshold is applied), and the model time used for each
+measurement. A measurement outside the model's time span or domain is NaN.
+
+**Usually left alone:** `method="auto"` picks the fastest exact method;
+node counts are chosen automatically to 0.01 K rms; `time="nearest"` (or
+`"linear"`); `mode="matlab"` reproduces the MATLAB sampler (slow; limb
+only). Details: `help(gw.sample_model)`.
+
+**Alternative:** gridded observations may be passed instead of native ones;
+they are sampled at their grid points and the result is already gridded.
+
+### Same support
+
+`like=` gives the model the same grid, not the same valid data: the
 observations can be NaN where the model has a value, and the reverse
-(outside a regional model, above its top). Because `detrend` and
-`analyse_waves` fill or zero NaN along whole rows, such differences change
-the spectra beyond the points concerned, and masking the wave products
-afterwards does not undo this. To compare on the same support, mask both
+(outside a regional model, above its top). `detrend` and `analyse_waves`
+fill or zero NaN along whole rows, so such differences change the spectra
+beyond the points concerned. To compare on the same support, mask both
 gridded datasets before `detrend`:
 
 ```python
@@ -227,6 +228,25 @@ for ds in (obs_g, model_g):
 
 (2-D swaths: the observations' variable is `brightness_temperature`; mask
 `temperature_uncertainty` and `temperature_simple` too if you use them.)
+
+### Many fields on one set of observations
+
+To sample several fields (e.g.
+temperature and winds) for the same observations and model grid, build the
+weights once:
+
+```python
+plan = gw.make_plan(obs, "saber")
+table = gw.build_weights(plan, era5, fixed_mask=gw.mask_from_field(era5))
+gw.save_weights(table, "saber_20200120_era5_weights.nc")    # includes the plan
+table = gw.load_weights("saber_20200120_era5_weights.nc")
+wind = gw.apply_weights(table, gw.open_era5(obs, variable="u"))
+```
+
+A table is tied to its plan and model grid; `apply_weights` checks the grid.
+`fixed_mask` marks model cells as invalid for every field. A saved plan or
+table is refused if its characterisation file has since been edited (make
+it again).
 
 ## Detrending
 
@@ -252,10 +272,13 @@ out = gw.detrend(obs_g, fill_nan="zero", fill_ends=True)  # as MATLAB before its
   input had but the output could not compute are `not_computed`.
 - The S-transform cannot take NaN: use `fill_nan` (`"zero"` or
   `"linear"`) before `analyse_waves`. Filled values are flagged `filled`.
-- The tropopause kink mask is off by default (its finding rule also fires
-  on gravity waves); give `tropopause_kink_km=` or
-  `mask_tropopause_kink=True`. A `TropopauseKinkWarning` says when data
-  below 15 km are left unmasked.
+- Tropopause: where the lapse rate changes sharply, the Savitzky-Golay
+  background cannot follow the kink, so the perturbation has a spurious
+  spike within about 4-6 km of the tropopause. `detrend` can blank that
+  region: `tropopause_kink_km=` (heights you give) or
+  `mask_tropopause_kink=True` (found per profile). It is off by default,
+  because the finding rule also fires on strong gravity waves. A
+  `TropopauseKinkWarning` says when data below 15 km are left unmasked.
 - The chain and every option are recorded in each output variable's
   `detrending` attribute.
 
@@ -312,9 +335,12 @@ back = gw.load_netcdf("out.nc")
 gw.to_netcdf(ds, "small.nc", pack=True) # lossy: temperatures to 0.01 K
 ```
 
-An existing file is an error unless `clobber=True`. Packing rounds positions,
-so a packed native file fails `like=`'s hash: save native data unpacked if
-they will be gridded with `like=`. A gridded day of AIRS is about 0.6 GB.
+An existing file is an error unless `clobber=True`. `pack=True` rounds
+latitude and longitude to 1e-7 degrees (unless already float32), while
+`like=` compares native positions exactly. Native data reloaded from a
+packed file therefore no longer match a gridding made before saving, and
+`like=` refuses them: save native data with `pack=False` if you will use
+`like=` on them. A gridded day of AIRS is about 0.6 GB.
 
 ## Things to know
 
