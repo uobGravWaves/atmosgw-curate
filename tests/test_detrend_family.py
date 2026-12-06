@@ -185,3 +185,15 @@ def test_bands_need_ascending_heights():
     t = np.full((1, ZS.size), 250.0)
     with pytest.raises(ValueError, match="ascending"):
         detrend(example_profile(t, ZS[::-1]), "wang05")
+
+
+def test_no_fill_warning_for_nan_between_bands():
+    import warnings
+
+    rng = np.random.default_rng(9)
+    t, _ = _banded(rng, 2)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = detrend(example_profile(t, ZS), "wang05", fill_nan="linear",
+                      fill_max_points=10)
+    assert _record(out)["fill_nan"]["perturbation_interior_nan_left"] == 0

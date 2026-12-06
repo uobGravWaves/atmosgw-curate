@@ -380,6 +380,8 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
             background = np.where(outside, np.nan, background)
             for mask in list(was_filled.values()) + [end_filled]:
                 mask[outside] = False
+            # (NaN outside the fitted bands are not gaps left unfilled)
+            left = int(np.count_nonzero(np.isnan(current) & ~outside))
         if fill_nan == "linear":
             n_background = int(np.count_nonzero(was_filled[names[1]]))
         n_end = int(np.count_nonzero(end_filled))
