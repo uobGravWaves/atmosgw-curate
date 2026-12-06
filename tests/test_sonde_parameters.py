@@ -140,3 +140,63 @@ def test_errors():
     no_wind = det.drop_vars(["eastward_wind_background"])
     with pytest.raises(ValueError, match="shear_correction"):
         _run(rec, no_wind, shear_correction=True)
+
+
+@pytest.mark.parametrize("lat", [-60.0, -20.0, 20.0, 75.0])
+def test_direction_both_hemispheres(lat):
+    for upward in (True, False):
+        out = _run(*_wave(250.0, lat=lat, upward=upward))
+        diff = (out["direction"].values - 250.0 + 180) % 360 - 180
+        np.testing.assert_allclose(diff, 0, atol=3.0)
+        assert ((out["direction"] >= 0) & (out["direction"] < 360)).all()
+    # southern upward energy turns anticlockwise: upward fraction still > 0.5
+    up = _run(*_wave(250.0, lat=lat))
+    assert np.all(up["upward_fraction"] > 0.75)
+
+
+def test_downward_energy_gives_low_upward_fraction():
+    out = _run(*_wave(30.0, upward=False))
+    assert np.all(out["upward_fraction"] < 0.25)
+
+
+def test_buoyancy_frequency_array_per_band():
+    rec, det = _wave(30.0)
+    n = np.array([[0.011, 0.022]])
+    out = wave_parameters(rec, det, buoyancy_frequency=n)
+    np.testing.assert_allclose(out["buoyancy_frequency"], n, rtol=1e-6)
+    np.testing.assert_allclose(out["potential_energy"],
+                               0.5 * (9.81 / n) ** 2 * rec["temperature_variance"],
+                               rtol=1e-5)
+    assert "placeholder" not in out["potential_energy"].attrs["comment"]
+
+
+def test_line_hodograph_flagged_and_no_wavelength():
+    rec, det = _wave(30.0, ratio=1e9)  # v' = 0: a line
+    out = _run(rec, det)
+    assert np.all(out["wave_flag"] & 256)
+    assert np.all(np.isnan(out["horizontal_wavelength"]))
+
+
+def test_unanalysed_band_stays_nan_and_profiles_kept():
+    rec, det = _wave(30.0)
+    rec2, det2 = _wave(120.0)
+    import xarray as xr
+    rec = xr.concat([rec, rec2], "profile")
+    det = xr.concat([det, det2], "profile")
+    rec["axial_ratio"][1, 1] = np.nan
+    rec["parallel_wind_temperature_covariance"][1, 1] = np.nan
+    out = _run(rec, det)
+    assert out.sizes == {"profile": 2, "band": 2}
+    assert np.isnan(out["direction"].values[1, 1])
+    assert np.isnan(out["intrinsic_frequency_ratio"].values[1, 1])
+    assert np.isfinite(out["direction"].values[[0, 0, 1], [0, 1, 0]]).all()
+    assert out["wave_flag"].values[1, 1] & 512 == 0  # missing input is not flagged
+
+
+def test_without_pressure_or_background():
+    rec, det = _wave(30.0)
+    out = _run(rec, det.drop_vars(["pressure", "pressure_flag"]))
+    assert np.all(np.isfinite(out["background_pressure"]))
+    given = _run(rec, None, temperature=220.0)
+    assert np.all(np.isfinite(given["direction"]))
+    assert np.all(np.isnan(given["shear_term"]))
