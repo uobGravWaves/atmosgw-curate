@@ -109,3 +109,13 @@ def test_detrend_bandpass():
     assert np.max(np.abs(pert[mid] - wave[mid])) < 0.15
     back = det["temperature_background"].values[0]
     np.testing.assert_allclose(pert[mid] + back[mid], t[mid], atol=1e-3)
+
+
+def test_no_duplicate_on_tilted_ridge():
+    """Two equal packets 6 km apart give two strong packets, not four (a ridge
+    tilted in scale and height has several local maxima)."""
+    det = _sonde([_packet(90.0, 3.0, 50.0, True, 2.5, z, sig=1.4)
+                  for z in (18.0, 24.0)], 50.0)
+    rec = analyse_waves(det, "zink01")
+    strong = rec["peak_power"].values[0] > 0.1 * np.nanmax(rec["peak_power"])
+    assert int(np.sum(strong)) == 2

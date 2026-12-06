@@ -155,8 +155,13 @@ def _packets(coef, threshold, fraction, dln):
     power = np.abs(wu) ** 2 + np.abs(wv) ** 2
     peaks = (power == maximum_filter(power, size=3, mode="nearest")) & (
         power > threshold)
+    # strongest first; a maximum inside a stronger packet's box is part of it
+    # (a ridge tilted in scale and height has several 3 x 3 maxima: UNVERIFIED,
+    # ZV01 do not say)
     boxes = []
-    for ia, iz in zip(*np.nonzero(peaks)):
+    for ia, iz in sorted(zip(*np.nonzero(peaks)), key=lambda k: -power[k]):
+        if any(b[2] <= ia <= b[3] and b[4] <= iz <= b[5] for b in boxes):
+            continue
         top = power[ia, iz]
         z1, z2 = _walk(power[ia, :], iz, top * fraction)
         a1, a2 = _walk(power[:, iz], ia, top * fraction)
