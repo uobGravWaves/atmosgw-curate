@@ -28,6 +28,8 @@ Reference: `sampling_core_v3.m` and `common/gaussian_blob.m` of github.com/corwi
 
 **Q12. Native levels, then gridded.** MATLAB's track generator interpolates the profiles to 5-60 km every 0.5 km (`Settings.HeightScale`) and samples those points. Here the model is sampled at the instrument's native levels and then gridded with the observations' settings (`grid_limb_sounders(model, like=obs_g)`), so the gridding smooths model and observations alike. Against sampling at the gridded points, ERA5, 2007-01-01: 0.042 K rms (HIRDLS), 0.011 K (SABER), 0.13 K (MLS) (`docs/validation.md`). The MATLAB-matching mode samples whatever positions it is given.
 
+**Q13. No sampling outside the model's time coverage.** MATLAB (line 722) and the MATLAB-matching mode take the nearest step however far the measurement is from it. Here, with `time="nearest"`, a measurement more than half the first (last) model interval before the first (after the last) step is not sampled; a one-step model is still used for every time, with a warning (2026-12-06).
+
 ## Kept as MATLAB
 
 **K1. Centre rule.** A measurement whose centre pressure is outside the model's vertical range gets no value (lines 585-588); no horizontal equivalent.

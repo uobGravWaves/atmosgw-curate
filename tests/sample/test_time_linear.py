@@ -127,7 +127,7 @@ def assert_same_linear(a, b):
                                rtol=1e-15)
 
 
-def test_outside_the_model_span_linear_has_no_value_and_nearest_keeps_the_step():
+def test_outside_the_model_span_neither_time_rule_has_a_value():
     field, values, p = stepped_field()
     obs = make_obs(n_profiles=4, heights=np.array([30.0, 40.0]), start=(45.0, -10.0))
     # shift the observations: before the first step, inside, exactly at the last,
@@ -146,11 +146,13 @@ def test_outside_the_model_span_linear_has_no_value_and_nearest_keeps_the_step()
     assert np.isfinite(lin["temperature"][1]).all()
     assert np.isnat(lin["model_time_before"][[0, 2, 3]]).all()
     assert np.isnan(lin["model_time_fraction"][[0, 2, 3]]).all()
-    # nearest still uses the first and the last step, and says by how much
-    assert np.isfinite(near["temperature"]).all()
-    assert (near["model_time"][0] == TIMES[0]).all() and (near["model_time"][3]
-                                                          == TIMES[2]).all()
-    assert near["model_time_offset_seconds"][0, 0] == -60 + 120.0
+    # nearest: these are also beyond half the first (90 s) or last (70 s) model
+    # interval from the first or last step (reach T0 - 105 s and T0 + 135 s), so
+    # not sampled either (2026-12-06; before, the end steps were used)
+    assert np.isnan(near["temperature"][[0, 2, 3]]).all()
+    assert np.isfinite(near["temperature"][1]).all()
+    assert np.isnat(near["model_time"][[0, 2, 3]]).all()
+    assert (near["model_time"][1] == TIMES[1]).all()
     assert "model_time_before" not in near
     # every method agrees about the outside
     for result in (sample_factored(plan, field, fine_grid=NODES, time="linear"),

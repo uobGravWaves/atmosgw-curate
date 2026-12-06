@@ -167,6 +167,8 @@ import xarray as xr
 
 from atmosgw.curate.data import states
 from atmosgw.curate.grid._common import (
+    SAMPLER_NEAREST,
+    SAMPLER_SMALLER,
     check_native,
     distance_to_previous,
     gridding_attr,
@@ -401,7 +403,9 @@ def _interpolate(name, value, alt, settings, extrap, plan, nearest=False):
     # (extras, by their names in the files, and MLS altitude_source)
     extra = name == "AltSource" or (name not in OUTPUT_NAMES
                                     and name != "PresEstimated")
-    if nearest or (extra and is_whole_numbers(value)):
+    if name in SAMPLER_SMALLER and not nearest:
+        return _smaller_of_neighbours(value, alt, height_scale, extrap, plan)
+    if nearest or name in SAMPLER_NEAREST or (extra and is_whole_numbers(value)):
         method = "nearest"  # flags and counts keep valid values
     # pressure in log(pressure) [C-R3], except for methods that only pick
     # existing values; pressures <= 0 have no log: NaN
@@ -423,6 +427,19 @@ def _interpolate(name, value, alt, settings, extrap, plan, nearest=False):
     if log_pres:
         out = np.exp(out)
     return out
+
+
+def _smaller_of_neighbours(value, alt, height_scale, extrap, plan):
+    """value at the heights: the smaller of the two native samples either
+    side, or the one sample where a height coincides with it; NaN wherever
+    linear interpolation gives NaN, and the nearest sample where it
+    extrapolates (SAMPLER_SMALLER)."""
+    def at(kind):
+        return interpolate_profiles(alt, value, height_scale, kind, extrap, plan)
+    linear, nearest = at("linear"), at("nearest")
+    smaller = np.minimum(at("previous"), at("next"))  # (one sample: itself)
+    return np.where(np.isnan(linear), np.nan,
+                    np.where(np.isnan(smaller), nearest, smaller))
 
 
 def _grid_outliers(data, height_scale):

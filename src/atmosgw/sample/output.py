@@ -43,6 +43,10 @@ as the observations were gridded (``obs_g = grid_limb_sounders(obs)``), for
   were chosen (start, tolerance, estimated error, subsample, rounds, converged;
   or "given"), ``time`` ("nearest" or "linear"), ``memory_budget`` (bytes,
   default 1 GiB) and ``batch_points``: see ``engine`` and ``budget``.
+  Nearest time: a measurement more than half the first (last) model interval
+  before the first (after the last) step is not sampled (NaN); a model with a
+  single time step is used for every time, with one warning if any
+  measurement time differs from it.
   With ``time="linear"`` the output also has ``model_time_before``,
   ``model_time_after`` and ``model_time_fraction``, and ``model_time`` and
   ``model_time_offset_seconds`` are NaT and NaN.
@@ -152,6 +156,7 @@ Usage
 """
 
 import json
+import warnings
 from importlib.metadata import PackageNotFoundError, version
 
 import numpy as np
@@ -234,6 +239,7 @@ def sample_model(obs, model, characterisation, *, method="auto",
         # the widths are the plan's: record the file the plan was made from
         char = {**char, "sha256": plan.attrs.get("characterisation_sha256", "")}
     check_plan(plan)
+    _warn_single_step(plan, field)
     method_used = method
     matlab_options = {}
     if mode == "matlab":
@@ -264,7 +270,9 @@ def sample_model(obs, model, characterisation, *, method="auto",
         elif method_used == "column":
             sampled = sample_column(plan, field, **kwargs)
         else:
-            sampled = apply_weights(build_weights(plan, field, **kwargs), field)
+            sampled = apply_weights(build_weights(plan, field, **kwargs), field,
+                                    memory_budget=memory_budget,
+                                    batch_points=batch_points)
     if mode == "matlab":
         # only the settings this mode used: the method, node counts, extent and time
         # rule belong to the default mode and are not recorded
@@ -379,6 +387,27 @@ def _no_value_states(flags):
         if s.no_value or s.name == "derived":
             states.set_state(kept, states.has_state(flags, s.name), s.name)
     return kept
+
+
+def _warn_single_step(plan, field):
+    """One UserWarning if the field has one explicit time step and a sampled
+    measurement's time differs from it: the step is used for every time (a
+    snapshot), so give the largest offset."""
+    times = getattr(field, "times", None)
+    if times is None or np.size(times) != 1:
+        return
+    obs_time = np.asarray(plan["time"].values)[np.asarray(plan["valid"].values)]
+    obs_time = obs_time[~np.isnat(obs_time)].astype("datetime64[us]")
+    if obs_time.size == 0:
+        return
+    step = np.asarray(times).astype("datetime64[us]").reshape(-1)[0]
+    largest = np.max(np.abs((obs_time - step) / np.timedelta64(1, "s")))
+    if largest > 0:
+        warnings.warn(
+            f"The model has a single time step ({step}); it is used for every "
+            f"observation as a snapshot, up to {largest / 3600:.3g} h away "
+            "(model_time_offset_seconds records each offset).",
+            UserWarning, stacklevel=3)
 
 
 def _assemble(obs, plan, sampled, field, char, options, instrument, dropped=None):

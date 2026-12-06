@@ -60,7 +60,11 @@ does not fit. ``batch_points`` (optional) replaces the starting batch size by
 the number of nodes (direct) or stencil entries (factored) it allows.
 
 ``nearest_time_index(model_times, times)`` -> int array, -1 where the time is
-NaT; ties go to the earlier step. ``linear_time_index(model_times, times)`` ->
+NaT or outside the model's coverage (more than half the first or last model
+interval beyond the first or last step: those measurements are not sampled);
+ties go to the earlier step; a one-step model is a snapshot used for every
+time (``sample_model`` warns if an observation time differs from it).
+``linear_time_index(model_times, times)`` ->
 ``(before, after, fraction)``: the two bracketing steps and the weight of the
 later one, -1 and NaN for a time outside the model's span (and for NaT).
 
@@ -243,7 +247,9 @@ def sample_column(plan, field, *, fine_grid=None, extent_sigma=None,
 
 def nearest_time_index(model_times, times):
     """Index of the model time nearest each time; the earlier one on a tie;
-    -1 where the time is NaT."""
+    -1 where the time is NaT, or more than half the first (last) model
+    interval before the first (after the last) step. A model with one step
+    gives that step for every time (a snapshot)."""
     model_times = np.asarray(model_times).astype("datetime64[us]")
     times = np.asarray(times).astype("datetime64[us]")
     if np.any(np.diff(model_times.astype(np.int64)) <= 0):
@@ -255,7 +261,15 @@ def nearest_time_index(model_times, times):
     d_low = np.abs((times - model_times[low]).astype(np.int64))
     d_high = np.abs((model_times[high] - times).astype(np.int64))
     choice = np.where(d_low <= d_high, low, high)
-    return np.where(np.isnat(times), -1, choice)
+    out = np.where(np.isnat(times), -1, choice)
+    if n > 1:  # coverage: half the local interval beyond each end
+        first_half = (model_times[1] - model_times[0]) / 2
+        last_half = (model_times[-1] - model_times[-2]) / 2
+        safe = np.where(np.isnat(times), model_times[0], times)
+        outside = ((safe < model_times[0] - first_half)
+                   | (safe > model_times[-1] + last_half))
+        out = np.where(outside, -1, out)
+    return out
 
 
 def linear_time_index(model_times, times):

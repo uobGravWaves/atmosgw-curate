@@ -19,7 +19,9 @@ gridder records its work and handles ``like=`` the same way
 - ``interpolated_altitude_attrs``: the attributes of heights on a new grid;
 - ``distance_to_previous``: great-circle distance from the previous point
   along one axis (the ``dx`` and ``dy`` options);
-- ``is_whole_numbers``: extras (flags, counts) interpolated by nearest;
+- ``SAMPLER_SMALLER``, ``SAMPLER_NEAREST``: the sampled model's diagnostics,
+  with fixed rules (the smaller of the samples carrying weight; nearest);
+- ``is_whole_numbers``: other extras (flags, counts) interpolated by nearest;
   ``nearest_extras``: which entries of a gridder's data are such extras
   (``grid_time_height``, ``grid_trajectories``);
 - ``times_to_numbers``, ``numbers_to_times``: datetime64 variables gridded
@@ -221,6 +223,17 @@ def distance_to_previous(lat, lon, axis):
         before = (slice(None),) * axis + (slice(None, -1),)
         distance[here] = haversine(lat[before], lon[before], lat[here], lon[here])
     return distance
+
+
+# sampled-model diagnostics (atmosgw.sample) with fixed interpolation rules,
+# whatever their values: the weight fractions take the smaller of the samples
+# that carry weight (a sample's own value where a grid point coincides with
+# it; as the sampler blends them in time), so that a threshold on them is
+# conservative; the time offset (paired with model_time, gridded by nearest)
+# and the viewing angles (angles: no blend across 0/360) take the nearest
+SAMPLER_SMALLER = ("on_grid_fraction", "valid_weight_fraction")
+SAMPLER_NEAREST = ("model_time_offset_seconds", "horizontal_viewing_angle",
+                   "vertical_viewing_angle")
 
 
 def is_whole_numbers(value):

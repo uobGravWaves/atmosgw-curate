@@ -253,6 +253,7 @@ from atmosgw.curate import swath
 from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import swath_main_variable
 from atmosgw.curate.grid._common import (
+    SAMPLER_NEAREST,
     check_native,
     distance_to_previous,
     gridding_attr,
@@ -317,8 +318,10 @@ def grid_nadir_sounders(ds, *, n_cross=None, n_along=None, dx_cross=None,
     if three_d:
         warn_dropped_heights(ds, settings["height_scale"], stacklevel=2)
     native["keep_outliers"] = loader_keep_outliers(ds, like)
+    nearest = (tuple(other_times(ds, ("along_track", "cross_track")))
+               + tuple(n for n in SAMPLER_NEAREST if n in ds.variables))
     data, note = _grid_arrays(data, settings, instrument, stacklevel=2,
-                              nearest=other_times(ds, ("along_track", "cross_track")))
+                              nearest=nearest)
     return _to_dataset(ds, main, data, settings, native, note)
 
 

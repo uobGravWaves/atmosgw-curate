@@ -11,7 +11,33 @@ model_g = grid_limb_sounders(sample_model(obs, open_era5(obs), "saber"), like=ob
 waves = analyse_waves(detrend(model_g), "limb_1d")
 ```
 
-The model is sampled at the native levels, where the instrument measured, then gridded with exactly the settings the observations were gridded with (`atmosgw.curate.grid.grid_limb_sounders`), so any smoothing by the gridding is common to both. `like=` refuses a model whose latitude, longitude, time and altitude are not the observations' native ones. The kept `pressure_flag` carries only the observations' "no value" states and `derived` (estimated pressures stay flagged), so the gridded model is NaN where the gridded observations are but does not inherit their other qualifiers (`a_priori_dominated`, `filled` ...). `detrend` needs gridded data.
+The model is sampled at the native levels, where the instrument measured, then gridded with exactly the settings the observations were gridded with (`atmosgw.curate.grid.grid_limb_sounders`), so any smoothing by the gridding is common to both. `like=` refuses a model whose latitude, longitude, time and altitude are not the observations' native ones. The kept `pressure_flag` carries only the observations' "no value" states and `derived` (estimated pressures stay flagged), so the gridded model is NaN where points the loader removed reach the grid, but does not inherit the observations' other qualifiers (`a_priori_dominated`, `filled` ...). `detrend` needs gridded data.
+
+What `like=` guarantees, and what it does not:
+
+- Guaranteed: the same native geolocation (latitude, longitude, time, altitude: a hash, else refused) and the same gridding settings (grid, interpolation, filling), so both are gridded identically. The loader's settings are not re-applied to the model: points the loader removed are not sampled (limb: their geolocation is NaN) and their states spread to the gridded model through the kept `pressure_flag` (limb only).
+- Not guaranteed: the same valid data. The observations can be NaN where the model has a value (e.g. a temperature fill value at a point whose geolocation and pressure are valid; for swaths nothing from the observed temperature masks the model), and the model NaN where the observations have a value (outside a regional model, above its top). Nor the same later processing: that is up to the calls you make.
+
+Differences in valid data are not confined to the points that differ: `detrend` fills NaN with zeros before the transform and `analyse_waves` zeroes NaN across the whole segment it transforms, so they change the spectrum along the whole row, and wide background fits spread them further. Masking the wave products afterwards does not undo this. For comparisons that need the same support, mask both gridded datasets before `detrend`, keeping values and flags consistent:
+
+```python
+import numpy as np
+from atmosgw.curate.data import states
+
+name = "temperature"  # (2-D swaths: the observations' brightness_temperature)
+gone = np.isnan(obs_g[name].values) | np.isnan(model_g["temperature"].values)
+no_value_bits = sum(s.bit for s in states.STATES if s.no_value)
+for ds, var in ((obs_g, name), (model_g, "temperature")):
+    ds[var] = ds[var].where(~gone)
+    flag = ds[f"{var}_flag"].values.copy()
+    flag[gone] &= no_value_bits  # (qualifiers such as derived or filled cleared)
+    states.set_state(flag, gone & ~states.no_value_mask(flag), "missing")
+    ds[f"{var}_flag"] = ds[f"{var}_flag"].copy(data=flag)
+    if f"{var}_uncertainty" in ds:  # (the format: NaN where the value is)
+        ds[f"{var}_uncertainty"] = ds[f"{var}_uncertainty"].where(~gone)
+```
+
+Independent masks are kept by default, since each is meaningful on its own. Apply the same mask to `temperature_simple` if you use it.
 
 Units and conventions: characterisation widths are FWHM in km; the sampler's Gaussians use sigma = FWHM / 2.3548 (`docs/sample/theory/relations.md`, S-R3; the MATLAB-matching mode MATLAB's 2.355). Altitudes and vertical distances are US Standard Atmosphere km (`docs/sample/quirks.md`, K5); pressures hPa. `horizontal_viewing_angle` (alpha) is the bearing of the blob's +X axis, degrees clockwise from north; `vertical_viewing_angle` (beta) is from the local downward vertical (90 for limb sounders, the zenith angle at the footprint for AIRS). `model_time_offset_seconds` is model minus observation. Positions and times are the observations' own, in the `atmosgw-curate` format. Other places point here or to `docs/sample/theory/relations.md` ("Conventions").
 
@@ -30,6 +56,10 @@ The output is in the observations' native profile format and keeps their geoloca
 - `temperature_simple`: the model at the measurement centre, no blob (WH2018's single-point approximation).
 - `on_grid_fraction`, `valid_weight_fraction` (no threshold applied: apply your own).
 - `model_time`, `model_time_offset_seconds`, `horizontal_viewing_angle`.
+
+Gridding these diagnostics (`grid_limb_sounders`, `grid_nadir_sounders`): `model_time`, `model_time_offset_seconds` and the viewing angles take the nearest native value (a time step and its offset stay paired; angles are not blended across 0/360). The weight fractions (limb) take the smaller of the two native values either side, or the native value where a grid height coincides with a native level, so that a threshold on them is conservative; for swaths they are interpolated linearly, as `temperature`.
+
+Time coverage (`time="nearest"`): a measurement more than half the first model interval before the first step, or half the last interval after the last step, is not sampled (NaN, `not_computed`). A model with one time step is a snapshot used for every measurement, with one warning per call if any measurement time differs from it. `time="linear"` samples only within the model's steps. The MATLAB-matching mode keeps MATLAB's rule (the nearest step, however far).
 
 Load attributes (`source`, `files_read`, ...) describe the sampled data; the originals are kept as `observation_source`, `observation_files_read`, and so on. Measurements are sampled wherever their geolocation is valid, whatever the observed temperature (`docs/sample/quirks.md`, K3).
 

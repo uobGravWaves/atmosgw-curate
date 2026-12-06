@@ -252,7 +252,9 @@ def test_nearest_time_index_ties_go_to_the_earlier_step():
                     t0 + np.timedelta64(3, "h") + np.timedelta64(1, "us"),
                     t0 - np.timedelta64(5, "h"), t0 + np.timedelta64(30, "h"),
                     np.datetime64("NaT", "us")])
-    assert nearest_time_index(model, obs).tolist() == [0, 1, 0, 2, -1]
+    # 5 h before the first step and 18 h after the last are beyond half the
+    # 6 h interval at either end: not sampled (-1)
+    assert nearest_time_index(model, obs).tolist() == [0, 1, -1, -1, -1]
 
 
 def test_model_time_outputs():
