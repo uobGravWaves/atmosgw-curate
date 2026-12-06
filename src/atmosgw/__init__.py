@@ -1,16 +1,10 @@
 """AtmosGW: gravity-wave observations in common formats, and models sampled as
 the instruments see them.
 
-Everything you normally need is importable from here:
-
 >>> import atmosgw as gw  # doctest: +SKIP
 >>> ds = gw.load_limb_sounders("2020-01-20", "SABER")  # doctest: +SKIP
 
-or ``from atmosgw import load_limb_sounders, detrend, sample_model``. This is
-the one public route; names are imported on first use, so ``import atmosgw`` is
-fast. The code lives in ``atmosgw.curate`` (observations and analysis) and
-``atmosgw.sample`` (model sampling); each module's docstring describes its
-options, science and validation.
+``import atmosgw as gw`` is the public route; names are imported on first use.
 """
 
 import importlib
@@ -34,7 +28,8 @@ _EXPORTS = {
     **dict.fromkeys(["make_plan", "check_plan"], "atmosgw.sample.plan"),
     **dict.fromkeys(["save_plan", "load_plan", "save_weights", "load_weights"],
                     "atmosgw.sample.files"),
-    **dict.fromkeys(["build_weights", "apply_weights"], "atmosgw.sample.weights"),
+    **dict.fromkeys(["build_weights", "apply_weights", "mask_from_field"],
+                    "atmosgw.sample.weights"),
     **dict.fromkeys(["read_characterisation", "find_characterisation"],
                     "atmosgw.sample.characterisation"),
     "choose_fine_grid": "atmosgw.sample.auto_fine_grid",

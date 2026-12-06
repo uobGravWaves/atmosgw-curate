@@ -1,4 +1,4 @@
-"""The shared state rules (docs/design/data_formats.md section 6.3), checked
+"""The shared state rules (docs/formats.md), checked
 on both loaders and on to_profiles with the same scenarios.
 
 Synthetic files only (written to a temporary folder): limb "Misc" files,

@@ -353,8 +353,8 @@ def test_model_time_step_choice_matches_the_default_route():
 
 @pytest.mark.slow  # CI runs it on one cell only
 def test_matching_mode_agrees_with_the_default_route():
-    # Known differences (docs/sample/quirks.md): the matching mode cuts the blob at 3
-    # sigma
+    # Known differences (docs/matlab_differences.md): the matching mode cuts
+    # the blob at 3 sigma
     # and keeps 97 % of the weight (Q1), puts the vertical nodes in log p with no
     # Jacobian (Q2), uses sigma = FWHM / 2.355 (relative width 8.6e-5) and float32
     # (Q3). All of them change the blob's response to the wave, so the difference

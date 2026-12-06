@@ -1,61 +1,22 @@
-"""
-Trajectory reader for IAGOS (In-service Aircraft for a Global Observing
-System, including the MOZAIC era) Level 2 time series: one netCDF file per
-flight, 1994-2024.
+"""Trajectory reader for IAGOS (incl. MOZAIC) Level 2 time series, one netCDF
+file per flight, unzipped or inside zip archives (files and choice among
+copies: docs/instruments.md). Flights are selected by departure time; only
+files whose name time is within a day of the request are opened.
 
-Files: ``IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<version>].nc[4]``
-(departure time and a two-digit number), in ``TimeSeries/iagos_<yyyy>/``.
-Files anywhere below the folder are read, unzipped or from zip archives (in
-memory; in the group's archive ``IAGOS/iagos.zip``, the version used in
-Wright and Banyard (2020, JGR 125, doi:10.1029/2020JD033445)). Copies of a flight
-(same departure time and number) are ranked: newest L2 version (file name),
-then newest date in the file (``date_modified``, else ``date_created``),
-then unzipped before zip, then search order. An unzipped copy chosen over
-zip copies is silent; other choices are in ``multiple_matches``.
+Old files (``.nc``, MOZAIC): ``<var>_val`` validity all -9999 (no screening),
+no GPS altitude, package temperature ``air_temp_PM``, aircraft in ``title``.
+New files (``.nc4``, L2 3.1.x): ``<var>_validity_flag`` (0 good, 2 limited,
+3 erroneous, 4 not_validated, 7 missing), package temperature
+``air_temp_P1``, aircraft in ``platform``. Fill: -9999 (new files' time: 0).
 
-Two generations (checked on four flights, 1998, 2010, 2019, 2023):
-
-- old (``.nc``, NETCDF3, IAGOS-MOZAIC): validity variables ``<var>_val``,
-  all -9999 in the files checked (no screening possible); no GPS altitude
-  (all -9999); package temperature ``air_temp_PM``; aircraft in ``title``
-  (e.g. "Instrument-75, MOZAIC-05, A340, OE-LAG, Austrian, ...");
-- new (``.nc4``, L2 3.1.x): ``<var>_validity_flag`` with flag values 0
-  good, 2 limited, 3 erroneous, 4 not_validated, 7 missing_values;
-  package temperature ``air_temp_P1`` (not on every flight); aircraft in
-  ``platform`` (e.g. "Aircraft, IAGOS-01, MSN-304, D-AIGT, Lufthansa").
-
-Both: ``UTC_time`` (s since the departure day, from ``units``), ``lat``,
-``lon``, ``baro_alt_AC``, ``gps_alt_AC`` (m), ``air_press_AC`` (Pa),
-``air_temp_AC`` (K, the aircraft's sensor), ``zon_wind_AC``,
-``mer_wind_AC`` (m s-1), ozone, CO, water vapour and others, every 4 s;
--9999 (and 0 for new files' time) as fill; ``departure_airport``,
-``arrival_airport``, ``flight_name`` attributes.
-
-Output (decided 2026-11-27): ``Temp`` = the IAGOS package
-temperature (P1 or PM) where the flight has values not flagged 3 or 7 (3
-of 150 L2 3.1 flights reviewed had none), else the aircraft's
-(``air_temp_AC``), per flight in ``temperature_source``; ``Alt`` = GPS
-altitude (geometric) likewise, else barometric (pressure altitude), per
-flight in ``altitude_source``, NaN where that altitude is flagged 3 or 7,
-with ``keep_outliers`` too (a coordinate has no flag to carry the state, as
-FAAM's flagged positions; no per-sample fallback: the datum would change);
-``Pres`` =
-``air_press_AC`` / 100 (hPa); ``U``, ``V`` = ``zon_wind_AC``,
-``mer_wind_AC``. Screening (``<var>Bad``): validity flag 3 (erroneous) or 7
-(missing) is ``instrument_flag``; 0, 2 and 4 are kept (old files: no
-screening). Every other file variable is available through
-``additional_vars`` by its name (NaN where a flight lacks it). Pressures
-<= 0 are missing too (a 2023-11-15 flight of D-AIKE has 79 values of
--999900 Pa); its 82 take-off samples of ``air_temp_AC`` exactly 173.16 K
-(flag 0) look like a disguised fill value but are kept. ``platform_id`` is
-the registration, the fourth field of ``platform`` (new) or ``title``
-(old).
-
-Flights are selected by their departure time (``departure_UTC_time``, else
-the first time in the file); only files whose name time is within a day of
-the request are opened.
-
-Origin: new code (no MATLAB equivalent).
+Output: ``Temp`` = package temperature where the flight has values not
+flagged 3 or 7, else ``air_temp_AC`` (per flight, ``temperature_source``);
+``Alt`` = GPS altitude likewise, else barometric (``altitude_source``), NaN
+where flagged 3 or 7 even with ``keep_outliers`` (a coordinate has no flag;
+no per-sample fallback, which would change the datum); ``Pres`` =
+``air_press_AC`` / 100 (hPa; <= 0 missing); ``U``, ``V`` = ``zon_wind_AC``,
+``mer_wind_AC``. Flags 3 and 7 are ``instrument_flag``. Any other file
+variable via ``additional_vars``. ``platform_id`` is the registration.
 """
 
 import math
@@ -79,8 +40,9 @@ PACKAGE_TEMPS = ("air_temp_P1", "air_temp_PM")
 
 
 def load(settings, inst_info):
-    """Flights departing in settings["time_range"] (datenums). Returns
-    (flights, file_list); see trajectory.py for the flight dicts."""
+    """Flights departing in settings["time_range"] (datenums). Returns (flights,
+    file_list); flight dicts: see trajectory.py.
+    """
     note_sources(inst_info, {"Lat": "lat", "Lon": "lon", "Time": "UTC_time",
                              "Alt": "gps_alt_AC, else baro_alt_AC",
                              "Pres": "air_press_AC", "Temp": "air_temp_P1/PM, else "
@@ -101,7 +63,7 @@ def load(settings, inst_info):
     sources = _sources(inst_info["path"])
     # the files whose name time is within a day of the request; one copy of
     # each flight (same departure time and number, whatever the version),
-    # ranked (decided 2026-11-27): the newest L2 version (from
+    # ranked: the newest L2 version (from
     # the name); then the newest date stored in the file (date_modified, else
     # date_created; read only for copies tied on version); then unzipped
     # before zip; then search order. An unzipped copy chosen over zip copies
@@ -160,8 +122,9 @@ def load(settings, inst_info):
 
 
 def read_flight(handle, settings):
-    """One flight's per-sample arrays and per-flight values from an open
-    netCDF file (None if it has no times)."""
+    """One flight's per-sample arrays and per-flight values from an open file
+    (None if no times).
+    """
     handle.set_auto_maskandscale(False)
     names = set(handle.variables)
 
@@ -208,8 +171,7 @@ def read_flight(handle, settings):
     alt_source = choose(("gps_alt_AC",), "baro_alt_AC")
 
     def get_or_nan(name):
-        """get(name), or NaN for a variable the file does not have (no file
-        variable is assumed present but the time)."""
+        """get(name), or NaN if the file lacks it."""
         value = get(name)
         return np.full(n, np.nan) if value is None else value
 
@@ -256,9 +218,9 @@ def read_flight(handle, settings):
 
 
 def _time_seconds(var):
-    """``UTC_time`` in seconds, read as ``_values`` (the declared fill, old
-    files -9999, new files 0, as NaN); with a declared fill of 0, negative
-    stored times too (none before the departure day)."""
+    """``UTC_time`` in seconds (``_values``); with a declared fill of 0, negative
+    times are NaN too.
+    """
     seconds = _values(var)
     if float(getattr(var, "_FillValue", FILL)) == 0.0:
         seconds[np.asarray(var[:], dtype=float) < 0] = np.nan
@@ -266,15 +228,9 @@ def _time_seconds(var):
 
 
 def _values(var):
-    """
-    A file variable as float64, read with automatic scaling off so that
-    fill values are seen as stored: the declared ``_FillValue`` (else
-    -9999) as NaN, and, in the files as they are (``scale_factor`` 1, no
-    offset: 372 flights of 1994-2024 checked, 2026-11-27), anything <= -9999
-    too (-9999.9 also appears, e.g. in ``baro_alt_AC``). A non-trivial
-    ``scale_factor``/``add_offset`` is applied after the declared fill value
-    is removed (the <= -9999 rule is then not used: stored values of a
-    packed variable may be any number).
+    """A file variable as float64 with automatic scaling off: the declared
+    ``_FillValue`` (else -9999) and anything <= -9999 as NaN; a non-trivial
+    ``scale_factor``/``add_offset`` is then applied (without the <= -9999 rule).
     """
     value = np.asarray(var[:], dtype=float)
     scale = float(getattr(var, "scale_factor", 1.0))
@@ -286,8 +242,9 @@ def _values(var):
 
 
 def _open(source, member, archives):
-    """An open netCDF4.Dataset of a file, or of a zip member read in memory
-    (archives: {zip path: open ZipFile}, kept open by the caller)."""
+    """An open netCDF4.Dataset of a file or of a zip member read in memory
+    (archives: {zip path: open ZipFile}, kept open by the caller).
+    """
     if source.endswith(".zip"):
         if source not in archives:
             archives[source] = zipfile.ZipFile(source)
@@ -297,9 +254,9 @@ def _open(source, member, archives):
 
 
 def _file_date(source, member, archives):
-    """The date the file states (``date_modified``, else ``date_created``;
-    ISO text, "" if neither has one, e.g. MOZAIC-era files, or if the copy
-    cannot be opened: it then ranks last among its version)."""
+    """``date_modified``, else ``date_created`` (ISO; "" if none or unreadable,
+    ranking last).
+    """
     try:
         with _open(source, member, archives) as handle:
             names = handle.ncattrs()
@@ -318,10 +275,10 @@ def _negated(text):
 
 
 def _sources(folder):
-    """[(source, member or path, yyyymmddHHMMSS, flight, version)] of every
-    IAGOS file below folder: members of zip archives, and files. flight is
-    the departure time and number (the file's ``flight_name``); version the
-    L2 version as a tuple of integers (() if the name has none)."""
+    """[(source, member or path, yyyymmddHHMMSS, flight, version)] of every IAGOS
+    file below folder (zip members and files); version a tuple of ints (() if
+    none in the name).
+    """
     out = []
 
     def add(source, member):

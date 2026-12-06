@@ -1,133 +1,39 @@
-"""
-Load ground-based time-height data (lidars, later radars) in a common format.
+"""Load ground-based time-height data (lidars; radars later) at a fixed site as
+one [time x level] array, as measured (repeated, irregular times), in the
+"time_height" format (docs/formats.md). ``grid_time_height`` puts it on a
+regular time axis; ``data.to_profiles`` turns it into profiles. Instrument:
+ALOMAR lidar (caveats: docs/instruments.md).
 
-Load the measurements of an instrument at a fixed site as one [time x level]
-array, as measured (native: repeated, irregular times), in the common
-"time_height" format (``docs/design/data_formats.md``), so that time series
-of profiles are not treated as satellite profiles.
-``atmosgw.curate.grid.grid_time_height`` (preliminary) puts it on a regular
-time axis.
-First instrument: the ALOMAR lidar (Andoya, Norway). The format also defines
-wind variables, for radars, but no radar reader is written yet.
-
-``load_limb_sounders(..., "ALOMAR")`` still works (the MATLAB-parity path,
-port of ``module_load_ALOMAR.m``); it warns and points here.
-
-Inputs and outputs
-------------------
 ``load_time_height(time_range, instrument, **options)`` -> ``xarray.Dataset``
 
-``time_range``: one time (that day) or two (start and end), as
-``numpy.datetime64``, ISO strings or ``datetime`` objects, as for
-``load_limb_sounders`` (numbers are refused).
+``time_range``: one time (that day) or two, as datetime64, ISO string or
+datetime (numbers refused). ``instrument``: ``"ALOMAR"`` (any case).
 
-``instrument``: ``"ALOMAR"`` (any case).
+Options (type, default), as ``load_limb_sounders``:
 
-Options (type, default), with the same meaning as in ``load_limb_sounders``:
+- ``time_handling`` (str, "fuzzy"): applied to each row's own time.
+- ``height_range`` ((min, max) km, (0, inf)): levels outside are dropped.
+- ``keep_outliers`` (bool, False): keep values outside the physical range.
+- ``additional_vars`` (list of str, ()): file variables (ALOMAR:
+  ``T2_lidar``, ``T2_lidar_unc``, ``T_ecmwf``), passed through as read
+  (outliers not removed).
+- ``file_source`` (bool, False): add ``source_profile``, ``source_file``,
+  ``original_files``.
+- ``file_path`` (str or Path, None), ``verbose`` (bool, False),
+  ``date_warning`` (bool, True).
 
-- ``time_handling`` (str, "fuzzy"): "strict", "generous" or "fuzzy". Each
-  row (time step) is selected by its own time.
-- ``height_range`` ((min, max), km, (0, inf)): levels outside it are dropped.
-- ``keep_outliers`` (bool, False): keep values outside the physical range
-  (their state is still set).
-- ``additional_vars`` (list of str, ()): extra variables, by their names in
-  the files (ALOMAR: ``T2_lidar``, ``T2_lidar_unc``, ``T_ecmwf``). [times x
-  heights] arrays become (time, level), [times] arrays (time). They are
-  passed through as read: outliers in temperature are not removed from them.
-- ``file_source`` (bool, False): also return ``source_profile``,
-  ``source_file`` and ``original_files``.
-- ``file_path`` (str or Path, None): read the files from this folder.
-- ``verbose`` (bool, False), ``date_warning`` (bool, True).
+Other ``load_limb_sounders`` options raise TypeError.
 
-The other options of ``load_limb_sounders`` (``lat_range``, ``lon_range``,
-``hindley_pws``, ``ignore_non_modal``, ``misc_path``, ``misc_identifier``,
-``sample_path``) do not apply and raise TypeError: the data are at one
-site, on their own heights.
+Returns a Dataset on (time, level): ``time`` (datetime64[us], stably sorted;
+can repeat: about 29 % of ALOMAR rows share a stamp, all kept), ``altitude``
+(km, union of the sessions' heights on a 0.15 km lattice, no
+interpolation), scalar ``latitude``, ``longitude``, float64 ``temperature``
+(K; ALOMAR ``T1_lidar``) with ``temperature_flag`` and
+``temperature_uncertainty``, ``session`` (1-based HDF5 group). Values below
+100 K or above 400 K (below 100 km) are removed with their uncertainty
+unless ``keep_outliers``. A whole archive is about 1.7 GB per variable.
 
-**Output**: an ``xarray.Dataset`` with dimensions ``time`` and ``level``
-(and ``file`` with ``file_source``):
-
-- ``time`` (time): ``datetime64[us]``, sorted (stable: rows with the same
-  time stay in file order). Times can repeat (see Science);
-- ``altitude`` (level): km, the union of the heights of the sessions in the
-  output;
-- ``latitude``, ``longitude`` (no dimensions): the site;
-- ``temperature`` (time, level): K, with ``temperature_flag`` and
-  ``temperature_uncertainty`` (as supplied by the files);
-- ``session`` (time): 1-based measurement session (HDF5 group) in the
-  output, in file order;
-- ``source_profile`` (time): 1-based row through the yearly file, counting
-  every group in name order (as the limb loader's); ``source_file`` (time):
-  1-based index into ``original_files`` (``file_source``).
-
-Data variables are float64, as in the files. States set (shared rules,
-``data_formats.md`` section 6.3): ``no_observation`` (heights a session does
-not have, and above or below a row's values), ``missing`` (NaN between a
-row's first and last value), ``outside_physical_range`` (temperature < 100
-K, or > 400 K below 100 km; removed unless ``keep_outliers``, together with
-its uncertainty). ``availability`` lists ``pressure`` and the winds as
-``not_in_files``. Attributes: as the other loaders (``format``
-"time_height", ``format_version``, ``instrument``, ``product``,
-``characterisation``, ``data``, ``preprocessing``, ``site_name``,
-``time_range``, ``availability``, ``source``, ``atmosgw_curate_version``,
-``options``, ``files_read``,
-``source_versions`` (the data version each file states, with counts),
-``files_not_found`` and ``files_without_data`` (warned),
-``multiple_matches``, ``state_counts``; with ``file_source``,
-``original_file_version`` beside ``original_files``).
-
-``data.to_profiles`` turns the output into the profile format (one profile
-per row, pressure estimated from height).
-
-Science
--------
-- ALOMAR: ``temperature`` is ``T1_lidar`` (the higher-resolution product, as
-  the limb loader), ``temperature_uncertainty`` ``T1_lidar_unc``. What kind
-  of uncertainty it is (e.g. 1-sigma random) is not stated in the files
-  (UNVERIFIED; for this lidar Schöch et al. 2008, App. A2, give 1-sigma
-  photon-count errors, not confirmed for these files). Site 69.38 N,
-  16.08 E (as ``module_load_ALOMAR.m``).
-- Heights: every session's heights lie on a 0.15 km lattice, so the output
-  holds every value at its own height, without interpolation; heights are
-  the lattice values, within 1e-11 km of those in the files. Whether they
-  are above sea level or above the lidar (378 m, Fiedler and Baumgarten
-  2024) is not stated (UNVERIFIED).
-- Repeated times: about 29% of ALOMAR rows (77,579 of 270,317 in the files
-  of 2003-2026) share their time stamp with one to three other rows, with
-  different values, mostly at overlapping heights. Why is not stated in the
-  files (UNVERIFIED; plausibly the lidar's two tilted beams, Fiedler and
-  Baumgarten 2024). All rows are kept, as by the limb loader. Sources and
-  details: ``docs/data_supply.md``, ALOMAR.
-- Time stamps: what a stamp means (start or centre of the integration) is
-  not stated in the files (UNVERIFIED).
-- Memory: a whole archive (24 years) is about 1.7 GB per float64 variable.
-
-Origin
-------
-New code. The ALOMAR file layout follows the port of ``module_load_ALOMAR.m``
-(``_limb_alomar.py``).
-
-Validation
-----------
-``tests/test_time_height_known.py`` (synthetic files: values, states,
-options), ``tests/test_time_height_alomar.py`` (real files, public
-Datasets: values, rows and states identical to ``load_limb_sounders(...,
-"ALOMAR")`` (native levels) on five date ranges; a wider run on 34 dates,
-2003-2026, made once on 2026-11-26), ``tests/test_states_conformance.py``
-and ``tests/test_data_convert.py``. Full record: ``docs/validation.md`` in
-the repository.
-
-Status
-------
-Proposal (format version 1 is a draft for agreement). AI-originated
-(Claude), from the plan agreed on 2026-11-26; not yet reviewed line by
-line.
-
-Usage
------
->>> from atmosgw.curate.obs import load_time_height  # doctest: +SKIP
 >>> ds = load_time_height("2007-01-23", "ALOMAR")  # doctest: +SKIP
->>> ds.temperature.sel(time=slice("2007-01-23T13", "2007-01-23T14"))  # doctest: +SKIP
 """
 
 import os

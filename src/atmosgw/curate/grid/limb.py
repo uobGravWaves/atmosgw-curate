@@ -1,159 +1,44 @@
-"""
-Grid limb-sounder profiles: interpolate each profile to a common height scale.
+"""Grid limb-sounder profiles: interpolate each profile to a common height scale.
 
-``load_limb_sounders`` returns each profile on its own levels (the native
-profile format). ``grid_limb_sounders`` interpolates every profile to one
-height scale, so that profiles can be compared level by level and analysed
-by ``detrend`` and ``analyse_waves``. A model sampled at the observations'
-positions (atmosgw-sample) is gridded with exactly the observations'
-settings through ``like=`` (``docs/design/gridding.md``).
+``grid_limb_sounders(ds, **options)`` -> Dataset in the profile format on
+(``profile``, ``level``), for ``detrend`` and ``analyse_waves``. ``ds``: a
+native profile Dataset (``load_limb_sounders``, or a model sampled at its
+positions); other formats and gridded data are refused.
 
-Inputs and outputs
-------------------
-``grid_limb_sounders(ds, **options)`` -> ``xarray.Dataset``
+Options (None gives the value in brackets):
 
-``ds``: a native Dataset in the profile format, as ``load_limb_sounders``
-returns it, or a model sampled at its positions. Datasets of another format,
-and gridded ones (with a ``gridding`` attribute, or gridded by a version
-before the split), are refused.
+- ``height_scale`` (array, km; [18:0.5:60]): heights to interpolate to
+  (Aeolus warns without it: its winds lie mostly below 18 km).
+- ``height_range`` ((min, max) km; [(0, inf)]): clips ``height_scale``
+  (UserWarning if beyond the loader's own ``height_range``: no data there).
+- ``interp_type`` (str; ["linear"]): method of ``matlab_compat.interp1``;
+  "pchip", "spline", "makima" give values only where "linear" does (Q18).
+- ``extrapolate`` (bool; [False]): extrapolate beyond each profile's heights.
+- ``dx`` (bool; [False]): also return ``dx`` (km), the great-circle distance
+  from the previous profile at each level (NaN for the first).
+- ``like`` (Dataset): grid exactly as ``like`` was (its ``gridding``); no
+  other option allowed, and ``ds`` must have like's native latitude,
+  longitude, time and altitude (SHA-256), e.g. a model sampled there.
 
-Options (type, default; None, the default of each, gives the value in
-brackets):
+Each profile is interpolated separately in height, using finite distinct
+heights (fewer than three: NaN). Whole-number extras and datetime64
+variables use nearest; longitudes and azimuths are unwrapped across
++-180/north first; pressure is interpolated in log(pressure) [C-R3] (Q6;
+<= 0 becomes NaN). ``time`` is ``datetime64[us]`` to the millisecond. SABER
+per-profile ``line_of_sight_azimuth`` and ``yaw_mode`` are repeated over
+levels. Variables not on the profile grid are unchanged.
 
-- ``height_scale`` (array, km, [18:0.5:60]): heights to interpolate to.
-  Without it, Aeolus data give a UserWarning (its winds lie mostly below
-  18 km; the instrument's ``default_grid_warning`` in
-  ``obs.limb.INSTRUMENTS``).
-- ``height_range`` ((min, max), km, [(0, inf)]): clips ``height_scale``. A
-  UserWarning is given if the clipped scale reaches heights outside the
-  loader's own ``height_range`` (recorded in the input's ``options``
-  attribute): the native levels there were dropped, so the grid has no data
-  there.
-- ``interp_type`` (str, ["linear"]): interpolation method (see
-  ``matlab_compat.interp1``). "pchip", "spline" and "makima" give values
-  only where "linear" does (Q18; MATLAB's ``interp1`` extrapolates them by
-  default): not beyond a profile's own values, nor across a level without a
-  value; with ``extrapolate``, beyond the profile's heights where linear
-  extrapolation from its two end values has one.
-- ``extrapolate`` (bool, [False]): extrapolate beyond each profile's heights
-  (any method).
-- ``dx`` (bool, [False]): also return ``dx``, the distance from the previous
-  profile at each grid level.
-- ``like`` (Dataset, None): grid with exactly the settings ``like`` was
-  gridded with (its ``gridding`` attribute). No other option may be given,
-  and ``ds`` must have exactly the native latitude, longitude, time and
-  altitude that ``like`` was gridded from (same SHA-256 hash, see
-  ``gridding``), e.g. a model sampled at the observations' positions.
+Removed points (Q13): unless the loader's ``keep_outliers`` (from
+``options``; with ``like``, like's), a grid point a removed native point
+contributes to, or that fails the checks again on the grid (temperature
+< 100 K or > 400 K below 100 km, bad position), is NaN in every variable.
+States of removed and qualified native points spread to the grid points they
+affect (pchip, spline, makima as linear); ``extrapolated``,
+``outside_requested_range``, ``missing`` and ``no_observation`` as in
+docs/formats.md. Pressure of "mixed" origin becomes "derived", "mixed" or
+"retrieved" by the points interpolated mostly from estimated values.
+Attribute ``gridding`` records the settings and native hash.
 
-Removed points: the gridder follows the loader's ``keep_outliers`` (from the
-input's ``options`` attribute; False if not recorded; with ``like``, the one
-recorded in ``like``'s ``gridding``, so a sampled model is masked exactly as
-the observations were, whatever its own ``options``). Without it, a grid
-point that a removed native point contributes to, or that fails a check on
-the grid, is NaN in every variable (positions and ``altitude`` too); with
-it, values are kept and the states set.
-
-**Output**: an ``xarray.Dataset`` in the profile format, with dimensions
-``profile`` (as the input) and ``level`` (the height scale):
-
-- ``altitude``: the height scale, km (NaN at removed points); its comment
-  names the native heights it was interpolated from;
-- every other (profile, level) variable of the input interpolated to the
-  height scale (see Science); ``time`` as ``datetime64[us]``, to the
-  nearest millisecond; other ``datetime64`` variables (e.g. a sampled
-  model's ``model_time``) by nearest, as ``datetime64[us]`` (NaT where there
-  is no value); ``longitude`` in [-180, 180];
-- SABER ``line_of_sight_azimuth`` and ``yaw_mode`` (``saber_los``), one value
-  per profile: repeated over the grid's levels, not interpolated or removed
-  (the instrument's ``per_profile`` in ``obs.limb.INSTRUMENTS``, the table
-  the loader uses too);
-- ``dx`` (with ``dx``): km, great-circle distance from the previous profile
-  at the same level (``geodesy.haversine``); NaN for the first profile;
-- variables not on the profile grid (``original_files``, per-profile table
-  columns, ``ignore_non_modal`` extras): unchanged.
-
-Data states (``data.states``): the native states are decoded from the
-input's ``*_flag`` variables (a point has a state if any variable's flag has
-it). Each state of a point removed as bad (``bad_geolocation``,
-``outside_physical_range``, ``instrument_flag``) and each qualified one
-(``a_priori_dominated``, ``qc_incomplete``) is given to every grid point the
-native point contributes to (spread with the interpolation method; pchip,
-spline and makima as linear, Q18; with ``keep_outliers``, the influence of
-a kept bad point beyond its neighbouring levels is not marked: pchip's
-reaches 2 intervals, makima's 3, spline's the whole profile). The grid
-points are then checked again: ``outside_requested_range`` (outside the
-height scale), ``bad_geolocation`` and ``outside_physical_range``
-(interpolated temperature < 100 K, or > 400 K below 100 km). With
-``extrapolate``, points outside a profile's own heights are
-``extrapolated`` (where they have a value). Every other NaN is ``missing``
-between the profile's first and last value, ``no_observation`` outside.
-``origin`` is the input's; pressure of "mixed" origin (estimated from
-height in some files) becomes "derived", "mixed" or "retrieved" by the grid
-points interpolated mostly (weight > 0.5) from estimated values, which are
-marked ``derived``; variables of "derived" origin are ``derived`` at every
-value.
-
-Attributes: those of the input (``options`` stays the loader's call),
-with ``state_counts`` recounted, ``dx`` taken out of ``availability`` when
-returned, and ``gridding`` (JSON): ``{"gridder": "grid_limb_sounders",
-"version": 1, "settings": {"height_scale": [...], "interp_type": ...,
-"extrapolate": ..., "dx": ...}, "native": {"geolocation_sha256": ...,
-"shape": [profiles, levels], "keep_outliers": ...}}``; ``height_scale`` is
-the grid after ``height_range``. The hash is of the native latitude,
-longitude, time (integer microseconds) and altitude, NaN and -0.0 made
-canonical.
-
-Science
--------
-- Interpolation to the height scale: each profile separately, in height,
-  linear by default (``matlab_compat.interp1``); only levels with finite,
-  distinct heights are used, and profiles with fewer than three are NaN.
-  Extras (``additional_vars``) and MLS ``altitude_source`` whose values are
-  all whole numbers (flags, counts) use nearest-neighbour instead.
-  Longitudes are unwrapped along each profile before interpolating and
-  wrapped back afterwards, so profiles crossing the dateline interpolate
-  correctly; so are azimuths (Aeolus ``line_of_sight_azimuth``) in a
-  profile crossing north, wrapped back to 0-360. Pressure is interpolated
-  in log(pressure) [C-R3] (exact for an isothermal layer in geopotential
-  height; in geometric height within about 5e-6 relative for 1 km levels),
-  except with ``nearest``, ``next`` or ``previous``; pressures <= 0 become
-  NaN. (Linear interpolation, as before 2026-11-25, overestimated it
-  between levels: Q6 in ``docs/quirks.md``.)
-- Removed points (Q13): the loader sets a native point failing its checks
-  to NaN in every variable but height, so every height interpolated from it
-  is NaN too, with its state, rather than a plausible blend of good and bad
-  values; the interpolated values are then checked again.
-
-Origin
-------
-Moved unchanged in arithmetic from ``obs/limb.py`` (the interpolation of
-``load_limb_sounders`` before the split), a port of the interpolation step
-of ``get_limbsounders.m`` (uobGravWaves/MultiInstrumentFunctions, commit
-78eef78; C. Wright, with changes by Claude), the group's own code, with the
-Python changes Q6, Q13 and Q18 (``docs/quirks.md``). The ``gridding`` record
-and ``like=`` are new code.
-
-Validation
-----------
-``tests/test_limb_matlab.py``: the private layers ``_load_limb_arrays`` then
-``_grid_arrays`` against the MATLAB reference outputs (tolerances in that
-test). ``tests/test_grid_limb.py``: options, ``like=``, refusals, states.
-On 2026-12-04, the outputs of ``load_limb_sounders`` before the split
-(HIRDLS, SABER, MLS, MIPAS, GNSS, ACE, SOFIE, LIMS, Aeolus, ROMEX, the
-sampler; default and option cases) were compared with
-``grid_limb_sounders(load_limb_sounders(...))``; the differences are those
-of ``docs/design/gridding.md`` section 8.
-
-Status
-------
-Proposal (design of 2026-12-04). The interpolation matched the MATLAB
-reference outputs as part of ``load_limb_sounders`` (see its docstring).
-AI-moved (Claude); not yet reviewed line by line.
-
-Usage
------
->>> from atmosgw.curate.obs import load_limb_sounders  # doctest: +SKIP
->>> from atmosgw.curate.grid import grid_limb_sounders  # doctest: +SKIP
 >>> obs = load_limb_sounders("2007-01-01", "HIRDLS")  # doctest: +SKIP
 >>> obs_g = grid_limb_sounders(obs)  # doctest: +SKIP
 >>> model_g = grid_limb_sounders(model, like=obs_g)  # doctest: +SKIP
@@ -233,20 +118,14 @@ def grid_limb_sounders(ds, *, height_scale=None, height_range=None, interp_type=
 
 def _grid_arrays(data, masks, settings, keep_outliers=False, per_profile=(),
                  nearest=()):
-    """
-    The interpolation of load_limb_sounders before the split, step for step:
-    returns (data, masks) on the height scale.
+    """(data, masks) on the height scale; compared directly with the MATLAB
+    reference outputs by the tests.
 
-    data: native arrays with the MATLAB names and datenum times, as
-    _load_limb_arrays returns them (consumed: entries are removed as they are
-    interpolated, to save memory); masks: their state masks ({state:
-    [profiles x levels] bool}; those of _SPREAD are used); settings: as
-    _resolve returns; keep_outliers: as the loader did; per_profile: names of
-    variables of one value per profile, repeated over levels; nearest: names
-    of variables interpolated by nearest whatever their values (datetime64
-    variables but time, as microseconds: other_times). Used by
-    grid_limb_sounders, and, after _load_limb_arrays, compared directly with
-    the MATLAB reference outputs by the tests.
+    data: native arrays with MATLAB names and datenum times, as
+    _load_limb_arrays returns them (consumed to save memory); masks: {state:
+    [profiles x levels] bool} (_SPREAD used); settings: from _resolve;
+    keep_outliers: as the loader; per_profile: names repeated over levels;
+    nearest: names interpolated by nearest (datetime64 but time, as microseconds).
     """
     height_scale = settings["height_scale"]
     lat_shape = np.shape(data["Lat"])
@@ -364,13 +243,9 @@ def _flagged(ds):
 
 
 def _from_dataset(ds):
-    """
-    (data, masks) of a native Dataset: its (profile, level) variables, data
-    variables or coordinates, as arrays with the MATLAB names (times as
-    datenums), as _load_limb_arrays returns them, and the native masks of
-    the _SPREAD states (a point has a state if any variable's flag has it).
-    Pressure of "mixed" origin also gives PresEstimated (1 at its derived
-    points), as the loader made it.
+    """(data, masks) of a native Dataset, as _load_limb_arrays returns them, with
+    the native masks of the _SPREAD states (any variable's flag). "mixed"
+    pressure also gives PresEstimated.
     """
     flagged = _flagged(ds)
     flags = {f"{name}_flag" for name in flagged}
@@ -396,8 +271,7 @@ def _from_dataset(ds):
 
 
 def _interpolate(name, value, alt, settings, extrap, plan, nearest=False):
-    """One variable [profiles x levels (x ...)] interpolated to the height
-    scale, as described in Science (by nearest if nearest)."""
+    """One variable [profiles x levels (x ...)] on the height scale."""
     height_scale = settings["height_scale"]
     method = settings["interp_type"]
     # (extras, by their names in the files, and MLS altitude_source)
@@ -430,10 +304,10 @@ def _interpolate(name, value, alt, settings, extrap, plan, nearest=False):
 
 
 def _smaller_of_neighbours(value, alt, height_scale, extrap, plan):
-    """value at the heights: the smaller of the two native samples either
-    side, or the one sample where a height coincides with it; NaN wherever
-    linear interpolation gives NaN, and the nearest sample where it
-    extrapolates (SAMPLER_SMALLER)."""
+    """The smaller of the two native samples either side of each height (the
+    sample itself at a coincident height); NaN where linear gives NaN, nearest
+    where it extrapolates (SAMPLER_SMALLER).
+    """
     def at(kind):
         return interpolate_profiles(alt, value, height_scale, kind, extrap, plan)
     linear, nearest = at("linear"), at("nearest")
@@ -443,10 +317,9 @@ def _smaller_of_neighbours(value, alt, height_scale, extrap, plan):
 
 
 def _grid_outliers(data, height_scale):
-    """[profiles x levels] masks of grid points outside physical or requested
-    limits, by data state: bad_geolocation, outside_requested_range (heights
-    outside the height scale) and outside_physical_range (temperature; all
-    False without Temp)."""
+    """[profiles x levels] masks by state: bad_geolocation,
+    outside_requested_range, outside_physical_range (all False without Temp).
+    """
     lat, lon, alt = (np.asarray(data[k]) for k in ("Lat", "Lon", "Alt"))
     none = np.zeros(lat.shape, dtype=bool)
     with np.errstate(invalid="ignore"):
@@ -460,9 +333,10 @@ def _grid_outliers(data, height_scale):
 
 
 def _unwrap_crossing_rows(value):
-    """(value, rows): an angle array [profiles x levels] (degrees) with the
-    profiles whose successive finite values jump by more than 180 degrees
-    unwrapped (others unchanged, bit for bit), and those profiles (bool)."""
+    """(value, rows): angles [profiles x levels] (degrees) with profiles jumping
+    by more than 180 degrees unwrapped (others bit for bit unchanged), and those
+    profiles (bool).
+    """
     array = np.asarray(value)
     rows = np.zeros(array.shape[0], dtype=bool)
     for k, row in enumerate(array):
@@ -487,10 +361,10 @@ def _repeat_levels(value, n_levels):
 
 
 def _origin(origin, value, estimated):
-    """(origin, points to mark derived or None) of a gridded data variable
-    from its native origin: "derived" stays so at every value; "mixed"
-    (pressure estimated from height in some files) becomes "derived" or
-    "mixed" by the points estimated (bool), or "retrieved" if none is."""
+    """(origin, points to mark derived or None) of a gridded variable: "derived"
+    stays; "mixed" becomes "derived", "mixed" or "retrieved" by the estimated
+    points (bool).
+    """
     finite = np.isfinite(value)
     if origin == "derived":
         return "derived", finite
@@ -504,8 +378,7 @@ def _origin(origin, value, estimated):
 
 
 def _to_dataset(ds, data, masks, settings, native):
-    """The gridded arrays as a Dataset with the variables and attributes of
-    ds (see the module docstring)."""
+    """The gridded arrays as a Dataset with the variables and attributes of ds."""
     lat_shape = np.shape(data["Lat"])
     flagged = _flagged(ds)
     flags = {f"{name}_flag" for name in flagged}

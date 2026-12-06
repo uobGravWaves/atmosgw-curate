@@ -1,179 +1,63 @@
-"""
-Load nadir-sounder swaths (AIRS, IASI, CrIS; later IASI-NG) in a common format.
+"""Load nadir-sounder swaths (AIRS 3-D and 2-D, IASI 3-D, CrIS 2-D) on their
+native pixels in the swath format (docs/formats.md); no gridding
+(``grid_nadir_sounders`` regrids). Port of MATLAB ``prep_airs_3d`` up to its
+regridding, without detrending or smoothing. Files and per-instrument
+caveats: docs/instruments.md.
 
-Load swaths from cross-track scanning nadir sounders (retrieved temperature,
-or brightness temperature for 2-D products) and return them in the common
-**swath** format (``docs/design/data_formats.md``) on their native pixels:
-loading does no gridding. ``atmosgw.curate.grid.grid_nadir_sounders`` fills
-gaps along track and regrids the swath onto a regular grid in distance
-(``docs/design/gridding.md``). Port of the MATLAB ``prep_airs_3d``
-(corwin365/MatlabFunctions, commit f1a78c0) up to its regridding, without
-its detrending and smoothing, which are analysis steps
-(``docs/design/nadir_loader.md``). Implemented: AIRS 3-D, AIRS 2-D
-(brightness temperature; not compared with MATLAB), IASI 3-D and CrIS 2-D
-(new code, no MATLAB equivalent).
-
-Inputs and outputs
-------------------
 ``load_nadir_sounders(time_range, instrument, **options)`` -> ``xarray.Dataset``
 
-``time_range``: as ``load_limb_sounders`` (one time or two; datetime64, ISO
-strings or datetimes), with the same ``time_handling`` rules. Whole granules
-whose mean time lies in the range are loaded. May be None if ``granules`` is
-given.
-
+``time_range``: one time or two, with ``time_handling`` as
+``load_limb_sounders``; whole granules whose mean time lies in the range
+are loaded. May be None if ``granules`` is given.
 ``instrument``: ``"AIRS"``, ``"IASI"`` or ``"CrIS"`` (any case).
 
-Options (type, default; MATLAB name):
+Options (type, default):
 
-- ``product`` (str, "3d"): "3d" retrieval; "2d" brightness temperature (AIRS:
-  L. Hoffmann's granule or daily files, ``obs._nadir_airs2d``; CrIS, the only CrIS
-  product: his daily files, ``obs._nadir_cris``).
+- ``product`` (str, "3d"): "3d" retrieval or "2d" brightness temperature
+  (AIRS; CrIS has only "2d").
 - ``time_handling`` (str, "fuzzy"): as ``load_limb_sounders``.
-- ``granules`` (list of (date, number), None): load exactly these granules
-  (``DateNum``, ``GranuleId``); dates as for ``time_range``.
-- ``lat_range``, ``lon_range`` ((min, max), whole globe): keep along-track
-  rows with any native pixel in the box; a ``lon_range`` whose first value is
-  greater than its second crosses the dateline, e.g. (170, -170).
-  ``lon_range`` may be in any convention, with any number of turns (e.g.
-  (350, 370) is (-10, 10)); the box runs east from its first value, and one
-  360 degrees or wider is the whole globe. A new segment starts wherever
-  rows were left out between kept rows (Q14).
-- ``height_range`` ((min, max), km, None): 3-D: keep only the native levels
-  within it. None: the instrument's trusted range
-  (``obs._nadir_common.TRUSTED_HEIGHT_KM``: AIRS and IASI 20-60 km), or
-  every level for an instrument with none; ``(0, np.inf)`` keeps every
-  level. The range used is recorded in the ``options`` attribute.
-- ``keep_outliers`` (bool, False): keep values whose state marks them bad
-  (the states are recorded either way).
-- ``channels`` (list of str, None): 2-D products: which channels or channel
-  groups, in that order (AIRS: "4mu", "8mu", "15mu_low", "15mu_high"; CrIS
-  also "10mu"; default all).
-- ``satellite`` (str, None): CrIS only: "SNPP" (the default) or "NOAA-20"
-  ("J1" also accepted); recorded in the attribute ``satellite``.
-- ``screen`` (None): the statistical outlier screen; None uses the
-  instrument's default (IASI ``"rolling"``, AIRS ``"none"``). A name, a
-  ``(name, settings)`` pair, a function ``screen(temp, time, lat, lon,
-  **settings) -> bool``, or ``"none"``; see ``obs._screen``. Recorded in the
-  ``screen`` attribute. Data read beyond the request for the screen are
-  listed in ``files_read``.
-- ``day_night`` (bool, False; ``DayNightFlag``): add ``day_retrieval`` (at
-  the native positions; ``grid_nadir_sounders`` computes it again at the
-  grid's).
-- ``additional_vars`` (list of str, ()): extra file variables, [cross x
-  along] or [cross x along x level], on the native pixels (the gridder
-  regrids them horizontally like temperature). Their levels are kept as in
-  the files (own dimension ``<name>_dim2``): not cut to ``height_range``.
-  3-D products only (2-D: TypeError; use ``channels``).
-- ``file_source`` (bool, False): also return ``source_file``, ``source_row``
-  and ``original_files``.
-- ``file_path`` (str or Path, None): read the files from this folder.
+- ``granules`` (list of (date, number), None): load exactly these granules.
+- ``lat_range``, ``lon_range`` ((min, max), whole globe): keep rows with any
+  pixel in the box; longitudes in any convention, the box runs east from
+  the first value (so (170, -170) crosses the dateline). Rows left out
+  between kept rows start a new segment.
+- ``height_range`` ((min, max) km, None): 3-D levels kept. None: the
+  instrument's trusted range (AIRS, IASI 20-60 km); ``(0, np.inf)`` keeps all.
+- ``keep_outliers`` (bool, False): keep values whose state marks them bad.
+- ``channels`` (list of str, None): 2-D channel groups, in order (AIRS
+  "4mu", "8mu", "15mu_low", "15mu_high"; CrIS also "10mu"; default all).
+- ``satellite`` (str, None): CrIS "SNPP" (default) or "NOAA-20" ("J1").
+- ``screen`` (None): outlier screen; None: instrument default (IASI
+  ``"rolling"``: beyond 5 IQR of the level within 10 min, day and night
+  apart; AIRS ``"none"``). A name, ``(name, settings)``, a function
+  ``screen(temp, time, lat, lon, **settings) -> bool`` or "none"; see
+  ``obs._screen``.
+- ``day_night`` (bool, False): add ``day_retrieval`` (solar zenith < 96 deg).
+- ``additional_vars`` (list of str, ()): extra 3-D file variables on the
+  native pixels, levels as in the file (``<name>_dim2``); 2-D: TypeError.
+- ``file_source`` (bool, False): add ``source_file``, ``source_row``,
+  ``original_files``.
+- ``file_path`` (str or Path, None): read files from this folder.
 - ``sampled_from`` (str, None): the files are a model sampled as the
-  instrument (e.g. the SWANS DYAMOND runs in the AIRS granule format, read
-  with ``file_path``): this text names the model. The main variable's
-  ``origin`` is then "derived" with the ``derived`` state, ``data`` is
-  "sampled" and the attribute ``sampled_from`` records the model.
+  instrument; names the model, ``data`` becomes "sampled".
 - ``date_warning`` (bool, True), ``verbose`` (bool, False): as
-  ``load_limb_sounders`` (including the warning when no granule's mean time
-  lies in the requested times although nothing was missing).
+  ``load_limb_sounders``.
 
-**Output**: a Dataset in the swath format, version 2 (see
-``data.formats``): dimensions ``(along_track, cross_track, level)``, the
-native rows and pixels (AIRS: 135 rows of 90 pixels per granule; IASI: 2
-rows of 60 pixels per 8-s scan, 90 rows per granule; CrIS: the index
-layout, 3 rows of 90 per 8-s scan, 135 rows per pseudo-granule of 45
-scans); ``latitude``, ``longitude``, ``time``, ``altitude`` (level, the
-native levels), ``temperature`` (float32) and ``temperature_flag`` (data
-states); ``granule``, ``granule_day``, ``segment`` along track; optional
-variables as requested. Variables that do not exist are listed in the
-``availability`` attribute (e.g. the satellite position and, for 3-D,
-pressure: ``not_in_files``; the winds, and for 2-D temperature and
-pressure: ``not_measured``).
-Attributes recording the load, as ``load_limb_sounders`` (``files_read``,
-``source_versions``: AIRS and IASI files state none; ``files_not_found`` and
-``files_without_data``, warned; ``multiple_matches``, ``options`` ...), plus
-``spatial_dims``, ``screen`` and ``geolocation`` ("native pixel
-positions"). Native data have no ``gridding`` attribute (``grid_nadir_sounders``
-adds it, with ``grid_spacing_km``), nor ``grid_spacing_km`` (no regular
-spacing). With ``file_source``, ``original_file_version`` is beside
-``original_files``.
+Returns a swath Dataset (along_track, cross_track, level) on the native rows
+and pixels with ``temperature`` (float32), ``temperature_flag``,
+``altitude``, ``granule``, ``granule_day``, ``segment`` and load attributes
+as ``load_limb_sounders``. No ``gridding`` attribute until gridded.
 
-Segments: the swath is split where successive rows are more than
-``max_row_gap_seconds`` apart (``obs._nadir_common.GEOMETRY``): AIRS 180 s
-(missing granules, or separate time ranges; not 1.5 scans, because the AIRS
-daily files store times as float32); IASI and CrIS 12 s, 1.5 scans, so a
-missing scan is not bridged by the gridder (for IASI a difference from
-MATLAB, which regrids across it). A row's time is the median of its pixels'
-times. A scan with any position missing or out of range, with no valid time
-(fill values in the files, see the readers), or less than half or more than
-1.5 times the instrument's nominal width (AIRS 1785 km, IASI 2125 km, CrIS
-2145 km) cannot be placed on a grid: such scans form segments of their own,
-which the gridder leaves out (they are never inside a latitude/longitude
-box).
+Surprises: a new segment starts where rows are more than 180 s (AIRS) or
+12 s (IASI, CrIS) apart, so a missing IASI scan is not bridged (MATLAB
+bridges it). Scans with missing or out-of-range positions, no valid time, or
+a width outside 0.5-1.5 times nominal are ``bad_geolocation`` and form their
+own segments, which the gridder leaves out. Temperatures outside 100-400 K
+are ``outside_physical_range`` (IASI also exactly 100 K, taken as a failed
+retrieval: UNVERIFIED). Bad values are NaN unless ``keep_outliers``.
 
-MATLAB -> Python names (private layer ``_load_nadir_arrays``, compared with
-MATLAB): ``l1_lat`` Lat, ``l1_lon`` Lon, ``l1_time`` Time (datenums),
-``ret_temp`` Temp [cross x along x level], ``ret_z`` Alt, ``DayNightFlag``
-DayNight.
-
-Science
--------
-- States (``data.states``): fill values in the files are ``missing``;
-  positions outside [-90, 90] / [-180, 180] or not finite, a missing time,
-  or a scan less than half or more than 1.5 times the instrument's nominal
-  width (Q14), are ``bad_geolocation``; temperatures below 100 K or above
-  400 K are ``outside_physical_range`` (IASI also at exactly 100 K, the
-  lower temperature limit of the JURASSIC forward model used by the
-  retrieval, so taken as failed retrievals: inferred, not documented by the
-  producer, UNVERIFIED; proposal: MATLAB applies this only to IASI; for
-  AIRS it changes nothing where no such values exist, as in the test
-  granules); values the instrument's statistical screen marks are
-  ``statistical_outlier`` (IASI default ``"rolling"``: more than 5
-  interquartile ranges beyond the quartiles of their height level within a
-  10-minute window, day and night separately; AIRS none; see
-  ``obs._screen``). Unless ``keep_outliers``, bad values are NaN. The
-  producer's variables of 2-D products take the main variable's states, plus
-  ``derived`` (``obs._nadir_common.derived_variable``).
-- Day/night: ``solar.day_retrieval`` (solar zenith angle < 96 degrees, where
-  L. Hoffmann's retrieval switches).
-
-Origin
-------
-Port of ``prep_airs_3d.m`` (corwin365/MatlabFunctions, commit f1a78c0; C.
-Wright, 2019-2026), the group's own code. Its regridding moved to
-``grid/nadir.py`` on 2026-12-04 (``docs/design/gridding.md``).
-
-Validation
-----------
-``tests/test_nadir_matlab.py``: the private layer ``_load_nadir_arrays``
-(MATLAB-like names and arrays, datenum times), alone for MATLAB's load-only
-cases and followed by ``grid.nadir._grid_arrays`` for the others, against
-the MATLAB reference outputs of ``test_prep_airs_3d.m`` (reference file,
-MATLAB commit and tolerances in the test's docstring): AIRS 2007-01-01
-cases; IASI 2007-11-06 and 07 cases with ``screen="pooled"`` (the gap fill:
-see ``grid_nadir_sounders``). A by-hand sweep at 0.4.1 compared the same
-layer on 878 real-data calls (AIRS 3-D 2002-2025, IASI 3-D 2007-2018): no
-unexplained differences. Not compared with MATLAB: the AIRS granule-file
-reader, the default IASI screen, AIRS 2-D and several options. Full
-record: ``docs/validation.md`` in the repository.
-``tests/test_nadir_known.py``, ``tests/test_nadir_iasi.py``,
-``tests/test_nadir_airs2d.py``, ``tests/test_nadir_2d.py``,
-``tests/test_nadir_fill.py``, ``tests/test_nadir_gapfill.py`` (the IASI
-file search) and ``tests/test_nadir_cris.py``: known answers and format
-checks on synthetic files.
-
-Status
-------
-Preliminary. AI-ported (Claude) from the MATLAB; not yet reviewed line by
-line.
-
-Usage
------
->>> from atmosgw.curate.obs import load_nadir_sounders  # doctest: +SKIP
->>> from atmosgw.curate.grid import grid_nadir_sounders  # doctest: +SKIP
 >>> ds = load_nadir_sounders(["2007-01-01T05:00", "2007-01-01T06:00"],
 ...                          "AIRS")  # doctest: +SKIP
->>> gridded = grid_nadir_sounders(ds)  # doctest: +SKIP
 """
 
 import os
@@ -251,13 +135,8 @@ INSTRUMENTS["IASI"] = {
     "dataset": "IASI", "products": ("3d",),
     "characterisation": {"3d": "IASI-3D-placeholder/0"},
     "screen": ("rolling", {}),
-    # exactly 100 K is not a measurement: the files are float32 and never
-    # below 100.0 K, and 100.0 occurs in whole bad profiles (2010-07-01:
-    # 30,805 points in 6,467 profiles). 100 K is the lower temperature limit
-    # (TMIN) of the JURASSIC forward model used by the retrieval, so these are
-    # taken as failed retrievals (inferred, not documented by the producer).
-    # Removed as outside_physical_range (decided 2026-11-25; UNVERIFIED with
-    # L. Hoffmann)
+    # exactly 100 K (JURASSIC's TMIN) occurs in whole bad profiles: taken as
+    # failed retrievals (inferred; UNVERIFIED with L. Hoffmann)
     "floor_is_bad": True,
     "not_in_files": INSTRUMENTS["AIRS"]["not_in_files"],
 }
@@ -306,12 +185,9 @@ def load_nadir_sounders(
 
 
 def _load_nadir_arrays(time_range, instrument, **options):
-    """
-    The MATLAB prep_airs_3d, step for step, up to its regridding (without
-    detrending): returns (data, settings) on the native pixels. data has
-    MATLAB-like names and [cross x along (x level)] arrays, times as
-    datenums, Flags {"Temp": states} and Segment; compared directly with
-    MATLAB by the tests (alone, or followed by grid.nadir._grid_arrays).
+    """MATLAB prep_airs_3d step for step up to its regridding: (data, settings) on
+    native pixels, MATLAB-like names, [cross x along (x level)] arrays, datenum
+    times, Flags {"Temp": states} and Segment. Compared directly with MATLAB.
     """
     settings, inst_info, info = _prepare(time_range, instrument, options)
     geometry = GEOMETRY[settings["instrument"]]
@@ -554,9 +430,9 @@ def _granule_label(entry):
 
 
 def _with_neighbours(granules, minutes=5.0):
-    """The granules and enough on each side to cover minutes (6 minutes a
-    granule; at least one), for screen padding. The default screen's 10-minute
-    window needs one; a longer custom window more."""
+    """The granules plus enough on each side to cover minutes (6 min a granule, at
+    least one), as padding for the screen window.
+    """
     out = set(granules)
     k = max(1, int(np.ceil(minutes / 6.0)))
     for day, g in granules:

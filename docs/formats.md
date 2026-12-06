@@ -1,0 +1,230 @@
+# Data formats
+
+Every loader, gridder and `to_profiles` returns an `xarray.Dataset` in one of
+four named, versioned formats. The code is the specification
+(`atmosgw.curate.data.formats`, `atmosgw.curate.data.states`);
+`atmosgw.curate.data.validate(ds, format)` checks a Dataset and raises with a
+list of every problem. Status: proposal; the formats may still change.
+
+| Format | Current version | Returned by | Used for |
+|---|---|---|---|
+| `profile` | 3 (1, 2 accepted) | `load_limb_sounders`, `grid_limb_sounders`, `to_profiles` | limb sounders, occultation, lidar, Aeolus winds |
+| `swath` | 2 (1 accepted) | `load_nadir_sounders`, `grid_nadir_sounders` | nadir sounders |
+| `time_height` | 1 | `load_time_height`, `grid_time_height` | series at one site (ALOMAR lidar) |
+| `trajectory` | 1 | `load_trajectories`, `grid_trajectories` | radiosondes, aircraft |
+
+Each format has a **native** form (loader output: data where they were
+measured) and a **gridded** form (gridder output), told apart by the attribute
+`gridding`, present only on gridded data.
+
+## Conventions
+
+- `time`: `datetime64[us]`, UTC, leap seconds ignored; missing is NaT.
+- Latitude degrees north [-90, 90]; longitude degrees east [-180, 180].
+- Altitude km, geometric unless the variable's `comment` says geopotential (and
+  how heights not in the files were found). Pressure hPa, temperature K, winds
+  m s-1.
+- No value is NaN, always with a state saying why; no fill values in outputs.
+- Types: data variables float32 (profile, time_height and trajectory also
+  accept float64, keeping loaded values exactly); coordinates float64; flags
+  uint16. Analysis functions compute in float64 and return float32.
+- Source indices (rows, profiles, files) are 1-based.
+- Signs and wave conventions: `CONTRIBUTING.md`.
+- Attributes are text, numbers or lists of them, so Datasets survive
+  `to_netcdf`.
+
+## profile (version 3)
+
+Dimensions `profile` (may be length 0), `level`; optional `mode`, `file`.
+
+| Variable | Dimensions | Units | Required |
+|---|---|---|---|
+| `latitude`, `longitude`, `time`, `altitude` | (profile, level) | degrees, -, km | yes |
+| `temperature` | (profile, level) | K | yes, except PW data and the `hlos_wind` product (then tracked) |
+| `pressure` | (profile, level) | hPa | yes; `origin` says whether measured or derived |
+| `eastward_wind`, `northward_wind`, `upward_wind` | (profile, level) | m s-1 | tracked |
+| `hlos_wind`, `line_of_sight_azimuth` | (profile, level) | m s-1, degree | `hlos_wind` product (Aeolus); `sign_convention` attribute; azimuth towards the satellite |
+| `temperature_residual`, `temperature_pw` | (profile, level[, mode]) | K | PW data |
+| `source_profile`, `source_file`; `original_files` | (profile, level); (file) | - | tracked |
+| `dx` | (profile, level) | km | tracked; gridded with `dx=True` |
+
+Optional extras: `hlos_wind_uncertainty` (Aeolus); `altitude_source` (MLS: 1
+GPH product, 2 hydrostatic, 3 product value at a point failing MLS screening,
+4 hydrostatic through such a point); `line_of_sight_azimuth` and `yaw_mode`
+(SABER with `saber_los=True`; `yaw_mode` 1 north-viewing, -1 south, 0
+undetermined).
+
+Native: each profile on its own levels. Gridded: one height scale for all.
+
+## swath (version 2)
+
+Dimensions, in this order: `along_track` (may be length 0), `cross_track`,
+then `level` (3-D) or `channel` (2-D with several channels).
+
+| Variable | Dimensions | Units | Required |
+|---|---|---|---|
+| `latitude`, `longitude`, `time` | (along_track, cross_track) | degrees, - | yes |
+| `altitude` | (level), or (along_track, cross_track, level) | km | 3-D |
+| `temperature` | (along_track, cross_track, level) | K | 3-D; tracked otherwise |
+| `pressure`, `eastward_wind`, `northward_wind`, `upward_wind` | (along_track, cross_track, level) | hPa, m s-1 | tracked |
+| `brightness_temperature` | (along_track, cross_track[, channel]) | K | 2-D |
+| `brightness_temperature_perturbation`, `_variance` | as above | K, K2 | optional; from the files' producer (`origin` "derived") |
+| `channel_wavenumber`, `channel_name` | (channel) | cm-1, - | 2-D with channels |
+| `granule`, `granule_day`, `segment` | (along_track) | - | yes (`segment`: 1-based unbroken stretch) |
+| `distance_along`, `distance_cross` | (along_track), (cross_track) | km | gridded |
+| `dx`, `dy` | (along_track, cross_track) | km | optional, gridded |
+| `source_file`, `source_row`; `original_files`; `day_retrieval` | (along_track); (file); (along_track, cross_track) | - | tracked |
+| `satellite_latitude`, `satellite_longitude`, `satellite_altitude`, `view_zenith_angle`, `view_azimuth_angle` | (along_track, cross_track) | degrees, km | tracked |
+
+Native: the instrument's pixels (AIRS 135 x 90 per granule, IASI 2 x 60 per
+scan, CrIS 3 x 90 per scan). Gridded: a regular grid with `distance_along`,
+`distance_cross`, `gap_fill`, `grid_spacing_km` ([along, cross, vertical], NaN
+for an irregular vertical step). Both carry `spatial_dims`.
+
+## time_height (version 1)
+
+Dimensions `time` (may be length 0), `level`; optional `file`. `time` is sorted
+(stable), never decreasing, no NaT; **repeated times are allowed** (ALOMAR), so
+`xr.align` and `merge` on `time` fail.
+
+| Variable | Dimensions | Units | Required |
+|---|---|---|---|
+| `time` | (time) | - | yes |
+| `altitude` | (level) | km | yes |
+| `latitude`, `longitude` | () | degrees | yes: the site |
+| `temperature`, `eastward_wind`, `northward_wind`, `upward_wind` | (time, level) | K, m s-1 | at least one; others tracked |
+| `pressure` | (time, level) | hPa | tracked |
+| `<var>_uncertainty` | as `<var>` | as `<var>` | optional |
+| `session`, `source_profile`, `source_file`; `original_files` | (time); (file) | - | tracked |
+
+Extra required attribute: `site_name`. Gridded: rows averaged in regular time
+bins (`time` the bin centres); per-row variables are dropped (`not_provided`).
+
+## trajectory (version 1)
+
+Dimensions `flight` (may be length 0), `sample`; optional `file`. One row per
+flight, samples in path order, padded with NaN/NaT to the longest flight.
+
+| Variable | Dimensions | Units | Required |
+|---|---|---|---|
+| `latitude`, `longitude`, `time`, `altitude` | (flight, sample) | degrees, -, km | yes (each sample's own position) |
+| `temperature`, `pressure` | (flight, sample) | K, hPa | tracked |
+| `eastward_wind`, `northward_wind`, `upward_wind` | (flight, sample) | m s-1 | tracked; at least one of these and temperature |
+| `flight_id` (unique), `platform_id`, `start_time` | (flight) | - | yes |
+| `platform_name`, `platform_type`, `source_file`; `original_files` | (flight); (file) | - | tracked |
+
+Loaders may add per-flight variables (e.g. IAGOS `departure_airport`,
+`temperature_source`; DWD `reference_time`). Gridded: `sample` becomes a
+regular axis (altitude, distance along the flight or time). A trajectory
+variable is removed only where its own sensor is bad; a bad position removes
+all.
+
+## Variables added by `detrend`
+
+For a data variable `<var>` (default `temperature`; `brightness_temperature` for
+2-D swaths), float32, same dimensions and units as `<var>`, `origin` "derived":
+
+| Variable | Content |
+|---|---|
+| `<var>_perturbation`, `<var>_background` | what the chain left; the sum of backgrounds removed |
+| `<var>_perturbation_flag`, `<var>_background_flag` | input states plus `derived`; `not_computed` where none could be computed; `filled` with `fill_nan` |
+| `<var>_perturbation_step<k>` | with `keep_steps`: after step k |
+| `tropopause_kink_altitude` (km), `tropopause_kink_strength` (K km-1) | with the tropopause kink mask; dimensions of `<var>` without `level` |
+
+Attribute `detrending`: the chain as JSON. `detrend` replaces an existing
+`brightness_temperature_perturbation` (AIRS 2-D) only with `overwrite=True`.
+
+## Data states
+
+### Whole variables: `availability`
+
+Every "tracked" variable of the format that is absent is listed in the
+attribute `availability` with a reason; `atmosgw.curate.data.availability(ds,
+name)` returns `"present"` or the reason.
+
+| Reason | Meaning |
+|---|---|
+| `not_measured` | the instrument cannot provide it (winds from AIRS) |
+| `not_in_files` | it exists for this instrument, but not in the files read |
+| `not_requested` | not asked for in this call (`source_file` without `file_source`) |
+| `not_provided` | the data supply no per-point value (`temperature_uncertainty`) |
+
+### Individual points: `<var>_flag`
+
+Each data variable has a uint16 `<var>_flag` of the same shape (CF
+`flag_masks`, `flag_meanings`, linked by `ancillary_variables`). Zero is a
+plain, good value; several bits may be set.
+
+| Bit | State | Value | Meaning |
+|---|---|---|---|
+| 1 | `no_observation` | NaN | nothing measured: outside the swath, above or below a profile's values, padding, gap between segments |
+| 2 | `missing` | NaN | gap inside what was measured: a fill value, or NaN between a profile's (flight's) first and last value |
+| 4 | `outside_requested_range` | NaN | outside the height, latitude or longitude range asked for |
+| 8 | `bad_geolocation` | NaN | latitude or longitude out of range (nadir: also NaN, missing time, implausible scan width) |
+| 16 | `outside_physical_range` | NaN | temperature < 100 K (IASI <= 100 K) or > 400 K (limb, time-height, trajectory: only below 100 km) |
+| 32 | `statistical_outlier` | NaN | the instrument's statistical screen (IASI by default) |
+| 64 | `instrument_flag` | NaN | the provider's QC (with `instrument_qc`: MLS, SOFIE, ROMEX, Aeolus; always: IAGOS, FAAM); rule in the variable's `comment` |
+| 128 | `derived` | value | computed, not measured or retrieved (e.g. pressure from height; sampled model data) |
+| 256 | `filled` | value | filled from neighbours (`grid_nadir_sounders` `fill_gaps`, IASI default; `detrend` `fill_nan`); counts in `comment` |
+| 512 | `extrapolated` | value | outside the source data's coverage, set by a gridder |
+| 1024 | `a_priori_dominated` | value | provider marks little information (HIRDLS negative precision, MLS precision <= 0) |
+| 2048 | `qc_incomplete` | value | a quality field the provider's QC needs is missing (MLS) |
+| 4096 | `not_computed` | NaN | input has a value but an analysis step could not compute one (`detrend`) |
+
+With `keep_outliers`, bits 8-64 are still set but the values are kept.
+`states.no_value_mask(flags)` is true where any NaN state is set;
+`state_counts` (attribute) gives counts per variable and state.
+
+### Where a variable comes from: `origin`
+
+Each data variable has `origin`: `measured`, `retrieved`, `derived` (with a
+`comment` saying how) or `mixed` (the `derived` state marks the points).
+Per-point uncertainties, where the files have them, are `<var>_uncertainty`
+with a `comment` saying what kind; otherwise `availability` says
+`not_provided`.
+
+## Required attributes (all formats)
+
+| Attribute | Content |
+|---|---|
+| `format`, `format_version` | e.g. `"swath"`, `2` |
+| `instrument`, `product` | e.g. `"AIRS"`, `"3d"` |
+| `characterisation` | `<id>/<version>`; loaders write `<INSTRUMENT>-<PRODUCT>-placeholder/0` |
+| `data` | `"raw"`, `"preprocessed"` (files altered before loading; see `preprocessing`), `"planetary-wave-filtered"` or `"sampled"` (with `sampled_from`) |
+| `time_range` | ISO times |
+| `availability` | see above |
+| `source`, `atmosgw_curate_version`, `options` | provenance and the call's options |
+| `files_read`, `files_not_found`, `multiple_matches` | see [`instruments.md`](instruments.md) |
+| `state_counts` | e.g. `"temperature: outside_physical_range 12, missing 300"` |
+
+Also: `spatial_dims` (swath), `site_name` (time_height). Optional:
+`preprocessing`, `source_versions`, `files_without_data`, and instrument
+attributes (`saber_files`, `satellite`, `sample_rate`, `aeolus_channel` ...).
+
+### Gridding record
+
+Gridded data carry `gridding` (JSON), written by the four gridders and by
+`to_profiles` for radiosondes:
+
+```json
+{"gridder": "grid_limb_sounders", "version": 1,
+ "settings": {"height_scale": [18.0, 18.5, ...], ...},
+ "native": {"geolocation_sha256": "...", "shape": [5553, 55]}}
+```
+
+`settings` holds every setting resolved to its values (the actual height grid,
+a swath's cross-track axis and spacings, the gap fill); `native` the hash of
+the native latitude, longitude, time and (except 2-D swaths) altitude, and the
+shape. `like=` reuses `settings` and refuses data with another hash
+([`usage.md`](usage.md)). `detrend` requires `gridding`.
+
+## Saving
+
+`to_netcdf(ds, path, pack=False, clobber=False)` validates, then writes
+netCDF-4 with zlib compression; `load_netcdf(path)` reads it back, validated,
+with times exact (stored as int64 microseconds). A failed write leaves no
+file; an existing file is replaced only with `clobber=True`. `pack=True`
+stores temperatures at 0.01 K, their uncertainties at 0.001 K, positions at
+1e-7 degree and altitude and `dx` at 1e-6 km as int16/int32 (never clipped;
+lossy, so off by default). Missing text values are stored as empty text.
+Details: `help(atmosgw.curate.data.netcdf)`.

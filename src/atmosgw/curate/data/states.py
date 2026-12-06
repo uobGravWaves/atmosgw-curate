@@ -1,66 +1,12 @@
-"""
-Data states: why a value is absent, or what kind of value it is.
+"""Data states: why a value is absent, or what kind of value it is (registry
+and helpers; states listed in docs/formats.md).
 
-The shared registry of the states recorded in every loader's output, and
-helpers to set, test and describe them. Two levels (see
-``docs/design/data_formats.md`` section 6):
+Whole variables the format defines but the Dataset lacks are listed in the
+``availability`` attribute; individual points carry CF bit flags in
+``<name>_flag``. New states are appended to ``STATES`` with the next free bit;
+saved files stay readable because each carries its own ``flag_masks`` and
+``flag_meanings``.
 
-- **Whole variables** (``availability``): a variable the format defines but
-  the Dataset does not hold is listed in the dataset attribute
-  ``availability`` with one of ``AVAILABILITY`` (e.g. ``not_in_files``), so
-  "never available" is never confused with "missing" or "bad".
-- **Individual points** (``STATES``): each data variable ``<name>`` has an
-  unsigned-integer variable ``<name>_flag`` of the same shape, one bit per
-  state, following the CF flag convention (``flag_masks``,
-  ``flag_meanings``). Zero: none of the recorded states applies.
-
-Inputs and outputs
-------------------
-================================================  ==============================
-Function                                          Returns
-================================================  ==============================
-``state(name)``                                   the ``State`` called ``name``
-``flag_attrs()``                                  CF attributes for a flag
-                                                  variable (dict)
-``new_flags(shape)``                              zeros of ``FLAG_DTYPE``
-``set_state(flags, where, name)``                 ``flags`` with the bit set
-                                                  where ``where`` is True
-                                                  (in place; also returned)
-``has_state(flags, name)``                        bool array
-``no_value_mask(flags)``                          bool array: any state whose
-                                                  value is NaN
-``state_counts(flags)``                           {state name: count}, non-zero
-                                                  only
-``format_availability(mapping)``                  attribute text
-``parse_availability(text)``                      {variable: state}
-================================================  ==============================
-
-New states are added by appending to ``STATES`` with the next free bit;
-nothing else changes, and saved files stay readable because each carries
-its own ``flag_masks`` and ``flag_meanings``.
-
-The thresholds behind some states (e.g. 100-400 K) belong to the code that
-sets them, not to this registry.
-
-Origin
-------
-New code (no MATLAB equivalent): the MATLAB loaders set bad points to NaN
-without recording why.
-
-Validation
-----------
-``tests/test_data_formats.py`` (the registry: unique bits, setting,
-testing and counting states, CF attributes, availability text);
-``tests/test_states_conformance.py`` (the states each loader sets).
-
-Status
-------
-Proposal (the state list is a draft). AI-originated (Claude), from the
-design in ``docs/design/data_formats.md`` (2026-11-25); not yet reviewed
-line by line.
-
-Usage
------
 >>> import numpy as np
 >>> from atmosgw.curate.data.states import new_flags, set_state, has_state
 >>> f = new_flags(3)
@@ -99,7 +45,7 @@ STATES = (
           "marked by the instrument's statistical screen (obs._screen)"),
     State("instrument_flag", 64, True, "removed as bad",
           "the instrument's own quality control marks it bad (which rules: "
-          "docs/design/data_formats.md 6.2)"),
+          "docs/formats.md)"),
     State("derived", 128, False, "qualified value",
           "computed, not measured or retrieved (e.g. pressure from height)"),
     State("filled", 256, False, "qualified value",
@@ -184,9 +130,9 @@ def state_counts(flags):
 
 
 def counts_text(flags_by_variable):
-    """The ``state_counts`` attribute text for ``flags_by_variable``
-    ({variable: flag array}, in output order), e.g.
-    'temperature: missing 3, derived 10; pressure: none'."""
+    """The ``state_counts`` attribute text for {variable: flag array}, e.g.
+    'temperature: missing 3, derived 10; pressure: none'.
+    """
     parts = []
     for name, flags in flags_by_variable.items():
         found = state_counts(flags)

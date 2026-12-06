@@ -1,75 +1,13 @@
-"""
-MATLAB-compatible date helpers.
+"""MATLAB datenums <-> ``datetime64[us]``, and MATLAB's ``datenum(Y, M, D, H,
+MI, S)`` with its carry-over: out-of-range values carry into the next unit
+(month 22 of 2009 is October 2010); days, hours, minutes and seconds may be
+zero, negative or fractional (day 0 is the last day of the previous month);
+months below 1 become 1. Non-integer months and years are rejected
+(undocumented in MATLAB). Datenum 1 is 1 January year 0 (proleptic
+Gregorian), so 719529 is 1970-01-01. NaN <-> NaT.
 
-Convert between MATLAB serial date numbers ("datenums") and NumPy
-``datetime64``, and reproduce MATLAB's ``datenum(Y, M, D, H, MI, S)``,
-including its carry-over of out-of-range values (e.g. ``datenum(2020, 1, 35)``
-is 4 February 2020). Used wherever ported MATLAB code or MATLAB-written files
-give times as datenums; inside ``atmosgw.curate`` all times are
-``datetime64[us]``.
-
-Inputs and outputs
-------------------
-- ``datenum(year, month=1, day=1, hour=0, minute=0, second=0)``: numbers
-  or arrays (broadcast together, like MATLAB) -> float, or float64 array.
-- ``make_datetime(year, month=1, day=1, hour=0, minute=0, second=0)``: as
-  ``datenum`` ->
-  ``datetime64[us]``.
-- ``datenum_to_datetime(dn, resolution="ms")``: datenum(s) ->
-  ``datetime64[us]``, rounded to ``"ms"`` (default) or ``"us"``.
-- ``datetime_to_datenum(t)``: anything NumPy can turn into ``datetime64``
-  (ISO strings, Python datetimes) -> float, or float64 array.
-
-Missing values: NaN in -> NaT out, and NaT in -> NaN out.
-
-MATLAB rules reproduced (MathWorks documentation, "Carryover in Date Vectors
-and Strings", and the ``datenum`` reference page):
-
-- values outside the normal range carry into the next unit up
-  (month 22 of 2009 -> October 2010; minute 70 -> +1 hour 10 minutes);
-- days, hours, minutes and seconds may be zero, negative or fractional
-  (day 0 is the last day of the previous month; day -5 of July -> 25 June);
-- month values less than 1 are set to 1 (so month 0 is January, not December).
-
-Non-integer months and years are rejected: MATLAB's behaviour for them is
-undocumented.
-
-Datenum 1 is 1 January year 0 (proleptic ISO/Gregorian calendar, which has a
-year 0), so datenum 719529 is 1970-01-01T00:00.
-
-Outputs are ``datetime64[us]``, not ``[ns]``: ``[ns]`` only covers years
-1678-2261, and MATLAB code uses far-future sentinels such as
-``datenum(9999, 999, 999)``.
-
-Precision: a float64
-datenum near the present resolves only about 10 microseconds, so
-``datenum_to_datetime`` rounds to the nearest millisecond by default.
-``make_datetime`` does not go through a float datenum and keeps microsecond
-precision.
-
-Origin
-------
-New code written to match documented MATLAB behaviour; not a port of MATLAB
-source.
-
-Validation
-----------
-``tests/test_matlab_time.py``: MathWorks' documented examples (values and
-carry-over cases), 2,000 random dates against Python's own calendar, leap-year
-rules including year 0, broadcasting, NaN/NaT handling, and the sentinel dates
-used in ``get_limbsounders``. Not yet compared against MATLAB itself.
-
-Status
-------
-Preliminary. AI-originated (Claude), reviewed.
-
-Usage
------
->>> from atmosgw.curate.matlab_time import datenum, make_datetime
->>> datenum(2020, 1, 35) == datenum(2020, 2, 4)
-True
->>> make_datetime(2020, 1, 35)
-np.datetime64('2020-02-04T00:00:00.000000')
+Outputs are ``[us]``, not ``[ns]`` (which covers only 1678-2261; MATLAB code
+uses sentinels such as ``datenum(9999, 999, 999)``).
 """
 
 import numpy as np
@@ -86,14 +24,11 @@ _DAYS_BEFORE_MONTH = np.array(
 
 
 def datenum(year, month=1, day=1, hour=0, minute=0, second=0):
-    """
-    MATLAB-style serial date number from date parts, with MATLAB's carry-over.
+    """MATLAB serial date number from date parts, with MATLAB's carry-over.
 
-    Inputs can be scalars or arrays (broadcast together, like MATLAB). Returns
-    a float for scalar input, otherwise a float64 array.
+    Scalars or arrays (broadcast together). Returns a float for scalar input,
+    else a float64 array.
 
-    Examples
-    --------
     >>> datenum(2020, 1, 35) == datenum(2020, 2, 4)
     True
     >>> datenum(2001, 12, 19)
@@ -107,11 +42,11 @@ def datenum(year, month=1, day=1, hour=0, minute=0, second=0):
 
 
 def make_datetime(year, month=1, day=1, hour=0, minute=0, second=0):
-    """
-    Like datenum(), with the same carry-over rules, but returns datetime64[us].
-    NaN inputs give NaT.
+    """As datenum() but returns datetime64[us], at full microsecond precision
+    (no float datenum in between). NaN inputs give NaT.
 
-    Example: make_datetime(2020, 1, 35) -> 2020-02-04T00:00 (as datetime64[us])
+    >>> make_datetime(2020, 1, 35)
+    np.datetime64('2020-02-04T00:00:00.000000')
     """
     first_of_month, day, hour, minute, second = _first_of_month(
         year, month, day, hour, minute, second
@@ -125,11 +60,8 @@ def make_datetime(year, month=1, day=1, hour=0, minute=0, second=0):
 
 
 def datenum_to_datetime(dn, resolution="ms"):
-    """
-    Convert MATLAB datenum(s) to numpy datetime64[us]. NaN becomes NaT.
-
-    resolution: "ms" (default) or "us". A float64 datenum only resolves about
-    10 microseconds today, so finer digits are rounding noise.
+    """MATLAB datenum(s) -> datetime64[us]; NaN -> NaT. resolution: "ms" (default)
+    or "us"; a float64 datenum today resolves only about 10 us.
     """
     resolution_us = {"ms": 1000, "us": 1}[resolution]
     dn = np.asarray(dn, dtype=float)
@@ -137,10 +69,7 @@ def datenum_to_datetime(dn, resolution="ms"):
 
 
 def datetime_to_datenum(t):
-    """
-    Convert datetime64 values (or anything numpy can turn into datetime64,
-    e.g. ISO strings or Python datetimes) to MATLAB datenums. NaT becomes NaN.
-    """
+    """datetime64 values (or ISO strings, datetimes) -> MATLAB datenums; NaT -> NaN."""
     t = np.asarray(t, dtype="datetime64[us]")
     nat = np.isnat(t)
     days = t.astype("int64") / 86400e6 + DATENUM_UNIX_EPOCH

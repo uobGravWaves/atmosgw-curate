@@ -1,38 +1,17 @@
-"""
-SABER line-of-sight azimuth from the tangent-point track alone, for
-``load_limb_sounders(..., "SABER", saber_los=True)``. New code (no MATLAB
-equivalent), ported unchanged in method from a validated scratch version.
+"""SABER line-of-sight azimuth from the tangent-point track alone
+(``load_limb_sounders(..., "SABER", saber_los=True)``; no MATLAB equivalent).
 
-Convention: ``line_of_sight_azimuth`` is the azimuth, at the tangent point, of
-the horizontal direction FROM the tangent point TOWARDS the satellite, degrees
-clockwise from north, 0-360, spherical Earth; the same direction as Aeolus's
-(whose own direction is inferred from its HLOS sign convention, see
-``_limb_aeolus.SIGN_CONVENTION``). The viewing direction (pointing away from
-the satellite) is 180 degrees from it.
+``line_of_sight_azimuth``: azimuth at the tangent point of the horizontal
+direction towards the satellite, degrees clockwise from north, 0-360,
+spherical Earth (same direction as Aeolus).
 
-Method: SABER looks perpendicular to the orbit track, to one side. In the
-non-rotating frame the tangent points at one fixed altitude (here the level
-nearest 35 km) therefore lie on a small circle parallel to the orbit plane,
-and the horizontal direction at a tangent point p along the great circle to
-the orbit pole n (side = sign of p.n, the pole taken on p's side) is the
-direction towards or away from the satellite. Per profile, n is fitted by a
-PCA of the tangent points within +-``window_s`` (after adding the Earth's
-rotation to the longitudes), with a mirror iteration so that a window
-holding a yaw change still gives the common pole. Windows never cross data
-gaps longer than ``split_gap_s`` (yaw changes happen in such gaps). Profiles
-with fewer than ``min_points`` profiles in their window (isolated profiles,
-short segments) get NaN.
-
-Accuracy (validated against the spacecraft positions in GATS Level 2A orbit
-files, 2,746 profiles of 2007, 2015 and 2020, both yaw modes and one yaw
-change, spherical, at the level nearest 35 km): 0.18 deg rms, 0.43 deg max,
-the side right for all. A side-dependent offset of about +-0.13 deg, whose
-cause is not known, is NOT corrected. The azimuth changes along a profile
-(median 0.12 deg, 95th percentile 1.6 deg between 20 and 60 km), so the
-value is that at the reference height; WGS84 azimuths differ from spherical
-ones by 0.075 deg rms.
-
-Status: New code, AI-written (Claude); not reviewed line by line.
+Method: tangent points at one altitude (level nearest 35 km) lie on a small
+circle parallel to the orbit plane; the line of sight points along the great
+circle to the orbit pole, fitted per profile by PCA of tangent points within
++-``window_s`` (inertial frame), never across gaps longer than
+``split_gap_s`` (yaw changes); NaN with fewer than ``min_points`` points.
+A side-dependent offset of about 0.13 deg is not corrected
+(docs/validation.md).
 """
 
 import numpy as np
@@ -104,8 +83,9 @@ def _unit(lat, lon):
 
 
 def _bearing_towards(p, target):
-    """Azimuth (degrees clockwise from north, 0-360) at the unit vectors p
-    [N x 3] of the great-circle direction towards target [N x 3, any length]."""
+    """Azimuth (degrees from north, 0-360) at unit vectors p [N x 3] of the
+    great-circle direction towards target [N x 3].
+    """
     lat = np.arcsin(np.clip(p[..., 2], -1, 1))
     lon = np.arctan2(p[..., 1], p[..., 0])
     east = np.stack([-np.sin(lon), np.cos(lon), np.zeros_like(lon)], axis=-1)
@@ -117,13 +97,9 @@ def _bearing_towards(p, target):
 
 
 def _fit_pole(points, n_iter=3):
-    """Orbit pole (unit vector along r x v) from the tangent-point unit vectors
-    points [m x 3] of a time-ordered window in the inertial frame.
-
-    The points lie on a small circle p.n = +-sin(gamma) (sign = viewing side).
-    The pole is the smallest-variance direction of the centred points (PCA);
-    points on the negative side are then mirrored through the plane
-    perpendicular to n and the fit repeated, so that a window with a yaw change
+    """Orbit pole (unit vector along r x v) from time-ordered tangent-point unit
+    vectors [m x 3] in the inertial frame: PCA smallest-variance direction, then
+    refitted with negative-side points mirrored so a window with a yaw change
     (two circles) still gives the common pole.
     """
     q = points
@@ -142,20 +118,15 @@ def _fit_pole(points, n_iter=3):
 
 def saber_los_azimuth(lat, lon, time_s, window_s=WINDOW_S, min_points=MIN_POINTS,
                       split_gap_s=SPLIT_GAP_S):
-    """
-    Azimuth towards the satellite at SABER tangent points, from the track alone.
+    """Azimuth towards the satellite at SABER tangent points, from the track alone.
 
-    lat, lon [N] (degrees): tangent points at ONE fixed altitude (mixed
-    altitudes add a spurious cross-track scatter); NaN allowed (that point is
-    skipped, its result NaN). time_s [N]: float seconds (any epoch); the points
-    need not be sorted. window_s, min_points, split_gap_s: see the module
-    docstring.
+    lat, lon [N] (degrees): tangent points at ONE fixed altitude; NaN allowed
+    (result NaN). time_s [N]: seconds, any epoch, unsorted allowed. window_s,
+    min_points, split_gap_s: see the module docstring.
 
-    Returns (az, side), both [N]: az in degrees clockwise from north, 0-360,
-    the direction from the tangent point towards the satellite; side (int8) =
-    +1 if SABER looks left of the tangent track's direction of travel
-    (north-viewing yaw mode), -1 right (south-viewing), 0 and az NaN where
-    fewer than min_points points lie in the window.
+    Returns (az, side), [N]: az in degrees clockwise from north, 0-360, towards
+    the satellite; side (int8) +1 if SABER looks left of the direction of travel
+    (north-viewing), -1 right, 0 (az NaN) with fewer than min_points in the window.
     """
     lat = np.asarray(lat, dtype=float)
     lon = np.asarray(lon, dtype=float)
@@ -202,13 +173,10 @@ def saber_los_azimuth(lat, lon, time_s, window_s=WINDOW_S, min_points=MIN_POINTS
 
 def saber_los_profiles(lat, lon, alt, time_days, z_ref=REFERENCE_HEIGHT,
                        tolerance=REFERENCE_TOLERANCE, **kwargs):
-    """
-    One azimuth per profile (see ``saber_los_azimuth``) from [profiles x
-    levels] arrays: lat, lon (degrees), alt (km), time_days (datenums, days).
-    Each profile's point is its level nearest z_ref with finite position, time
-    and height; NaN for a profile with none within ``tolerance`` km of z_ref.
-    Other keyword arguments go to ``saber_los_azimuth``. Returns (az, side),
-    each [profiles].
+    """One azimuth per profile from [profiles x levels] lat, lon (degrees), alt
+    (km), time_days (datenums): each profile's level nearest z_ref with finite
+    values; NaN if none within ``tolerance`` km. Other keywords go to
+    ``saber_los_azimuth``. Returns (az, side), each [profiles].
     """
     lat, lon, alt, tm = (np.asarray(a, dtype=float) for a in (lat, lon, alt, time_days))
     if lat.ndim != 2 or lat.shape[1] == 0:

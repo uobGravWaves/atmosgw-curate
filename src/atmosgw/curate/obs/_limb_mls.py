@@ -1,46 +1,19 @@
-"""
-Limb-sounder reader for MLS temperature (NASA Level 2 HDF-EOS5 files,
-``Temperature`` swath). Port of ``module_load_MLS.m`` (uobGravWaves/
-MultiInstrumentFunctions, commit 78eef78), with the parts of ``get_MLS.m``
-(corwin365/MatlabFunctions, commit c943399) that it uses.
+"""Limb-sounder reader for MLS temperature (Level 2 HDF-EOS5, ``Temperature``
+swath). Port of ``module_load_MLS.m`` with the parts of ``get_MLS.m`` it
+uses. One file per day: path contains ``_<yyyy>d<ddd>``, name
+``L2GP-Temperature``; of several, the newest version (Q8,
+docs/matlab_differences.md). Heights (``mls_height``): ``_limb_mls_height``.
 
-Files: one per day, the file below the MLS folder whose path contains
-``_<yyyy>d<ddd>`` and whose name contains ``L2GP-Temperature`` (the
-ML2GPH files, ``L2GP-GPH``, may be in the same folders: see
-``_limb_mls_height``, which also holds the ``mls_height`` option's science
-(heights from the GPH product or from the temperature; Q23)). If several match
-(e.g. v05-04 and v06-04 of the same day, as for many days of 2026 in the
-group's MLS folder), the newest version is used
-(``_limb_tools.newest_mls_version``), and the day is listed in the
-output's ``multiple_matches`` attribute. The MATLAB loader does the same
-since 2026-11-25; before, both took the first match in name order, there the
-older version (Q8 in ``docs/quirks.md``).
-
-The fields ``get_MLS`` reads are available: data fields
-``L2gpValue`` (temperature), ``L2gpPrecision``, ``Quality``, ``Status``,
-``Convergence``; geolocation fields ``ChunkNumber``, ``Latitude``,
-``LineOfSightAngle``, ``LocalSolarTime``, ``Longitude``, ``OrbitGeodeticAngle``,
-``Pressure``, ``SolarZenithAngle``, ``Time`` (seconds since 1993-01-01).
-
-Each field keeps its stored number type (as ``get_MLS``), except that a field
-containing its ``_FillValue`` is converted to float64 with those values NaN.
-Negative ``L2gpPrecision`` values are meaningful (a priori influence) and are
-kept in the fields. With ``instrument_qc`` the screening of the MLS data
-quality documents removes failing points (``instrument_flag``), except that a
-precision <= 0 alone (no other rule fails) is kept and marked
-``a_priori_dominated``, as for HIRDLS (Q15, Q17; since 2026-12-01). Heights:
-with ``mls_height="pressure"`` they are estimated from the
-pressure levels with ``atmosphere.pressure_to_height`` (U.S. Standard
-Atmosphere 1976), in double precision (MLS pressures are float32; until
-2026-11-25 the heights were computed in single precision, as the old MATLAB
-``p2h`` did); with "gph" (default) or "hydrostatic" each profile has its own
-(``_limb_mls_height``; file values promoted to float64 there), at every level
-that has a product or temperature value, also where the screening marks the
-point (the heights do not change which temperatures are kept). A temperature
-that is present but has no height at all is ``instrument_flag`` with
-``instrument_qc``, else NaN; a missing one stays ``missing`` (it gets a
-placeholder height, ``_limb_mls_height.fill_gap_heights``, so the height grid
-does not bridge the gap).
+The ``get_MLS`` fields are available (``L2gpValue``, ``L2gpPrecision``,
+``Quality``, ``Status``, ``Convergence``, and the geolocation fields;
+``Time`` in s since 1993-01-01), in their stored types except that a field
+containing its ``_FillValue`` becomes float64 with NaN there. With
+``instrument_qc`` the data-quality-document screening removes failing points
+(``instrument_flag``); a precision <= 0 alone is kept as
+``a_priori_dominated`` (Q15). ``mls_height="pressure"``: heights from
+``atmosphere.pressure_to_height`` in float64. A present temperature with no
+height is ``instrument_flag`` (with ``instrument_qc``) else NaN; a missing
+one gets a placeholder height so the grid does not bridge the gap.
 """
 
 import calendar
@@ -81,7 +54,7 @@ GEOLOCATION_FIELDS = ("ChunkNumber", "Latitude", "LineOfSightAngle", "LocalSolar
 
 
 def load(settings, inst_info, var_names):
-    """Read all days; returns (data, file_list). See limb.py for the arguments."""
+    """Read all days; returns (data, file_list). Arguments: see limb.py."""
     note_sources(inst_info, {"Temp": "L2gpValue", "Lat": "Latitude",
                              "Lon": "Longitude", "Pres": "Pressure", "Time": "Time"})
     note(inst_info, "Alt", "estimated from Pressure with "
@@ -178,10 +151,9 @@ def load(settings, inst_info, var_names):
         return conform_vars(store, settings)
 
     def _heights(mode, working, path, day, inst_info):
-        """(alt [profile x level] km, source [profile x level], bad [profile x
-        level] float 1.0 where there is no height at all) of one day: see
-        _limb_mls_height. The source codes use the full rule of the data quality
-        document (precision <= 0 included), whatever instrument_qc."""
+        """(alt km, source, bad = 1.0 where no height) [profile x level] of one day;
+        see _limb_mls_height. Source codes use the document's full rule.
+        """
         label = day_label(day)
         year, doy = year_and_day(day)
         token = f"_{year:04d}d{doy:03d}"
@@ -231,9 +203,9 @@ def load(settings, inst_info, var_names):
 
 
 def _get_mls(path, swath=_SWATH):
-    """The fields get_MLS reads, in their stored types, 1-D fields as columns;
-    a field containing its _FillValue becomes float64 with NaN there. swath:
-    "Temperature", or "GPH" for the ML2GPH files (same field names)."""
+    """The get_MLS fields in stored types, 1-D as columns; a field containing its
+    _FillValue becomes float64 with NaN. swath: "Temperature" or "GPH".
+    """
     working = {}
     try:
         f = h5py.File(path, "r")
@@ -263,14 +235,14 @@ def _get_mls(path, swath=_SWATH):
 
 # The screening of the MLS data quality documents for temperature, the same
 # in v5.0x (Livesey et al., MLS Version 5.0x Level 2 and 3 data quality and
-# description document, section 3.22.6) and v6.x (section 3.23.6), checked
-# against both documents on 2026-11-26. Not applied: cloud screening with
+# description document, section 3.22.6) and v6.x (section 3.23.6). Not
+# applied: cloud screening with
 # the ice water content product (a separate swath), and the optional
 # precision tests for 261-178 hPa.
 # Precision: section 3.23.6 (v6.x, p. 174) says to use only values whose
 # estimated precision is a positive number: values under strong a priori
-# influence "are flagged with negative or zero precision" (checked on the page,
-# 2026-12-05), so a precision of exactly zero is treated like a negative one here
+# influence "are flagged with negative or zero precision", so a precision of
+# exactly zero is treated like a negative one here
 # (HIRDLS: only < 0, its V7 document says negative).
 USEFUL_RANGE_HPA = (0.00046, 261.0)  # "not recommended" outside
 QUALITY_LOW_P = 0.2  # at 83 hPa and smaller pressures: Quality must exceed
@@ -281,20 +253,12 @@ SCREENED_VERSIONS = ("v5.", "v6.")
 
 
 def screen(working, version_text, inst_info, a_priori=False):
-    """
-    ([profiles x levels] bad, [profiles x levels] incomplete), as floats 1.0
-    or 0.0. bad: where the MLS data quality document says not to use a
-    temperature value (see above). Profile rules (Status odd, Convergence >=
-    1.03, Quality at or below the threshold for the level's pressure) mark
-    the whole profile's affected levels; level rules (precision <= 0,
-    pressure outside 261-0.00046 hPa) mark points. A rule whose field is
-    missing from the file is not applied, the others are, and every value of
-    the file is incomplete (``qc_incomplete``).
-    a_priori: if True the precision rule marks only a precision that is not a
-    number (a point with precision <= 0 is not bad: it is a priori dominated,
-    see ``a_priori_mask``, and kept, as for HIRDLS); the default (False) is
-    the full rule of the document, used for the usability of a height or of
-    the thickness check.
+    """([profiles x levels] bad, incomplete) as 1.0/0.0 floats. bad: the MLS data
+    quality document's rules: per profile (Status odd, Convergence >= 1.03,
+    Quality at or below the level's threshold) and per point (precision <= 0,
+    pressure outside 261-0.00046 hPa). A rule whose field is missing is skipped
+    and every value marked incomplete. a_priori=True: precision marks only
+    non-numbers (<= 0 is a priori dominated, kept); False (default): full rule.
     Versions the documents do not cover are not screened (noted).
     """
     temp = np.asarray(working["L2gpValue"])
@@ -346,12 +310,10 @@ def screen(working, version_text, inst_info, a_priori=False):
 
 
 def a_priori_mask(working, version_text, bad):
-    """[profiles x levels] float 1.0 where the temperature is dominated by the
-    a priori and kept: ``L2gpPrecision`` <= 0 (negative: "most of the
-    information comes from the a priori"; zero is not a retrieval either) at a
-    point that passes every other rule (bad: ``screen(..., a_priori=True)[0]``;
-    where a point fails another rule too, that rule wins and it is removed).
-    Nothing for versions that are not screened or files without precision."""
+    """[profiles x levels] 1.0 where ``L2gpPrecision`` <= 0 at a point passing
+    every other rule (kept as a priori dominated). Nothing for unscreened
+    versions or files without precision.
+    """
     shape = np.shape(working["L2gpValue"])
     version = version_text.split()[1] if version_text else ""
     if (not version.lower().startswith(SCREENED_VERSIONS)

@@ -1,73 +1,31 @@
-"""
-Limb-loader reader for Aeolus (ALADIN) Level 2B horizontal line-of-sight
-(HLOS) winds, from monthly "flat" netCDF files made from the ESA L2B product
-(ALD_U_N_2B) through VirES by the group's ``get_aeolus.py`` (held beside the
-data).
+"""Limb-loader reader for Aeolus L2B HLOS winds, from the group's monthly
+"flat" netCDF files (files: docs/instruments.md). New code.
 
-Files: one per month, ``Aeolus_L2B_monthly_<yyyy>_<mm>.nc``, anywhere below
-the Aeolus folder. Variables, for each channel (``ray`` Rayleigh, ``mie``
-Mie), one value per observation (range bin): ``<ch>_time`` (s since
-2000-01-01), ``<ch>_lat``, ``<ch>_lon``, ``<ch>_z_bot``, ``<ch>_z_top`` (m),
-``<ch>_hlos``, ``<ch>_hlos_err`` (cm/s; 32767 and 65535 are missing),
-``<ch>_obs_type`` (1 cloudy, 2 clear: confirmed by C. Wright, 2026-12-05;
-seen in the files: Rayleigh type 2 observations form full columns, the Mie
-file holds only type 1), ``<ch>_valid`` (0 or 1), ``<ch>_az`` (degrees). The
-global attribute ``Sources`` lists each L2B file with its baseline and
-processor version.
+Channel (``aeolus_channel``): "rayleigh" (default) reads Rayleigh-clear
+observations, "mie" Mie-cloudy (``<ch>_obs_type`` 2 clear, 1 cloudy).
 
-Channel (``aeolus_channel``): "rayleigh" (default) uses Rayleigh-clear
-observations, "mie" Mie-cloudy (the usual pairing for L2B winds; the other
-types are not read).
+Profiles are rebuilt heuristically (the files carry no profile id): in time
+order, a new profile starts where the range bin is more than 3 km above the
+previous one, a bin repeats, or 12 s have passed since the profile's first
+observation. Levels are ordered bottom first, each with its own time and
+position. Approximate: near-surface bins with their own times give short
+profiles (2019-01-05: 24 % of observations in profiles of <= 10 levels).
 
-Profiles: the flat files carry no profile identifier, so profiles are
-rebuilt (a heuristic, new code): the observations of one channel and type,
-in time order (stable), start a new profile where (a) the range bin is more
-than 3 km above the previous one (the column starting again at its top),
-(b) a range bin (the same bottom and top) is already in the profile, or (c)
-12 s (about one basic repeat cycle, 87 km) have
-passed since the profile's
-first observation. On 2019-01 and 2021-06 Rayleigh-clear data, rule (a)
-alone gave profiles spanning at most 11.6 s. Within a profile the levels
-are ordered by height (bottom first). Each level keeps its own time and
-position. The rebuild is approximate: on 2019-01-05 (Rayleigh-clear) it made
-about 2.2 profiles per 12 s rather than one per cycle, and 24% of the
-observations (median height 1.9 km) are in profiles of 10 levels or fewer,
-because near-surface bins have times of their own, before or after their
-column's (independent review, 2026-11-27). A profile identifier from the L2B
-product would make it exact.
+Observations identical in every field read are read once (L2B files overlap
+by about 30 s); of copies differing only in validity the valid one is kept.
+Reading reaches 12 s beyond the requested days so a profile crossing midnight
+is whole; one crossing the start of a file is split.
 
-Duplicates: consecutive L2B files overlap by about 30 s, so the flat files
-hold copies of some observations; an observation identical in every field
-read (time, bin, type, HLOS, error, validity, position, azimuth) to another,
-in the same file or an earlier one read for the request, is read once; of
-copies in one file differing only in validity, the valid one is read
-(2019-01-05,
-Rayleigh-clear: 758 of 164,750 share time and bin with another, 180 of them
-also the wind; pairs that differ in another field are both kept, the second
-starting a profile of its own). Consecutive monthly files abut without
-overlap at the 10 month boundaries checked (2018-09 to 2023-03, every
-sixth). The
-observations read reach 12 s beyond the requested days, so a profile
-crossing midnight is whole (the core selects profiles by mean time); one
-crossing the start of a file (about 00:00:35 on the first day of a file) is
-split in two.
+Output: ``HLOS``, ``HLOSErr`` (m s-1, from cm/s; 32767 and 65535 missing),
+``LOSAz`` = ``<ch>_az``, ``Alt`` = middle of the range bin (km), pressure
+estimated from height. With ``instrument_qc``, ``valid`` 0 is
+``instrument_flag``. Extras: ``z_bot``, ``z_top`` (km), ``obs_type``,
+``valid``.
 
-Output: ``HLOS`` (m s-1) and ``HLOSErr`` (m s-1, the L2B error estimate as
-distributed) from cm/s; ``LOSAz`` = ``<ch>_az``; ``Alt`` = the middle of the
-range bin (km); pressure estimated from height (no pressure in the files).
-With ``instrument_qc``, observations with ``valid`` 0 are
-``instrument_flag``. Extras (``additional_vars``): ``z_bot``, ``z_top``
-(km), ``obs_type``, ``valid``.
-
-Sign convention of HLOS (``SIGN_CONVENTION``), as distributed in the L2B
-product: HLOS = -u sin(az) - v cos(az), az = ``<ch>_az`` (degrees clockwise
-from north), as in the group's MATLAB ``aeolus_uv2hlos.m``. This is from a
-comparison with ERA5 winds (2026-11-27; 2019-01-07, 2020-07-01,
-2022-06-01, both channels, 2-20 km: correlation 0.81-0.98 and slope
-0.99-1.02 with this sign; -0.81 to -0.98 with the other), not from ESA's
-documentation (UNVERIFIED against it).
-
-Origin: new code (no MATLAB equivalent).
+``SIGN_CONVENTION``: HLOS = -u sin(az) - v cos(az), az degrees clockwise
+from north (as ``aeolus_uv2hlos.m``); found from ERA5 (correlation 0.81-0.98
+with this sign, negative with the other), UNVERIFIED against ESA
+documentation.
 """
 
 import math
@@ -111,7 +69,7 @@ _SOURCE = re.compile(r"'(\w+)',\s*'([\w.]+)'\)")
 
 
 def load(settings, inst_info, var_names):
-    """Read all months; returns (data, file_list). See limb.py for the arguments."""
+    """Read all months; returns (data, file_list). Arguments: see limb.py."""
     channel = str(settings.get("aeolus_channel") or "rayleigh").lower()
     prefix, obs_type = CHANNELS[channel]
     note_sources(inst_info, {"HLOS": f"{prefix}_hlos", "HLOSErr": f"{prefix}_hlos_err",
@@ -171,13 +129,10 @@ def _rows_as_void(rows):
 
 def read_month(path, prefix, obs_type, day_span, var_names, file_count, settings,
                seen=None):
-    """
-    The profiles of one month file whose observations fall in day_span
-    (datenums [start, end)), as [profiles x levels] arrays named as in
-    var_names (Lat, Lon, Time, HLOS, HLOSErr, LOSAz, Pres, Alt, SourceProf,
-    SourceFile, PresEstimated, InstrumentBad and extras), and the keys of
-    the observations kept (``_rows_as_void`` of KEY_FIELDS). seen: keys of
-    observations read from earlier files, left out here.
+    """The profiles of one month file in day_span (datenums [start, end)), as
+    [profiles x levels] arrays named as in var_names, and the keys
+    (``_rows_as_void`` of KEY_FIELDS) of the observations kept. seen: keys from
+    earlier files, left out here.
     """
     names = [f"{prefix}_{n}" for n in ("time", "lat", "lon", "z_bot", "z_top", "hlos",
                                        "hlos_err", "obs_type", "valid", "az")]
@@ -254,11 +209,9 @@ def read_month(path, prefix, obs_type, day_span, var_names, file_count, settings
 
 
 def profile_groups(seconds, z_bot, z_top):
-    """
-    Profile number (0-based) of each observation, given in time order: a new
-    profile starts where the bin is more than JUMP_KM above the previous
-    one, where the bin (z_bot, z_top) is already in the profile, or where
-    MAX_SPAN_S have passed since the profile's first observation.
+    """0-based profile number of each observation (in time order): a new profile
+    starts where the bin is more than JUMP_KM above the previous one, the bin
+    (z_bot, z_top) repeats, or MAX_SPAN_S have passed since its first observation.
     """
     n = np.size(seconds)
     group = np.zeros(n, dtype=np.int64)

@@ -1,119 +1,18 @@
 """
-Nadir sounders (AIRS): the cross-track scan geometry, the vertical kernels
-and the measurements of a native swath.
+Nadir sounders (AIRS): cross-track scan geometry, vertical kernels and the
+plan measurements of a native swath (used by ``make_plan``).
 
-Inputs and outputs
-------------------
-``swath_measurements(obs, char, line_of_sight=None)`` -> ``(dims, out, extra,
-rule)``, used by ``plan.make_plan`` for observations of format "swath"
-(``load_nadir_sounders``, native pixels): ``dims`` the observations' own,
-(``along_track``, ``cross_track``, ``level``) for 3-D or (..., ``channel``) for
-2-D; ``out`` the plan's per-measurement arrays (as ``plan.make_plan``);
-``extra`` the further plan variables and attributes below; ``rule`` the
-line-of-sight rule used. A 2-D swath must have ``channel_name``; a channel
-without a kernel (AIRS "8mu") is refused: load the others with
-``load_nadir_sounders(..., channels=[...])``.
+Conventions: the look direction is from the instrument to the footprint;
+alpha is its bearing at the footprint, beta its angle from the downward
+vertical (= |zeta|). Blob x is along alpha (across track for AIRS). A node at
+altitude z (standard-atmosphere km above the footprint at 0 km) is moved
+``slant_offset(z, beta)`` along -x, towards the satellite.
+``temperature_simple`` is the model at the footprint without the slant, as
+MATLAB's TSimple. Day/night (3-D): ``curate.solar.day_retrieval``. Geometry
+from Model-Sampling ``oif_airs.m``/``oif_airs_2d.m`` and ``airs_resolution.m``,
+evaluated per footprint (MATLAB: per granule or band). Differences from
+MATLAB: docs/matlab_differences.md (AIRS).
 
-Plan contents for "along_line_of_sight" kernels: ``vertical_viewing_angle``
-beta (degree, 0-90), ``sigma_x`` across track (along the look direction),
-``sigma_y`` along track; for a "gaussian" kernel (3-D) ``sigma_z`` (km); for a
-"tabulated" kernel (2-D) ``sigma_z`` NaN, ``kernel_index`` (int, the channel's
-row of ``kernel_table``) and ``kernel_coefficients`` (..., ``kernel_region``),
-with the weighting functions ``kernel_table`` (``kernel_channel``,
-``kernel_region``, ``kernel_altitude``; km). ``altitude`` is the level's (3-D)
-or the kernel's median height (2-D), ``pressure`` its standard-atmosphere
-pressure. Attributes ``vertical_kernel``, ``kernel``, ``slant`` ("spherical";
-"flat", the older MATLAB shear before Model-Sampling 42bf4c2, is private)
-and ``altitude_range_km``.
-
-Geometry, for scan position i (1-based: ``cross_track`` index + 1) and the
-characterisation's ``[scan]`` (``positions``, ``centre_position`` c,
-``step_degrees`` s, ``orbit_height_km`` H) on a sphere of radius R = 6371 km:
-
-- ``zenith_angle(i, scan)``: theta = s (i - c), the scan angle at the satellite;
-  zeta = asin((R + H) / R sin theta) (signed, degree), the zenith angle of the
-  line of sight at the footprint (sine rule; oif_airs.m). beta = |zeta|.
-- ``slant_range(zeta, scan)``: L = (R + H) cos theta - R cos zeta (km; oif_airs.m).
-- ``footprint_fwhm(i, char)`` -> ``(along, across)`` the look direction (km):
-  across = F_across L / H, along = F_along L / (H cos beta), F the nadir FWHMs
-  of ``[widths_fwhm_km]`` (oif_airs.m: 13.5 km, 22.3 x 40.9 km at the edge).
-- ``look_azimuth(lat, lon, scan)``: alpha, the bearing (degree, [0, 360)) at
-  each footprint of the great circle away from the sub-satellite point, taken
-  as the midpoint of positions floor(c) and ceil(c) of the same scan (the
-  satellite position is not in the files).
-- ``slant_offset(z, beta, flat=False)``: horizontal distance (km, on the
-  ground) from the footprint, towards the satellite, of the point of the line
-  of sight at altitude z (km): s solves |r| = R + z on the straight line from
-  the ground footprint, s = (2 R z + z^2) / (R cos beta + sqrt(R^2 cos^2 beta +
-  2 R z + z^2)), and the distance is R atan2(s sin beta, R + s cos beta).
-  ``flat=True``: z tan(beta), the older MATLAB shear (``sampling_core_v3.m``
-  before 42bf4c2, lines 664-671), 0.82 km more at 40 km for beta 56.9 degrees;
-  42bf4c2 traces the same spherical line.
-
-Kernels:
-
-- ``fwhm_from_table(table, day_of_year, latitude, day, altitude, nearest=False)``:
-  the 3-D vertical FWHM (km), bilinear in day of year (cyclic) and latitude
-  (end values held), the day or night retrieval, linear in altitude, NaN
-  outside the table's altitudes. ``nearest=True`` takes the nearest cell
-  (first on ties) as ``airs_resolution.m`` (format 3) does; that gives steps
-  in the sampled field at every multiple of 10 degrees latitude (cell edges).
-- ``blend_coefficients(latitude, day_of_year, kernels, regions)`` -> (..., R):
-  the 2-D kernel at a footprint as a combination of the R regional kernels of
-  its channel (``airs_resolution.m`` format 4): latitude weights polar
-  max(sin(|2 phi| - 90), 0), midlatitudes max(sin |2 phi|, 0), tropics
-  max(cos 2 phi, 0), at the nearest 0.1 degree, normalised; the polar kernel is
-  (1 - T) K_DJF + T K_JJA divided by its sum, T the seasonal taper (0 in
-  Dec-Feb, 1 in Jun-Aug, linear in Mar-May and Sep-Nov, day of year 1-365, the
-  calendar of a non-leap year), K_JJA the "PolarSummer" kernel north of the
-  equator and "PolarWinter" south of it; the other two kernels are used as
-  stored (not normalised: their sums are 0.93-0.96, as the MATLAB).
-- ``median_altitude(coefficients, index, table)``: the first height of
-  0:0.5:100 km where the cumulative kernel reaches half its total (oif_airs_2d.m).
-- ``slant_setup(plan, fine_grid)`` and ``vertical_weights`` / ``supports``:
-  the engine's view of a plan: nz nodes evenly spaced over
-  ``altitude_range_km``, shared by every measurement; a Gaussian (3-D) or the
-  blended table (2-D, linear in altitude, 0 outside it) at those nodes, cut at
-  +/- ``extent_sigma`` sigma (Gaussian), normalised over the nodes kept.
-
-Science
--------
-The look direction is from the instrument to the footprint (D2', decided by
-the maintainer 2026-12-04): alpha its horizontal bearing at the footprint,
-beta its angle from the local downward vertical. The blob frame is the usual
-one (x along alpha, so across track for AIRS; y across it). An
-"along_line_of_sight" kernel's node at altitude z lies on the line of sight:
-moved ``slant_offset(z, beta)`` along -x (towards the satellite), traced as a
-straight line in spherical geometry (D1b). Altitudes are standard-atmosphere
-km (as the limb sampler, quirks K5), heights above the footprint, which is at
-0 km. The single-point value (``temperature_simple``) is the model at the
-footprint and the centre pressure, without the slant (as MATLAB's TSimple).
-3-D day/night: ``atmosgw.curate.solar.day_retrieval`` (solar zenith angle <
-96 degrees). Day of year: the footprint's date (1 on 1 January).
-
-Origin
-------
-Port of the geometry of ``CreateTracks/oif_airs.m`` and ``oif_airs_2d.m``
-(Model-Sampling, the user's copy fixed 2026-12-02) and of ``airs_resolution.m``
-formats 3 and 4 (MatlabFunctions); per footprint (latitude, day of year,
-day/night) where the MATLAB uses one value per granule or a 1-degree band
-and the most common kernel of each row. The spherical slant, alpha and beta at
-the footprint, and the shared vertical grid are new.
-
-Validation
-----------
-``tests/sample/test_nadir.py``: geometry numbers, the format-4 blend against an
-independent computation, analytic waves through the slanted blob, the native
-chain through ``grid_nadir_sounders(..., like=)``.
-
-Status
-------
-New and preliminary (AIRS stages 1 and 2). AI-written (Claude); not yet reviewed
-line by line. Compared with the MATLAB on three ERA5 granules
-(docs/sample/validation.md).
-
-Usage
------
 >>> from atmosgw.sample.nadir import zenith_angle
 >>> scan = {"centre_position": 45.5, "step_degrees": 1.1, "orbit_height_km": 705.0}
 >>> round(float(zenith_angle(1, scan)), 2)
@@ -150,7 +49,10 @@ class Slant(NamedTuple):
 
 
 def zenith_angle(position, scan):
-    """Signed zenith angle (degree) of the line of sight at the footprint."""
+    """Signed zenith angle zeta (degree) at the footprint for 1-based scan
+    position i: theta = s (i - c), zeta = asin((R + H) / R sin theta), with
+    ``scan`` keys ``centre_position`` c, ``step_degrees`` s,
+    ``orbit_height_km`` H; R = 6371 km."""
     theta = np.deg2rad(scan["step_degrees"] * (np.asarray(position, float)
                                                - scan["centre_position"]))
     ratio = (R + scan["orbit_height_km"]) / R
@@ -158,7 +60,7 @@ def zenith_angle(position, scan):
 
 
 def slant_range(zeta, scan):
-    """Distance (km) from the satellite to the footprint."""
+    """Slant range L = (R + H) cos theta - R cos zeta (km)."""
     h = scan["orbit_height_km"]
     zeta = np.deg2rad(np.asarray(zeta, float))
     theta = np.arcsin(R / (R + h) * np.sin(zeta))
@@ -166,7 +68,9 @@ def slant_range(zeta, scan):
 
 
 def footprint_fwhm(position, char):
-    """FWHM (km) along and across the look direction at scan positions."""
+    """(along, across) FWHM (km) of the look direction: across = F_across L /
+    H, along = F_along L / (H cos beta), F the nadir FWHMs of the
+    characterisation's ``[widths_fwhm_km]``."""
     scan = char["scan"]
     zeta = zenith_angle(position, scan)
     growth = slant_range(zeta, scan) / scan["orbit_height_km"]
@@ -177,7 +81,9 @@ def footprint_fwhm(position, char):
 
 
 def look_azimuth(lat, lon, scan):
-    """alpha (degree) at every footprint of (along, cross) arrays."""
+    """alpha (degree, [0, 360)) at every footprint of (along, cross) arrays:
+    bearing away from the sub-satellite point, taken as the midpoint of
+    positions floor(c) and ceil(c) of the same scan."""
     lat, lon = np.asarray(lat, float), np.asarray(lon, float)
     a = int(np.floor(scan["centre_position"])) - 1
     b = int(np.ceil(scan["centre_position"])) - 1
@@ -191,8 +97,10 @@ def look_azimuth(lat, lon, scan):
 
 
 def slant_offset(z_km, beta_deg, flat=False):
-    """Horizontal distance (km) of the line of sight from the footprint at
-    altitude z, towards the satellite (see the module docstring)."""
+    """Ground distance (km) from the footprint, towards the satellite, of the
+    line of sight at altitude z: s = (2 R z + z^2) / (R cos beta +
+    sqrt(R^2 cos^2 beta + 2 R z + z^2)), distance R atan2(s sin beta, R + s
+    cos beta). ``flat=True``: z tan(beta), MATLAB's earlier flat shear."""
     z = np.asarray(z_km, float)
     beta = np.deg2rad(np.asarray(beta_deg, float))
     if flat:
@@ -213,10 +121,11 @@ def read_fwhm_table(path):
 
 
 def fwhm_from_table(table, day_of_year, latitude, day, altitude, nearest=False):
-    """3-D vertical FWHM (km): footprint arrays (any shape S) and the level
-    altitudes (L,) -> S + (L,). Bilinear in day of year (cyclic, 365 days)
-    and latitude (end values held beyond the table); ``nearest=True``: the
-    nearest cell, as airs_resolution.m (for the MATLAB comparison)."""
+    """3-D vertical FWHM (km), footprint arrays (shape S) and altitudes (L,)
+    -> S + (L,): bilinear in day of year (cyclic) and latitude (ends held),
+    day or night retrieval, linear in altitude (NaN outside).
+    ``nearest=True``: nearest cell as airs_resolution.m (steps every 10
+    degrees latitude)."""
     day = np.asarray(day, float)
     i_day = _nearest(table["day"], np.where(np.isfinite(day), day, 0.0))
     res = table["vertical_resolution"]
@@ -250,7 +159,8 @@ def read_kernel_table(path):
 
 
 def seasonal_taper():
-    """airs_resolution.m's taper T by day of year 1-365 (index 0 is day 1)."""
+    """Taper T by day of year 1-365 (index 0 is day 1): 0 in Dec-Feb, 1 in
+    Jun-Aug, linear between (airs_resolution.m)."""
     taper = np.zeros(365)
     taper[59:151] = np.linspace(0.0, 1.0, 92)  # 1 March - 31 May
     taper[151:243] = 1.0  # June - August
@@ -260,7 +170,12 @@ def seasonal_taper():
 
 def blend_coefficients(latitude, day_of_year, kernels, regions):
     """Coefficients (..., R) of the R regional kernels ``kernels`` (R, Z) of
-    one channel, named ``regions`` (see the module docstring)."""
+    one channel, named ``regions`` (airs_resolution.m format 4). Latitude
+    weights (nearest 0.1 degree, normalised): polar max(sin(|2 phi| - 90), 0),
+    midlatitude max(sin |2 phi|, 0), tropics max(cos 2 phi, 0). The polar
+    kernel is (1 - T) K_DJF + T K_JJA over its sum (T: ``seasonal_taper``;
+    K_JJA "PolarSummer" in the north, "PolarWinter" in the south); the others
+    are used as stored (sums 0.93-0.96, as MATLAB)."""
     latitude = np.asarray(latitude, float)
     q = (latitude + 90.0) / 0.1
     grid_lat = -90.0 + 0.1 * np.clip(np.ceil(q - 0.5), 0, 1800)  # nearest, first
@@ -299,8 +214,9 @@ def on_altitudes(table, altitude):
 
 
 def median_altitude(coefficients, index, table):
-    """Median height (km) of blended kernels: ``coefficients`` (n, R),
-    ``index`` (n,) the channel; computed once per distinct kernel."""
+    """Median height (km) of blended kernels (``coefficients`` (n, R),
+    channel ``index`` (n,)): first height of 0:0.5:100 km where the
+    cumulative kernel reaches half its total."""
     fine = on_altitudes(table, MEDIAN_GRID_KM)
     keys, inverse = np.unique(np.column_stack([index, coefficients]), axis=0,
                               return_inverse=True)
@@ -319,7 +235,11 @@ def median_altitude(coefficients, index, table):
 
 
 def swath_measurements(obs, char, line_of_sight=None):
-    """The plan's arrays for a native swath (see the module docstring)."""
+    """``(dims, out, extra, rule)`` of a native swath for ``make_plan``: the
+    swath's dims, per-measurement arrays, further plan variables (beta,
+    sigma_x across, sigma_y along, sigma_z or tabulated kernels) and
+    attributes, and the line-of-sight rule. 2-D swaths need
+    ``channel_name``; a channel without a kernel (AIRS "8mu") is refused."""
     if char.get("vertical_kernel") != "along_line_of_sight":
         raise ValueError(f"characterisation {char['id']!r} is not for a nadir "
                          "sounder (vertical_kernel must be 'along_line_of_sight').")
@@ -434,7 +354,8 @@ def _tabulated(obs, char, lat, doy, shape):
 
 
 def slant_setup(plan, fine_grid):
-    """``Slant`` of an along-line-of-sight plan, with ``fine_grid[2]`` nodes."""
+    """``Slant`` of a plan: ``fine_grid[2]`` nodes evenly over
+    ``altitude_range_km``, shared by every measurement."""
     low, high = (float(v) for v in plan.attrs.get("altitude_range_km",
                                                   DEFAULT_ALTITUDE_RANGE_KM))
     altitude = np.linspace(low, high, int(fine_grid[2]))
@@ -452,8 +373,7 @@ def slant_setup(plan, fine_grid):
 
 
 def supports(slant, members, z_centre, sigma_z, extent_sigma=DEFAULT_EXTENT_SIGMA):
-    """``(k0, k1)``: the nodes ``altitude[k0:k1]`` where each measurement's
-    kernel may be non-zero (``members``: flat positions in the plan)."""
+    """``(k0, k1)``: nodes where each measurement's kernel may be non-zero."""
     z = slant.altitude
     if slant.kernel == "gaussian":
         k0 = np.searchsorted(z, z_centre - extent_sigma * sigma_z, side="left")
@@ -472,7 +392,8 @@ def supports(slant, members, z_centre, sigma_z, extent_sigma=DEFAULT_EXTENT_SIGM
 
 
 def vertical_weights(slant, members, z_centre, sigma_z, extent_sigma, k0, k1):
-    """Normalised weights (m, k1 - k0) of the nodes ``altitude[k0:k1]``."""
+    """Weights (m, k1 - k0) at ``altitude[k0:k1]``: Gaussian cut at
+    +-extent_sigma, or the blended table; normalised over the nodes kept."""
     z = slant.altitude[k0:k1]
     if slant.kernel == "gaussian":
         u = (z[None, :] - z_centre[:, None]) / sigma_z[:, None]
@@ -502,8 +423,7 @@ def _bracket(axis, values):
 
 
 def _cyclic_bracket(axis, values, period):
-    """As _bracket on a cyclic axis (e.g. day of year): values between the last
-    and the first axis value (across the year's end) interpolate between them."""
+    """As _bracket on a cyclic axis (wrapping between last and first)."""
     extended = np.concatenate([[axis[-1] - period], axis, [axis[0] + period]])
     values = np.mod(np.asarray(values, float) - extended[0], period) + extended[0]
     (j0, j1), f = _bracket(extended, values)

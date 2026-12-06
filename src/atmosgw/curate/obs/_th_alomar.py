@@ -1,44 +1,23 @@
-"""
-Reader for the ALOMAR lidar in the time_height format (see ``time_height.py``).
+"""Reader for the ALOMAR lidar in the time_height format (file layout and site
+shared with ``_limb_alomar``).
 
-Files: as ``_limb_alomar.py`` (``<ALOMAR folder>/<yyyy>_<version>_file4juli.h5``,
-one per year, one HDF5 group per measurement session, named by the date the
-session started; ``T1_lidar``, ``T1_lidar_unc`` ... as [times x heights],
-``time_lidar`` in POSIX seconds, ``z_lidar`` in km). The file name, product
-and site position are taken from ``_limb_alomar`` so the two readers cannot
-drift apart; ``_limb_alomar.py`` itself is not changed.
+Sessions can last several days, so rows are selected by their own times in
+every session of the years touched and the year before. All rows go on one
+height grid: session heights lie on a 0.15 km lattice, so the union of the
+sessions' grids holds every value without interpolation. Times are kept to the
+microsecond.
 
-Differences from the limb reader (new code, not a port):
+Returns ``(rows, file_list)``; rows is a dict, in file order, of rows inside
+settings["time_range"] (datenums, inclusive):
 
-- sessions are named by their start date and can last several days (up to
-  8.05 days in the files of 2003-2026: 2005-06-30 to 2005-07-07), so rows
-  are selected by their own times in every session of the years touched and
-  of the year before (a session that started in December can run into the
-  range); the previous year's file is listed in the output only if it
-  contributed rows. The limb reader reads only the years in the range;
-- all rows are put on one height grid: every session's heights lie on a
-  0.15 km lattice (5.1, 5.25 ... 120 km; checked on all files 2003-2026 to
-  within 1e-11 km), so the union of the sessions' grids holds every value
-  exactly, without interpolation. A height more than 1e-6 km off the lattice
-  raises ValueError;
-- times are kept to the microsecond (the limb loader rounds to the
-  millisecond).
-
-Returns ``(rows, file_list)``. rows is a dict:
-
-- ``time_posix`` (n,), float64 POSIX seconds; ``time_datenum`` (n,);
-- ``level_index`` (n_level,), int: lattice index k of each output level
-  (height k * 0.15 km), sorted;
-- ``T1_lidar``, ``T1_lidar_unc`` and each additional variable: (n, n_level)
-  on that grid (NaN where a session has no such height) or (n,);
+- ``time_posix``, ``time_datenum`` (n,);
+- ``level_index`` (n_level,) int, sorted: height = k * 0.15 km;
+- ``T1_lidar``, ``T1_lidar_unc``, additional variables: (n, n_level), NaN
+  where a session lacks that height, or (n,);
 - ``present`` (n, n_level) bool: the session has that height;
-- ``source_profile`` (n,): 1-based row number through the yearly file, in
-  group order, counting every group (as ``SourceProf`` of the limb reader);
+- ``source_profile`` (n,): 1-based row through the yearly file (all groups);
 - ``source_file`` (n,): 1-based index into file_list;
-- ``session`` (n,): 1-based session number in the output, in reading order.
-
-Rows are in file order (not yet sorted by time) and only those inside
-settings["time_range"] (datenums, inclusive, as the limb loader) are kept.
+- ``session`` (n,): 1-based session number in reading order.
 """
 
 import os
@@ -56,7 +35,7 @@ _POSIX_EPOCH = 719529  # datenum of 1970-01-01
 
 
 def load(settings, inst_info):
-    """Read the sessions touching settings["time_range"]. See the module docstring."""
+    """Read the sessions touching settings["time_range"]."""
     temp_name, unc_name = f"{RESOLUTION}_lidar", f"{RESOLUTION}_lidar_unc"
     extra = list(dict.fromkeys(n for n in settings["additional_vars"]
                                if n not in (temp_name, unc_name)))
@@ -135,7 +114,8 @@ def _year(day_number):
 
 def _lattice_index(z, group):
     """Lattice index k (height k * LEVEL_STEP) of each height; ValueError if
-    any height is off the lattice or repeated."""
+    any height is more than 1e-6 km off the lattice or repeated.
+    """
     k = np.round(z / LEVEL_STEP)
     off = np.abs(z - k * LEVEL_STEP)
     if not np.all(np.isfinite(z)) or np.any(off > LATTICE_TOLERANCE):

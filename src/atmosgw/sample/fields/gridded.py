@@ -1,112 +1,36 @@
 """
 A model field on a regular longitude-latitude grid, read lazily in blocks.
 
-Inputs and outputs
-------------------
 ``GriddedField(longitude, latitude, pressure, values, times=None, *,
 description=None, axes=None, vertical=None, pressure_range=None)``:
 
-- ``longitude`` (degrees, ascending, regular, any range) and ``latitude``
-  (degrees, regular, ascending or descending) are 1-D;
-- ``pressure`` (hPa, fixed levels, any order, at least 2): the vertical
-  coordinate when it is the same in every column. Give ``None`` and
-  ``vertical=HybridLevels(...)`` or ``vertical=StoredPressure(...)`` (see
-  ``fields.vertical``) when the pressure of a level depends on the column;
-- ``values``: the BACKING array of the temperature (or other quantity): a NumPy
-  array, a netCDF4 variable, an ``xarray.DataArray`` backed by a file, or any
-  object with ``shape``, ``dtype`` and basic slicing by integers and slices. It
-  is held by reference and read in contiguous blocks, in its stored order: the
-  field never converts the whole of it. ``axes`` names its stored axes (default
-  ``("time", "level", "latitude", "longitude")``, without ``"time"`` if ``times``
-  is None; ``"pressure"`` is accepted for ``"level"``); the stored order of
-  the levels and of the latitudes is that of the coordinate arrays as given
-  (levels are put in ascending pressure and latitudes ascending internally);
-- ``times``: ``datetime64`` array, ascending, or None;
-- ``pressure_range``: ``(lowest, highest)`` hPa, for a column-dependent
-  vertical only: the nominal range inside which a node counts as on the grid
-  (default ``(0, inf)``: every node counts, and ``valid_weight_fraction``
-  alone reports the nodes the columns do not support).
+- ``longitude`` (degrees, ascending, regular, any range), ``latitude``
+  (degrees, regular, either order): 1-D.
+- ``pressure`` (hPa, fixed levels, any order, at least 2); or None with
+  ``vertical=HybridLevels(...)`` / ``StoredPressure(...)``
+  (``fields.vertical``) when level pressure depends on the column.
+- ``values``: the backing array (NumPy, netCDF4 variable, file-backed
+  ``DataArray``, or anything with ``shape``, ``dtype`` and integer/slice
+  indexing), held by reference and read in blocks in stored order. ``axes``
+  names its axes (default ``("time", "level", "latitude", "longitude")``,
+  without "time" if ``times`` is None; "pressure" accepted for "level").
+- ``times``: ascending ``datetime64`` array, or None.
+- ``pressure_range``: (lowest, highest) hPa, column-dependent vertical only:
+  where a node counts as on the grid (default (0, inf)).
 
-``GriddedField.from_dataset(ds, variable="temperature", description=None)``:
-an ``xarray.Dataset`` with coordinates ``longitude``, ``latitude``,
-``pressure`` (hPa) and, optionally, ``time``; the variable stays in its stored
-order and is read lazily.
+``GriddedField.from_dataset(ds, variable="temperature")``: coordinates
+``longitude``, ``latitude``, ``pressure`` (hPa), optional ``time``.
 
-Reading: ``read_block(time_index, level_range, lat_range, lon_range, *,
-with_values=True)`` -> ``Block`` (``fields.blocks``): a contiguous hyperslab in
-stored order, returned in internal order (level, latitude, longitude) with
-missing and masked values as NaN. Ranges: ``(start, stop)`` internal level and
-latitude indices, ``(start, count)`` cyclic longitude indices (a range that
-wraps a global grid is read as two stored slices). ``block_request(points,
-time_index, with_values)`` -> ``BlockRequest`` (the ranges and bytes of the
-smallest block covering the stencils of the ``(lon, lat, pressure)`` arrays in
-``points``; None for fields that have no blocks). A small cache keeps the most
-recent blocks (``limit_cache(nbytes)`` bounds it; the sampling functions set it
-from ``memory_budget``). Blocks are copies made when read, and the cache lasts
-between sampling calls: after changing a backing array in place, call
-``clear_cache()``, or later calls may use the values read before the change.
-``values(time_index)`` reads a WHOLE time step as float array (level, column):
-for small fields and tests only.
+Recent blocks are cached between calls (``limit_cache`` bounds it): after
+changing a backing array in place, call ``clear_cache()``.
 
-Methods: ``horizontal_stencil(lon, lat)`` -> ``(columns [..., 4], weights
-[..., 4], on_grid)``, columns indexing the flattened (latitude ascending,
-longitude) grid; ``vertical_stencil(pressure)`` -> ``(levels [..., 2], weights
-[..., 2], on_grid)`` (fixed levels only); ``evaluate(lon, lat, pressure,
-time_index=None, block=None)`` -> ``(value, on_grid)``; ``centre(...)`` ->
-``(value, supported)``; ``evaluate_blobs(lon [m, nh], lat, pressure [m, nz],
-time_index, block)`` -> ``(value [m, nh, nz], on_grid)``;
-``evaluate_layers(lon [..., nz], lat, pressure [nz], time_index, block, stencil)``
-(points whose pressure depends only on the last index; ``stencil`` their
-``layer_stencil(lon, lat)``, computed once for ``block_request(...,
-stencils=[...])`` and the values); ``column_blobs`` (the
-per-column brackets the factored method and the weight table use);
-``vertical_identity(time_index, columns)`` (hash of the vertical description at
-the columns). Attributes: ``longitude``, ``latitude`` (ascending), ``pressure``
-(ascending; the nominal pressures of a hybrid field; None for a stored
-pressure), ``dlon``, ``dlat``, ``periodic``, ``times``, ``pressure_range``,
-``vertical``.
+Interpolation: bilinear in (longitude, latitude) degrees; a grid spanning
+360 degrees minus one step is periodic, a regional grid has no value beyond
+its edge. Vertically linear in log pressure; no value outside the levels. On
+column-dependent levels each weighted column is interpolated vertically
+first, then combined bilinearly [S-R7]; every such column must support p.
+A point has no value if any neighbour with non-zero weight is NaN [S-R6].
 
-Science
--------
-- Horizontal: bilinear in (longitude, latitude), in degrees. Query
-  longitudes are brought into the grid's own range by whole turns of 360
-  degrees. A global grid (longitudes spanning 360 degrees minus one step)
-  is periodic: the last column neighbours the first. A regional grid is not:
-  a point beyond its edge has no value. Latitude is never periodic.
-- Vertical, fixed levels: linear in log(pressure) between the two neighbouring
-  levels; outside the levels' range there is no value.
-- Vertical, column-dependent levels (relation S-R7): the value at (lon, lat, p) is
-  found by interpolating VERTICALLY WITHIN EACH of the (up to four) columns of
-  the horizontal stencil that carry non-zero weight, linearly in log pressure
-  between that column's two levels that bracket p, and then combining the
-  column values with the bilinear weights. The point has a value only if every
-  such column supports p (p between the pressure of its first and last level)
-  and the values used are finite. The alternative order (bilinear on model
-  levels first, then vertical) is a different operator when the level
-  pressures vary between columns, and is not used.
-- Missing data: a point has no value if it is off the grid or if any of the
-  (up to eight) neighbours that carries non-zero weight is NaN; a NaN
-  neighbour with zero weight (a point exactly on a grid line) is ignored.
-
-Origin
-------
-New code. MATLAB used ``griddedInterpolant``/``scatteredInterpolant`` objects
-(``sampling_core_v3.m``), whose NaN handling is the neighbour rule above only
-approximately, and one fixed pressure axis for every column.
-
-Validation
-----------
-``tests/sample/test_gridded.py``: constants, stencil sums, wrap, edges, NaN cells,
-against ``scipy.interpolate.RegularGridInterpolator``. ``tests/sample/test_lazy.py``
-(blocks, storage orders, the memory budget) and ``tests/sample/test_hybrid.py``
-(column-dependent levels, closed form).
-
-Status
-------
-New and preliminary. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
 >>> import numpy as np
 >>> from atmosgw.sample.fields.gridded import GriddedField
 >>> lon, lat, p = np.arange(0, 360, 10.0), np.arange(-90, 91, 10.0), [10.0, 1.0]
@@ -396,11 +320,8 @@ class GriddedField(Field):
 
     @contextmanager
     def limit_cache(self, nbytes, hull_limit=None):
-        """Bound the block cache to ``nbytes`` while the context is open, and
-        (``hull_limit``, bytes) the surface-pressure or pressure area a request
-        may read to find its levels: a request whose columns cover more than that
-        is not scanned but asked for all levels, which the caller's block share
-        then refuses (it would otherwise read an unbounded area first)."""
+        """Context: bound the block cache to ``nbytes`` and (``hull_limit``,
+        bytes) the vertical-data area a request may scan for its levels."""
         before = (self._cache.limit, self._hull_limit)
         self._cache.set_limit(nbytes)
         self._hull_limit = hull_limit
@@ -417,11 +338,10 @@ class GriddedField(Field):
 
     def read_block(self, time_index, level_range, lat_range, lon_range, *,
                    with_values=True, with_vertical=True):
-        """A ``Block`` (see the module docstring); ``time_index`` None only for
-        a field without times. ``with_vertical=False`` skips the surface
-        pressure or pressure of a column-dependent field (not needed to read
-        values at known cells); ``with_values=False`` skips the values (not
-        needed to find the vertical stencils)."""
+        """A ``Block`` (internal order level, latitude, longitude; missing as
+        NaN). Ranges: (start, stop) internal level and latitude indices,
+        (start, count) cyclic longitude indices. ``with_vertical`` /
+        ``with_values``: read the vertical data / the values."""
         t = self._step(time_index)
         n_lat, n_lon = self.latitude.size, self.longitude.size
         k0, k1 = int(level_range[0]), int(level_range[1])
@@ -508,12 +428,9 @@ class GriddedField(Field):
 
     def block_request(self, points, time_index=None, with_values=True,
                       with_vertical=True, stencils=None):
-        """The smallest block covering the stencils of ``points``, a list of
-        ``(lon, lat, pressure)`` arrays (each triple broadcasts as in
-        ``evaluate``). ``stencils``: optional list aligned with ``points``, the
-        ``layer_stencil`` of a triple (used instead of recomputing it) or None.
-        On column-dependent levels a stencil's block covers its columns with
-        weight (the only ones ``evaluate_layers`` reads)."""
+        """``BlockRequest`` for the smallest block covering the stencils of
+        ``points`` (list of (lon, lat, pressure) arrays); ``stencils``: their
+        ``layer_stencil`` or None, aligned with ``points``."""
         cols, levels, p_lo, p_hi = [], [], np.inf, 0.0
         stencils = [None] * len(points) if stencils is None else stencils
         for (lon, lat, pressure), stencil in zip(points, stencils):
@@ -538,10 +455,8 @@ class GriddedField(Field):
                              with_vertical)
 
     def request_from_stencils(self, columns, levels, time_index=None):
-        """The values block for cells already known: ``columns`` and
-        ``levels`` are lists of arrays of the column and (internal) level
-        indices they use. Works for every vertical kind and reads no surface
-        pressure or pressure."""
+        """Values block for known cells (lists of column and internal level
+        index arrays); reads no vertical data."""
         return self._request(columns, levels, np.inf, 0.0, time_index, True, False,
                              explicit_levels=True)
 
@@ -589,9 +504,8 @@ class GriddedField(Field):
                                with_vertical=with_vertical)
 
     def values(self, time_index=None):
-        """One WHOLE time step as float array (level, column), levels ascending
-        in pressure, columns the flattened (latitude ascending, longitude) grid.
-        Reads everything: for small fields and tests."""
+        """A whole time step (level ascending in pressure, flattened column):
+        for small fields and tests."""
         t = self._step(time_index)
         n_lat, n_lon = self.latitude.size, self.longitude.size
         block = self._load_block(t, (0, self._n_lev), (0, n_lat), (0, n_lon), True,
@@ -605,18 +519,16 @@ class GriddedField(Field):
         return value, on
 
     def centre(self, lon, lat, pressure, time_index=None, block=None):
-        """``(value, supported)`` at points: ``supported`` is True where the
-        point's vertical position is inside the field's vertical range (every
-        weighted column, for column-dependent levels), whatever the values."""
+        """``(value, supported)``: supported where the pressure is inside the
+        vertical range (of every weighted column), whatever the values."""
         value, _, supported = self._evaluate(lon, lat, pressure, time_index, block)
         if supported is None:
             supported = self.pressure_in_range(pressure)
         return value, supported
 
     def evaluate_blobs(self, lon, lat, pressure, time_index=None, block=None):
-        """Values at the nodes of m blobs: ``lon``, ``lat`` (m, nh) horizontal
-        nodes and ``pressure`` (m, nz) vertical nodes -> ``(value, on_grid)``
-        of shape (m, nh, nz)."""
+        """``lon``, ``lat`` (m, nh), ``pressure`` (m, nz) -> ``(value,
+        on_grid)`` (m, nh, nz)."""
         if not self.vertical.varies:
             return self.evaluate(lon[:, :, None], lat[:, :, None],
                                  pressure[:, None, :], time_index, block)
@@ -626,9 +538,7 @@ class GriddedField(Field):
         return self.blob_values(cb, block)
 
     def layer_stencil(self, lon, lat):
-        """``LayerStencil`` of the points ``lon``, ``lat`` (..., nz) of
-        ``evaluate_layers``: the horizontal stencil and, on column-dependent
-        levels, the distinct columns with weight (else None)."""
+        """``LayerStencil`` of the ``evaluate_layers`` points ``lon``, ``lat``."""
         cols, wb, on_h = self.horizontal_stencil(lon, lat)  # (..., nz, 4)
         if not self.vertical.varies:
             return LayerStencil(cols, wb, on_h, None, None)
@@ -640,12 +550,9 @@ class GriddedField(Field):
 
     def evaluate_layers(self, lon, lat, pressure, time_index=None, block=None,
                         stencil=None):
-        """Values at points whose pressure depends only on their last index:
-        ``lon``, ``lat`` (..., nz), ``pressure`` (nz,) -> ``(value, on_grid)`` of
-        the shape of ``lon``; the same values as ``evaluate``. On column-dependent
-        levels each distinct column of the stencils is bracketed once per
-        pressure, not once per point (the slanted blobs of nadir plans).
-        ``stencil``: their ``layer_stencil``, if already computed."""
+        """As ``evaluate`` for ``lon``, ``lat`` (..., nz) and ``pressure``
+        (nz,), bracketing each distinct column once per pressure (slanted
+        blobs). ``stencil``: their ``layer_stencil``, if known."""
         pressure = np.asarray(pressure, dtype=np.float64)
         if stencil is None:
             stencil = self.layer_stencil(lon, lat)
@@ -728,14 +635,9 @@ class GriddedField(Field):
         return value.reshape(shape), on.reshape(shape), supported.reshape(shape)
 
     def point_stencil(self, lon, lat, pressure, block=None, time_index=None):
-        """Stencils of N points, for fixed and column-dependent levels alike:
-        ``(columns [N, 4], weights [N, 4], levels [N, 4, 2], level weights
-        [N, 4, 2], on_grid [N], supported [N])``: for each of the four columns of
-        the horizontal stencil its two bracketing levels and their weights at the
-        point's pressure; ``on_grid`` as ``evaluate``; ``supported`` True where
-        every weighted column supports the pressure (fixed levels: where the
-        pressure is inside the vertical range). ``block`` needs the vertical
-        data (surface pressure or pressure) for column-dependent levels."""
+        """Stencils of N points: ``(columns [N, 4], weights [N, 4], levels [N,
+        4, 2], level weights [N, 4, 2], on_grid [N], supported [N])``. ``block``
+        must hold the vertical data for column-dependent levels."""
         lon, lat, p = (np.asarray(x, dtype=np.float64).reshape(-1) for x in
                        np.broadcast_arrays(lon, lat, pressure))
         n = lon.size
@@ -761,12 +663,8 @@ class GriddedField(Field):
         return cols, wb, levs, wl, on_h & on_v, supported
 
     def column_blobs(self, lon, lat, pressure, block):
-        """The per-column vertical stencils of m blobs on a column-dependent
-        field: ``lon``, ``lat`` (m, nh), ``pressure`` (m, nz), ``block`` a block
-        covering them. Pairs (measurement, column) are the distinct columns
-        with non-zero weight in the measurement's horizontal stencils; for each
-        pair, the two bracketing levels and weights of every vertical node in
-        that column and whether the column supports the node's pressure."""
+        """Per-(measurement, weighted column) vertical stencils of m blobs on a
+        column-dependent field: ``lon``, ``lat`` (m, nh), ``pressure`` (m, nz)."""
         m, nz = pressure.shape
         n_cols = self.longitude.size * self.latitude.size
         cols, wb, on_h = self.horizontal_stencil(lon, lat)
@@ -811,10 +709,7 @@ class GriddedField(Field):
     # identity
 
     def vertical_identity(self, time_index=None, columns=None):
-        """SHA-256 of the vertical description of a time step at the given
-        columns (flattened indices): the coefficients and, for column-dependent
-        levels, the surface pressure or pressure of those columns, read lazily
-        one latitude row at a time."""
+        """SHA-256 of the vertical description of a time step at ``columns``."""
         t = self._step(time_index)
         h = hashlib.sha256()
         h.update(self.vertical.identity_bytes())
@@ -848,12 +743,9 @@ class GriddedField(Field):
 
 
 def column_brackets(pressure, p):
-    """Vertical stencils in columns: ``pressure`` (rows, levels), increasing
-    along each row (ValueError otherwise), and ``p`` (rows, q) -> ``(k [rows,
-    q], w [rows, q], supported [rows, q])``: the lower of the two bracketing
-    levels (block-local index), the weight of the upper one (linear in log
-    pressure, in [0, 1]) and whether p lies between the first and last level of
-    the row (tolerance 1e-12 in log p; False for p not positive and finite)."""
+    """``pressure`` (rows, levels, increasing), ``p`` (rows, q) -> ``(k, w,
+    supported)`` (rows, q): lower bracketing level, weight of the upper (log
+    pressure), and whether p is within the row (1e-12 in log p)."""
     n = pressure.shape[1]
     with np.errstate(invalid="ignore", divide="ignore"):
         log_levels = np.log(pressure)

@@ -1,328 +1,15 @@
-"""
-Remove the background from gridded data, leaving gravity-wave perturbations.
+"""Remove the background from gridded data, leaving gravity-wave perturbations.
 
-``detrend(ds)`` takes a gridded Dataset (a loader's output put on a regular
-grid by its gridder) and applies the group's current detrending methods: a
-Savitzky-Golay filter in height (profiles, time-height series), a polynomial
-across the scan (swaths), the Hindley23 planetary-wave files already read by
-the loader, and an optional box or Gaussian pre-smoothing. Methods can be
-chained. Every number is an option, and the values used are recorded in the
-output.
+Savitzky-Golay in height (profiles, time-height), polynomial across the scan
+(swaths), the Hindley23 planetary-wave files, and box/Gaussian smoothing;
+methods can be chained. Options: see help(detrend). Output variables and
+flags: docs/formats.md.
 
-Inputs and outputs
-------------------
-``detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
-mask_tropopause_kink=None, tropopause_kink_km=None,
-mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
-keep_steps=False, fill_nan=None, fill_dim=None, fill_max_points=None,
-fill_ends=False, verbose=False, **params)``
--> a new ``xarray.Dataset`` (the input is not altered) with two added
-variables, ``<var>_perturbation`` and ``<var>_background``, each with a
-``_flag`` variable.
-
-``ds`` must be gridded: it must have the ``gridding`` attribute that the
-gridders write (``atmosgw.curate.grid``: ``grid_limb_sounders`` for
-profiles, ``grid_nadir_sounders`` for swaths, ``grid_time_height`` for
-time-height series; radiosonde profiles from ``data.to_profiles``, which
-records its height grid). Native data (a loader's output as it is) are a
-ValueError naming the gridder, since the methods work in index and need
-evenly spaced data.
-
-``method`` (str, None): one of the methods below; None chooses by the data:
-
-==============================================  ================================
-Data (``format``, ``product``, ``data``)        Default
-==============================================  ================================
-profile, planetary-wave-filtered                ``"hindley23"``
-profile (limb, GNSS ...)                        ``"savgol"``, 18 km, order 2
-profile converted from radiosondes              ``"savgol"``, 5 km, order 2
-                                                (5 km: confirmed by the group
-                                                (2026-11-28), see
-                                                ``SONDE_LENGTH_KM``)
-time_height                                     ``"savgol"``, 18 km, order 2
-                                                (the limb default; not a
-                                                lidar-community method)
-swath, 3-D or 2-D                               ``"polynomial"``, order 4,
-                                                across track
-trajectory                                      refused: convert radiosondes
-                                                with ``data.to_profiles`` first
-==============================================  ================================
-
-``var`` (str, None): the variable to detrend; None is ``temperature``
-(``brightness_temperature`` for 2-D swaths that have no ``temperature``).
-Any variable on the same grid can be named (e.g. a wind); only temperature has defaults.
-
-Methods and their options (``**params`` for a single method; defaults in
-``DEFAULTS``):
-
-- ``"savgol"``: Savitzky-Golay low-pass along ``level`` as the background.
-  ``order`` (2), ``length_km`` (18; 5 for radiosondes, as Wright et al.
-  2016; confirmed by the group (2026-11-28)),
-  ``min_points`` (None; ``skip_nan`` only: valid points needed in a frame,
-  default just over half the frame). The frame is ``length_km`` divided by
-  the mean level spacing, rounded, and raised to the next odd number if even
-  (for a descending grid, lowered: MATLAB's arithmetic), so 18 km at 0.5 km
-  spacing is 37 levels, 18.5 km. The filter works in level index, not
-  height, so it needs evenly spaced levels, as the gridders give; a grid
-  whose spacing varies by 1 % or more (``REGULAR_GRID_TOLERANCE``, MATLAB's
-  test in ``func_filter_sgolay.m``; e.g. an uneven ``height_scale`` given
-  to a gridder) gets a frame per profile from that profile's mean spacing
-  (still in index).
-- ``"polynomial"``: a polynomial fitted along ``dim`` ("cross_track") for
-  every other index, as the background. ``order`` (4), ``abscissa``
-  ("index": pixel number 1..N as MATLAB; or the name of a 1-D coordinate
-  along ``dim``, e.g. "distance_cross"), ``min_points`` (None; ``skip_nan``
-  only: default half the row, and at least order + 2).
-- ``"hindley23"``: for Datasets loaded with ``hindley_pws=True``: the
-  perturbation is ``temperature_residual`` and the background the sum of
-  ``temperature_pw`` over modes. ``outlier_removal`` (True, MATLAB's
-  ``H23_OutRem``): both are NaN (``outside_physical_range``) where that sum
-  is below 100 K, or above 400 K below 100 km. Must be the first step.
-- ``"smooth"`` (also ``"boxcar"``, ``"gaussian"``): smooth what the
-  earlier steps left; not a background. ``size`` (odd points per dimension,
-  as a dict by dimension name, e.g. ``{"cross_track": 3, "along_track":
-  3}``, or a tuple in the variable's dimension order; required),
-  ``kernel`` ("box" or "gaussian"), ``sigma`` (0.65; Gaussian standard
-  deviation as a fraction of the half-width, a number or a dict by
-  dimension). Swaths are smoothed within each along-track segment.
-  See ``analysis.smooth``.
-
-``steps`` (list, None): a chain, in place of ``method``: names or
-``(name, options)`` pairs, e.g. ``[("smooth", {"size": {"cross_track": 3,
-"along_track": 3}}), "polynomial"]`` or ``["hindley23", ("savgol",
-{"length_km": 18})]``. Each step acts on what the previous one left; the
-backgrounds are added. The order matters. After a smoothing step,
-perturbation + background is the smoothed input, not the input.
-
-``skip_nan`` (bool, False): how missing values are treated.
-
-- False (MATLAB): a polynomial row with any NaN is all NaN; a
-  Savitzky-Golay value is NaN if any value in its frame is NaN (so one NaN
-  removes half a frame either side); smoothing spreads NaN over the kernel.
-- True: each fit uses the values present in the same row or frame, if
-  there are at least ``min_points`` of them; a missing value stays missing,
-  and a value present is NaN (``not_computed``) only where its row or frame
-  has fewer (smoothing has no ``min_points``: there only the missing values
-  stay missing). Where nothing is missing the result is the same as with False
-  (identical for the fits; to rounding, 1e-13 K, for smoothing). New
-  behaviour, not in MATLAB.
-
-Tropopause kink mask (``"savgol"`` steps; off by default): a tropopause kink is a
-sharp reversal of the temperature gradient (cooling with height below, warming
-above), most likely the tropopause. A vertical filter leaves a spike in the
-perturbation there, which then reaches the spectral analysis. With the mask,
-the perturbation and background within ``mask_half_width_km`` (2 km) of each
-profile's tropopause kink are set to NaN, with a warning
-(``TropopauseKinkWarning``) saying how much was removed.
-
-- ``mask_tropopause_kink`` (None): None masks only at heights given as
-  ``tropopause_kink_km`` (a number, or one per profile, km; e.g. your own
-  tropopause), and otherwise leaves the values; True also finds the
-  strongest tropopause kink of each profile where no heights are given; False
-  never masks. ``tropopause_kink_km`` or ``tropopause_kink_options`` with the
-  mask off is a ValueError.
-- Finding: in the values given to the first ``"savgol"`` step
-  (``find_tropopause_kink``; its options through ``tropopause_kink_options``:
-  ``min_strength`` 3 K/km, ``depth_km`` 2, ``search_km`` (5, 22),
-  ``resolution_km`` 0.25), only for variables in K.
-- With the mask off by default (None, no heights given), a variable in K
-  and data reaching below 15 km (``UNMASKED_WARN_BELOW_KM``), a
-  ``TropopauseKinkWarning`` says the tropopause region is not masked: wave
-  amplitudes within about 4-6 km of a sharp tropopause are dominated by the
-  filter's spike there (S-transform amplitude about 4-5 K at the kinks of
-  HIRDLS on a 5-60 km grid).
-- Where the mask is applied, ``tropopause_kink_altitude`` (one per profile,
-  km) is returned: the height found (NaN where none) or the height given;
-  and, only where the heights were found rather than given,
-  ``tropopause_kink_strength`` (K/km, NaN where none). Neither is returned
-  without the mask (off, no ``"savgol"`` step, or a variable not in K and no
-  heights given).
-
-Why off by default: the finding rule also fires on gravity waves, and so
-removes the strongest of them. A wave of amplitude A and vertical wavelength
-L on a background gradient g fires it when, roughly, A > max(3, 2|g|) d /
-(4 sin^2(pi d / L)) with d = 2 km: 1.5-3 K for L of 3-8 km where |g| <= 1.5
-K/km, as in much of the lower stratosphere (new derivation, checked against
-simulations, not a source). On the 18-60 km limb grid all 230 HIRDLS
-triggers (2007-01-01 and 2007-07-01) and 52 of 69 SABER triggers
-(2007-01-01) were more than 1.5 km from the lapse-rate tropopause: the mask
-mostly removed the largest lower-stratospheric amplitudes. On 5-60 km grids
-81-92 % of triggers are at the tropopause. The rule also misses a sharp
-kink into an isothermal layer, which leaves the same spike. And with the
-S-transform's amplitude boosting (``ndst``), masking (with zero filling)
-changes amplitudes far from the hole too (median +0.09 K at 40-60 km). This
-is a guard for the filter, not a tropopause product: it finds tropopause kinks
-wherever they are in the data, including noise and waves that look like one
-(kink-mask study, 2026-11-30, HIRDLS and SABER 2007).
-
-Filling NaN (``fill_nan``, off by default): the S-transform cannot take
-NaN, and the perturbation keeps them (the tropopause kink mask, a NaN in a
-frame or row, gaps in the input). Applied last, to the final
-``<var>_perturbation`` and ``<var>_background`` (the fits and the mask
-never see filled values; ``keep_steps`` outputs are not filled):
-
-- ``fill_nan`` (None): ``"linear"``: linear in index between the nearest
-  values either side; ``"zero"``: 0 in the perturbation (as MATLAB's
-  ``gwanalyse_limb`` before its S-transform), with the background not
-  filled (NaN there unless it already has a value, as with ``"hindley23"``;
-  a zero background would be wrong). Only interior NaN are filled:
-  those between two finite values of the same row along ``fill_dim`` (a
-  profile, or a row within one along-track ``segment`` of a swath: never
-  across a change of ``segment``). NaN above the top or below the bottom
-  value stay NaN (nothing is extrapolated), unless ``fill_ends``. Points
-  with ``bad_geolocation`` are never filled. Even spacing is assumed, as
-  everywhere in ``detrend``.
-- ``fill_dim`` (None): the dimension filled along; None is ``level`` for
-  profiles and time-height data and ``along_track`` for swaths. Allowed:
-  ``level`` (profiles, time-height); ``along_track``, ``cross_track`` or
-  ``level`` (swaths, if the variable has it); anything else is a
-  ValueError.
-- ``fill_max_points`` (None: no limit): a run of more than this many
-  successive NaN along ``fill_dim`` (``bad_geolocation`` points included)
-  is left as it is, all of it.
-- ``fill_ends`` (False; needs ``fill_nan``): also set to 0, with either
-  method, every NaN of the perturbation beyond a row's first or last
-  finite value (within a segment, as above), as MATLAB before its
-  S-transform: 0 is "no wave"; nothing is extrapolated. The background is
-  not filled there. A row (or segment) with no perturbation value is left
-  NaN (MATLAB skips such profiles). ``fill_max_points`` (counting from the
-  row's end) and ``bad_geolocation`` apply as above. With no run limit and
-  no ``bad_geolocation``, no NaN is left in a row that has a value.
-
-Filled values have the states ``filled`` and ``derived`` and none of the
-"no value" states; a value still NaN never has ``filled`` (nor one the
-input had, with or without ``fill_nan``). A
-``FilledValuesWarning`` gives the counts, which are also in the
-``detrending`` attribute (``fill_nan``) and the variables' ``comment``; the
-end values are counted separately (``perturbation_end_values_filled``,
-``perturbation_end_nan_left``; ``perturbation_values_filled`` is the
-interior only).
-
-``overwrite`` (bool, False): replace an existing ``<var>_perturbation`` or
-``<var>_background`` (e.g. the producer's perturbation in AIRS 2-D files);
-otherwise that is an error.
-
-``keep_steps`` (bool, False): also return ``<var>_perturbation_step<k>``,
-what was left after step k (1-based).
-
-``verbose`` (bool, False): print progress: what is done, each step of the
-chain, about every 10 % of a long loop (rows with gaps under ``skip_nan``,
-segments smoothed) with the elapsed seconds, and the total time. Not a method
-option and not recorded in the output.
-
-**Output variables** (float32; computed in float64), with the dimensions
-and units of ``var``:
-
-- ``<var>_perturbation``: what the chain left; ``<var>_background``: the
-  sum of the backgrounds removed. ``origin`` "derived"; the ``detrending``
-  attribute is the chain as JSON, with every option and the frame used.
-- flags: the input's states (so a nadir ``filled`` value stays ``filled``
-  where the output has a value, and loses it where the output is NaN;
-  without ``missing``, ``no_observation`` and
-  ``outside_requested_range`` where the output has a value), plus
-  ``derived`` on every value, and ``not_computed`` where the input has a
-  value but none could be computed (a NaN in the frame or row, the
-  tropopause kink mask); with ``fill_nan``, ``filled`` on filled values.
-- ``<var>_perturbation_uncertainty`` and ``<var>_background_uncertainty``
-  are listed in ``availability`` as ``not_provided``.
-
-``find_tropopause_kink(altitude, temperature, min_strength=3.0,
-depth_km=2.0, search_km=(5, 22), resolution_km=0.25)`` -> (height in km,
-strength in K/km) of the strongest tropopause kink of each profile
-([profile x level] arrays, any level order); NaN where there is none.
-
-Differences from MATLAB
------------------------
-- ``hindley23``: with ``outlier_removal=False`` the background is NaN where
-  every mode is NaN (MATLAB: ``nansum``, so 0). MATLAB's outlier removal
-  also removes points with latitude or longitude out of range; here the
-  loader has already done that.
-- ``savgol`` in a chain subtracts the background from the current residual
-  on regular and irregular grids alike (MATLAB's regular branch subtracts
-  it from the temperature; the same for a single filter).
-- MATLAB's ``gwanalyse_limb`` interpolates the data to a regular height
-  grid (``RegulariseZ``, ``func_regularise_data_z.m``) before the
-  Savitzky-Golay filter, and for Hindley23 after the filter and its outlier
-  removal. This function has no such step: it requires gridded input (the
-  gridders, ``atmosgw.curate.grid``).
-- A profile whose heights are all NaN (or that has no two adjacent heights)
-  gives NaN, ``not_computed`` where the input has a value (MATLAB stops).
-- ``fill_nan="zero"``: ``gwanalyse_limb`` (lines 398-402) sets every NaN
-  of the perturbation to 0 before its S-transform, the ends of a profile
-  included, and puts NaN back in its results afterwards; here only
-  interior NaN are set to 0, the ends stay NaN, and the output keeps the
-  zeros (flagged ``filled``). With ``fill_nan="zero", fill_ends=True``, no
-  ``fill_max_points`` and no ``bad_geolocation`` points, the perturbation
-  equals MATLAB's zeroed array wherever a row has any value (a row with
-  none stays NaN here, all 0 in MATLAB, which skips it).
-- Outputs are float32.
-
-MATLAB -> Python: ``Tp`` -> ``<var>_perturbation``; ``BG`` ->
-``<var>_background``; ``SGOrder``, ``SGLength`` -> ``order``,
-``length_km``; ``PreSmooth`` -> a ``"smooth"`` step before ``"polynomial"``.
-
-Science
--------
-- Savitzky-Golay: least-squares polynomial of the given order over a
-  sliding frame; the first and last half-frames take the fit to the first
-  and last full frame (as MATLAB ``sgolayfilt``).
-- Tropopause kink (new, defined here): at each level between 5 and
-  22 km the mean gradient dT/dz over the ``depth_km`` (2 km) below and
-  above is taken (each must span at least three quarters of that depth); a
-  tropopause kink is a level with a negative gradient below and a positive one
-  above, its strength the difference of the two (K/km); the strongest in
-  the profile counts if it reaches ``min_strength``. Profiles finer than
-  0.25 km are first averaged to 0.25 km, against noise.
-- Why 3 K/km and 2 km (HIRDLS, 2007-01-01, 5-60 km grid every 0.5 km,
-  18 km filter, no mask; median |perturbation| at the levels at a given
-  distance from the tropopause kink; 1.14 K more than 8 km from any):
-  tropopause kinks weaker than 3 K/km leave no spike (1.05 K at the
-  tropopause kink); 3-5 K/km give 3.3 K, 5-8 K/km 5.8 K, 8-12 K/km 8.5 K
-  at the tropopause kink, falling to 1.4, 1.6 and 2.7 K at 2 km from it.
-  A weaker second lobe remains at 5 km from it (1.5, 2.3, 3.9 K), outside
-  the default mask (``docs/validation.md``).
-- A lapse-rate tropopause (the lowest level with a lapse rate of 2 K/km or
-  less) was tried first and rejected: in data starting above the
-  tropopause (the default 18-60 km grid) it lies at 18.5-22 km in 352 of
-  5553 HIRDLS profiles, 321 of them north of 50 N, where the winter polar
-  stratosphere cools with height.
-
-Origin
-------
-The group's own MATLAB (port freely): ``func_filter_sgolay.m`` and
-``func_filter_hindley23.m`` (gwanalyse_limb,
-uobGravWaves/MultiInstrumentFunctions 52518fc) and ``airs_4dp_detrend`` in
-``prep_airs_3d.m`` (corwin365/MatlabFunctions 5112703). The Savitzky-Golay
-filter itself is written from its documented behaviour (MathWorks
-``sgolayfilt`` was not copied). ``skip_nan``, chaining, the tropopause kink mask,
-``find_tropopause_kink`` and ``fill_nan`` are new code (``"zero"`` follows
-``gwanalyse_limb.m`` lines 398-402, at interior points only, or also at
-the ends with ``fill_ends``).
-
-Validation
-----------
-``tests/test_detrend_matlab.py``: Savitzky-Golay, Hindley23 and smoothing
-against MATLAB R2024b outputs for HIRDLS and SABER, 2007-01-01; the
-polynomial against the ``Tp`` and ``BG`` of ``prep_airs_3d_reference.mat``
-(tolerances stated there). ``tests/test_detrend.py``: known answers,
-``skip_nan``, chains, the tropopause kink mask, ``fill_nan``, formats and
-flags.
-
-Status
-------
-Matching MATLAB for the ported methods (see Validation); ``skip_nan``, the
-tropopause kink mask, chains and ``fill_nan`` are new and preliminary.
-AI-ported (Claude); not yet reviewed line by line.
-
-Usage
------
->>> from atmosgw.curate.analysis import detrend  # doctest: +SKIP
->>> out = detrend(grid_limb_sounders(load_limb_sounders("2007-01-01",
-...                                                    "HIRDLS")))  # doctest: +SKIP
->>> out = detrend(swath, steps=[("smooth", {"size": {"cross_track": 3,
-...     "along_track": 3}}), "polynomial"])  # doctest: +SKIP
->>> out = detrend(ds, fill_nan="linear")  # doctest: +SKIP
->>> out = detrend(ds, fill_nan="zero", fill_ends=True)  # doctest: +SKIP
+Port of the group's MATLAB ``func_filter_sgolay.m``,
+``func_filter_hindley23.m`` (gwanalyse_limb) and ``airs_4dp_detrend``
+(``prep_airs_3d.m``); ``sgolayfilt`` was written from its documented
+behaviour. ``skip_nan``, chaining, the tropopause kink mask and ``fill_nan``
+are new and preliminary.
 """
 
 import json
@@ -343,8 +30,7 @@ DEFAULTS = {
     "hindley23": {"outlier_removal": True},
     "smooth": {"size": None, "kernel": "box", "sigma": 0.65},
 }
-# Savitzky-Golay frame for radiosondes (as Wright et al. 2016, AMT 9, 877;
-# confirmed by the group (2026-11-28))
+# Savitzky-Golay frame for radiosondes (as Wright et al. 2016, AMT 9, 877)
 SONDE_LENGTH_KM = 5.0
 REGULAR_GRID_TOLERANCE = 0.01  # spacing spread below which a grid is regular (MATLAB)
 TROPOPAUSE_KINK_DEFAULTS = {"min_strength": 3.0, "depth_km": 2.0,
@@ -383,8 +69,8 @@ def _progress(say, label, done, total, start):
 
 
 class TropopauseKinkWarning(UserWarning):
-    """Values near a tropopause kink (a sharp reversal of the temperature gradient, most
-    likely the tropopause) were removed after a vertical filter."""
+    """Values near a tropopause kink were removed (or not masked) after a vertical
+    filter."""
 
 
 class FilledValuesWarning(UserWarning):
@@ -396,8 +82,123 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
             mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
             keep_steps=False, fill_nan=None, fill_dim=None, fill_max_points=None,
             fill_ends=False, verbose=False, **params):
-    """Add ``<var>_perturbation`` and ``<var>_background`` to a copy of ds.
-    See the module docstring."""
+    """Add ``<var>_perturbation`` and ``<var>_background`` to a copy of ``ds``.
+
+    ``ds`` must be gridded (have the ``gridding`` attribute of a gridder or
+    ``to_profiles``); native data are a ValueError naming the gridder. The
+    methods work in level/pixel index, so they assume even spacing.
+
+    method : str or None
+        None chooses by the data:
+
+        ============================  =====================================
+        profile, planetary-wave file  ``"hindley23"``
+        profile (limb, GNSS ...)      ``"savgol"``, 18 km, order 2
+        profile from radiosondes      ``"savgol"``, 5 km (``SONDE_LENGTH_KM``)
+        time_height                   ``"savgol"``, 18 km (the limb default)
+        swath (3-D or 2-D)            ``"polynomial"``, order 4, cross-track
+        trajectory                    refused: use ``to_profiles`` first
+        ============================  =====================================
+    var : str or None
+        Variable to detrend; None is ``temperature`` (``brightness_temperature``
+        for 2-D swaths without it). Any variable on the grid may be named.
+    **params
+        Options of a single method (defaults in ``DEFAULTS``):
+
+        - ``"savgol"``: ``order`` (2), ``length_km`` (18), ``min_points``
+          (``skip_nan`` only; default just over half the frame). Frame =
+          round(length_km / mean spacing), made odd (+1; -1 on a descending
+          grid, as MATLAB): 18 km at 0.5 km is 37 levels. If the spacing varies
+          by 1 % or more (``REGULAR_GRID_TOLERANCE``), each profile gets its own
+          frame from its mean spacing.
+        - ``"polynomial"``: fitted along ``dim`` ("cross_track") for every other
+          index. ``order`` (4), ``abscissa`` ("index": pixel 1..N as MATLAB, or
+          a 1-D coordinate along ``dim``), ``min_points`` (``skip_nan`` only;
+          default half the row, at least order + 2).
+        - ``"hindley23"``: needs ``hindley_pws=True`` at load; perturbation =
+          ``temperature_residual``, background = sum of ``temperature_pw``.
+          ``outlier_removal`` (True, MATLAB ``H23_OutRem``): NaN where the
+          background is < 100 K, or > 400 K below 100 km. Must be the first step.
+        - ``"smooth"`` (aliases ``"boxcar"``, ``"gaussian"``): smooths what is
+          left; removes no background. ``size`` (required; odd points per
+          dimension, dict by name or tuple in dimension order), ``kernel``
+          ("box"/"gaussian"), ``sigma`` (0.65 of the half-width). Swaths are
+          smoothed within each along-track segment.
+    steps : list or None
+        A chain instead of ``method``: names or ``(name, options)`` pairs, e.g.
+        ``[("smooth", {"size": {"cross_track": 3, "along_track": 3}}),
+        "polynomial"]``. Each step acts on the previous residual; backgrounds
+        are summed. After a smoothing step, perturbation + background is the
+        smoothed input.
+    skip_nan : bool, default False
+        False (MATLAB): any NaN in a polynomial row or Savitzky-Golay frame gives
+        NaN (one NaN removes half a frame either side); smoothing spreads NaN.
+        True: fits use the values present if at least ``min_points``; else
+        ``not_computed``. Identical where nothing is missing. Not in MATLAB.
+    mask_tropopause_kink : bool or None, default None
+        ``"savgol"`` only. A tropopause kink (cooling below, warming above)
+        leaves a filter spike in the perturbation. None: mask only at heights
+        given in ``tropopause_kink_km``; True: also find the strongest kink per
+        profile (``find_tropopause_kink``, variables in K); False: never. Masked
+        values (within ``mask_half_width_km``) are NaN, with a
+        ``TropopauseKinkWarning``. Off by default because the finding rule also
+        fires on waves of 1.5-3 K amplitude (L 3-8 km) and so removes the
+        strongest waves. With the mask off, a variable in K reaching below 15 km
+        (``UNMASKED_WARN_BELOW_KM``) gives a warning: amplitudes within about
+        4-6 km of a sharp tropopause are dominated by the spike. Masking adds
+        ``tropopause_kink_altitude`` (km) and, when found,
+        ``tropopause_kink_strength`` (K/km).
+    tropopause_kink_km : float, array or None
+        Heights to mask (km; one, or one per profile).
+    mask_half_width_km : float, default 2.0
+    tropopause_kink_options : dict or None
+        Options of ``find_tropopause_kink``. With the mask off, this or
+        ``tropopause_kink_km`` is a ValueError.
+    fill_nan : {None, "linear", "zero"}
+        Fill NaN (the S-transform cannot take them) in the final outputs, after
+        the fits and mask. Only interior NaN (between two finite values of one
+        row along ``fill_dim``, never across a swath ``segment`` change); never
+        at ``bad_geolocation`` points. "linear": in index; "zero": 0 in the
+        perturbation (as MATLAB ``gwanalyse_limb`` before its S-transform), the
+        background left NaN. Filled values get ``filled`` + ``derived``; counts
+        in a ``FilledValuesWarning``, the ``detrending`` attribute and
+        ``comment``. ``keep_steps`` outputs are not filled.
+    fill_dim : str or None
+        None: ``level`` (profile, time_height), ``along_track`` (swath).
+        Swaths also allow ``cross_track`` and ``level``.
+    fill_max_points : int or None
+        Leave a run of more NaN than this (all of it); None: no limit.
+    fill_ends : bool, default False
+        Needs ``fill_nan``. Also set the perturbation to 0 beyond a row's first
+        and last value (MATLAB does this; nothing is extrapolated). A row with
+        no value stays NaN (MATLAB skips it).
+    overwrite : bool, default False
+        Replace an existing ``<var>_perturbation``/``_background`` (e.g. in
+        AIRS 2-D files); otherwise an error.
+    keep_steps : bool, default False
+        Also return ``<var>_perturbation_step<k>`` after each step k (1-based).
+    verbose : bool, default False
+        Print progress and timings.
+
+    Returns
+    -------
+    xarray.Dataset
+        New Dataset (input unchanged) with float32 ``<var>_perturbation`` and
+        ``<var>_background`` (dims and units of ``var``), their flags, and the
+        ``detrending`` attribute (the chain as JSON, with frames used).
+
+    Differences from MATLAB (not elsewhere documented): Hindley23 with
+    ``outlier_removal=False`` gives NaN where every mode is NaN (MATLAB 0);
+    ``savgol`` in a chain subtracts from the current residual; there is no
+    ``RegulariseZ`` step (gridded input required); a profile with no usable
+    heights gives NaN (MATLAB stops); ``fill_nan="zero"`` alone fills interior
+    NaN only (with ``fill_ends=True`` it equals MATLAB's zeroed array). Outputs
+    are float32.
+
+    >>> out = detrend(grid_limb_sounders(load_limb_sounders("2007-01-01",
+    ...                                                    "HIRDLS")))  # doctest: +SKIP
+    >>> out = detrend(ds, fill_nan="zero", fill_ends=True)  # doctest: +SKIP
+    """
     say = print if verbose else _noop
     start = time.perf_counter()
     kind = ds.attrs.get("format")
@@ -627,12 +428,16 @@ def detrend(ds, method=None, var=None, *, steps=None, skip_nan=False,
 
 def find_tropopause_kink(altitude, temperature, min_strength=3.0, depth_km=2.0,
                            search_km=(5.0, 22.0), resolution_km=0.25):
-    """(height in km, strength in K/km) of each profile's strongest tropopause kink (a
-    sharp gradient reversal: cooling with height below, warming above); NaN
-    where none.
+    """Strongest tropopause kink of each profile: (height km, strength K/km), NaN where
+    none.
 
-    altitude (km), temperature (K): [profile x level], levels in any order.
-    See the module docstring (Science) for the rule.
+    altitude (km), temperature (K): [profile x level], any level order.
+    Rule: at each level in ``search_km`` the mean dT/dz over ``depth_km`` below
+    and above (each spanning at least 3/4 of it); a kink has a negative gradient
+    below and positive above, strength = their difference; the strongest counts
+    if >= ``min_strength``. Profiles finer than ``resolution_km`` are first
+    averaged to it. A guard for the filter, not a tropopause product: it also
+    fires on waves and misses a kink into an isothermal layer.
     """
     altitude = np.atleast_2d(np.asarray(altitude, dtype=np.float64))
     temperature = np.atleast_2d(np.asarray(temperature, dtype=np.float64))
@@ -695,7 +500,7 @@ def _chain(ds, method, steps, params):
 
 
 def _default_method(ds):
-    """The current method for this kind of data (module docstring table)."""
+    """The default method for this kind of data (table in detrend)."""
     kind = ds.attrs.get("format")
     if kind == "swath":
         return "polynomial"
@@ -818,10 +623,8 @@ def _spread(steps):
 
 
 def _savgol_step(altitude, current, dims, options, skip_nan, say=_noop):
-    """The Savitzky-Golay background of current along level, and what was
-    used. Frame lengths follow func_filter_sgolay.m: one frame from the mean
-    spacing on a regular grid (spread below REGULAR_GRID_TOLERANCE), else a
-    frame per profile from its own mean spacing."""
+    """The Savitzky-Golay background along level and the options used (frames as
+    func_filter_sgolay.m)."""
     order, length = int(options["order"]), float(options["length_km"])
     alt, shape, axis = _level_last(altitude, dims)
     values = _level_last(current, dims)[0]
@@ -975,10 +778,9 @@ def _polynomial_step(ds, current, dims, options, skip_nan, say=_noop):
 
 
 def _least_squares(design, values):
-    """Least-squares coefficients by QR with column pivoting, as MATLAB's
-    backslash. (The design matrix of pixel numbers to the 4th power has a
-    condition number of 1e8 to 1e9; the SVD route differs from MATLAB by up
-    to 2.4e-7 K in the fitted values, this one by under 2e-12 K.)"""
+    """Least-squares coefficients by QR with column pivoting, as MATLAB's backslash."""
+    # condition number ~1e8-1e9: SVD (gelsd) differs from MATLAB by 2e-7 K,
+    # gelsy by < 2e-12 K
     return scipy.linalg.lstsq(design, values, lapack_driver="gelsy")[0]
 
 
@@ -1131,20 +933,11 @@ def _clean_profile(altitude, temperature, resolution_km):
 
 
 def _fill_gaps(values, flags, axis, method, max_points, segment=None, ends=False):
-    """Fill the interior NaN of values along axis (a filled copy).
+    """Fill interior NaN of values along axis (copy); rules as detrend's fill_nan.
 
-    Interior: between two finite values of the same row along axis, and,
-    with segment (one label per index along axis), of the same run of equal
-    labels (never across a change of label). method "linear": linear in
-    index between those two values; "zero": 0. Points whose flags (same
-    shape) have bad_geolocation are never filled. max_points (None: no
-    limit): a run of more than this many successive NaN (bad_geolocation
-    points included) is left, all of it. ends (fill_ends): also 0, under
-    either method, at the NaN beyond the first or last finite value of a
-    row (or segment run) that has one, with the same two rules.
-    Returns (values, filled (bool, same shape; ends included), interior NaN
-    left unfilled, end values filled (bool, same shape), end NaN left
-    unfilled in rows with a value).
+    segment: one label per index along axis (never fill across a change).
+    Returns (values, filled mask incl. ends, interior NaN left, end-filled
+    mask, end NaN left in rows with a value).
     """
     if values.size == 0:  # (e.g. an empty fill axis: nothing to fill)
         none = np.zeros(values.shape, dtype=bool)

@@ -1,183 +1,47 @@
 """
-The direct, factored and slant-column methods: sum the model over the nodes of
-every blob.
+The direct, factored and slant-column sampling methods: sum the model over the
+nodes of every blob. Users choose them with ``sample_model(method=...)``.
 
-Inputs and outputs
-------------------
 ``sample_direct(plan, field, *, fine_grid=None, extent_sigma=None,
 time="nearest", memory_budget=DEFAULT_MEMORY_BUDGET, batch_points=None,
-fine_grid_tolerance=(0.01, 0.1))``, ``sample_factored`` and ``sample_column``
-(same arguments) return a dict of NumPy arrays on (profile, level):
+fine_grid_tolerance=(0.01, 0.1))``; ``sample_factored`` and ``sample_column``
+take the same arguments:
 
-=============================  ==============================================
-``temperature``                float64; the weighted mean over the blob, NaN
-                               where the measurement is not sampled, has no
-                               node with a value, or its centre has no
-                               vertical support (see Science)
-``temperature_simple``          float64; the field at the measurement centre,
-                               NaN if unavailable
-``on_grid_fraction``           float64; sum of weights of nodes geometrically
-                               on the grid (NaN if not sampled)
-``valid_weight_fraction``      float64; sum of weights of nodes that produced
-                               a value (0 if there is none, and for a centre
-                               without vertical support; NaN if not sampled)
-``model_time``                 datetime64[us]; the time step used with
-                               ``time="nearest"`` (NaT for a field without
-                               times, not sampled, or ``time="linear"``)
-``model_time_offset_seconds``  float64; model minus observation time (NaN as
-                               ``model_time``)
-=============================  ==============================================
+- ``plan``: from ``make_plan``. ``field``: any ``Field`` (direct, column);
+  a ``GriddedField`` (factored). Limb plans need ``vertical_viewing_angle`` 90;
+  nadir plans take the column or direct method only, and the column method
+  nadir plans only (NotImplementedError otherwise).
+- ``fine_grid``: (along, across, vertical) odd node counts, or None/"auto":
+  chosen by ``auto_fine_grid.choose_fine_grid`` so the estimated quadrature
+  error is within ``fine_grid_tolerance`` ((rms, largest) K), starting from
+  the instrument's counts (else ``DEFAULT_FINE_GRID``).
+- ``extent_sigma``: blob cut at +-this many sigma (None: the instrument's,
+  else 4.0).
+- ``time``: "nearest" (the nearest model step, ties to the earlier) or
+  "linear" (both bracketing steps sampled completely and combined, [S-R10];
+  NaN outside the model's span or if either step has no value; fractions are
+  the smaller of the two; needs a field with times).
+- ``memory_budget`` (bytes, 1 GiB): bounds working memory (see ``budget``);
+  batches are halved down to one measurement, then ``MemoryBudgetError``.
+  ``batch_points``: replaces the starting batch size (nodes or stencil
+  entries).
 
-and, with ``time="linear"`` only, ``model_time_before``, ``model_time_after``
-(datetime64[us], the two bracketing steps; NaT where the measurement is not
-sampled or is outside the model's span, and set even where the sampled value is
-NaN) and ``model_time_fraction`` (float64: 0 at the earlier step, 1 at the
-later; NaN likewise).
+Returns a dict of (profile, level) arrays: ``temperature`` (weighted mean over
+the nodes with a value, as MATLAB ``IncludeNaNs``; NaN if not sampled, no node
+has a value, or the centre lacks vertical support), ``temperature_simple``
+(field at the centre), ``on_grid_fraction`` and ``valid_weight_fraction``
+(weights of nodes on the grid / with a value), ``model_time`` and
+``model_time_offset_seconds`` (nearest only), and for linear time
+``model_time_before``, ``model_time_after``, ``model_time_fraction``.
 
-``plan``: from ``make_plan`` (checked). ``field``: any ``fields.base.Field``
-for the direct method; a ``GriddedField`` for the factored method (TypeError
-otherwise). A limb plan ("across_line_of_sight") needs
-``vertical_viewing_angle`` == 90 at every sampled measurement in every method
-(NotImplementedError otherwise). A nadir plan ("along_line_of_sight", see
-``nadir``) is sampled by the column or the direct method only, and the column
-method samples nadir plans only (``require_method``: NotImplementedError
-otherwise); its counts are chosen automatically as below (checked with the
-column method). ``fine_grid``: (along, across,
-vertical) odd node counts, used as given; None or "auto" (default): chosen for
-this plan and field by ``auto_fine_grid.choose_fine_grid`` so that the estimated
-quadrature error is within ``fine_grid_tolerance`` ((rms, largest) in K, default
-(0.01, 0.1)), starting from the instrument's counts (characterisation
-``[sampling]``, carried by the plan; else ``DEFAULT_FINE_GRID``). ``extent_sigma``:
-the blob is cut at +/- this many sigma (None: the instrument's, else 4.0).
-``time``: "nearest" or "linear".
-
-``memory_budget`` (bytes, default 1 GiB) bounds the incremental working memory
-(``budget``: what is counted, the shares, the constants). Batches of
-consecutive measurements are sized from it, each reads only the model block its
-stencils touch, and a batch is halved, down to one measurement, if its block or
-its working arrays exceed their share; ``MemoryBudgetError`` if one measurement
-does not fit. ``batch_points`` (optional) replaces the starting batch size by
-the number of nodes (direct) or stencil entries (factored) it allows.
-
-``nearest_time_index(model_times, times)`` -> int array, -1 where the time is
-NaT or outside the model's coverage (more than half the first or last model
-interval beyond the first or last step: those measurements are not sampled);
-ties go to the earlier step; a one-step model is a snapshot used for every
-time (``sample_model`` warns if an observation time differs from it).
-``linear_time_index(model_times, times)`` ->
-``(before, after, fraction)``: the two bracketing steps and the weight of the
-later one, -1 and NaN for a time outside the model's span (and for NaT).
-
-Science
--------
-Per measurement: the blob template (``templates``) of its three sigmas; its
-nodes are placed by ``blob.place_nodes`` from the line-of-sight azimuth;
-the centre altitude is z_c = ``pressure_to_height`` of the measurement
-pressure (US Standard Atmosphere, not the dataset's altitude), and a node at
-vertical offset dz has pressure ``height_to_pressure(z_c + dz)``: the
-Gaussian is in altitude. The field is evaluated at every node and
-
-    temperature = sum(w T over nodes with a value) / sum(w over those nodes),
-
-as MATLAB's ``IncludeNaNs`` option. Weights sum to 1 over the full Cartesian
-product (nothing is pruned). No minimum on ``valid_weight_fraction`` is
-imposed.
-
-Time. ``"nearest"``: the model time step nearest the observation time (ties to
-the earlier step); times outside the model's span use the first or last step,
-and the offset says by how much. ``"linear"``: each of the two steps that
-bracket the observation time is sampled completely, with its own vertical
-geometry (its own surface pressure), and the two sampled values are combined
-with the time fraction, (1 - f) before + f after; a measurement outside the
-model's span, or for which either step gives no value, has none (NaN, and NaN
-fractions when outside the span). ``on_grid_fraction`` and
-``valid_weight_fraction`` are the smaller of the two steps'. At a fraction of
-exactly 0 or 1 (an observation at a model time) only that step is used. A field without
-times cannot be sampled with ``"linear"`` (ValueError). Linear interpolation
-smears the phase fronts of waves that move between steps (relation S-R10); it is
-an option, not the default. Measurements are sampled wherever their
-geolocation is valid, whether or not the observed temperature was.
-
-Centre rule: for fixed levels, if the centre pressure is outside the field's
-vertical range the measurement has no value, whatever part of the blob is
-inside (``on_grid_fraction`` is reported, ``valid_weight_fraction`` is 0). For
-column-dependent levels the centre needs vertical support: every column of its
-horizontal stencil that carries weight must support the centre pressure
-(``fields.gridded``, S-R7). Nothing similar applies horizontally.
-
-Nadir plans (slanted blobs). The vertical nodes are the plan's shared grid
-(``nadir.slant_setup``: ``fine_grid[2]`` nodes over ``altitude_range_km``),
-each measurement using those where its kernel is non-zero with the weights of
-``nadir.vertical_weights``; the horizontal nodes are a Gaussian product as
-above, at altitude z moved ``nadir.slant_offset(z, beta)`` along -x. Every node
-is interpolated separately (the horizontal position changes with height), and
-the weighted mean, fractions, centre rule and time handling are those of the
-direct method. Measurements are grouped by horizontal widths and vertical
-nodes used. A kernel with no node in the grid is not sampled. The horizontal
-stencil of the nodes is computed once, for the block request and the values
-(``fields.base.layer_stencil``).
-
-Slant-column method (nadir plans). The measurements of one footprint (its levels
-or channels: same position, viewing angles, horizontal widths and model time
-step) have the same horizontal nodes at every altitude of the shared grid. Their
-column is computed once, over the nodes from the lowest first node to the
-highest last node of its measurements: at each altitude z_k, the sums over the
-nx ny horizontal nodes h of w_h T_hk (nodes with a value), of w_h (nodes with a
-value) and of w_h (nodes on the grid). Each measurement is then the 1-D sum of
-those three with its own vertical weights (0 outside its own nodes): the same
-discrete sums as the direct method in another order, so the same result to
-rounding, missing data (IncludeNaNs), fractions, centre rule and time handling
-included. No measurement needs the direct method (unlike the factored method):
-the column keeps the weights of the nodes with a value at each altitude. Batches
-are runs of whole columns.
-
-Factored method. On a grid with fixed pressure levels the horizontal nodes are
-the same at every height and trilinear interpolation is a product of a
-horizontal and a vertical stencil, so the sum over all nx ny nz nodes equals
-sum over columns c and levels k of H[c] V[k] T[k, c], where H adds (horizontal
-node weight x bilinear weight) over the nx ny horizontal nodes and V adds
-(vertical node weight x level weight) over the nz vertical nodes (relation S-R5
-in ``docs/sample/theory/relations.md``). It is the same discrete sum as the direct
-method, not an approximation. Whether a node is on the grid is separable (its
-horizontal position is on the grid and its pressure is in range), so H and V
-are summed over on-grid nodes and normalised by those sums: ``on_grid
-_fraction`` is the product of the two sums, and with no missing values
-``valid_weight_fraction`` equals it. A measurement for which any field value
-with non-zero weight is NaN is recomputed with the direct method (the
-node-level rule: nodes using a NaN value are dropped, the others kept).
-Column-dependent levels (S-R8): the horizontal weights H[c] are summed over the
-columns c the blob touches and the vertical weights V[c, k] separately for each
-such column, and the value is sum over c of H[c] sum over k of V[c, k] T[k, c].
-That equals the direct method when every column supports every vertical node;
-a measurement for which some column does not (near the surface or the model
-top), or with a NaN value under a weight, is computed with the direct method.
-
-Origin
-------
-Port of ``innercore`` (``sampling_core_v3.m``, Model-Sampling commit
-9e2c32b) and ``gaussian_blob.m``, redesigned: vectorised over nodes and
-measurements; nodes on a regular quadrature in (x, y, altitude) rather than
-(x, y, log pressure); no pruning of small weights; the stencils are computed
-once per horizontal position and once per vertical position. The factored
-method, block reading, column-dependent levels and linear time are new.
-
-Validation
-----------
-``tests/sample/test_engine_analytic.py`` (exact plane-wave responses),
-``tests/sample/test_gridded.py``, ``tests/sample/test_methods.py`` (factored against
-direct),
-``tests/sample/test_lazy.py`` (memory budget), ``tests/sample/test_hybrid.py``,
-``tests/sample/test_time_linear.py``, ``tests/sample/test_nadir.py`` (column against
-direct).
-
-Status
-------
-New and preliminary. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
->>> from atmosgw.sample.engine import sample_direct  # doctest: +SKIP
->>> result = sample_direct(plan, field, fine_grid=(33, 9, 13))  # doctest: +SKIP
+Centre altitude is ``pressure_to_height`` of the measurement pressure (US
+Standard Atmosphere), and the Gaussian is in altitude. Centre rule: a
+measurement whose centre pressure has no vertical support has no value,
+however much of the blob is on the grid [S-R6, S-R7]. The factored method is
+the same discrete sum as the direct one [S-R5, S-R8]; measurements with a NaN
+under a weight, or columns not supporting every node, fall back to the direct
+method. The slant-column method shares each footprint's column of horizontal
+sums between its levels (same result as direct, to rounding).
 """
 
 import numpy as np
@@ -273,11 +137,9 @@ def nearest_time_index(model_times, times):
 
 
 def linear_time_index(model_times, times):
-    """``(before, after, fraction)`` for linear interpolation in time: the
-    indices of the two model steps that bracket each time and the weight of the
-    later one. A time outside [first, last] (and NaT) gives -1, -1 and NaN; a
-    time equal to the last step gives the last two steps and fraction 1. A model
-    with one step gives that step twice, fraction 0, only for a time equal to it."""
+    """``(before, after, fraction)``: the bracketing model steps and the weight
+    of the later one; -1, -1, NaN outside [first, last] or for NaT. A one-step
+    model gives that step twice, fraction 0, only for a time equal to it."""
     model_times = np.asarray(model_times).astype("datetime64[us]")
     times = np.asarray(times).astype("datetime64[us]")
     if np.any(np.diff(model_times.astype(np.int64)) <= 0):
@@ -325,10 +187,8 @@ def require_method(plan, method):
 
 
 def require_vertical_view(flat, index):
-    """Raise NotImplementedError if a sampled measurement is not limb geometry
-    (vertical viewing angle beta != 90 degrees from nadir): other viewing
-    (nadir sounders) is not implemented in any method, and would otherwise be
-    silently ignored."""
+    """NotImplementedError if a sampled measurement has beta != 90 degrees
+    (would otherwise be silently ignored)."""
     if np.any(flat["vertical_viewing_angle"][index] != 90):
         raise NotImplementedError(
             "vertical_viewing_angle != 90 (not limb viewing: nadir sounders) is not "
@@ -363,10 +223,8 @@ def time_steps(field, obs_time, time):
 
 
 def blend_linear(first, second, fraction):
-    """Combine the results of two time steps (dicts of the four ``_STEP_NAMES``
-    arrays): temperatures (1 - f) a + f b, fractions of weight the smaller of
-    the two; NaN if either is NaN. At f exactly 0 or 1 only that step is used
-    (its own values and fractions; the other step may have none)."""
+    """Combine two steps' results: (1 - f) a + f b, fractions the smaller;
+    NaN if either is NaN. At f exactly 0 or 1 only that step is used."""
     only_first, only_second = fraction == 0, fraction == 1
     out = {}
     for name in _STEP_NAMES:
@@ -381,11 +239,8 @@ def blend_linear(first, second, fraction):
 
 def run_flat(flat, index, field, method, fine_grid, extent_sigma, time,
              memory_budget, batch_points, slant=None):
-    """Sample the measurements ``index`` (flat positions) of a prepared plan;
-    returns full-length 1-D result arrays (NaN elsewhere): the four of
-    ``_STEP_NAMES``, ``model_time`` and ``model_time_offset_seconds`` and, for
-    linear time, ``model_time_before``, ``model_time_after`` and
-    ``model_time_fraction``. ``slant``: ``nadir.slant_setup`` of a nadir plan."""
+    """Sample the measurements ``index`` of a prepared plan; full-length 1-D
+    results (NaN elsewhere). ``slant``: ``nadir.slant_setup`` of a nadir plan."""
     n_all = flat["valid"].size
     obs_time = flat["time"][index]
     before, after, fraction = time_steps(field, obs_time, time)
@@ -427,10 +282,8 @@ def linear_time_outputs(field, n_all, index, before, after, fraction):
 
 def sample_steps(flat, index, step, field, method, fine_grid, extent_sigma,
                  memory_budget, batch_points, slant=None):
-    """Sample the measurements ``index`` at the model time step ``step`` (an
-    int array aligned with ``index``; -1: not sampled). Returns the four
-    ``_STEP_NAMES`` arrays, full length, NaN where not sampled. ``slant``: a
-    nadir plan's ``nadir.slant_setup`` (direct and column methods)."""
+    """Sample ``index`` at model step ``step`` (aligned int array; -1 not
+    sampled): the ``_STEP_NAMES`` arrays, full length, NaN where not sampled."""
     if slant is not None:
         return _slanted_steps(flat, index, step, field, method, fine_grid,
                               extent_sigma, memory_budget, batch_points, slant)
@@ -503,9 +356,8 @@ def _run(plan, field, method, fine_grid, extent_sigma, time, memory_budget,
 
 
 def _run_chunks(members, chunk, process, shares):
-    """Call ``process`` on runs of ``members``, halving a run whenever it
-    raises ``_TooBig``; the error for a single measurement that does not fit.
-    Returns the run length in use at the end (it only shrinks)."""
+    """Call ``process`` on runs of ``members``, halving a run on ``_TooBig``;
+    return the final run length."""
     start = 0
     while start < members.size:
         sel = members[start:start + chunk]
@@ -527,9 +379,8 @@ def _check_work(estimate, shares):
 
 
 def _get_block(field, points, time_index, shares, stencils=None):
-    """The model block the stencils of ``points`` touch (None for a field read
-    without blocks); ``_TooBig`` if it exceeds its share. ``stencils``: as
-    ``block_request``."""
+    """The model block ``points`` touch (None without blocks); ``_TooBig`` if
+    over its share."""
     request = field.block_request(points, time_index, stencils=stencils)
     if request is None:
         return None
@@ -640,19 +491,16 @@ def _factored_chunk(field, template, lat0, lon0, p0, az, time_index, shares):
 
 
 def pair_limit(h, v, used, shares):
-    """Entry pairs ``pair_sum`` may handle at once on top of a batch's own arrays
-    (``used`` bytes): what is left of the working share. ``pair_sum`` takes at
-    least one whole row, so ``_TooBigError`` if the largest row does not fit."""
+    """Entry pairs ``pair_sum`` may handle at once, given ``used`` bytes;
+    ``_TooBigError`` if the largest row does not fit."""
     largest = int((np.diff(h.indptr) * np.diff(v.indptr)).max(initial=0))
     _check_work(used + P_BYTES * largest, shares)
     return max(1, (shares.work - used) // P_BYTES)
 
 
 def _factored_chunk_columns(field, template, lat0, lon0, p0, az, time_index, shares):
-    """The factored method on column-dependent levels: value = sum over the
-    columns c of H[c] sum_k V[c, k] T[k, c], where every column supports every
-    vertical node and no value under a weight is NaN; other measurements go to
-    the direct method."""
+    """Factored method on column-dependent levels [S-R8]; other measurements
+    go to the direct method."""
     m = lat0.size
     nx, ny, nz = template.fine_grid
     nh = nx * ny
@@ -701,11 +549,8 @@ def _factored_chunk_columns(field, template, lat0, lon0, p0, az, time_index, sha
 
 
 def _direct_subset(field, template, lat0, lon0, p0, az, time_index, block, shares):
-    """The direct method (temperature, valid fraction) for a subset of a factored
-    batch, using the batch's block, in runs sized by the DIRECT cost and checked
-    like any batch: the factored batch was sized for the cheaper method. A run is
-    halved on ``_TooBigError``; one measurement that does not fit raises it for
-    the caller (which halves its own batch or names the budget)."""
+    """Direct method (temperature, valid fraction) for a subset of a factored
+    batch, with the batch's block, in runs sized by the direct cost."""
     nx, ny, nz = template.fine_grid
     m = lat0.size
     temperature, valid = np.empty(m), np.empty(m)
@@ -758,9 +603,7 @@ def _direct_with_block(field, template, lat0, lon0, p0, az, time_index, block,
 
 def _slanted_steps(flat, index, step, field, method, fine_grid, extent_sigma,
                    memory_budget, batch_points, slant):
-    """``sample_steps`` for a nadir plan, by the direct or the slant-column
-    method (see the module docstring). Batches are runs of measurements
-    (direct) or of whole columns (column method)."""
+    """``sample_steps`` for a nadir plan (direct or slant-column method)."""
     nx, ny, _ = (int(n) for n in fine_grid)
     shares = Shares(memory_budget)
     out = {name: np.full(flat["valid"].size, np.nan) for name in _STEP_NAMES}
@@ -832,12 +675,9 @@ def _slanted_steps(flat, index, step, field, method, fine_grid, extent_sigma,
 
 
 def _columns(step, lat0, lon0, az, beta, sx, sy, k0, k1, n_nodes):
-    """The slant columns: the measurements of one footprint and time step (same
-    position, viewing angles and horizontal widths, so the same horizontal nodes
-    at every altitude) share one. Returns ``(footprint, c0, c1)``: each
-    measurement's column (int) and the column's nodes ``altitude[c0:c1]``, from
-    the lowest first node to the highest last node of its measurements (a
-    measurement without nodes keeps its own empty range and is not sampled)."""
+    """Group measurements of one footprint and time step into slant columns:
+    ``(footprint, c0, c1)``, each measurement's column and the column's nodes
+    ``altitude[c0:c1]`` (empty range: not sampled)."""
     _, footprint = np.unique(np.column_stack([step, lat0, lon0, az, beta, sx, sy]),
                              axis=0, return_inverse=True)
     footprint = footprint.reshape(-1)
@@ -851,9 +691,8 @@ def _columns(step, lat0, lon0, az, beta, sx, sy, k0, k1, n_nodes):
 
 
 def _column_weights(slant, index, sel, z_centre, sz, extent_sigma, k0, k1, c0, c1):
-    """Vertical weights (m, c1 - c0) of the measurements ``sel`` on the column
-    nodes ``altitude[c0:c1]``: each its own, ``nadir.vertical_weights`` on its
-    nodes k0:k1 as in the direct method, and 0 at the column's other nodes."""
+    """Vertical weights (m, c1 - c0) of ``sel`` on the column nodes; 0 outside
+    each measurement's own nodes k0:k1."""
     wz = np.zeros((sel.size, c1 - c0))
     ranges, which = np.unique(np.column_stack([k0[sel], k1[sel]]), axis=0,
                               return_inverse=True)
@@ -868,11 +707,10 @@ def _column_weights(slant, index, sel, z_centre, sz, extent_sigma, k0, k1, c0, c
 
 def _column_chunk(field, horizontal, z, wz, row, footprints, centres, flat_shear,
                   time_index, shares):
-    """The slant-column method for a batch of F footprints that share horizontal
-    widths and column nodes ``z`` (km): ``footprints`` = (lat, lon, alpha, beta),
-    each (F,); for the m measurements, their vertical weights ``wz`` (m, nz) on
-    the column nodes, the row of their footprint ``row`` (m,) and ``centres`` =
-    (lon, lat, pressure), each (m,). Returns as ``_slanted_chunk``."""
+    """Slant-column method for F footprints sharing widths and nodes ``z``
+    (km): ``footprints`` (lat, lon, alpha, beta), each (F,); per measurement
+    ``wz`` (m, nz), ``row`` (m,), ``centres`` (lon, lat, pressure). Returns as
+    ``_slanted_chunk``."""
     wh = horizontal[1]
     lon0, lat0, p0 = centres
     _check_work(column_bytes(footprints[0].size, wh.size, z.size, row.size), shares)
@@ -918,12 +756,9 @@ def _slanted_chunk(field, horizontal, z, wz, lat0, lon0, p0, az, beta, flat_shea
 
 def _slanted_nodes(field, horizontal, z, lat0, lon0, az, beta, flat_shear, centres,
                    time_index, shares):
-    """The field at the slanted nodes of m footprints: horizontal nodes
-    ``horizontal`` = (x, wh, y), at each altitude ``z`` (km) moved along the line
-    of sight. Returns ``(value, on_grid, block)``, (m, nh, nz) arrays and the
-    model block read, which also covers ``centres`` (lon, lat, pressure). The
-    horizontal stencil of the nodes is computed once, for the block and the
-    values."""
+    """The field at the slanted nodes of m footprints (``horizontal`` = (x, wh,
+    y), moved along the line of sight at each ``z`` km): ``(value, on_grid,
+    block)``, (m, nh, nz); the block also covers ``centres``."""
     x, wh, y = horizontal
     m, nz = lat0.size, z.size
     shift = nadir.slant_offset(z[None, :], beta[:, None], flat=flat_shear)  # (m, nz)
@@ -957,12 +792,9 @@ def node_stencils(field, template, lat0, lon0, p0, az):
 
 
 def separable_weights(field, template, stencils, use_h=None, use_v=None):
-    """Unnormalised H (m, columns) and V (m, levels) as CSR matrices, and the
-    sums ``sum_h`` (weights of the horizontal nodes used) and ``sum_v``.
-
-    ``use_h`` (m, nh) and ``use_v`` (m, nz) select the nodes used (default:
-    the on-grid ones; they must be subsets of those). Zero entries are not
-    stored, so every stored weight is non-zero."""
+    """Unnormalised H (m, columns), V (m, levels) as CSR (no zero entries), and
+    the node-weight sums ``sum_h``, ``sum_v``. ``use_h`` (m, nh), ``use_v``
+    (m, nz): nodes used (default and maximum: the on-grid ones)."""
     n_cols = field.longitude.size * field.latitude.size
     n_levs = field.vertical.n_levels
     cols, wb, levs, wl = (stencils[k] for k in ("cols", "wb", "levs", "wl"))

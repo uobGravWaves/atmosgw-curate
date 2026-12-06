@@ -1,367 +1,108 @@
 """
-Load limb-sounder and other profile data in a common format.
+Load limb-sounder and other profile data in the common "profile" format.
 
-Load temperature profiles from several instruments (ACE-FTS, GNSS radio
-occultation, HIRDLS, MIPAS, MLS, SABER, SOFIE, the ALOMAR lidar; new code:
-LIMS and ROMEX), Aeolus HLOS wind profiles (new code), from
-planetary-wave-filtered versions of them, from the output of the Wright and
-Hindley (2018) sampler (https://github.com/corwin365/Model-Sampling), or
-from any files in the same MATLAB format ("Misc"), and return them on their
-own levels (native), as one [profile x level] array, with outliers removed.
-``atmosgw.curate.grid.grid_limb_sounders`` interpolates them to a common
-height scale.
-
-Port of the MATLAB ``get_limbsounders`` (uobGravWaves/
-MultiInstrumentFunctions, commit 78eef78), the group's own code. AIRS and
-IASI, which the MATLAB function can also load, are loaded by
-``load_nadir_sounders`` instead.
-
-Inputs and outputs
-------------------
 ``load_limb_sounders(time_range, instrument, **options)`` -> ``xarray.Dataset``
+of [profile x level] on each profile's own (native) levels, outliers removed.
+``grid_limb_sounders`` puts them on a common height scale. Port of the MATLAB
+``get_limbsounders`` (uobGravWaves/MultiInstrumentFunctions, 78eef78); AIRS and
+IASI are loaded by ``load_nadir_sounders``. Files to point at and
+per-instrument behaviour: docs/instruments.md; variables, states and
+attributes: docs/formats.md; differences from MATLAB: docs/matlab_differences.md.
 
-``time_range``: one time (that day) or two (start and end), as
-``numpy.datetime64``, ISO strings or ``datetime`` objects. (Numbers are
-refused: convert MATLAB datenums with
-``atmosgw.curate.matlab_time.datenum_to_datetime``.) Strings must be real
-dates: MATLAB-style carry-over such as "2022-01-34" is refused, with the date
-it would mean in MATLAB (use ``matlab_time.make_datetime(2022, 1, 34)`` for
-that).
+``time_range``: one time (that day) or two (start, end), as ``datetime64``,
+ISO strings or ``datetime``. Numbers (MATLAB datenums) and impossible dates
+such as "2022-01-34" are refused (use ``matlab_time.datenum_to_datetime`` or
+``matlab_time.make_datetime``).
 
-``instrument``: ``"ACE"``, ``"GNSS"``, ``"HIRDLS"``, ``"MIPAS"``, ``"MLS"``,
-``"SABER"``, ``"SOFIE"``, ``"ALOMAR"``, ``"LIMS"``, ``"ROMEX"``, ``"Aeolus"``,
-``"Sampler"`` or ``"Misc"`` (any case). LIMS, ROMEX and Aeolus are new code
-(no MATLAB equivalent): see their readers (``obs/_limb_lims.py``,
-``obs/_limb_romex.py``, ``obs/_limb_aeolus.py``) for the files and the
-choices made. Aeolus gives ``hlos_wind`` (and ``hlos_wind_uncertainty``,
-``line_of_sight_azimuth``) instead of ``temperature``, product
-"hlos_wind".
-ALOMAR, a lidar at a fixed site, is also loaded by ``load_time_height`` as a
-[time x level] series; here it gives a UserWarning saying so.
+``instrument`` (any case): "ACE", "GNSS", "HIRDLS", "MIPAS", "MLS", "SABER",
+"SOFIE", "ALOMAR", "LIMS", "ROMEX", "Aeolus" (``hlos_wind`` instead of
+``temperature``, product "hlos_wind"), "Sampler" (output of the Wright and
+Hindley (2018) sampler) or "Misc" (your own MAT-files in the same format).
+ALOMAR is better loaded with ``load_time_height`` (a UserWarning says so).
 
 Options (type, default):
 
-- ``keep_outliers`` (bool, False): do not remove outliers (see Science);
-  positions out of range are NaN all the same.
-- ``height_range`` ((min, max), km, None): points outside it are NaN in
-  every variable (``outside_requested_range``), then levels with no height
-  inside it are dropped. None (default): every native level is kept,
-  including any below 0 km.
-- ``lat_range`` ((min, max), (-90, 90)) and ``lon_range`` ((west, east),
-  (-180, 180)): keep profiles with at least one level whose native position
-  is in both ranges (``profiles.in_box``); a ``lon_range`` whose first value is
-  greater than its second crosses the dateline, e.g. (170, -170). Profiles
-  with no position are not kept (Q12). ``lon_range`` may be in any
-  convention, with any number of turns (e.g. (350, 370) is (-10, 10), (170,
-  190) is (170, -170)); the box runs east from its first value, and one 360
-  degrees or wider, e.g. (0, 360), is the whole globe.
-- ``time_handling`` (str, "fuzzy"): "strict", "generous" or "fuzzy"; see below.
+- ``keep_outliers`` (bool, False): keep values that would be removed; their
+  states are still set. Out-of-range positions are NaN regardless.
+- ``height_range`` ((min, max) km, None): points outside are NaN in every
+  variable (``outside_requested_range``); levels with no height inside are
+  dropped. None keeps every native level, including any below 0 km.
+- ``lat_range`` ((min, max), (-90, 90)), ``lon_range`` ((west, east),
+  (-180, 180)): keep profiles with at least one level whose native position is
+  in both. ``lon_range`` runs east from its first value, in any convention
+  ((170, -170) and (170, 190) cross the dateline); 360 degrees or wider is the
+  whole globe. Profiles with no position are dropped.
+- ``time_handling`` (str, "fuzzy"): see below.
 - ``verbose`` (bool, False): print progress.
-- ``additional_vars`` (list of str, ()): extra variables to load, by their
-  names in the files.
-- ``date_warning`` (bool, True): warn if the instrument has no data for the
-  dates asked for, if files looked for were not found or hold no data, and
-  if the files read hold no profiles in the requested times (nothing else
-  missing); False silences all of these (the attributes still record them).
-- ``hindley_pws`` (bool, False): load the planetary-wave-filtered data instead
-  of the raw data.
-- ``ignore_non_modal`` (bool, False): pass through ``additional_vars`` that
-  are not per point, profile or level, unprocessed.
-- ``file_source`` (bool, False): also return ``source_profile``,
-  ``source_file`` and ``original_files``.
-- ``misc_path`` (str or Path, None): folder of the files (Misc only).
-- ``misc_identifier`` (str, ""): text in the file names before the date (Misc
-  only).
+- ``additional_vars`` (list of str, ()): extra variables, by their names in the
+  files. A 3-D one gets a third dimension ``<name>_dim2``; a MATLAB table (e.g.
+  GNSS ``MetaData``) becomes ``<name>_<column>`` along ``profile``.
+- ``date_warning`` (bool, True): warn about dates with no data, files not
+  found or empty, and no profiles in the times asked for (the attributes
+  record them either way).
+- ``hindley_pws`` (bool, False): load the planetary-wave-filtered data
+  (``temperature_residual``, ``temperature_pw`` with dimension ``mode``).
+- ``ignore_non_modal`` (bool, False): pass through ``additional_vars`` that are
+  not per point, profile or level, unprocessed (dimensions ``<name>_dim0``...).
+- ``file_source`` (bool, False): also return ``source_profile`` and
+  ``source_file`` (1-based) and ``original_files`` (with
+  ``original_file_version``).
+- ``misc_path`` (str or Path, None), ``misc_identifier`` (str, ""): Misc only:
+  folder, and text in the file names before the date.
 - ``file_path`` (str or Path, None): read the instrument's files from this
-  folder instead.
-- ``sample_path`` (str or Path, None): folder of the sampler output (Sampler
-  only): ``sampled_<datenum>.mat``, else netCDF output named
-  ``*yyyydddd.nc`` (e.g. SWANS).
-- ``sampled_from`` (str, None): names the model the data were sampled from
-  (attribute ``sampled_from``; ``data`` "sampled"; ``origin`` "derived").
-  Sampler output is always labelled so (``sampled_from`` "a model (not
-  named)" if not given).
+  folder instead of the data root.
+- ``sample_path`` (str or Path, None): Sampler only: folder of the output.
+- ``sampled_from`` (str, None): the model the data were sampled from (``data``
+  "sampled", ``origin`` "derived"); Sampler output is always so labelled.
+- ``keep_duplicate_occultations`` (bool, False): GNSS: keep every copy of an
+  occultation present in several centres' files instead of one.
+- ``instrument_qc`` (bool, True): apply the provider's screening where
+  implemented (MLS, SOFIE, ROMEX, Aeolus): failures are ``instrument_flag``,
+  removed unless ``keep_outliers``. HIRDLS negative-precision and MLS
+  precision <= 0 values are kept, marked ``a_priori_dominated``; MLS files
+  missing a quality field are marked ``qc_incomplete`` (kept). The rule
+  applied is in the variable's ``comment``.
 - ``aeolus_channel`` (str, "rayleigh"): Aeolus only: "rayleigh"
-  (Rayleigh-clear observations) or "mie" (Mie-cloudy; the observation-type
-  meanings were confirmed by C. Wright, 2026-12-05).
-- ``saber_files`` (str, "monthly"): SABER only: "monthly" (the monthly
-  Temp_O3_H2O files) or "orbit" (the per-orbit Level 2A files, data folder
-  kind "orbit"; new code, see ``obs/_limb_saber_orbit.py``). With the same
-  events, the two give the same profiles, times and values; the orbit files
-  also hold the levels at 155-158 km that the monthly files drop (without
-  temperature), and variables the monthly files lack, available through
-  ``additional_vars`` by their names in the files (per-event ones, e.g.
-  ``mode``, repeated over levels). Variables with ``_top`` in the name, on a
-  separate altitude grid (about 150-280 km), are refused. Not with
-  ``hindley_pws``.
-- ``saber_los`` (bool, False): SABER only (either ``saber_files``; not with
-  ``hindley_pws``): adds ``line_of_sight_azimuth``, derived from the
-  tangent-point track (new code, see ``obs/_saber_los.py``): degrees clockwise
-  from north, 0-360, of the horizontal direction from the tangent point
-  towards the satellite (as Aeolus's), one value per profile at the level
-  nearest 35 km, repeated over its levels; NaN where fewer than 8 profiles
-  lie within +-900 s along the track. It is found on all profiles read,
-  including up to an hour beyond ``time_range`` (so profiles near its ends
-  have full windows), before any selection. A file read
-  only for that padding (a neighbouring month, or day for the orbit files)
-  and giving no profile in the range still appears in ``original_files`` /
-  ``files_read`` and in the version checks. Accuracy
-  against spacecraft positions: 0.18 degrees rms, 0.43 max (docs/validation.md).
-  Also adds ``yaw_mode`` (int8, per profile, repeated over levels) from the
-  same fit: 1 north-viewing (SABER looks left of the tangent track's
-  direction of travel), -1 south-viewing (right), 0 undetermined.
-- ``instrument_qc`` (bool, True): apply the provider's own screening where
-  implemented: MLS, its data quality documents' temperature rules (v5.0x and
-  v6.x; ``obs._limb_mls.screen``); SOFIE, the heights endorsed for
-  scientific use (15-88 km, V1.3 data description); ROMEX, profiles the
-  files mark ``is_bad``; Aeolus, observations with ``valid`` 0; values
-  failing these are ``instrument_flag``, removed unless ``keep_outliers``.
-  LIMS has no screening (its temperatures are not screened by the
-  provider either). HIRDLS: values with
-  negative precision, "most of the information comes from the a priori"
-  (V7 data quality document, section I.2), are kept and marked
-  ``a_priori_dominated`` (Q17); the same for MLS values with precision <= 0
-  that pass the other MLS rules (where another rule fails too, that rule
-  wins: removed; Q15). MLS: where a quality field is missing from
-  a file, the other rules are applied and every value of that file is
-  marked ``qc_incomplete`` (kept).
-- ``mls_height`` (str, None): MLS only (None is "gph", or "pressure" with
-  ``hindley_pws``): where the altitudes of the 55 levels come from. "gph": the
-  geopotential height of the same day's ML2GPH file (product ``L2GP-GPH``,
-  swath ``GPH``, the same version as the temperature file, the newest cycle),
-  converted to geometric height above the geoid with a latitude-dependent
-  gravity and radius (docs/theory/relations.md C-R4), so each profile has its
-  own heights; a day with no usable ML2GPH file, and profiles whose GPH is
-  all fill, get "hydrostatic" heights, with one warning and the record in
-  ``altitude_source``. "hydrostatic": the thickness integrated from the
-  temperature profile from 100 hPa, anchored there to the mean 100 hPa height
-  of the ML2GPH product by month and latitude (a table in
-  ``obs/_limb_mls_height.py``, linear in time between mid-months), converted
-  the same way, through levels whose temperature fails the screening too;
-  right vertical spacing, absolute heights uncertain by about 0.2 km (rms
-  133 m). Every level with a product or temperature value has a height, so
-  all 55 levels are kept. "pressure":
-  the heights of the standard-atmosphere pressure levels, the same for every
-  profile (the only choice before this option). The default changes MLS
-  heights by up to several km, and so MLS values on the height scale
-  (docs/quirks.md Q23). With ``hindley_pws=True`` only "pressure" is possible
-  (the planetary-wave files were made with it): the default becomes
-  "pressure", and "gph" or "hydrostatic" is an error. With "gph" or
-  "hydrostatic", a temperature that is present but has no height at all is
-  ``instrument_flag`` (``instrument_qc``), or NaN (the point has no height,
-  not a measured value) without it; a missing temperature stays ``missing``
-  and is not bridged over by ``grid_limb_sounders``; the heights do not change which
-  temperatures are kept. ``altitude_source`` (1 ML2GPH product, 2
-  hydrostatic, 3 product at a point failing the MLS screening rules, 4
-  hydrostatic through a temperature failing them) is added, per point like
-  the other variables (NaN where the point has no value), and the attributes
-  ``height_source``, ``gph_files_read`` and ``gph_files_not_found`` (days that
-  fell back) record the choice.
-- ``keep_duplicate_occultations`` (bool, False): GNSS: return every copy of
-  an occultation present more than once in the files (from several
-  processing centres) instead of one (see ``obs._limb_ace_gnss``).
+  (Rayleigh-clear) or "mie" (Mie-cloudy).
+- ``saber_files`` (str, "monthly"): SABER only: "monthly" or "orbit" (per-orbit
+  Level 2A files: same profiles and values, plus levels at 155-158 km without
+  temperature and more ``additional_vars``; ``*_top`` variables are refused).
+  Not with ``hindley_pws``.
+- ``saber_los`` (bool, False): SABER only, not with ``hindley_pws``: add
+  ``line_of_sight_azimuth`` (degrees clockwise from north, 0-360, from the
+  tangent point towards the satellite, at the level nearest 35 km, repeated
+  over levels; NaN where fewer than 8 profiles lie within +-900 s along the
+  track) and ``yaw_mode`` (1 north-viewing, -1 south-viewing, 0
+  undetermined). Files up to an hour beyond ``time_range`` are read for this
+  and appear in ``files_read``.
+- ``mls_height`` (str, None): MLS only: source of the level heights. "gph"
+  (default): the same day's ML2GPH geopotential height, converted to geometric
+  height [C-R4], per profile; days or profiles without usable GPH fall back to
+  "hydrostatic", with a warning. "hydrostatic": integrated from the
+  temperature profile from a monthly, latitude-dependent 100 hPa anchor
+  (absolute heights uncertain by about 0.2 km). "pressure": standard-atmosphere
+  heights of the pressure levels, the same for every profile; the only choice
+  (and the default) with ``hindley_pws``. "gph" changes MLS values at fixed
+  heights by up to about 6 K rms at 40 km; "pressure" reproduces earlier
+  results (Q23). With "gph" or "hydrostatic", ``altitude_source`` records each
+  point's source (1 product, 2 hydrostatic, 3 product at a point failing the
+  MLS screening, 4 hydrostatic through such a point) and a temperature with
+  no height is ``instrument_flag`` (NaN without ``instrument_qc``).
 
-``time_handling`` (both ends are included):
+``time_handling`` (both ends included; profiles selected by mean time):
+"fuzzy": one time means its whole day; two times are used as given, but an end
+at exactly midnight includes that day. "generous": whole days, from the start
+of the first to the end of the last. "strict": exactly the times given (one
+time selects only profiles at that instant). "End of a day" is 1e-8 day before
+the next midnight, as MATLAB.
 
-- ``"fuzzy"``: one time means its whole day; two times are used as given,
-  except that an end at exactly midnight includes that whole day (so
-  2010-01-01 to 2010-01-02 gives both days);
-- ``"generous"``: whole days, from the start of the first day to the end of
-  the day the end falls in;
-- ``"strict"``: exactly the times given; one time selects only profiles at
-  exactly that instant (with a warning if there are none).
-
-"The end of a day" is 1e-8 day (about 1 ms) before the next midnight, as in
-MATLAB.
-
-Profiles are selected by their mean time, so profiles are never split.
-
-**Output**: an ``xarray.Dataset`` with dimensions ``profile`` and ``level``
-(and ``mode`` for ``temperature_pw``):
-
-- ``latitude``: degrees north;
-- ``longitude``: degrees east, in [-180, 180];
-- ``time``: ``datetime64[us]``, to the nearest millisecond;
-- ``altitude``: km, each point's own height (kept at points removed as bad,
-  see Science);
-- ``pressure``: hPa (estimated from height for some instruments; ACE and GNSS
-  files give it in atm and Pa, and it is converted: Q9 in ``docs/quirks.md``);
-- ``temperature``: K (not for PW data);
-- ``temperature_residual``, ``temperature_pw`` (with ``mode``): K (PW data);
-- ``source_profile``: 1-based profile number in its file (``file_source``);
-- ``source_file``: 1-based index into ``original_files`` (``file_source``);
-- ``original_files`` (dimension ``file``): file names (``file_source``),
-  with ``original_file_version``, the version each states;
-- ``altitude_source`` (MLS with ``mls_height`` "gph" or "hydrostatic"): 1 where
-  the point's height is the ML2GPH product's, 2 where integrated from
-  temperature, 3 the product's at a point failing the MLS screening rules
-  (a priori dominated, or outside 261-0.00046 hPa), 4 integrated through a
-  temperature failing them; NaN where the point has no value.
-
-All but ``original_files`` have dimensions (profile, level).
-
-``additional_vars`` keep their names in the files. A 3-D one has a third
-dimension ``<name>_dim2``. A MATLAB table (e.g. GNSS ``MetaData``) becomes
-one variable per column, ``<name>_<column>``, along ``profile``. Variables
-passed through by ``ignore_non_modal`` have their own dimensions
-(``<name>_dim0`` ...), or none if they hold a single value. Missing values
-are NaN (NaT for times). With no profiles, ``profile`` has length 0.
-
-The output is in the common "profile" format, version 3
-(``docs/design/data_formats.md``; check with ``data.validate(ds, "profile")``);
-the values are as before the format was applied. Each data variable
-(``temperature``, ``pressure``, ``temperature_residual``, ``temperature_pw``,
-``hlos_wind``) has a state flag ``<name>_flag`` of the same dimensions
-(``data.states``) and an ``origin`` attribute. States set: ``bad_geolocation``
-(latitude or longitude out of range), ``outside_physical_range`` (temperature <
-100 K, or > 400 K below 100 km), ``outside_requested_range`` (outside
-``height_range``), ``instrument_flag`` (with ``instrument_qc``: MLS values failing its
-data quality documents' rules, SOFIE heights outside 15-88 km, ROMEX ``is_bad``
-profiles, Aeolus ``valid`` 0; Q15, Q17) and, kept with their values,
-``a_priori_dominated`` (with ``instrument_qc``: HIRDLS values with negative
-precision, MLS values with precision <= 0 that pass its other rules; Q15, Q17)
-and ``qc_incomplete`` (MLS files missing a quality field).
-File longitudes outside -180 to 360 are ``bad_geolocation`` before they are
-wrapped (Q13). As in MATLAB, a point removed for one variable is removed
-(and flagged) in all of them, except ``altitude`` (see Science). With
-``keep_outliers`` the values are kept and the states still set, except
-``latitude`` and ``longitude``, which are NaN at ``bad_geolocation`` points
-either way (so that the output validates; 2026-12-04). Every other
-NaN is ``missing`` if it lies between the profile's first and last value of
-that variable (a gap in what was measured, e.g. a fill value), and
-``no_observation`` otherwise (above or below the profile, or padding
-between profiles of different lengths). The native data have no
-``gridding`` attribute; ``grid_limb_sounders`` adds it, and the states it
-sets (``extrapolated``, and the states of the native points carried to the
-grid).
-
-``origin``: "retrieved", except "derived" for planetary-wave data, for
-Sampler data and data loaded with ``sampled_from`` (from a model) and for
-pressure estimated from height (always for Aeolus), and
-"mixed" when only some of the pressures in the output are estimated (files
-without pressure); values computed this way also have the ``derived`` state.
-With no profiles, pressure counts as "retrieved". Data variables keep their
-type (float64 from most readers; the profile format allows float32 or
-float64).
-
-Attributes of the Dataset, recording the load: ``format`` ("profile"),
-``format_version`` (3), ``product`` ("temperature"; "hlos_wind" for Aeolus),
-``characterisation``
-(``<instrument>-<PRODUCT>-placeholder/0``, e.g.
-``SABER-TEMPERATURE-placeholder/0``, ``Aeolus-HLOS_WIND-placeholder/0``,
-until the characterisation packages exist), ``availability`` (optional
-variables of the format not in the Dataset, and why: the three winds
-``not_measured``, ALOMAR's ``not_in_files``; temperature ``not_measured``
-for Aeolus and ``not_in_files`` for PW data), ``state_counts``
-(points in each state, per variable), ``instrument``, ``data`` ("raw",
-"preprocessed" (GNSS), "planetary-wave-filtered" or "sampled"),
-``preprocessing`` (how the files were altered before loading, or ""),
-``sampled_from`` (sampled data), ``aeolus_channel`` (Aeolus),
-``saber_files`` (SABER), ``time_range`` (as expanded by ``time_handling``),
-``source``,
-``atmosgw_curate_version``, ``options`` (the call's arguments as a JSON
-string; infinities as "inf"), ``files_read`` (file names, comma-separated),
-``source_versions`` (each data version the files state, with how many files
-state it: SABER ``Data_Product_Version``, MLS and HIRDLS ``PGEVersion`` and
-DOI, SOFIE ``DP_Version``, MIPAS L2 processing version, ACE and ALOMAR from
-the file name, GNSS each centre's retrieval version, PW files their code
-version; a warning if the files state different versions, except GNSS),
-``files_not_found`` (dates, SABER months, ALOMAR years or Aeolus months
-(yyyy-mm) that had no file; a warning is given, unless ``date_warning`` is
-False), ``files_without_data`` (files read that hold no temperature, or
-Aeolus wind, at all; warned; not recorded for SABER, ALOMAR or PW files)
-and ``multiple_matches`` (each day for which more than one file matched,
-with the one used; a warning is also given). All are text, so they survive
-``to_netcdf``.
-
-Attributes of the variables: ``units`` and ``standard_name`` or
-``long_name``; ``source_variable``, the variable's name in the files; and
-``comment`` where the values are more than read from the file (e.g.
-"estimated from height with atmosphere.height_to_pressure ..." for pressure
-from files without one, the HIRDLS geolocation correction, SOFIE's time
-units, MLS and SOFIE screening; for ROMEX and Aeolus the screening rule
-after "instrument_flag:").
-
-Files: of several matching a day, the newest version in the names (MLS,
-Q8; HIRDLS, SABER, SOFIE, MIPAS, Q19), else the first in search order, as
-MATLAB (``docs/data_supply.md``).
-
-MATLAB -> Python names: ``Lat`` latitude, ``Lon`` longitude, ``Time`` time,
-``Temp`` temperature, ``Pres`` pressure, ``Alt`` altitude, ``Temp_Residual``
-temperature_residual, ``Temp_PW`` temperature_pw, ``SourceProf``
-source_profile, ``SourceFile`` source_file, ``OriginalFiles`` original_files.
-Options: ``OriginalZ`` (now always: the loader returns the native levels),
-``KeepOutliers`` keep_outliers, ``HeightRange`` height_range, ``LatRange``
-lat_range, ``LonRange`` lon_range, ``TimeHandling`` 1/2/3 time_handling
-"strict"/"generous"/"fuzzy", ``Verbose`` verbose (default now False),
-``AdditionalVars`` additional_vars, ``DateWarning`` date_warning,
-``GetHindleyPWs`` hindley_pws, ``IgnoreNonModal`` ignore_non_modal,
-``FileSource`` file_source, ``MiscInfo{1}``/``{2}`` misc_path/
-misc_identifier, ``FilePath`` file_path, ``SamplePath`` sample_path,
-``MLSHeight`` mls_height ("gph", "hydrostatic" or "pressure"; ``AltSource``
-altitude_source). ``HeightScale``, ``InterpType``, ``ExtrapData`` and ``dx``
-are options of ``grid_limb_sounders``.
-
-Data folders come from ``atmosgw.curate.paths.dataset_dir`` (see
-``datasets.toml``).
-
-Science
--------
-- Outliers (unless ``keep_outliers``) are set to NaN at that point in every
-  variable but ``altitude``: latitude outside [-90, 90] or file longitude
-  outside -180 to 360 (Q13); temperature below 100 K, or above 400 K below
-  100 km; the provider's screening (``instrument_qc``). The point keeps its
-  height, so that ``grid_limb_sounders`` does not interpolate across it
-  (every height interpolated from it is NaN, with its state, rather than a
-  plausible blend of the good values around it; Q13). (Before the gridding
-  was split from the loader, 2026-12-04, ``original_z`` set the heights of
-  these points to NaN too, as MATLAB's ``OriginalZ``.)
-- Pressure, where a file has none, is estimated from height with
-  ``atmosphere.height_to_pressure`` (U.S. Standard Atmosphere 1976 [C-R1]).
-
-Origin
-------
-Port of ``get_limbsounders.m`` and its modules (uobGravWaves/
-MultiInstrumentFunctions, commit 78eef78; C. Wright, with changes by Claude
-on 2026-11-22), the group's own code. The fixes made since in both languages
-(Q1-Q8 in ``docs/quirks.md``) are in the MATLAB commits of the reference used
-for Validation. The interpolation to a height scale was moved to
-``grid/limb.py`` on 2026-12-04.
-
-Validation
-----------
-``tests/test_limb_matlab.py``: the private layer ``_load_limb_arrays``
-(MATLAB names, datenum times; followed by ``grid.limb._grid_arrays`` for the
-cases without ``OriginalZ``), not the public Dataset, against every case of
-the MATLAB reference outputs (``get_limbsounders_reference.mat``, 37 cases,
-synthetic and real data, every instrument; made 2026-11-25 with MATLAB R2024b
-Update 6 from MultiInstrumentFunctions@52518fc and MatlabFunctions@3b84a6b;
-pinned by SHA-256 in the test). Bit-identical except in the last bits of
-HIRDLS positions (geolocation trig), ``dx`` (haversine trig), times
-converted from POSIX seconds (ALOMAR), and pressure or heights computed
-through log and exp; each tolerance, and the largest difference seen, is in
-the test's docstring. A by-hand sweep of 1,420 real-data calls at 0.3.4
-(``tests/matlab/sweep/README.md``) compares the same layer.
-``tests/test_limb_known.py``: the known-answer checks of the MATLAB test, on
-synthetic files and real data. Full record: ``docs/validation.md`` in the
-repository.
-
-Status
-------
-Matched the MATLAB reference outputs up to 0.5.1; the later deliberate
-changes are listed in ``docs/quirks.md`` (Q9-Q19), and how the MATLAB
-comparison allows for them in Validation. First released in 0.1.0.
-AI-ported (Claude) from the MATLAB. LIMS, ROMEX, Aeolus and the netCDF
-sampler output are new code, checked as in ``docs/validation.md``. Checked
-on 2026-11-25 by comparing its outputs with the MATLAB function's (SABER,
-HIRDLS); the code has not been reviewed line by line.
-
-Usage
------
->>> from atmosgw.curate.obs import load_limb_sounders  # doctest: +SKIP
->>> from atmosgw.curate.grid import grid_limb_sounders  # doctest: +SKIP
->>> ds = load_limb_sounders("2007-01-01", "SABER")  # doctest: +SKIP
->>> grid_limb_sounders(ds).temperature.isel(level=0)  # doctest: +SKIP
+Output: ``latitude``, ``longitude`` ([-180, 180]), ``time`` (to the nearest
+ms), ``altitude`` (km), ``pressure`` (hPa; estimated from height with the US
+Standard Atmosphere [C-R1] where the files have none, ``origin`` "derived" or
+"mixed"), ``temperature`` (K), all (profile, level). Removed points (bad
+position, temperature < 100 K or > 400 K below 100 km, provider QC) are NaN in
+every variable but ``altitude``, so that ``grid_limb_sounders`` does not
+interpolate across them (Q13). With no profiles, ``profile`` has length 0.
 """
 
 import math
@@ -450,7 +191,7 @@ INSTRUMENTS = {
                "reader": _limb_alomar},
     "GNSS": {"time_range": (datenum(2000, 1, 1), _FAR), "height_range": (0, 40),
              "reader": _limb_ace_gnss,
-             # (confirmed 2026-11-25: the files are not the provider's raw data)
+             # (the files are not the provider's raw data)
              "preprocessing": "files pre-interpolated to a fixed height grid by C. "
                               "Wright, to reduce their size; positions are missing "
                               "at some levels"},
@@ -556,14 +297,9 @@ def load_limb_sounders(
 
 def _load_limb_arrays(time_range, instrument, **options):
     """
-    The MATLAB get_limbsounders with OriginalZ, step for step: returns (data,
-    settings).
-
-    data is a dict of NumPy arrays with the MATLAB names (Lat, Temp, ...) and
-    times as datenums, as MATLAB's output struct; settings["state_masks"]
-    holds the data states of its points. Used by load_limb_sounders and
-    compared directly with the MATLAB reference outputs by the tests (alone,
-    or followed by grid.limb._grid_arrays).
+    MATLAB get_limbsounders (OriginalZ), step for step: returns (data,
+    settings). data: arrays with MATLAB names, datenum times;
+    settings["state_masks"]: the points' states. Compared with MATLAB by tests.
     """
     settings, inst_info, reader = _prepare(time_range, instrument, options)
     verbose = settings["verbose"]
@@ -679,7 +415,7 @@ def _load_limb_arrays(time_range, instrument, **options):
     levels = np.flatnonzero(np.any(np.isfinite(alt) & ~outside, axis=0))
     # why points are bad (data states, recorded with keep_outliers too); raw
     # positions out of range, as Q13 (before longitudes are wrapped below,
-    # which made -200 160; decided 2026-11-28)
+    # which would make -200 160)
     masks = {"bad_geolocation": _bad_geolocation(data)[:, levels],
              "outside_requested_range": outside[:, levels]}
     if instrument_bad is not None:
@@ -876,9 +612,7 @@ def _prepare(time_range, instrument, options):
 
 
 def _drop_padding_reports(inst_info, settings, reader):
-    """saber_los reads up to an hour beyond the requested times: a file looked
-    for only because of that is not reported as not found (the labels the
-    readers record: days for the orbit files, months for the monthly ones)."""
+    """Do not report files sought only for the saber_los padding as not found."""
     first = math.floor(min(settings["time_range"]))
     last = math.floor(max(settings["time_range"]))
     if reader is _limb_saber_orbit:
@@ -906,9 +640,7 @@ def _nanmean_rows(x):
 
 
 def _bad_geolocation(data):
-    """[profiles x levels] True where a file position is out of range:
-    latitude beyond +-90, longitude outside -180 to 360 (files may use
-    0-360)."""
+    """True where latitude is beyond +-90 or longitude outside -180 to 360."""
     lat, lon = np.asarray(data["Lat"], float), np.asarray(data["Lon"], float)
     with np.errstate(invalid="ignore"):
         return (np.abs(lat) > 90) | (lon < -180) | (lon > 360)
@@ -927,11 +659,8 @@ def _variable_attrs(name, out, settings):
 
 def _origin(out, value, settings):
     """
-    (origin attribute, points to mark derived or None) of a data variable.
-    Proposal: limb temperatures and pressures count as retrieved, except
-    values computed by the loader or a model (Sampler). Pressure estimated
-    from height: "derived" if every value present is, "mixed" if some are
-    (those points marked), by the profiles in the output.
+    (origin, points to mark derived or None): "derived" if every value
+    present is estimated or from a model, "mixed" if some are.
     """
     finite = np.isfinite(value)
     if out in ("temperature_residual", "temperature_pw"):
@@ -951,8 +680,7 @@ def _origin(out, value, settings):
 
 
 def _to_dataset(data, settings, call=None):
-    """Arrange the MATLAB-named arrays as an xarray.Dataset with output names.
-    call: the arguments of the public call, recorded in the attributes."""
+    """MATLAB-named arrays -> Dataset; call: the public call's arguments."""
     lat_shape = np.shape(data["Lat"])
     variables, coords = {}, {}
     for name, value in data.items():

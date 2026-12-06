@@ -1,88 +1,18 @@
 """
-Conversion between height and pressure with the U.S. Standard Atmosphere, 1976.
+Height <-> pressure with the U.S. Standard Atmosphere 1976 [C-R1]: ports of
+the group's MATLAB ``h2p`` and ``p2h``.
 
-Convert altitude to pressure and back, for datasets that give only one of the
-two. Ports of the group's MATLAB ``h2p`` and ``p2h``, which since 2026-11-25
-(both languages) implement the U.S. Standard Atmosphere, 1976 [C-R1] instead of
-the earlier approximation (Q1-Q3 in ``docs/quirks.md``).
+``height_to_pressure`` / ``pressure_to_height``: geometric km <-> hPa, any
+shape, float64. Valid -5 to 149 km (1777.6 to 4.74e-6 hPa); NaN outside, and
+for NaN or negative input.
 
-Inputs and outputs
-------------------
-``height_to_pressure(altitude)``: geometric altitude in km (any shape) ->
-pressure in hPa, same shape, float64.
+Up to 86 km the standard's equations (eq numbers of [C-R1]): H = r0 Z / (r0
++ Z), r0 = 6356.766 km (19); TM = TM,b + LM,b (H - Hb) in seven layers (23);
+P = Pb [TM,b / (TM,b + LM,b (H - Hb))]^(g0' M0 / (R* LM,b)) (33a), or Pb
+exp(-g0' M0 (H - Hb) / (R* TM,b)) where LM,b = 0 (33b); below 0 km the first
+layer. Above 86 km, Table I interpolated in log pressure. ``pressure_to_height``
+is the exact inverse. The standard is a mean mid-latitude atmosphere.
 
-``pressure_to_height(pressure)``: pressure in hPa (any shape) -> geometric
-altitude in km, same shape, float64.
-
-Valid from -5 km to 149 km geometric (1777.6 to 4.74e-6 hPa), the range of
-Table I of [C-R1]; NaN outside that range, and for NaN or negative
-input. Always computed in float64.
-
-Science
--------
-All references are to [C-R1], the U.S. Standard Atmosphere, 1976
-(NOAA-S/T 76-1562 / NASA-TM-X-74335; ``docs/theory/relations.md``); pages are
-its printed page numbers.
-
-Up to 86 km geometric (84.852 km' geopotential), the standard's defining
-equations:
-
-- geometric altitude Z and geopotential altitude H (km'), eqs (18) and (19)
-  (p. 8): H = r0 Z / (r0 + Z), Z = r0 H / (r0 - H), with r0 = 6356.766 km
-  (table 2, p. 2);
-- molecular-scale temperature linear in H in seven layers, eq (23) (p. 10):
-  TM = TM,b + LM,b (H - Hb), with base heights Hb and gradients LM,b from
-  table 4 (p. 3) and TM,0 = 288.15 K (table 2);
-- pressure from the hydrostatic equation, eqs (33a) and (33b) (p. 12):
-  P = Pb [TM,b / (TM,b + LM,b (H - Hb))]^(g0' M0 / (R* LM,b)) where
-  LM,b is not 0, and P = Pb exp(-g0' M0 (H - Hb) / (R* TM,b)) where it is,
-  with g0' = 9.80665 m^2 s^-2 m'^-1, R* = 8.31432e3 N m kmol^-1 K^-1,
-  P0 = 1013.25 hPa (table 2) and M0 = 28.9644 kg kmol^-1 (p. 9). The base
-  pressures Pb of the higher layers follow from the same equations at H = Hb
-  (p. 12). Below sea level eq (33a) is used with the first layer, as for
-  Table I, which starts at -5 km geometric (-5.004 km'; p. 51).
-
-Above 86 km the standard's pressure comes from a diffusion model (eq (33c),
-p. 12), not a closed formula, so pressures are interpolated in log(pressure)
-between the tabulated values of Table I (geometric altitude, p. 68): every
-0.5 km from 86 to 100 km and every 1 km from 100 to 149 km. Within a step
-log(pressure) is very nearly linear in height (its slope changes by at most
-0.0066 per km between steps).
-
-``pressure_to_height`` is the exact inverse: the inverted eqs (33a), (33b)
-and (19) below 86 km, and the same table interpolation (Z linear in
-log(pressure)) above.
-
-Checks against the document (2026-11-25): the equations reproduce the printed
-Table I pressures at -5, 40, 50, 55, 60, 70, 80, 85, 85.5 and 86 km to within
-their 5 printed digits (largest difference 7e-5 relative), and the table
-values used above 86 km were each checked against the table's independent
-P/P0 column (5 digits). At 86 km the equations and the table differ by
-1.2e-6 relative (about 0.2 m).
-
-The standard represents mean mid-latitude conditions; the real atmosphere
-departs from it with latitude, season and weather.
-
-Origin
-------
-Ports of ``h2p.m`` and ``p2h.m`` (uobGravWaves/MultiInstrumentFunctions,
-``GeophysicalAndTime/``; before 2026-12 in corwin365/MatlabFunctions), rewritten
-2026-11-25 in both languages to implement the standard; the group's own code.
-
-Validation
-----------
-``tests/test_atmosphere.py``: against MATLAB R2024b output of the rewritten
-``h2p.m`` and ``p2h.m``, and known answers from Table I of [C-R1]; round trip.
-Tolerances stated in the test.
-
-Status
-------
-Implements the standard. Written by Claude from the standard's document
-(constants and equations checked against it, as above); not yet reviewed
-line by line.
-
-Usage
------
 >>> from atmosgw.curate.atmosphere import height_to_pressure
 >>> round(float(height_to_pressure(11.0)), 2)
 227.0
@@ -152,7 +82,7 @@ TOP_GEOPOTENTIAL = BASE_HEIGHTS[-1]  # 84.852 km' = 86 km geometric
 
 
 def height_to_pressure(altitude):
-    """Geometric altitude (km) to pressure (hPa). See the module docstring."""
+    """Geometric altitude (km) to pressure (hPa)."""
     z = np.asarray(altitude, dtype=float)
     out = np.full(z.shape, np.nan)
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -171,7 +101,7 @@ def height_to_pressure(altitude):
 
 
 def pressure_to_height(pressure):
-    """Pressure (hPa) to geometric altitude (km). See the module docstring."""
+    """Pressure (hPa) to geometric altitude (km)."""
     p = np.asarray(pressure, dtype=float)
     out = np.full(p.shape, np.nan)
     p_bottom = float(height_to_pressure(MIN_ALTITUDE))

@@ -1,203 +1,16 @@
-"""
-Noise floor of the adjacent-profile wave amplitudes (``limb_pairs``) from
-pairs of unrelated profiles (new and preliminary).
+"""Noise floor of ``limb_pairs`` covarying wave amplitudes from unrelated profile pairs
+(new and preliminary).
 
-Adjacent profiles that see the same wave covary, but noise covaries with
-chance amplitudes too. Following Wright and Gille (2013, GRL 40,
-doi:10.1002/grl.50378), Sect. 3.2, real *uncorrelated* (non-adjacent)
-profile pairs give the distribution of the covarying amplitude
-``sqrt(abs(S_a conj(S_b)))`` expected from unrelated profiles, as a function
-of height and vertical wavenumber, localised in space and season. A wave from
-a real adjacent pair is significant if its ``amplitude_covarying`` is above
-the 99th percentile. The paper's method is a modification of McDonald (2012,
-JGR 117, D15106, Sect. 2), whose null is 10,000 Monte Carlo pairs of
-uncorrelated AR(1) profiles; Wright and Gille use real non-adjacent pairs
-instead. Only the paper's Sect. 3.2 was used; its numbers and equations are not
-quoted here.
+After Wright and Gille (2013, GRL 40, doi:10.1002/grl.50378), Sect. 3.2:
+real non-adjacent profile pairs give the distribution of
+``sqrt(abs(S_a conj(S_b)))`` expected by chance, by height and vertical
+wavenumber, localised in space and season; a real wave is significant above
+the 99th percentile.
 
-``make_noise_floor(records, var)`` builds the table of percentiles;
-``apply_noise_floor(waves, floor)`` looks each wave of a ``limb_pairs``
-analysis up in it. Neither alters its input.
-
-Decisions (the user's; where they differ from the paper this is said)
----------------------------------------------------------------------
-1. Kelvin, NOT normalised. The paper normalises the profiles (detrended and
-   scaled by their standard deviation); here they are not scaled. DEPARTURE
-   from the paper. The floor has the units of the input. Two OPTIONS (not in
-   the paper): ``normalise=True``
-   divides each profile's spectrum by its standard deviation (ddof 0) over its
-   valid levels (``analyse_waves``' rule: not NaN, not filled), as the paper
-   says it normalised its profiles; the floor is then dimensionless (units
-   "1", attribute ``normalised``) and ``apply_noise_floor`` needs ``records``:
-   it takes the percentile of ``amplitude_covarying / sqrt(sigma_a sigma_b)``
-   and reports ``noise_floor`` in the waves' units (table value times
-   ``sqrt(sigma_a sigma_b)``). ``noise_std`` (a number in the variable's
-   units) replaces the records by synthetic white Gaussian noise: one profile
-   per real profile, N(0, noise_std) on its valid levels and 0 elsewhere, put
-   through ``analyse_waves`` with the same options; windows, pairing and
-   generator are unchanged (attributes ``null_source`` "white_noise",
-   ``noise_std``; otherwise "records"). Both together raise a ValueError.
-2. Two null pools from the same null pairs, both stored (dimension ``null``):
-   ``"values"`` (the paper): the amplitude of every cospectrum value at each
-   (level, scale); ``"peaks"`` (NEW, not in the paper): only the amplitudes
-   the detector itself picks in each null pair (same ``n_waves``,
-   ``peak_rule``, ``drop_first_scale`` and scale handling as ``limb_pairs``:
-   one shared code path), at their (level, scale). Picks flagged ``no_peak``
-   are not added.
-3. Sampling: every analysed profile in a window is used (no subsampling);
-   each is paired with ``partners`` others drawn at random without
-   replacement from the same window, never itself, and only partners whose
-   time differs by at least ``min_separation_hours``. Ordered pairs (a = the
-   profile, b = the partner). ``numpy.random.default_rng(seed)``.
-4. Localisation, default ``layout="sliding"``: window centres every 5 deg
-   latitude (-87.5 ... 87.5), 30 deg longitude (-180 ... 150, cyclic) and 15
-   days of year (1, 16, ... ; cyclic over 365.25 days); half-widths 5 deg,
-   30 deg (cyclic) and 15.5 days (calendar season pooled over all years).
-   Centres and half-widths are arguments; explicit centres restrict the
-   region. Longitude half-width 180 is a zonal band. ``per_year=True``: the
-   day axis is absolute time (``datetime64`` centres, default every 15 days
-   over the data), windows +- half-width days, not pooled over years.
-   ``layout="paper"``: the paper's fixed boxes, 10 x 60 deg (edges
-   -90:10:90, -180:60:180), calendar months pooled over years, disjoint
-   random pairs (each profile in at most one pair, same time rule), at most
-   ``paper_pairs`` per box; centres and half-widths are ignored; the day axis
-   is the month, stored as the day of year of the middle of the month, with
-   attribute ``layout="paper"``. ``keys``: names of per-profile categorical
-   variables of ``records`` (``profile`` dimension), e.g. ascending or
-   descending; each adds a dimension (its unique values) and null pairs are
-   formed only within one value.
-5. Stored percentiles ``PERCENTILES``. A percentile p of a (cell, level,
-   scale) is NaN unless at least ``min_tail`` samples lie above it, i.e.
-   n (1 - p / 100) >= min_tail. The "peaks" pool is sparse (picks only), so
-   its upper percentiles are often NaN.
-6. Uncertainty: ``bootstrap`` cluster-bootstrap replicates: the window's
-   profiles are resampled with replacement and each drawn profile brings its
-   own pairs (those where it is member a); the percentiles are recomputed and
-   their standard deviation is ``noise_amplitude_se``. This ignores the
-   dependence through shared partners: approximate. ``bootstrap=0`` omits it.
-7. A profile's time and position for the windows: the median over levels of
-   its latitude, longitude (about the circular mean) and time.
-
-Inputs and outputs
-------------------
-``make_noise_floor(records, var=None, *, layout="sliding", lat_centres=None,
-lon_centres=None, day_centres=None, lat_half_width=5.0, lon_half_width=30.0,
-day_half_width=15.5, per_year=False, keys=None, partners=10,
-min_separation_hours=24.0, paper_pairs=2500, min_tail=10, bootstrap=20,
-seed=0, normalise=False, noise_std=None, verbose=False, **wave_options)``
--> ``xarray.Dataset``.
-
-``records``: gridded, detrended limb Dataset (what ``analyse_waves``
-accepts); ``var`` (None: ``temperature``) the detrended variable;
-``wave_options`` are those of ``analyse_waves`` (``limb_pairs``), which is
-called with ``full_spectrum=True`` and gives each profile's S-transform, so
-the null amplitudes are made by the transform the real pairs use. Profiles
-not analysed (NaN spectrum) or without position or time are left out. A
-whole cell is held in memory as [pair x level x scale] float32 (twice).
-
-Output (float32; the Dataset is saved with plain ``Dataset.to_netcdf`` and
-read with ``xarray.load_dataset``: not through curate's ``to_netcdf``):
-
-- ``noise_amplitude`` (null, day, latitude, longitude, [keys...], altitude,
-  wavenumber, percentile), units of the input; ``noise_amplitude_se`` (same,
-  with bootstrap); ``sample_count`` (null, day, latitude, longitude,
-  [keys...], altitude, wavenumber) int32; ``profile_count`` and ``pair_count``
-  (day, latitude, longitude, [keys...]) int32.
-- Coordinates: ``null`` ["values", "peaks"], ``day`` (day of year, or
-  datetime64 with ``per_year``), ``latitude``, ``longitude`` (degrees),
-  ``altitude`` (km, the records' levels), ``wavenumber`` (km^-1, the
-  spectrum's), ``percentile``.
-- Attributes: method, layout, per_year, partners, min_separation_hours,
-  half-widths, min_tail, bootstrap, seed, keys (JSON), wave_options (JSON),
-  n_waves, peak_rule, the records' instrument attributes and ``analysis``
-  (the ``analyse_waves`` attribute of the spectra, used by ``apply_noise_floor``
-  to check that the options agree).
-
-``apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
-mask=None, records=None, method=None)``: ``waves`` is ``limb_pairs`` output of
-``analyse_waves`` or of ``wave_parameters``. Returns a copy with:
-
-- ``noise_percentile`` (dims of ``amplitude_covarying``, float32, percent):
-  where the amplitude falls in the local null distribution. The floor table is
-  interpolated to the point (below), then amplitude to percentile linearly in
-  the table (made non-decreasing by a running maximum). Below the lowest stored
-  percentile 0, above the highest (99.9) 100; where the upper percentiles of the
-  table are NaN (too few samples) an amplitude above the highest finite one
-  reports that percentile (a lower bound). NaN where there is no floor or the
-  amplitude is NaN.
-- ``noise_floor``: the amplitude at ``floor_percentile`` (linear in percentile
-  between stored ones).
-- ``wave_flag`` bits 64 ``below_noise_floor`` (``noise_percentile`` below the
-  threshold: ``mask`` if a number, else ``floor_percentile``) and 128
-  ``no_noise_floor`` (a wave without a floor: outside the table, NaN table
-  cells at the percentile, or key not in the floor). Never both.
-- ``mask=None`` (or False): no value is changed (flags, never removal). ``mask=True``
-  (threshold ``floor_percentile``) or a percentile: every float wave quantity
-  with the dims of ``amplitude_covarying`` is set to NaN where below the
-  threshold (not ``latitude``, ``longitude``, ``altitude``, ``time``,
-  ``separation``, ``time_difference``, ``profile_a``, ``profile_b``,
-  ``wave_flag``, ``noise_*`` or the ``background_*`` fields). Points without a
-  floor are only flagged.
-- Interpolation to a point: day of year of the point's time (time with
-  ``per_year``); latitude linear between centres, the nearest centre up to
-  half a centre step beyond the outermost, NaN further; longitude cyclic if
-  the centres go round 360 deg (the gap from the last to the first is at most
-  1.5 steps), else as latitude; day likewise over 365.25 days; altitude and
-  wavenumber linear on the floor's axes (exact where the grids match), NaN
-  outside. ``method`` "linear" or "nearest" applies to day, latitude and
-  longitude (default "nearest" for ``layout="paper"``, which looks the month up
-  from the time, else "linear"). A NaN in a table cell needed at a point
-  means no floor there. With ``keys`` pass ``records`` (key value of member a,
-  ``profile_a`` is 1-based). ``records`` must be the Dataset given to
-  ``analyse_waves`` for ``waves``, unchanged (``profile_a``/``profile_b`` index
-  it). The options of ``waves`` and ``floor`` that affect
-  the spectrum or the peaks must agree (``c``, ``pad``, ``scales``, ``taper``,
-  ``taper_length_km``, wavelength limits, ``n_waves``, ``peak_rule``,
-  ``drop_first_scale``) or a ValueError is raised. The attribute ``noise_floor``
-  records null, floor_percentile, mask, method and the floor's attributes.
-
-Science
--------
-- Method: Wright and Gille (2013), Sect. 3.2, as summarised above; decisions
-  1, 2 and 6 are the user's departures or additions. The summary (real
-  non-adjacent pairs, 10 x 60 degree monthly boxes, sqrt(abs(S_a conj(S_b))),
-  99th percentile, normalised profiles) confirmed by C. Wright, 2026-12-05;
-  McDonald (2012) Sect. 2 read 2026-12-05.
-- Known answer used in the tests (derived here, not from the paper): for
-  independent circular complex Gaussian voices with E|S|^2 = P_a, P_b, the
-  product of the two Rayleigh amplitudes divided by sqrt(P_a P_b) / 2 exceeds u
-  with probability u K1(u) (K1: modified Bessel function), so the 99th
-  percentile of ``amplitude_covarying`` is sqrt(u99 sqrt(P_a P_b) / 2) with
-  u99 K1(u99) = 0.01. The voices are not circular Gaussian at the ends of the
-  profile and of the scale range.
-- The floor is for the options it was made with. Pairs drawn from one window
-  share profiles, so the samples are not independent; the bootstrap error is
-  approximate.
-
-Origin
-------
-New code (Wright and Gille, 2013, Sect. 3.2, as a method; no code of theirs
-used). ``_pair_peaks`` was taken out of ``waves._pairs``, which is unchanged in
-behaviour.
-
-Validation
-----------
-``tests/test_noise_floor.py``; see ``docs/validation.md``.
-
-Status
-------
-New and preliminary: the output layout, the "peaks" pool and the flag bits are
-proposals. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
->>> from atmosgw import detrend, analyse_waves  # doctest: +SKIP
->>> from atmosgw import make_noise_floor, apply_noise_floor  # doctest: +SKIP
->>> d = detrend(ds, fill_nan="zero", fill_ends=True)  # doctest: +SKIP
->>> floor = make_noise_floor(d, bootstrap=0, n_waves=1)  # doctest: +SKIP
->>> floor.to_netcdf("floor.nc")  # doctest: +SKIP
->>> w = analyse_waves(d, "limb_pairs", n_waves=1)  # doctest: +SKIP
->>> w = apply_noise_floor(w, floor, mask=99)  # doctest: +SKIP
+Known answer used in the tests (derived here): for independent circular
+complex Gaussian voices with E|S|^2 = P_a, P_b, the 99th percentile of
+``amplitude_covarying`` is sqrt(u99 sqrt(P_a P_b) / 2) with
+u99 K1(u99) = 0.01 (K1: modified Bessel function). Example: docs/usage.md.
 """
 
 import itertools
@@ -247,8 +60,60 @@ def make_noise_floor(records, var=None, *, layout="sliding", lat_centres=None,
                      keys=None, partners=10, min_separation_hours=24.0,
                      paper_pairs=2500, min_tail=10, bootstrap=20, seed=0,
                      normalise=False, noise_std=None, verbose=False, **wave_options):
-    """Percentiles of the covarying amplitude of unrelated profile pairs; see
-    the module docstring."""
+    """Percentiles of the covarying amplitude of unrelated profile pairs.
+
+    records : gridded, detrended limb Dataset (as ``analyse_waves`` takes).
+        Profiles not analysed, or without position or time, are left out.
+    var : detrended variable (None: ``temperature``).
+    layout : "sliding" (default) or "paper".
+        "sliding": windows centred every 5 deg latitude (-87.5..87.5), 30 deg
+        longitude (-180..150, cyclic) and 15 days of year (cyclic over 365.25),
+        half-widths ``lat_half_width`` 5, ``lon_half_width`` 30 (180: zonal
+        band), ``day_half_width`` 15.5 (seasons pooled over years). Centres
+        (``lat_centres``, ``lon_centres``, ``day_centres``) may be given to
+        restrict the region. "paper": the paper's fixed 10 x 60 deg boxes and
+        calendar months pooled over years, disjoint random pairs, at most
+        ``paper_pairs`` (2500) per box; centres and half-widths ignored; day is
+        the mid-month day of year.
+    per_year : bool, False. Day axis is absolute time (datetime64 centres, every
+        15 days by default), not pooled over years.
+    keys : names of per-profile categorical variables (e.g. ascending/descending);
+        each adds a dimension, and pairs form only within one value.
+    partners : int, 10. Each profile is paired (as a) with this many others from
+        its window, at random without replacement, at least
+        ``min_separation_hours`` (24) apart.
+    min_tail : int, 10. A percentile p is NaN unless n (1 - p/100) >= min_tail
+        samples lie above it (so upper "peaks" percentiles are often NaN).
+    bootstrap : int, 20. Cluster-bootstrap replicates (profiles resampled with
+        their own pairs) for ``noise_amplitude_se``; approximate (shared partners
+        ignored); 0 omits it.
+    seed : ``numpy.random.default_rng`` seed (0).
+    normalise : bool, False. Departure from the paper, which normalises: by
+        default the floor is in the input's units (K). True divides each
+        profile's spectrum by its standard deviation over valid levels; the floor
+        is then dimensionless and ``apply_noise_floor`` needs ``records``.
+    noise_std : float or None. Replace the records by white Gaussian noise
+        N(0, noise_std) on each profile's valid levels (0 elsewhere), same
+        windows and pairing. Not with ``normalise``.
+    verbose : print progress.
+    **wave_options : ``analyse_waves`` (``limb_pairs``) options; the floor is
+        valid only for these.
+
+    A whole window is held as [pair x level x scale] float32 (twice):
+    restrict region and levels for a first try.
+
+    Returns
+    -------
+    xarray.Dataset (float32; save with ``Dataset.to_netcdf``, not curate's)
+        ``noise_amplitude`` (null, day, latitude, longitude, [keys...],
+        altitude, wavenumber, percentile), input units; ``noise_amplitude_se``
+        (with bootstrap); ``sample_count`` (int32, no percentile dim);
+        ``profile_count``, ``pair_count`` (day, latitude, longitude, [keys...]).
+        ``null`` is ["values", "peaks"]: "values" (the paper) every cospectrum
+        amplitude; "peaks" (new) only those the ``limb_pairs`` detector picks.
+        ``wavenumber`` km^-1, ``altitude`` km, ``percentile`` ``PERCENTILES``.
+        Attributes record all options.
+    """
     say = print if verbose else _noop
     start = perf_counter()
     if layout not in ("sliding", "paper"):
@@ -390,8 +255,7 @@ def make_noise_floor(records, var=None, *, layout="sliding", lat_centres=None,
 
 
 def _profile_std(data):
-    """Standard deviation (ddof 0) of each profile over its valid levels
-    (analyse_waves' rule: not NaN, not filled) from _prepare's data; NaN if
+    """Std (ddof 0) of each profile over valid levels (not NaN, not filled); NaN if
     none."""
     valid = ~data["missing"]
     count = valid.sum(axis=1)
@@ -402,8 +266,7 @@ def _profile_std(data):
 
 
 def _profile_position(records):
-    """Latitude, longitude (degrees), time (datetime64[us], NaT if none) of each
-    profile: the median over levels (longitude about the circular mean)."""
+    """Latitude, longitude, time (NaT if none) of each profile: median over levels."""
     n = records.sizes["profile"]
 
     def table(name):  # [profile x level or 1]
@@ -487,9 +350,8 @@ def _windows(layout, lat, lon, day, time, valid, lat_c, lon_c, day_c, lat_hw, lo
 
 
 def _draw_pairs(hours, partners, min_separation, rng):
-    """Ordered pairs (a, b) of positions in hours [n]: each a with `partners`
-    others, at random without replacement, never itself, at least
-    min_separation hours (of hours) apart; grouped by a."""
+    """Ordered pairs (a, b): each a with ``partners`` others at least min_separation
+    hours apart; grouped by a."""
     first, second = [], []
     for a in range(hours.size):
         far = np.flatnonzero(np.abs(hours - hours[a]) >= min_separation)
@@ -501,8 +363,8 @@ def _draw_pairs(hours, partners, min_separation, rng):
 
 
 def _draw_disjoint_pairs(hours, min_separation, max_pairs, rng):
-    """Ordered pairs (a, b) in which each position occurs at most once (the
-    paper's layout), at most max_pairs, the time rule as _draw_pairs; sorted by a."""
+    """Ordered pairs with each profile at most once (paper layout), at most max_pairs;
+    sorted by a."""
     used = np.zeros(hours.size, bool)
     first, second = [], []
     for a in rng.permutation(hours.size):
@@ -522,10 +384,8 @@ def _draw_disjoint_pairs(hours, min_separation, max_pairs, rng):
 
 
 def _pools(spec, a, b, opt):
-    """The two null pools of the pairs (a[i], b[i]) of profiles of spec
-    [profile x scale x level]: amplitudes sqrt(abs(S_a conj(S_b))) as float32
-    [pair x level x scale], "values" every one, "peaks" only those the detector
-    picks (NaN elsewhere)."""
+    """Null pools [pair x level x scale] float32 of sqrt(abs(S_a conj(S_b))): "values"
+    all, "peaks" detector picks only."""
     n_scale, n_lev = spec.shape[1:]
     values = np.empty((a.size, n_lev, n_scale), np.float32)
     peaks = np.full(values.shape, np.nan, np.float32)
@@ -543,9 +403,8 @@ def _pools(spec, a, b, opt):
 
 
 def _percentiles(samples, min_tail):
-    """Percentiles of samples [sample x level x scale] (NaN: absent) as
-    [level x scale x percentile] float32, and their counts [level x scale]. NaN
-    where fewer than min_tail samples lie above the percentile."""
+    """Percentiles [level x scale x percentile] float32 and counts; NaN below
+    min_tail."""
     ordered = np.sort(samples, axis=0)  # NaN last
     count = np.isfinite(samples).sum(axis=0)
     last = np.maximum(count - 1, 0)
@@ -563,9 +422,8 @@ def _percentiles(samples, min_tail):
 
 
 def _bootstrap(pools, a, n_members, replicates, min_tail, rng):
-    """Standard deviation of the percentiles of both pools over cluster-bootstrap
-    replicates: the window's members are drawn with replacement, each draw
-    bringing its own pairs (a sorted); [pool][level x scale x percentile]."""
+    """Cluster-bootstrap std of the percentiles of both pools: [pool][level x scale x
+    percentile]."""
     per_member = np.bincount(a, minlength=n_members)
     begin = np.cumsum(per_member) - per_member
     runs = [[], []]
@@ -588,8 +446,39 @@ def _bootstrap(pools, a, n_members, replicates, min_tail, rng):
 
 def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
                       mask=None, records=None, method=None):
-    """Percentile of each wave in the noise floor, the floor, and flags; see the
-    module docstring."""
+    """Percentile of each wave in the noise floor, the floor, and flags.
+
+    waves : ``limb_pairs`` output of ``analyse_waves`` or ``wave_parameters``.
+    floor : output of ``make_noise_floor``. The options affecting spectrum or
+        peaks (``c``, ``pad``, ``scales``, ``taper``, ``taper_length_km``,
+        wavelength limits, ``n_waves``, ``peak_rule``, ``drop_first_scale``)
+        must agree, else ValueError.
+    null : "values" (default) or "peaks".
+    floor_percentile : float, 99.0.
+    mask : None/False: flag only. True (``floor_percentile``) or a percentile:
+        set every float wave quantity with the dims of ``amplitude_covarying``
+        (not positions, times, indices, ``wave_flag``, ``noise_*``,
+        ``background_*``) to NaN below that threshold. Points without a floor
+        are only flagged.
+    records : the Dataset given to ``analyse_waves`` for ``waves``, unchanged;
+        needed with ``keys`` (member a's value) or a normalised floor.
+    method : "linear" or "nearest" in day, latitude, longitude (default
+        "nearest" for ``layout="paper"``, else "linear").
+
+    The table is interpolated to each wave: latitude linear between centres,
+    nearest centre up to half a step beyond the ends, NaN further; longitude and
+    day cyclic if the centres go round; altitude and wavenumber linear (exact on
+    matching grids), NaN outside. A NaN table cell means no floor.
+
+    Returns
+    -------
+    Copy of ``waves`` with ``noise_percentile`` (float32, %; 0 below the lowest
+    stored percentile, 100 above 99.9; where upper percentiles are NaN, the
+    highest finite one, a lower bound), ``noise_floor`` (amplitude at
+    ``floor_percentile``, in the waves' units), ``wave_flag`` bits 64
+    ``below_noise_floor`` and 128 ``no_noise_floor`` (never both), and the
+    attribute ``noise_floor``.
+    """
     layout = floor.attrs["layout"]
     method = method or ("nearest" if layout == "paper" else "linear")
     if method not in ("linear", "nearest"):
@@ -716,8 +605,8 @@ def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
 
 
 def _at_percentile(run, q):
-    """Table value at percentile q [N] from run [N x percentile] (linear between
-    the stored ones; NaN if a needed one is NaN)."""
+    """Table value at percentile q (linear between stored ones; NaN if a needed one is
+    NaN)."""
     p = np.array(PERCENTILES, float)
     j = min(np.searchsorted(p, q, side="right") - 1, p.size - 2)
     fraction = (q - p[j]) / (p[j + 1] - p[j])
@@ -727,9 +616,8 @@ def _at_percentile(run, q):
 
 
 def _percentile_of(run, amplitude):
-    """Percentile of amplitude [N] in the non-decreasing table run [N x percentile]
-    (NaN tail): 0 below the first value, 100 above the last of a full table, the
-    last finite percentile above that of a partial one, linear between."""
+    """Percentile of amplitude in the non-decreasing table run (rules as
+    apply_noise_floor)."""
     p = np.array(PERCENTILES, float)
     finite = np.isfinite(run)
     n_finite = finite.sum(axis=1)
@@ -801,13 +689,12 @@ class _Lookup:
 
 
 def _locate(centres, x, half_width, period, nearest):
-    """Where x [N] lies on the sorted axis centres [n]: lower index, upper
-    index, weight of the upper one and whether the point is covered. A periodic
-    axis (period given) is cyclic if its centres go round it (the gap from the
-    last to the first is at most 1.5 steps). Beyond the ends (non-cyclic) the
-    nearest centre is used up to half a step, then not covered; a single centre
-    covers half_width (altitude and wavenumber, half_width None: a tolerance of
-    WEIGHT_SNAP steps, so that matching grids are exact)."""
+    """Lower and upper index on sorted centres, upper weight, and whether covered
+    (rules as apply_noise_floor).
+
+    A single centre covers half_width; half_width None snaps within WEIGHT_SNAP
+    steps so matching grids are exact.
+    """
     n = centres.size
     x = np.asarray(x, float)
     step = np.diff(centres)

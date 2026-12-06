@@ -1,61 +1,7 @@
-"""
-Internal helpers shared by the limb and nadir loaders.
-
-The parts of loading that are the same for every instrument family, so that
-``load_limb_sounders`` and ``load_nadir_sounders`` treat times, options and
-the record of a load the same way:
-
-- times: ``to_datenums``, ``to_datetime64`` (user times to MATLAB datenums),
-  ``TIME_HANDLING`` and ``expand_time_range`` (the MATLAB ``TimeHandling``
-  rules), ``year_and_day``, ``day_label``;
-- checks of shared options: ``check_flags``, ``check_time_handling``,
-  ``check_additional_vars``, ``check_lon_range`` (any longitude convention),
-  ``find_instrument``, ``warn_if_no_data``;
-- finding files: ``locate`` (a file at its usual path in the group's
-  layout, else anywhere below the dataset folder), ``find_in``;
-- the load record: ``record``, ``note_sources``, ``note`` (what a load read,
-  did not find, and how each variable was obtained), ``choose_file`` (one
-  file from those matching a day, recording when there was more than one);
-- the physical range check of temperatures: ``outside_physical_range``;
-- the output: ``COORD_ATTRS`` (attributes of latitude, longitude, time and
-  altitude) and ``load_attrs`` (the dataset attributes recording the load),
-  with ``options_json``.
-- ``warn_multiple_matches``: one warning per load when a day had several files.
-- ``warn_if_nothing_in_range``: one warning when a load returns nothing
-  although nothing was recorded as missing.
-- ``note_version``, ``versions_text``, ``warn_mixed_versions``: the data
-  version each file read states, the ``source_versions`` attribute, and one
-  warning per load when the files read state different versions.
-- ``record_attrs``: a variable's ``source_variable`` and ``comment`` from the
-  record (with the provider's screening rule, noted as ``<name>Bad``, after
-  "instrument_flag:").
-
-Data dicts use the MATLAB variable names (``Lat``, ``Temp`` ...) and datenum
-times; see ``limb.py`` and ``nadir.py``.
-
-Science
--------
-The temperature limits of ``outside_physical_range``, from the MATLAB
-loaders: below 100 K, or above 400 K (only below 100 km when heights are
-passed, as by the limb and time-height loaders; the nadir loader passes
-none, so at any height).
-
-Origin
-------
-Moved here unchanged from ``obs/_limb_tools.py``, ``obs/limb.py`` and
-``obs/nadir.py`` (nadir design, checkpoint 6). The time rules, file choice
-and range check are ports of the MATLAB ``get_limbsounders`` and
-``prep_airs_3d`` (uobGravWaves/MultiInstrumentFunctions, corwin365/
-MatlabFunctions), the group's own code; the load record is new.
-
-Validation
-----------
-Through the loaders' tests (``tests/test_limb_*.py``, ``tests/test_nadir_*.py``);
-the move left both loaders' outputs bit-identical.
-
-Status
-------
-AI-moved (Claude); not yet reviewed line by line.
+"""Internal helpers shared by the limb, nadir and time-height loaders: time
+rules (MATLAB ``TimeHandling``), option checks, file finding and choice, the
+load record and its attributes, warnings, and the physical range check.
+Data dicts use MATLAB names (``Lat``, ``Temp`` ...) and datenum times.
 """
 
 import json
@@ -110,8 +56,9 @@ def to_datenums(time_range):
 
 
 def to_datetime64(value):
-    """One time as datetime64[us]; a clear error for strings that are not real
-    dates, e.g. MATLAB-style carry-over such as '2022-01-34'."""
+    """One time as datetime64[us]; a clear error for impossible dates such as
+    '2022-01-34' (MATLAB-style carry-over).
+    """
     if isinstance(value, str) and re.fullmatch(r"\s*\d{8}\s*", value):
         v = value.strip()
         raise ValueError(f"time_range value {value!r} is read as the year {v}, not "
@@ -135,19 +82,12 @@ def to_datetime64(value):
 
 
 def expand_time_range(time_range, mode):
-    """
-    Apply the TimeHandling rules to one or two datenums.
+    """Apply the TimeHandling rules to one or two datenums.
 
-    Returns ([start, end] as a float64 array, scalar_given). Modes, as in the
-    MATLAB header (1, 2, 3 there):
-
-    - "strict": exactly as given; one value t means the instant [t, t];
-    - "generous": from the start of the first day to the end of the last day
-      touched; an end exactly at midnight includes that whole day;
-    - "fuzzy" (default): one non-integer value means its whole day; an end
-      exactly at midnight is moved to just before the next midnight.
-
-    "Just before" is 1e-8 day (about 1 ms) before midnight, as in MATLAB.
+    Returns ([start, end] float64, scalar_given). "strict": as given (one value
+    is an instant); "generous": whole days touched, an end at midnight includes
+    that day; "fuzzy" (default): one non-integer value means its whole day, an
+    end at midnight moves to 1e-8 day before it (as MATLAB).
     """
     if mode not in TIME_HANDLING:
         raise ValueError(f"time_handling must be one of {TIME_HANDLING}, not {mode!r}.")
@@ -205,9 +145,9 @@ def check_time_handling(options):
 
 
 def check_additional_vars(options, reserved=()):
-    """TypeError unless options["additional_vars"] is a list of names;
-    ValueError for a name in reserved (an output or working name, which the
-    extra variable would replace). Returns the names, each once, in order."""
+    """TypeError unless a list of names; ValueError for a name in reserved.
+    Returns the names, each once, in order.
+    """
     additional = options["additional_vars"]
     if isinstance(additional, str) or not all(isinstance(a, str) for a in additional):
         raise TypeError("additional_vars must be a list of variable names.")
@@ -221,14 +161,10 @@ def check_additional_vars(options, reserved=()):
 
 
 def check_lon_range(lon_range):
-    """
-    A lon_range (west, east) in degrees east, in any convention, as (west,
-    east) in [-180, 180]: each value is moved by whole turns of 360 degrees
-    into [-180, 180] (values already there are unchanged, and 180 stays
-    180), so e.g. (350, 370) is (-10, 10) and (170, 190) is (170, -170),
-    which crosses the dateline. The box runs east from west; one 360 degrees
-    or more wide, e.g. (0, 360), is the whole globe, (-180, 180).
-    ValueError unless there are two finite values.
+    """(west, east) degrees in any convention -> each moved by whole turns into
+    [-180, 180] (180 stays 180): (350, 370) is (-10, 10), (170, 190) is
+    (170, -170). The box runs east from west; 360 degrees or wider is the whole
+    globe. ValueError unless two finite values.
     """
     values = np.asarray(lon_range, dtype=float).ravel()
     if values.size != 2 or not np.all(np.isfinite(values)):
@@ -251,8 +187,7 @@ def _wrap_degrees(x):
 
 
 def find_instrument(instrument, instruments, note=""):
-    """The registry name matching instrument (any case); ValueError listing the
-    choices (and note) otherwise."""
+    """The registry name matching instrument (any case); else ValueError."""
     names = {name.lower(): name for name in instruments}
     if not isinstance(instrument, str) or instrument.lower() not in names:
         raise ValueError(f"Unknown instrument {instrument!r}. Choose from: "
@@ -261,8 +196,7 @@ def find_instrument(instrument, instruments, note=""):
 
 
 def warn_if_no_data(raw, name, available, stacklevel):
-    """Warn if datenums raw lie wholly outside the (first, last) datenums an
-    instrument has data for."""
+    """Warn if datenums raw lie wholly outside the instrument's data period."""
     if raw.min() > available[1] or raw.max() < available[0]:
         first, last = (str(datenum_to_datetime(t, "ms"))[:10] for t in available)
         warnings.warn(f"Data for {name} is only available from {first} to {last}",
@@ -273,17 +207,9 @@ def warn_if_no_data(raw, name, available, stacklevel):
 
 
 def record(inst_info):
-    """
-    The record of a load, kept in inst_info["record"] (created if absent):
-
-    - ``files_not_found``: what was looked for and not found (dates for daily
-      files, e.g. "2007-01-03"; month folders/files such as "January2007" for
-      SABER; years for ALOMAR; granules for nadir sounders);
-    - ``multiple_matches``: one line for each day with more than one matching
-      file, naming them and the one used;
-    - ``source_variables``: MATLAB name -> where it comes from in the file;
-    - ``notes``: MATLAB name -> how it was obtained, where that is more than
-      reading it (e.g. pressure estimated from height).
+    """The load record in inst_info["record"] (created if absent):
+    ``files_not_found``, ``multiple_matches``, ``source_variables`` (MATLAB name
+    -> file source) and ``notes`` (MATLAB name -> how it was obtained).
     """
     return inst_info.setdefault("record", {"files_not_found": [],
                                            "multiple_matches": [],
@@ -301,8 +227,7 @@ def note(inst_info, name, text):
 
 
 def find_in(inst_info, pattern, root=None):
-    """readers.find_files below inst_info["path"] (or root), listing the
-    folder only once per load (kept in inst_info)."""
+    """readers.find_files below inst_info["path"] (or root), listing once per load."""
     from atmosgw.curate.readers import find_files, list_tree
     root = str(inst_info["path"] if root is None else root)
     listings = inst_info.setdefault("_listings", {})
@@ -312,12 +237,8 @@ def find_in(inst_info, pattern, root=None):
 
 
 def locate(inst_info, usual, name, label, root=None):
-    """
-    A file named name: at its usual path (the usual layout, e.g.
-    <folder>/yyyy/name), else anywhere below the dataset folder (or root),
-    so that a flat folder, or any other nesting, works too. Several files of
-    that name: the first in search order, recorded as choose_file does.
-    Returns the path, or None.
+    """Path of the file named name at its usual path, else anywhere below the
+    dataset folder (several: the first, recorded as choose_file does), or None.
     """
     if os.path.isfile(usual):
         return usual
@@ -326,10 +247,7 @@ def locate(inst_info, usual, name, label, root=None):
 
 
 def _by_name(inst_info, root=None):
-    """{file name: paths below root with that name, in search order}, made
-    once per load from the folder listing (the same files, in the same order,
-    as searching the listing for each name, without one pass over a large
-    listing per file looked for)."""
+    """{file name: paths below root, in search order}, built once per load."""
     from atmosgw.curate.readers import list_tree
     root = str(inst_info["path"] if root is None else root)
     listings = inst_info.setdefault("_listings", {})
@@ -346,16 +264,9 @@ def _by_name(inst_info, root=None):
 
 
 def choose_file(found, inst_info, label, prefer=None):
-    """
-    One path from those found for a day (``readers.find_files`` output).
-
-    Folders whose names match are not files, so are left out (MATLAB took
-    the first match even if it was a folder, then failed to read it).
-    Without ``prefer``: the first file, as the MATLAB loaders do. With it:
-    ``prefer(files)`` picks one. Either way, if more than one file matched, a
-    line naming them and the one used is added to
-    ``record(inst_info)["multiple_matches"]``. Returns the path, or None if
-    no file was found.
+    """One path from those found for a day, or None. Folders are skipped (MATLAB
+    took them and failed). Without ``prefer``: the first; with it,
+    ``prefer(files)``. Several matches are recorded in ``multiple_matches``.
     """
     files = [path for path in found if os.path.isfile(path)]
     if not files:
@@ -375,7 +286,7 @@ def choose_file(found, inst_info, label, prefer=None):
 # nadir fill values
 
 # Fill values in the AIRS and IASI files, none declared as _FillValue (census of
-# every AIRS daily and IASI file in the group's archive, 2026-11-26): -999 in every
+# every AIRS daily and IASI file in the group's archive): -999 in every
 # variable of padded AIRS daily-file granules; -9999 in AIRS latitude and
 # longitude of missing scans (times kept); latitude = longitude = 0 exactly in
 # IASI scans without geolocation (some with time 0) and AIRS 2014-01-01 g228.
@@ -385,12 +296,9 @@ MISDATED_DAYS = 1.0  # a scan this far outside its file's span is misdated
 
 
 def wrap_file_longitudes(lon):
-    """File longitudes with those in (180, 360] wrapped to (-180, 0]; others
-    unchanged, so values outside -180..360 stay out of range and are marked
-    bad_geolocation by the loaders (the rule for every loader, as Q13;
-    decided 2026-11-28). The requested lon_range is wrapped separately, by any
-    number of turns (check_lon_range). Returns lon itself if nothing is
-    wrapped, else a copy (in lon's own floating type)."""
+    """lon with (180, 360] wrapped to (-180, 0]; values outside -180..360 stay
+    (marked bad_geolocation, Q13). Returns lon itself if unchanged, else a copy.
+    """
     array = np.asarray(lon)
     with np.errstate(invalid="ignore"):
         over = (array > 180) & (array <= 360)
@@ -402,20 +310,14 @@ def wrap_file_longitudes(lon):
 
 
 def nadir_fill_to_nan(lat, lon, time, temp, span):
-    """
-    Fill values and impossible times in one nadir file's arrays to NaN, in
-    place. lat, lon, time [along x cross] (time in seconds since 2000-01-01),
-    temp [along x cross x level]; span: (first, last) second the file covers.
+    """Set fill values and impossible times in one nadir file's arrays to NaN, in
+    place. lat, lon, time [along x cross] (s since 2000-01-01), temp [along x
+    cross x level]; span: (first, last) second the file covers.
 
-    - lat or lon -999 or -9999, or both exactly 0: lat and lon NaN;
-    - time -999 or exactly 0 (2000-01-01T00:00, before either instrument): NaN;
-    - a time more than STRAY_SECONDS from its scan's median: NaN (stray pixel);
-    - a scan whose median time is more than MISDATED_DAYS outside span: every
-      time of the scan NaN (misdated);
-    - temp -999 or -9999: NaN.
-
-    Returns {"position": n, "time": n, "stray": n, "misdated": n scans,
-    "temp": n} (points set to NaN, except misdated).
+    NaN: lat/lon -999, -9999 or both 0; time -999 or 0; a time more than
+    STRAY_SECONDS from its scan median; every time of a scan whose median is more
+    than MISDATED_DAYS outside span; temp -999 or -9999. Returns counts
+    {"position", "time", "stray", "misdated" (scans), "temp"}.
     """
     fill_pos = (np.isin(lat, FILL_VALUES) | np.isin(lon, FILL_VALUES)
                 | ((lat == 0) & (lon == 0)))
@@ -440,8 +342,7 @@ def nadir_fill_to_nan(lat, lon, time, temp, span):
 
 
 def note_fill_counts(inst_info, counts):
-    """Add the totals of nadir_fill_to_nan to the load record's notes (AIRS:
-    granules returned; IASI: files read, including any padding)."""
+    """Add nadir_fill_to_nan totals to the load record's notes."""
     text = {"Lat": ("position", "fill positions (-999, -9999 or 0/0) set to NaN"),
             "Lon": ("position", "fill positions (-999, -9999 or 0/0) set to NaN"),
             "Temp": ("temp", "fill values (-999, -9999) set to NaN")}
@@ -466,12 +367,9 @@ def _append_note(notes, name, text):
 
 
 def outside_physical_range(temp, alt=None, floor_is_bad=False):
-    """
-    True where a temperature is physically implausible: below 100 K, or above
-    400 K (only below 100 km if heights alt are given, as the MATLAB limb
-    loader). With floor_is_bad, exactly 100 K too (a retrieval's floor, e.g.
-    IASI: see the IASI entry in obs/nadir.py). NaN is not flagged. alt
-    broadcasts against temp.
+    """True where temp < 100 K or > 400 K (with alt given, only below 100 km, as
+    the MATLAB limb loader); with floor_is_bad also exactly 100 K. NaN is not
+    flagged; alt broadcasts against temp.
     """
     temp = np.asarray(temp)
     with np.errstate(invalid="ignore"):
@@ -486,8 +384,7 @@ def outside_physical_range(temp, alt=None, floor_is_bad=False):
 
 
 def options_json(call):
-    """The arguments of a loader call as a JSON string (arrays as lists,
-    non-finite numbers and other objects as text)."""
+    """Loader call arguments as JSON (arrays as lists, other objects as text)."""
     def plain(value):
         if isinstance(value, dict):
             return {k: plain(v) for k, v in value.items()}
@@ -507,12 +404,9 @@ def options_json(call):
 
 
 def load_attrs(settings, call, source):
-    """
-    The dataset attributes recording a load, in output order: time_range (as
-    expanded), source (the public loader), atmosgw_curate_version, options
-    (the call's arguments as JSON; "" without call), files_read,
-    source_versions, files_not_found and multiple_matches (from
-    settings["record"]).
+    """Dataset attributes recording a load, in output order: time_range, source,
+    atmosgw_curate_version, options, files_read, source_versions,
+    files_not_found, multiple_matches.
     """
     first, last = (str(datenum_to_datetime(t, "ms")) for t in settings["time_range"])
     return {
@@ -530,9 +424,9 @@ def load_attrs(settings, call, source):
 
 
 def warn_missing_files(settings, stacklevel, what="files"):
-    """Warn once per load if nothing was read, or if some of what was looked
-    for was not found (settings["record"]["files_not_found"]) or was read but
-    held no values ("files_without_data"); silenced by date_warning=False."""
+    """Warn once if nothing was read, or something was not found or held no
+    values; silenced by date_warning=False.
+    """
     if not settings.get("date_warning", True):
         return
     rec = settings["record"]
@@ -557,13 +451,10 @@ def warn_missing_files(settings, stacklevel, what="files"):
 
 def warn_if_nothing_in_range(settings, n_returned, stacklevel, what="profiles",
                              span=None):
-    """Warn once if a load returns nothing although nothing looked for was
-    recorded as missing: the files opened hold nothing in the requested times
-    (files_read, or the readers' count of files opened, files_opened, for
-    readers that list only the files they use), or no file was opened at all
-    (e.g. files not where they were looked for). span: (first, last) text of
-    the times the files did hold, if known. Not given for a single strict
-    instant (warned separately); silenced by date_warning=False."""
+    """Warn once if a load returns nothing although nothing was recorded missing.
+    span: (first, last) text of the times the files held, if known. Not for a
+    strict instant; silenced by date_warning=False.
+    """
     if n_returned or not settings.get("date_warning", True):
         return
     if settings.get("scalar_time") and settings.get("time_handling") == "strict":
@@ -588,13 +479,12 @@ def warn_if_nothing_in_range(settings, n_returned, stacklevel, what="profiles",
         text = (f"No {settings['instrument']} file was read for {asked}, and "
                 "none was recorded as missing; the Dataset is empty. Check the "
                 f"data folder ({settings.get('data_path', '?')}) and its layout "
-                "(docs/data_supply.md).")
+                "(docs/instruments.md).")
     warnings.warn(text, stacklevel=stacklevel + 1)
 
 
 def warn_multiple_matches(settings, stacklevel):
-    """Warn once per load if any day had more than one matching file (all are
-    listed in settings["record"]["multiple_matches"] and the output attribute)."""
+    """Warn once if any day had more than one matching file."""
     multiple = settings["record"]["multiple_matches"]
     if multiple:
         days = len({line.split(":", 1)[0] for line in multiple})
@@ -608,11 +498,7 @@ def warn_multiple_matches(settings, stacklevel):
 
 
 def record_attrs(name, record):
-    """
-    ``source_variable`` and ``comment`` of one output variable (MATLAB name
-    name) from the load record. (Heights on a new grid: the gridders'
-    ``grid._common.interpolated_altitude_attrs``.)
-    """
+    """``source_variable`` and ``comment`` of the variable with MATLAB name name."""
     attrs = {}
     if name in record["source_variables"]:
         attrs["source_variable"] = record["source_variables"][name]
@@ -632,9 +518,9 @@ NOT_STATED = "not stated in the files"
 
 
 def note_version(inst_info, path, text):
-    """Record the data version stated in one file read: a text, or a list of
-    texts for files holding several (GNSS: one per processing centre's
-    retrieval version); "" or [] if it states none."""
+    """Record the data version stated in one file: text, list (GNSS: one per
+    centre) or ""/[] if none.
+    """
     items = [text] if isinstance(text, str) else list(text)
     items = tuple(str(t).strip() for t in items if str(t).strip())
     record(inst_info).setdefault("versions", {})[os.path.basename(str(path))] = items
@@ -647,9 +533,9 @@ def file_versions(record, files):
 
 
 def versions_text(record, files):
-    """The ``source_versions`` attribute: each version stated by the files
-    read, with how many files state it, e.g. 'Data_Product_Version 02.07 (30
-    files); Data_Product_Version 02.08 (1 file)'; '' if no file was read."""
+    """The ``source_versions`` attribute, e.g. 'Data_Product_Version 02.07 (30
+    files); Data_Product_Version 02.08 (1 file)'; '' if no file was read.
+    """
     versions = record.get("versions", {})
     counts = {}
     for f in files:
@@ -660,8 +546,9 @@ def versions_text(record, files):
 
 
 def warn_mixed_versions(settings, stacklevel, exempt=()):
-    """Warn once per load if the files read state more than one data version
-    (instruments in exempt, whose files always mix versions, are not warned)."""
+    """Warn once if the files read state several versions (instruments in exempt
+    excepted).
+    """
     if settings.get("instrument_name", settings.get("instrument")) in exempt:
         return
     versions = sorted(set(file_versions(settings["record"], settings["files_read"])))

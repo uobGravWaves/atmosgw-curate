@@ -1,50 +1,15 @@
-"""
-Nadir-sounder reader for AIRS 3-D temperature retrievals (Hoffmann and
-Alexander), in netCDF files (provenance: ``docs/data_supply.md``).
+"""Nadir-sounder reader for AIRS 3-D temperature retrievals (Hoffmann and
+Alexander; port of ``get_airs_granule`` in ``prep_airs_3d.m``). Files:
+docs/instruments.md.
 
-Port of the AIRS file handling of ``prep_airs_3d.m`` (its
-``get_airs_granule``; corwin365/MatlabFunctions, commit f1a78c0).
-
-Files, below the AIRS folder (``datasets.toml``, ``AIRS`` ``raw``), as MATLAB:
-
-- daily files ``YYYY/airs_YYYYdDDD.nc``, holding all 240 granules of a day
-  (dimension ``time``), each 135 along-track x 90 cross-track points on 27
-  levels; used if present;
-- otherwise granule files ``YYYY/DDD/airs_YYYY_DDD_GGG.nc``.
-
-A file not at its usual path is looked for by name anywhere below the AIRS
-folder (a flat folder, or other nesting), the daily file first.
-
-Granules: 240 a day, each six minutes; granule g of a day nominally starts at
-00:05:28 + 6(g - 1) minutes UTC (2007 files; used only to find candidates,
-with a 15-minute margin). Each granule's actual time is the mean of its
-``l1_time``; a granule belongs to the time range if that mean lies in it (as
-``load_limb_sounders`` selects whole profiles by their mean time).
-
-Variables (reader contract, ``docs/design/nadir_loader.md`` section 5):
-``Lat``, ``Lon``, ``Time`` (datenums), ``Temp`` [cross x along (x level)],
-``Alt`` [level] (km), and per along-track row ``Granule``, ``Day``
-(datenum of the granule's day), ``SourceFile`` (1-based, into the file list)
-and ``SourceRow`` (1-based row within its granule). Time is converted from
-seconds since 2000-01-01T00:00Z, leap seconds ignored (as MATLAB; agreed).
-If a granule's heights are all zero or NaN, the standard 27 AIRS levels are
-used, as MATLAB (``ret_z`` missing in some granules), and noted.
-
-Fill values (``_common.nadir_fill_to_nan``; the files declare none): -999 (in
-padded daily-file granules), -9999 positions (missing scans, times kept) and
-0/0 positions or zero times become NaN; stray pixel times (> 600 s from their
-scan) and scans more than a day outside the file's day (e.g. 2009 days 193-194)
-become NaN. Counts are in the load record's notes. A granule left with no
-valid time (e.g. all -999) is skipped and recorded in ``files_not_found`` as
-"(no valid times)"; for a time range it is placed by its nominal time.
-
-Differences from MATLAB, by design: a missing granule is skipped and recorded
-(MATLAB fails the whole call); granules are returned in time order; the fill
-handling above (MATLAB reads fill values as data, and crashes regridding them).
-
-Note: the daily files in the group's archive store temperature rounded to whole kelvin
-(``merge_airs_into_daily.sh``); the granule files have full precision. Both
-are read the same way (``readers.read_netcdf`` applies any scale factor).
+A granule belongs to the time range if the mean of its ``l1_time`` lies in it.
+Returns ``Lat``, ``Lon``, ``Time`` (datenums), ``Temp`` [cross x along
+(x level)], ``Alt`` [level] (km) and per along-track row ``Granule``, ``Day``,
+``SourceFile``, ``SourceRow`` (1-based). Granules whose heights are all zero
+or NaN get the standard 27 AIRS levels, as MATLAB. Fill values and stray
+times become NaN (``_common.nadir_fill_to_nan``); a missing granule, or one
+with no valid time, is skipped and listed in ``files_not_found`` (MATLAB
+fails the whole call).
 """
 
 import os
@@ -99,9 +64,9 @@ DAILY_PREPROCESSING = ("daily files merged from L. Hoffmann's granule files "
 
 
 def find_file(root, day, granule, inst_info=None):
-    """(path, kind): the daily file if present, else the granule file; (None,
-    None). Each at its usual path (yyyy/, yyyy/ddd/), else, with inst_info,
-    anywhere below root (a flat folder, or any other nesting)."""
+    """(path, kind): the daily file if present, else the granule file; else
+    (None, None). Looks at the usual path, then (with inst_info) anywhere below root.
+    """
     year, doy = year_and_day(day)
     daily_name = f"airs_{year:04d}d{doy:03d}.nc"
     single_name = f"airs_{year:04d}_{doy:03d}_{granule:03d}.nc"
@@ -121,7 +86,7 @@ def find_file(root, day, granule, inst_info=None):
 
 
 def load(settings, inst_info, var_names):
-    """Read the granules; returns (data, file_list). See the module docstring."""
+    """Read the granules; returns (data, file_list)."""
     note_sources(inst_info, {**FILE_NAMES, "Time": "l1_time"})
     note(inst_info, "Time", "l1_time: seconds since 2000-01-01T00:00Z")
     extra = [n for n in var_names if n not in ("Lat", "Lon", "Time", "Temp", "Alt",

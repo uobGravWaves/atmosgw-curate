@@ -1,30 +1,15 @@
-"""
-Limb-sounder reader for planetary-wave-filtered data ("Hindley23" format,
-made by the group's MATLAB code). Port of ``module_load_pwdata.m``
-(uobGravWaves/MultiInstrumentFunctions, commit 78eef78).
+"""Limb-sounder reader for planetary-wave-filtered ("Hindley23") MATLAB day files (port
+of ``module_load_pwdata.m``).
 
-File format: one MATLAB .mat file per day with [profiles x levels] arrays
-``Lat``, ``Lon``, ``Time``, ``Alt``, ``Temp_Residual`` and ``Temp_PW``
-([profiles x levels x modes]); ``Pres`` is estimated from ``Alt`` with
-``height_to_pressure`` if absent.
+Files ``<pws path>/<yyyy>/<INSTRUMENT>_PWs_<yyyy>d<ddd>.mat`` (else found by
+name below the pws folder; Misc: ``*<identifier>*<yyyy>d<ddd>*`` below
+``misc_path``) with [profile x level] ``Lat``, ``Lon``, ``Time``, ``Alt``,
+``Temp_Residual`` and [profile x level x mode] ``Temp_PW``; ``Pres`` from
+``Alt`` if absent. GNSS PW files get ``gnss_fixes``.
 
-File names: ``<pws path>/<yyyy>/<INSTRUMENT>_PWs_<yyyy>d<ddd>.mat``, or for
-Misc the first file below ``misc_path`` matching
-``*<identifier>*<yyyy>d<ddd>*``. A file not at its usual path is looked for
-by name anywhere below the pws folder (a flat folder, or other nesting).
-
-The MATLAB module concatenates days in chunks of 15 for speed; the result is
-the same as concatenating all days at once, which is done here. One detail is
-kept: when exactly one file is read, ``Temp_PW`` keeps the number type it has
-in the file (the MATLAB code copies it directly rather than through
-``cat_struct``, which converts to double). If a file held single-precision
-``Temp_PW``, MATLAB would then interpolate it in single precision, which is
-not reproduced here; the HIRDLS and SABER PW files checked (2007d001,
-2017d050) hold double precision, so this does not arise for them.
-
-GNSS PW files get the same corrections as the raw GNSS files
-(``_limb_ace_gnss.gnss_fixes``: fill values, times, positions, repeated
-occultations); their pressure is estimated from height, as before.
+Not reproduced: with exactly one file MATLAB keeps ``Temp_PW``'s file type,
+so a single-precision file would be interpolated in single (the files
+checked are double).
 """
 
 import os
@@ -50,7 +35,7 @@ from atmosgw.curate.readers import read_mat
 
 
 def load(settings, inst_info, var_names):
-    """Read all days; returns (data, file_list). See limb.py for the arguments."""
+    """Read all days; returns (data, file_list). Arguments: see limb.py."""
     first, last = (int(np.floor(t)) for t in settings["time_range"])
     note_sources(inst_info, {name: name for name in var_names
                              if name not in ("SourceProf", "SourceFile")})

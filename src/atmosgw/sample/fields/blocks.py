@@ -1,66 +1,6 @@
 """
-Blocks: contiguous hyperslabs of a stored model array, read lazily.
-
-Inputs and outputs
-------------------
-``Hyperslab(backing, axes, level_order, lat_order, n_lon)``: reads a block of
-any array-like (a NumPy array, a netCDF4 variable, an ``xarray.DataArray`` on a
-file, or any object with ``shape``, ``dtype`` and basic slicing by integers and
-slices) in STORED order, and returns it in INTERNAL order (level, latitude,
-longitude). ``axes`` names the stored axes: a permutation of ``"time"``,
-``"level"``, ``"latitude"`` and ``"longitude"`` (``"time"`` and ``"level"``
-may be absent). ``level_order`` and ``lat_order`` give the stored index of
-each internal level and latitude row (descending latitude, or levels stored
-top-down, are handled here); longitudes are in the stored order, which is the
-internal one. ``Hyperslab.read(time_index, level_range, lat_range,
-lon_range)``: ranges are half-open ``(start, stop)`` for levels and latitudes
-and ``(start, count)`` for longitudes, the longitude range being cyclic: a
-range that wraps the end of a global grid is read as two stored slices. Returns
-a float array (level, latitude, longitude): masked values (netCDF4 masked
-arrays) and integer types are decoded (masked to NaN; integers to float64).
-The array is always a copy (a snapshot at the time of reading), never a view
-of the backing.
-
-``Block``: the values (and, for column-dependent vertical coordinates, the
-surface pressure or the pressure) of one such range, with ``gather(levels,
-columns)`` (float64 values at internal level indices and flattened
-(latitude, longitude) column indices; indices outside the block return
-arbitrary values and are the caller's to mask), ``column_pressure(columns)``,
-``nbytes``, and ``covers(...)``. ``BlockCache``: the few most recent blocks,
-bounded in bytes; a request covered by a cached block gets that block.
-
-``cyclic_range(indices, n, periodic)`` -> ``(start, count)``: the shortest
-(cyclic, if periodic) range covering the integer indices.
-
-Science
--------
-No science: only the order of axes and the cyclic cover are decided here. An
-index range that is not a monotone run of stored indices (levels in an arbitrary
-order) is read as the hull of the stored indices and then picked, so the read
-transiently holds the hull as well as the block.
-
-Origin
-------
-New code.
-
-Validation
-----------
-``tests/sample/test_lazy.py``: every storage order, descending latitude, wrapping
-longitude ranges (two reads), masked arrays and the cache.
-
-Status
-------
-New and preliminary. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
->>> import numpy as np
->>> from atmosgw.sample.fields.blocks import Hyperslab
->>> data = np.arange(2 * 3 * 4, dtype=float).reshape(2, 3, 4)
->>> slab = Hyperslab(data, ("level", "latitude", "longitude"),
-...                  np.arange(2), np.arange(3), 4)
->>> slab.read(None, (0, 2), (1, 2), (3, 2)).tolist()  # wraps: columns 3, 0
-[[[7.0, 4.0]], [[19.0, 16.0]]]
+Blocks: contiguous hyperslabs of a stored model array, read lazily in stored
+order and returned in internal order (level, latitude, longitude).
 """
 
 from collections import OrderedDict
@@ -104,7 +44,21 @@ def storage_itemsize(backing):
 
 
 class Hyperslab:
-    """Blocks of one stored array, in internal order (see the module docstring)."""
+    """
+    Blocks of one stored array-like (anything with ``shape``, ``dtype`` and
+    integer/slice indexing). ``axes``: permutation of "time", "level",
+    "latitude", "longitude" ("time", "level" optional); ``level_order``,
+    ``lat_order``: stored index of each internal level and latitude row;
+    longitudes stay in stored order.
+
+    >>> import numpy as np
+    >>> from atmosgw.sample.fields.blocks import Hyperslab
+    >>> data = np.arange(2 * 3 * 4, dtype=float).reshape(2, 3, 4)
+    >>> slab = Hyperslab(data, ("level", "latitude", "longitude"),
+    ...                  np.arange(2), np.arange(3), 4)
+    >>> slab.read(None, (0, 2), (1, 2), (3, 2)).tolist()  # wraps: columns 3, 0
+    [[[7.0, 4.0]], [[19.0, 16.0]]]
+    """
 
     def __init__(self, backing, axes, level_order, lat_order, n_lon):
         axes = tuple(_ALIASES.get(a, a) for a in axes)
@@ -123,7 +77,10 @@ class Hyperslab:
         self.itemsize = storage_itemsize(backing)
 
     def read(self, time_index, level_range, lat_range, lon_range):
-        """The block, float array (level, latitude, longitude)."""
+        """The block (level, latitude, longitude), a decoded copy. Ranges:
+        (start, stop) for levels and latitudes, (start, count) cyclic for
+        longitudes (a wrap is read as two slices). Non-monotone level
+        orders read the stored hull, then pick."""
         k0, k1 = level_range
         j0, j1 = lat_range
         i0, count = lon_range
@@ -161,8 +118,7 @@ class Hyperslab:
 
 
 class Block:
-    """Values (and vertical-coordinate data) of one range; see the module
-    docstring."""
+    """Values (and vertical data) of one range."""
 
     def __init__(self, time_index, level_range, lat_range, lon_range, n_lon,
                  periodic, values, surface=None, pressure=None, vertical=None,
@@ -189,7 +145,8 @@ class Block:
         return lat, lon
 
     def gather(self, levels, columns):
-        """Float64 values at the (broadcast) level and column indices."""
+        """Float64 values at (broadcast) internal level and flattened column
+        indices; indices outside the block give arbitrary values."""
         lat, lon = self._local(np.asarray(columns))
         level = np.clip(np.asarray(levels) - self.k0, 0, self.k1 - self.k0 - 1)
         return np.asarray(self.values[level, lat, lon], dtype=np.float64)

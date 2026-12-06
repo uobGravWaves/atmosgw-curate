@@ -1,43 +1,5 @@
-"""
-Box and Gaussian smoothing of N-D arrays, as the MATLAB pre-smoothing step.
-
-``smooth_array(values, size, kernel="box", sigma=0.65, skip_nan=False)``
-smooths a NumPy array with a separable kernel of odd ``size`` along each
-axis. It is the smoothing step of ``analysis.detrend`` (step ``"smooth"``),
-where the options are described.
-
-Inputs and outputs
-------------------
-- ``values``: array of any shape; ``size``: one odd integer >= 1 per axis
-  (1 = no smoothing along that axis).
-- ``kernel``: ``"box"`` (equal weights) or ``"gaussian"``.
-- ``sigma`` (float or one per axis, 0.65): Gaussian only: the standard
-  deviation as a fraction of the kernel's half-width, so in grid points it
-  is ``sigma * (size - 1) / 2``. The kernel is cut off at ``size`` points
-  and normalised to sum to 1.
-- Edges: the array is extended by repeating its edge values.
-- NaN: a NaN makes every output within the kernel's reach NaN (as MATLAB).
-  With ``skip_nan=True`` each output is the weighted mean of the values
-  that are present, and is NaN only where the input is NaN.
-- Returns a float64 array of the same shape.
-
-Origin
-------
-New code, written from the documented behaviour of the ``smoothn`` used by
-the group's ``prep_airs_3d`` (A. Gannepali, MATLAB File Exchange 725: box or
-Gaussian kernel, edges padded by replication); no source was translated
-(CONTRIBUTING, "Code from other sources": third-party code).
-
-Validation
-----------
-``tests/test_detrend_matlab.py``: against MATLAB ``smoothn`` outputs for box
-and Gaussian kernels (tolerance stated there); ``tests/test_detrend.py``:
-known answers and ``skip_nan``.
-
-Status
-------
-Matching MATLAB (see Validation). AI-written (Claude); not yet reviewed
-line by line.
+"""Box and Gaussian smoothing, the ``"smooth"`` step of ``detrend`` (as MATLAB
+``smoothn``, written from its documentation).
 """
 
 import numpy as np
@@ -45,7 +7,23 @@ from scipy.ndimage import correlate1d
 
 
 def smooth_array(values, size, kernel="box", sigma=0.65, skip_nan=False):
-    """Smooth values with a box or Gaussian kernel. See the module docstring."""
+    """Smooth values with a separable box or Gaussian kernel.
+
+    Parameters
+    ----------
+    values : array_like
+    size : int or sequence of int
+        Odd kernel length >= 1 per axis (1: no smoothing).
+    kernel : {"box", "gaussian"}
+    sigma : float or sequence, default 0.65
+        Gaussian sd as a fraction of the half-width, i.e.
+        ``sigma * (size - 1) / 2`` points.
+    skip_nan : bool, default False
+        False: a NaN makes every output within reach NaN (as MATLAB). True: mean
+        of the values present; NaN only where the input is.
+
+    Returns float64, same shape; edges padded by repeating edge values.
+    """
     values = np.asarray(values, dtype=np.float64)
     size = _per_axis(size, values.ndim, "size")
     if any(int(s) != s or s < 1 or int(s) % 2 == 0 for s in size):

@@ -1,145 +1,17 @@
-"""
-MATLAB-compatible numerical helpers for the MATLAB-matching mode.
+"""MATLAB-compatible numerical helpers for the MATLAB-matching mode (private to
+``atmosgw.sample.matlab``).
 
-Private to ``atmosgw.sample.matlab``. Each function reproduces what the
-corresponding MATLAB function does, including the numerical class it returns.
+Each function reproduces the MATLAB function's values and class: float32 if
+any argument is float32 (``single``), else float64 (Python numbers count as
+``double``), unless ``dtype`` is given. Rules observed in MATLAB R2024b
+(fixture ``tests/sample/data/matlab_arithmetic_fixture.mat``): single with
+double arithmetic is computed in double and rounded once; comparisons are
+exact; ``cumsum`` and ``sum(x,'omitnan')`` of singles are sequential, plain
+``sum`` of singles is not (order unknown); ``sort(...,'descend')`` keeps ties
+in order, NaNs first. Elementary functions of singles are computed in double
+and rounded (MATLAB may differ by one ulp). Written from documented
+behaviour and the fixture, not MathWorks source.
 
-Inputs and outputs
-------------------
-MATLAB class rule used throughout (``result_class``): an operation involving a
-``single`` and a ``double`` gives ``single``; Python floats and integers count
-as ``double``; ``np.float32`` arrays and scalars count as ``single``. The
-functions below return ``float32`` if any argument is ``float32``, else
-``float64``, unless a ``dtype`` is given.
-
-==============================================  ===============================
-Function                                        MATLAB counterpart
-==============================================  ===============================
-``colon(start, step, stop, dtype=None)``        ``start:step:stop``
-``wrap_to_180(angle)``                          ``wrapTo180`` (Mapping Toolbox)
-``sind``, ``cosd``, ``atan2d``                  the functions of those names
-``normpdf(x, mu, sigma)``                       ``normpdf`` (Statistics Toolbox)
-``stable_descending_order(abs_w)``              second output of
-                                                ``sort(abs(W(:)),'descend')``
-``quadadd(x, y)``                               the group's ``quadadd``
-``km_to_deg(km, dtype=None)``                   ``distdim(km,'km','deg')``
-``reckon(lat, lon, arc, az, dtype=None)``       ``reckon`` (sphere, degrees)
-``log10(x)``                                    ``log10`` in the class of ``x``
-``fma(a, b, c)``                                ``a * b + c`` rounded once
-``sequential_sum(x)``                           ``sum(x, 'omitnan')``
-==============================================  ===============================
-
-``colon`` returns a 1-D array; an empty array if the range is empty (MATLAB's
-1-by-0), and ``[nan]`` if an end point is NaN. ``stable_descending_order``
-returns 0-based indices of a flat array: NaNs first (in their original order),
-then the others from largest to smallest, equal values in their original
-order. ``reckon`` returns ``(latitude, longitude)`` in degrees, longitude in
-[-180, 180], latitude forced real (the MATLAB code does the same where the
-toolbox returns a complex latitude near the poles).
-
-Science
--------
-How MATLAB computes, as shown by ``tests/sample/data/matlab_arithmetic_fixture.mat``
-(MATLAB R2024b; made by ``tests/sample/matlab/make_arithmetic_fixture.m``; compared
-in ``tests/sample/test_matlab_arithmetic.py``):
-
-- Arithmetic of a ``single`` with a ``double`` (``+ - * /``, scalars, arrays,
-  either order): computed in double from the exact values and rounded once to
-  single. NOT "convert the double to single first" (0 differences in 1,900
-  results; the other rule differs in up to a third of them). ``arith``.
-- A ``single`` compared with a ``double``: exact (the single is widened). The
-  other rule differs in up to 60 percent of near ties.
-- ``10.^x`` of a ``single``: the correctly rounded value. ``log10`` of a
-  ``single``: not correctly rounded (13 of 200 differ by one unit in the last
-  place from the double result rounded); ``log10`` here is that rounding.
-  Elementary functions of doubles differ by one unit in the last place between
-  libraries (``10.^x``: 20 of 200 against NumPy; ``log10``: 3 of 200), so
-  double results are bit-identical only where the libraries agree. The
-  elementary functions of single values are computed in double and rounded;
-  MATLAB's single versions differ from that by at most one unit in the last
-  place in a few percent of values.
-- ``colon``: see below. ``cumsum`` of singles is sequential (bit-identical,
-  2048 of 2048). ``sum`` of singles is NOT sequential and not numpy's pairwise
-  order (its order was not identified); ``sum(x,'omitnan')`` was sequential in
-  the one table recorded. ``sort(...,'descend')`` ties keep their order, NaNs
-  first.
-
-``colon``: the number of elements and the values follow, in double arithmetic
-on the end points converted to the result class and the step as given (a
-double step with single end points is NOT rounded to single), with
-``tol = 2 eps(class) max(|a|, |b|)``: ``n = floor((b - a) / d)``; one more if
-``|a + (n + 1) d - b| <= tol``, else one fewer if ``a + n d`` passes ``b`` by
-more than ``tol``; the last element is ``b`` if ``|a + n d - b| <= tol``, else
-``a + n d``; elements before the middle are ``a + k d``, the later ones count
-back from the last element, and the middle of an odd count is
-``a + (last - a) / 2``; the result is rounded to the class. This reproduces the
-number of elements in all 1,134 near-integer cases of the fixture and all
-elements of the blob-style colons (``-3*s : step : 3*s``, 150 cases, double and
-single). UNVERIFIED: the values of 26 of the 1,134 near-integer cases differ
-from MATLAB's by up to 2 spacings of ``max(|a|, |b|)`` (the middle or last
-element at a count within rounding of an integer; the exact MATLAB rule for the
-last element there was not found), and the class when the end points are double
-and the step single (not in the fixture; assumed single, as MATLAB documents).
-
-``wrap_to_180``: values already inside [-180, 180] are untouched (so +180
-stays +180 and -180 stays -180); outside, wrapTo360(x + 180) - 180, where a
-positive multiple of 360 maps to 360 and not 0 (so 540 gives +180). Bit-identical
-to MATLAB in the fixture.
-
-``sind``/``cosd``: reduce to the quadrant (fmod 360, nearest multiple of 90),
-argument ``(pi/180) r`` in the class, sine and cosine of it, exact values at
-``|r| = 30`` and ``45``, which MATLAB returns (0.5, 0.8660254037844386,
-0.7071067811865476) where the plain formula is one unit in the last place off.
-Fixture: 162 of 164 (double) and 160 of 164 (single) sines identical, the rest
-within one spacing.
-
-``atan2d``: ``(180/pi) atan2(y, x)``, exact 0, +-90 and +-180 on the axes
-(0 for ``atan2d(0, -0)``). Within one spacing (double) and two (single) of MATLAB.
-
-``normpdf``: ``exp(-0.5 ((x - mu)/sigma)^2) / (sqrt(2 pi) sigma)`` operation by
-operation as the Statistics Toolbox file writes it, every operation rounded to
-the class MATLAB gives it; NaN where ``sigma <= 0``.
-
-``km_to_deg``: ``(180/pi) (km / 6371)``, each operation rounded to the class
-(``distdim`` goes through ``km2rad`` and ``rad2deg``). Bit-identical in the
-fixture for double and within one spacing for single.
-
-``reckon``: the Mapping Toolbox formulation on a sphere (``greatcirclefwd``):
-radians as ``(pi/180) x``; the azimuth is set to pi at a start within
-``10 * deg2rad(1e-6)`` of the north pole and to 0 at the south pole;
-``phi = asin(sin(phi0) cos(r) + cos(phi0) sin(r) cos(az))``,
-``lambda = lambda0 + atan2(sin(r) sin(az), cos(phi0) cos(r) - sin(phi0) sin(r)
-cos(az))``, longitude wrapped to [-pi, pi], then ``(180/pi) x``; every operation
-in the class MATLAB gives it. A latitude whose ``asin`` argument is just beyond
-+-1 is complex in MATLAB; the real part is +-pi/2, which is what the clipping
-here gives. Fixture: latitude identical or within 2 (double) and 4 (single)
-spacings; longitude likewise, except within about 1e-10 degree (double) and 0.01
-degree (single) of a pole, where the longitude is not defined.
-
-``quadadd``: ``sqrt(0 + x^2 + y^2)`` operation by operation (the group's
-``quadadd.m``); a single x with a double y is NOT the same as converting y to
-single first.
-
-Origin
-------
-New code written to match documented MATLAB behaviour and the behaviour recorded
-in the fixture; not a translation of MathWorks source code (the formulas of
-``reckon``, ``normpdf`` and ``distdim`` were read in the toolbox files shipped with
-MATLAB R2024b to find their order of operations). ``quadadd`` follows the group's
-``quadadd.m``.
-
-Validation
-----------
-``tests/sample/test_compat.py`` (known answers) and
-``tests/sample/test_matlab_arithmetic.py``
-(every function against MATLAB output, with the tolerances and their reasons).
-
-Status
-------
-New and preliminary. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
 >>> from atmosgw.sample._compat import colon
 >>> colon(0.0, 0.25, 1.0).tolist()
 [0.0, 0.25, 0.5, 0.75, 1.0]
@@ -153,8 +25,7 @@ _F64 = np.float64
 
 
 def result_class(*values):
-    """MATLAB's result class of an operation on the values: float32 if any is
-    float32, else float64 (Python numbers count as double)."""
+    """MATLAB's result class: float32 if any value is float32, else float64."""
     for value in values:
         if np.asarray(value).dtype == np.float32:
             return np.dtype(np.float32)
@@ -170,10 +41,8 @@ def log10(x):
 
 
 def fma(a, b, c):
-    """``a * b + c`` with one rounding, in the class of the arguments (the matrix
-    product ``R * A`` of MATLAB accumulates this way). Doubles use error-free
-    transformations; the result is the correctly rounded value except in rare
-    ties."""
+    """``a * b + c`` rounded once, in the arguments' class (as MATLAB's matrix product
+    accumulates)."""
     dt = result_class(a, b, c)
     a, b, c = (np.asarray(v, dtype=_F64) for v in (a, b, c))
     if dt == np.float32:
@@ -186,8 +55,8 @@ def fma(a, b, c):
 
 
 def sequential_sum(x):
-    """The sum of the non-NaN values, added one after another in the class of
-    ``x`` (MATLAB's ``sum(x, 'omitnan')``, and the order of ``cumsum``)."""
+    """Sum of non-NaN values added in order in the class of ``x`` (MATLAB ``sum(x,
+    'omitnan')``)."""
     x = np.asarray(x).reshape(-1)
     x = x if np.issubdtype(x.dtype, np.floating) else x.astype(_F64)
     x = x[~np.isnan(x)]
@@ -195,7 +64,18 @@ def sequential_sum(x):
 
 
 def colon(start, step, stop, dtype=None):
-    """MATLAB's ``start:step:stop`` for floating point (see the module docstring)."""
+    """MATLAB's ``start:step:stop`` for floating point; 1-D, empty if the range is
+    empty, ``[nan]`` if an end is NaN.
+
+    In double on the end points converted to the class and the step as given,
+    with tol = 2 eps(class) max(|a|, |b|): n = floor((b - a) / d), +1 if
+    |a + (n + 1) d - b| <= tol, -1 if a + n d passes b by more than tol; the
+    last element is b if within tol; elements before the middle are a + k d,
+    later ones count back from the last, an odd middle is a + (last - a) / 2;
+    rounded to the class. UNVERIFIED: values at counts within rounding of an
+    integer (up to 2 spacings off in 26 of 1,134 fixture cases), and the class
+    for double ends with a single step (assumed single).
+    """
     dt = np.dtype(dtype) if dtype is not None else result_class(start, step, stop)
     if np.isnan(start) or np.isnan(step) or np.isnan(stop):
         return np.array([np.nan], dtype=dt)
@@ -225,7 +105,8 @@ def colon(start, step, stop, dtype=None):
 
 
 def wrap_to_180(angle):
-    """MATLAB's ``wrapTo180`` (degrees), in the class of the input."""
+    """MATLAB ``wrapTo180`` (degrees), in the input's class: [-180, 180] untouched; 540
+    gives +180."""
     angle = np.array(angle, dtype=result_class(angle), copy=True)
     dt = angle.dtype
     with np.errstate(invalid="ignore"):
@@ -238,17 +119,18 @@ def wrap_to_180(angle):
 
 
 def sind(angle):
-    """Sine of an angle in degrees (see the module docstring)."""
+    """Sine of degrees (MATLAB ``sind``; see _trig_degrees)."""
     return _trig_degrees(angle, np.sin)
 
 
 def cosd(angle):
-    """Cosine of an angle in degrees (see the module docstring)."""
+    """Cosine of degrees (MATLAB ``cosd``; see _trig_degrees)."""
     return _trig_degrees(angle, np.cos)
 
 
 def atan2d(y, x):
-    """Four-quadrant arctangent in degrees; exact on the axes."""
+    """``(180/pi) atan2(y, x)``; exact 0, +-90, +-180 on the axes (0 for atan2d(0,
+    -0))."""
     dt = result_class(y, x)
     y = np.asarray(y, dtype=dt)
     x = np.asarray(x, dtype=dt)
@@ -264,7 +146,8 @@ def atan2d(y, x):
 
 
 def normpdf(x, mu, sigma):
-    """Normal probability density (see the module docstring)."""
+    """Normal density, operation by operation as the Statistics Toolbox file; NaN where
+    sigma <= 0."""
     x, mu, sigma = np.asarray(x), np.asarray(mu), np.asarray(sigma)
     dt = result_class(x, mu, sigma)
     sigma_nan = np.where(sigma.astype(_F64) <= 0, np.nan, sigma.astype(_F64))
@@ -280,8 +163,8 @@ def normpdf(x, mu, sigma):
 
 
 def stable_descending_order(abs_w):
-    """0-based indices that sort a flat array as MATLAB's ``sort(a,'descend')``:
-    NaNs first, then largest first, ties in their original order."""
+    """0-based indices sorting a flat array as MATLAB ``sort(a,'descend')``: NaNs
+    first, ties in order."""
     a = np.asarray(abs_w).reshape(-1)
     is_nan = np.isnan(a)
     nan_index = np.flatnonzero(is_nan)
@@ -298,7 +181,8 @@ def quadadd(x, y):
 
 
 def km_to_deg(km, dtype=None):
-    """Distance in km as degrees of arc on a sphere of 6371 km."""
+    """km as degrees of arc on a 6371 km sphere, each operation in the class (MATLAB
+    ``distdim``)."""
     km = np.asarray(km)
     if dtype is not None:
         km = km.astype(dtype)
@@ -307,10 +191,14 @@ def km_to_deg(km, dtype=None):
 
 
 def reckon(lat, lon, arc, az, dtype=None):
-    """Point reached from (lat, lon) after ``arc`` degrees of great circle in
-    direction ``az`` (degrees clockwise from north); returns (lat, lon) in
-    degrees, with MATLAB's class rule on the arguments (``dtype``: convert the
-    arguments to that class first)."""
+    """Point reached from (lat, lon) after ``arc`` degrees in direction ``az``
+    (clockwise from north); (lat, lon) degrees.
+
+    Mapping Toolbox ``greatcirclefwd`` on a sphere, every operation in MATLAB's
+    class (``dtype``: convert the arguments first); azimuth set to pi/0 within
+    1e-5 degrees of the north/south pole; longitude in [-180, 180]; latitude
+    real (asin argument clipped; MATLAB's complex result has this real part).
+    """
     values = [np.asarray(v) for v in (lat, lon, arc, az)]
     if dtype is not None:
         values = [v.astype(dtype) for v in values]
@@ -350,9 +238,8 @@ def reckon(lat, lon, arc, az, dtype=None):
 
 
 def arith(op, a, b):
-    """MATLAB's ``+ - * /`` (or ``mod``) of two operands: computed in double from
-    the exact values and rounded once to the result class (single if either is
-    single). This is also exact for two singles."""
+    """MATLAB ``+ - * /`` (or ``mod``): computed in double from exact values, rounded
+    once to the result class."""
     dt = result_class(a, b)
     with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
         out = op(np.asarray(a, dtype=_F64), np.asarray(b, dtype=_F64))
@@ -393,9 +280,8 @@ def _two_product(a, b):
 
 
 def _trig_degrees(angle, function):
-    """sin or cos (``function``) of degrees: reduce to a multiple of 90 plus ``r``
-    in [-45, 45], sine and cosine of ``(pi/180) r`` in the class, the quadrant by
-    table; the exact results MATLAB gives at ``|r|`` = 30 and 45 are used."""
+    """sin or cos of degrees: reduce to a multiple of 90 plus r in [-45, 45], then
+    (pi/180) r in the class; exact values at |r| = 30, 45 as MATLAB."""
     dt = result_class(angle)
     angle = np.asarray(angle, dtype=dt)
     with np.errstate(invalid="ignore"):

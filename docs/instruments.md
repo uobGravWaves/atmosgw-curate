@@ -1,0 +1,182 @@
+# Instruments: input files, caveats and sampler characterisations
+
+Output formats: [`formats.md`](formats.md). Differences from MATLAB:
+[`matlab_differences.md`](matlab_differences.md).
+
+## Where the loaders look
+
+- **Data root**: `ATMOSGW_DATA`, else `data_dir` in `~/.config/atmosgw/config.toml`
+  (or the file named by `ATMOSGW_CONFIG`). Details: `help(atmosgw.curate.paths)`.
+- **Dataset folders**: relative to the root, in `src/atmosgw/curate/datasets.toml`;
+  override any entry in your settings file under `[datasets.<NAME>]`, or pass
+  `file_path=` to a loader. Besides `raw`, some datasets have `pws`
+  (planetary-wave-filtered files, `hindley_pws=True`), AIRS has `2d` and SABER
+  `orbit` (`saber_files="orbit"`); keep these apart from the instrument's own files.
+- **Layout**: any. File names are searched for anywhere below the folder (flat,
+  year folders or deeper nesting), except ALOMAR (the folder itself) and Sampler
+  MAT-files (`sample_path` itself). File names must keep the patterns below: the
+  date is taken from the name.
+- **Several matches**: the newest data version in the file names is used
+  (versions compare as integers: 1.40 is newer than 1.5); otherwise the first in
+  search order. The choice is warned and listed in `multiple_matches`. Do not
+  keep two copies of a product under one folder unless you want this choice
+  made for you.
+- **Recorded in the output**: `files_read`, `files_not_found`, `multiple_matches`
+  and `source_versions` (the version each file states, with counts).
+
+Fill values and `missing_value`/`_FillValue` declared by a file are masked. The
+variables read are listed in each loader's docstring.
+
+## Products
+
+`yyyy` year, `ddd` day of year, `mm` month, `dd` day of month. "Checked" is the
+version tested; others may work.
+
+| Instrument | Loader | Product / version checked | File name pattern |
+|---|---|---|---|
+| HIRDLS | limb | NASA L2 V7, HDF-EOS5 | `*_yyyydddd*` (e.g. `HIRDLS-Aura_L2_v07-00-20-c01_2007d001.he5`) |
+| MLS | limb | NASA L2GP Temperature v5/v6, and L2GP-GPH v06 for heights, HDF-EOS5 | `*L2GP-Temperature*_yyyydddd*`, `*L2GP-GPH*_yyyydddd*` |
+| SABER | limb | GATS Level 2A Temp_O3_H2O monthly v2.0 (02.07, 02.08) | `*<Month><yyyy>*` (any case), e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc` |
+| SABER per-orbit | limb | GATS Level 2A v2.0 orbit files | `SABER_L2A_<yyyyddd>_<orbit>_<version>.nc` |
+| SOFIE | limb | GATS Level 2 v1.3 | `*Level2_yyyyddd*` |
+| MIPAS | limb | Oxford retrieval v1.40, nominal mode (CEDA) | `*_yyyymmdd_nom*` |
+| ACE-FTS | limb | v5.2 daily MAT-files | `ace_v52_yyyydddd.mat` |
+| GNSS RO | limb | merged JPL, UCAR, ROM SAF daily MAT-files | `merged_ro_yyyy_ddd.mat` |
+| LIMS | limb | V6 revised Level 2 ASCII | `LIMS_2_yyyymmdd_V6.ASCII` |
+| ROMEX | limb | GNSS RO per mission, v1a, 2022-09-01 to 11-30 | `romex_<mission>rmx*_100m_v1a*.nc` |
+| Aeolus | limb | ESA L2B HLOS winds via VirES, monthly netCDF | `Aeolus_L2B_monthly_yyyy_mm.nc` |
+| ALOMAR lidar | limb, time-height | yearly HDF5, V2026-07-27 | `yyyy_V2026-07-27_file4juli.h5` |
+| PW-filtered | limb (`hindley_pws`) | "Hindley23" MAT-files | `<INSTRUMENT>_PWs_yyyydddd.mat` |
+| Sampler | limb | Wright and Hindley (2018) sampler output | `sampled_<datenum>.mat`, else `*yyyydddd.nc` |
+| Misc | limb | your own MAT-files in the ACE format | `*<identifier>*yyyydddd*` below `misc_path` |
+| AIRS 3-D | nadir | L. Hoffmann's retrieval | `airs_yyyydddd.nc` (daily), else `airs_yyyy_ddd_ggg.nc` |
+| AIRS 2-D | nadir | L. Hoffmann's BT perturbation files | `airs_yyyy_ddd_ggg.nc`, else `pert_airs_l1_yyyy_ddd.nc` |
+| IASI 3-D | nadir | L. Hoffmann's retrieval, orbit dumps | `iasi_yyyymmddhhmmss.nc` |
+| CrIS 2-D | nadir | L. Hoffmann's BT perturbation files (SNPP, NOAA-20) | `pert_cris_<snpp\|j1>_yyyy_ddd.nc` |
+| DWD radiosondes | trajectory | DWD CDC high-resolution text files | `produkt_sec_aero_yyyymmdd_yyyymmdd_<station>.txt` |
+| IAGOS | trajectory | L2 time series (incl. MOZAIC), zipped or not | `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` |
+| FAAM | trajectory | core data v005 | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
+
+## Per-instrument notes
+
+**MLS.** The temperature file is chosen by product name, so other MLS products may
+share the folder. Heights (`mls_height="gph"`, the default) come from the day's
+L2GP-GPH file, anywhere below the MLS folder; it must have the same version
+(e.g. v06-01) as the temperature file, else the day gets hydrostatic heights,
+with a warning. Its geolocation must match the temperature file row for row: a
+mismatch is an error naming the day. The conversion is used up to 100 km,
+beyond the heights its source checks (UNVERIFIED; [`theory.md`](theory.md),
+[C-R4]). HIRDLS and MLS times ignore leap seconds (a few seconds).
+
+**SABER.** Per-orbit files (`saber_files="orbit"`): point at a folder of
+`SABER_L2A_<yyyyddd>_<orbit>_<version>.nc` files as downloaded from GATS, any
+nesting. Orbits crossing midnight are handled. If two versions of an orbit are
+present, the newest is used. Extra variables via `additional_vars`; see the
+docstring.
+
+**SOFIE.** `Time_UT` is in hours of the day although the files say "msec".
+
+**ACE-FTS, GNSS.** Pressures are converted to hPa (ACE: from atmospheres; GNSS:
+from Pa). GNSS files were pre-interpolated by their producer (`data`
+"preprocessed"). JPL profiles have no per-level positions and hour-rounded
+times: the profile position and the occultation id's time are used.
+
+**LIMS.** Files hold complete orbits and run into the next day (two start the
+day before), so the neighbouring days' files are read too.
+
+**ROMEX.** `altitude` is geometric height; the files do not say so (inferred
+from hypsometric and ERA5 checks, [`validation.md`](validation.md)). About 0.1 %
+of profiles not marked `is_bad` exceed 330 K above 30 km; left as distributed.
+
+**Aeolus.** A "monthly" file runs past its month, so the previous month's file
+is also searched. Profiles are rebuilt from the observations (the files have no
+profile identifier). The HLOS sign (attribute `sign_convention`) was found from
+ERA5, not ESA documentation. The files have no data from 2022-10-05 to 11-26.
+
+**ALOMAR lidar.** The files carry no documentation. UNVERIFIED: what kind of
+uncertainty `temperature_uncertainty` is (probably 1-sigma photon-count
+statistics, Schöch et al. 2008); whether a time stamp marks the start or the
+centre of an integration (up to an hour apart); whether heights are above sea
+level or above the lidar (378 m); why about 29 % of rows repeat a time stamp
+(probably the two tilted beams; kept as separate rows). `grid_time_height`
+averages the two streams, so its mean steps where the second begins.
+Instrument: Fiedler and Baumgarten (2024), AMT 17, 5841.
+
+**AIRS 3-D.** Daily files store times as float32 (8-32 s off) and temperatures
+rounded to whole kelvin (`data` "preprocessed"). SWANS model output sampled as
+AIRS (AIRS 3-D granule layout) loads with `file_path` and `sampled_from`.
+
+**AIRS 2-D.** Granule files are preferred; a granule without one is taken from
+the day's published file, used only if its mean time is within 3 minutes of
+the granule's nominal middle.
+
+**IASI.** Only files whose name has the day's date are used for that day; the
+whole tree is walked only when a requested day still has no file. Values of
+exactly 100 K (the retrieval forward model's lower limit) are removed as
+`outside_physical_range`; that they are failed retrievals is inferred
+(UNVERIFIED). The loader's start date, 2007-05-29 (the group's first file), is
+also UNVERIFIED.
+
+**CrIS.** Choose the satellite with `satellite="SNPP"` (default) or `"NOAA-20"`.
+The outermost fields of regard (1 and 30) are NaN in every file checked, so the
+regridded swath spans 2-29. The native output is in index layout (across: 3 x
+FOR + column; along: 3 x scan + row); `grid_nadir_sounders` regrids each
+footprint from its own position. Granules are 6-minute slots (as AIRS), so a
+file with a gap gives partial or missing granules.
+
+**DWD radiosondes.** Unzip as from the DWD CDC, keeping the `Metadaten_*`
+files beside each product file. Field meanings are inferred from the files (no
+description is published); times are UTC (ERA5 check). Of several copies of a
+file, the one in its own year's folder is used, else the largest.
+
+**IAGOS.** Point at the folder holding `TimeSeries/iagos_<yyyy>/` or
+`iagos.zip`. Copies of a flight: newest L2 version in the name, then latest
+`date_modified` in the file, then unzipped before zipped. Where the package
+temperature is entirely flagged bad (about 2 % of L2 3.1 flights),
+`air_temp_AC` is used. MOZAIC-era files have no GPS altitude (barometric is
+used).
+
+**FAAM.** Of several copies, the highest core version, then revision.
+Temperature is the de-iced sensor's (`TAT_DI_R`); FAAM documentation gives no
+preference (UNVERIFIED); flagged samples, including in-cloud ones, are removed.
+
+**Provenance not yet documented** (who made the files, from what, how to
+obtain them): ACE MAT-files, merged GNSS files, ALOMAR, planetary-wave files,
+AIRS 3-D (and the AIRS 2-D granule files), IASI (very likely Hoffmann 2025,
+doi:10.26165/JUELICH-DATA/H2GLJ4; UNVERIFIED), CrIS, ROMEX, and where the FAAM
+copies were downloaded from.
+
+## Sampler characterisations
+
+One TOML file per instrument and product in `characterisations/` defines the
+weighting volume for `sample_model`: `widths_fwhm_km` (along and across the
+horizontal line of sight, vertical; a value or a table
+`{ altitude_km, fwhm_km }`, linear, end values held), `line_of_sight`,
+`sources` (one line per value) and optional `[sampling]` defaults. All widths
+are FWHM (Gaussian sigma = FWHM / 2.3548). When a value changes, update its
+`sources` entry and bump the integer in `id`; `[sampling]` does not bump it.
+
+| Instrument | `id` | Along / across (km) | Vertical (km) | Line of sight | Source |
+|---|---|---|---|---|---|
+| HIRDLS | `HIRDLS-TEMPERATURE-gaussian/2` | 200 / 20 | 1 | file `ViewDirectionAtNominalAltitude` | Wright and Hindley (2018, ACP 18, 13703) Sect. 2.4; vertical an averaging-kernel FWHM (Khosravi et al. 2009); MATLAB used 150 km along |
+| SABER | `SABER-TEMPERATURE-gaussian/1` | 300 / 50 | 2 | `saber_los` (computed) | Wright and Hindley (2018) Sect. 2.5; vertical Russell et al. (1999) |
+| MLS | `MLS-TEMPERATURE-gaussian/2` | 165 / 6 below 12 km, 12 above 16 km | table, 3.5-13 | file `LineOfSightAngle` | MLS v5.0x Data Quality Document, Sect. 3.22 and Table 3.22.1 (pressure rows placed at US Standard Atmosphere heights) |
+| GNSS RO | `GNSS-TEMPERATURE-gaussian/1` | 250 / 1.2 | 1.2 | file `Azim` (load with `additional_vars=["Azim"]`) | MATLAB `oif_mergedlimb.m`; close to Kursinski et al. (1997) |
+| AIRS 3-D | `AIRS-3D-gaussian/1` | 13.5 / 13.5 at nadir, growing with slant range (22.3 x 40.9 at the edge) | table by latitude, day of year, day/night, 15-63 km | across track, away from the satellite | MATLAB `oif_airs.m`; vertical table from L. Hoffmann (ISSI Team 567), used as FWHM as Hindley et al. (2019) |
+| AIRS 2-D | `AIRS-2D-tabulated/1` | as AIRS 3-D | tabulated weighting functions, 4 regions x 3 channel groups, 10-80 km | as AIRS 3-D | MATLAB `oif_airs_2d.m`; kernels from L. Hoffmann (personal communication) |
+
+Caveats:
+
+- HIRDLS: the line-of-sight variable's convention is UNVERIFIED (data quality
+  document not obtained). The along width has no primary source.
+- MLS: the definition and sign of `LineOfSightAngle` were not obtained; the
+  along width's growth above about 65 km is not represented.
+- GNSS: how the merged files filled `Azim` for ROM SAF profiles is UNVERIFIED
+  (harmless for a symmetric Gaussian). JPL profiles have no `Azim` and are not
+  sampled (about 6 % of points on 2007-01-01).
+- HIRDLS and SABER vertical widths do not grow in the mesosphere.
+- AIRS 3-D: below 20 km the table's widths exceed 20 km, so those levels
+  average most of the column (MATLAB samples only 20-60 km).
+- AIRS tables (`airs-3d-resolution.nc`, `airs-2d-kernels.nc`) are the group's
+  `.mat` files converted unchanged by `characterisations/make_airs_tables.py`;
+  where the originals are published, if anywhere, is UNVERIFIED.

@@ -1,0 +1,192 @@
+# Physical relations
+
+Each relation is cited in the code by its ID: `[C-R1]`... (curate: loaders and analysis) and `[S-R1]`... (sampler). Checks: [`validation.md`](validation.md). "Derived here" means unpublished and UNVERIFIED until a second person has reviewed it.
+
+Conventions: km, rad/km, degrees unless radians are stated, hPa. Heights are U.S. Standard Atmosphere altitude where converted from pressure (`atmosgw.curate.atmosphere`, [C-R1]). Great-circle geometry on a sphere of radius 6371 km (`atmosgw.curate.geodesy`). Wavenumbers in the analysis are 1/wavelength in km^-1 (no 2 pi); only their ratios enter the flux.
+
+## Curate relations
+
+### C-R1 U.S. Standard Atmosphere 1976
+
+Up to 149 km: geopotential altitude (eqs 18, 19); seven layers of molecular-scale temperature linear in geopotential height (eq 23, Table 4); hydrostatic pressure equations (33a, 33b) up to 86 km; tabulated pressures (Table I) from 86 to 149 km, interpolated in log(pressure) (the group's choice; the standard's pressure there comes from a diffusion model, eq 33c). The equations reproduce Table I between -5 and 86 km to its 5 digits.
+
+- Source: U.S. Standard Atmosphere, 1976, NOAA-S/T 76-1562 / NASA-TM-X-74335, U.S. Government Printing Office, Washington, D.C., 1976 (NASA Technical Reports Server 19770009539): constants Table 2 (p. 2) and M0 (p. 9); layers Table 4 (p. 3); eqs (18), (19) p. 8, (23) p. 10, (33a), (33b) p. 12; Table I p. 68.
+- Used in: `atmosphere.py`; MATLAB `h2p.m`, `p2h.m`.
+
+### C-R2 HIRDLS geolocation
+
+Profile positions are given at 30 km; the measurement point moves about 0.6 km along track per 1 km of vertical scan, so each point is moved by 0.6 (z - 30 km) along track. The opposite sign for upward and downward scans is C. Wright's geometry (from the MATLAB loader), not the paper's. The retrieval's vertical regridding does not already move the positions.
+
+- Source: Wright, C. J., Osprey, S. M., and Gille, J. C.: Global distributions of overlapping gravity waves in HIRDLS data, Atmos. Chem. Phys., 15, 8459-8477, https://doi.org/10.5194/acp-15-8459-2015, 2015, Sect. 4.3.
+- Used in: `obs/_limb_hirdls.py`.
+
+### C-R3 Log-pressure interpolation
+
+In a hydrostatic layer of constant molecular-scale temperature, pressure falls exponentially with geopotential altitude H:
+
+    P = P_b exp[ -g0' M0 (H - H_b) / (R* T_M,b) ]
+
+so log(pressure) is linear in H, and linear interpolation of log(pressure) between levels is exact within such a layer.
+
+- Source: U.S. Standard Atmosphere 1976 (as C-R1), eq (33b), p. 12 (layers with zero gradient L_M,b; from eq (5) with g dZ = g0' dH and M/T = M0/T_M).
+- Used in: the gridders (`grid/`, pressure on the height grid), `data/convert.py`.
+- Approximations (derived here): the code interpolates in geometric height z, where g decreases with height; the largest relative pressure error between levels h apart is about h^2 / (4 H_s (r0 + z)), H_s = R* T / (g0' M0), r0 = 6356.766 km: up to 6.6e-6 for h = 1 km, 6.0e-5 for h = 3 km (30-80 km). Where temperature varies between levels the result is approximate, but much closer than interpolation linear in height.
+
+### C-R4 Geometric height from geopotential height (Mahoney)
+
+Geometric height z above the geoid from geopotential height H (scaled by g0 = 9.80665 m s^-2). Gravity at the geoid (WGS84 ellipsoidal gravity):
+
+    g(phi) = ge (1 + g1 sin^2 phi) / (1 - g2 sin^2 phi)^(1/2)
+
+decreasing with height as g(phi) r^2 / (r + z)^2, where r(phi) = 2 / (k1 - k2 sin^2 phi) matches the first-order decrease of the WGS84 formula's altitude term (-ge F alpha, F the first factor, alpha = k1 - k2 sin^2 phi). Then
+
+    H = (g(phi) / g0) r z / (r + z),    inverted as    z = r h / (r - h),  h = H g0 / g(phi)
+
+Constants: ge = 9.780327 m s^-2, g1 = 0.001931851, g2 = 0.006694380, k1 = 3.1570428706e-07 m^-1, k2 = 2.1026896504e-09 m^-1. The inversion is algebra done here.
+
+- Source: A. Cooper, Recommendation re a geopotential-height variable, NCAR/EOL Research Aviation Facility Algorithm Memorandum, 7 December 2017, https://ncar.github.io/aircraft_ProcessingAlgorithms/www/RecommendationReGEOPHT.pdf: eq. (2) and its constants (p. 2), eq. (5) and the section "Alternate approach - MJ Mahoney" (p. 4). The memorandum attributes the method to M. J. Mahoney (JPL page not read).
+- Used in: `obs/_limb_mls_height.py` (`geopotential_to_geometric`); MATLAB `module_load_MLS.m`.
+- UNVERIFIED above aircraft heights; used here up to 100 km (effective radius 6335-6339 km, not the Earth's).
+- MLS geopotential height is above the EGM96 geoid (MLS v6 data quality document, section 3.9.2, p. 73), so no geoid undulation is applied. The MLS documents give no conversion; the latitude-dependent form is chosen over USSA's z = r0 H / (r0 - H) (C-R1, eq. 19).
+
+### C-R5 Hypsometric relation
+
+Geopotential-height difference between two pressure levels; no local gravity is needed:
+
+    dH = -(R / g0) T d ln p
+
+with R / g0 = R* / (M0 g0) = 29.2713 m K^-1 (constants of C-R1: R* = 8.31432e3, M0 = 28.9644, g0 = 9.80665). Dry air, T the retrieved temperature (no humidity correction: negligible above 100 hPa); trapezoid rule in ln p between MLS levels, integrated from 100 hPa.
+
+- Source: footnote on p. 3 of the memorandum of C-R4 (radiosonde sounding, virtual temperature); MLS v6 data quality document, section 3.9 (the GPH product is the hydrostatic integral of temperature from 100 hPa).
+- Used in: `obs/_limb_mls_height.py` (`hydrostatic_thickness`); MATLAB `module_load_MLS.m`.
+- The top two MLS levels (0.001 and 0.00046 hPa) are thicker in the product by about 14 and 51 m (median); cause not identified.
+
+### C-R6 Momentum flux, mid-frequency approximation
+
+For N >> omega >> f:
+
+    F_ph = 1/2 rho (k_h / m) (g / N)^2 (T^ / T)^2 = (k_h / m) E_pot,    E_pot = 1/2 rho (g / N)^2 (T^ / T)^2
+
+with T^ the temperature amplitude, T the background temperature, rho the background density, k_h and m the horizontal and vertical wavenumbers, E_pot the potential energy per unit volume. With k_h the wavenumber projected on the line joining two profiles (k_H = dphi/dr) the absolute value underestimates the true flux. The code's Ep = E_pot / rho (per unit mass). Fluxes are in mPa.
+
+- Source: Ern, M., Preusse, P., Alexander, M. J., and Warner, C. D.: Absolute values of gravity wave momentum flux derived from satellite data, J. Geophys. Res., 109, D20103, https://doi.org/10.1029/2004JD004752, 2004, eq. (7), p. 7 (mid-frequency form of eq. (6), p. 4; typically within 10 % for CRISTA). Alexander, M. J., et al.: Global estimates of gravity wave momentum flux from High Resolution Dynamics Limb Sounder observations, J. Geophys. Res., 113, D15S18, https://doi.org/10.1029/2007JD008807, 2008, eqs. (5), (6), p. 4 (T there includes zonal wavenumbers 0-3).
+- Used in: `parameters/engine.py`; MATLAB `gwanalyse_limb.m`, `wave_properties.m`.
+
+### C-R7 Signed flux components
+
+    [M_z, M_m] = rho/2 ((k, l) / |m|) (g / N_B)^2 (T' / T)^2
+
+with (k, l) the zonal and meridional wavenumbers. The 180-degree ambiguity of a measured wavevector is broken by assuming upward propagation (m negative), which fixes the signs of k and l. k and l come from the geographic azimuths of the along- and cross-track directions at each location; taking each grid direction from the neighbouring points (centred, step-weighted) is the code's implementation of "at each location".
+
+- Source: Wright, C. J., Hindley, N. P., Hoffmann, L., Alexander, M. J., and Mitchell, N. J.: Exploring gravity wave characteristics in 3-D using a novel S-transform technique: AIRS/Aqua measurements over the Southern Andes and Drake Passage, Atmos. Chem. Phys., 17, 8553-8575, https://doi.org/10.5194/acp-17-8553-2017, 2017, eq. (7), Sects. 4.3, 4.6, 4.7.1, pp. 8558-8559. Neglecting the other terms of Ern et al. (2004) gives errors below 30 % where m/k > 1.5 (as stated there, citing Ern et al. 2017, not read).
+- Used in: `parameters/engine.py`; MATLAB `wave_properties.m`.
+
+### C-R8 Dry-air density
+
+    rho = p / (R_d T),    R_d = R* / M0 = 8314.32 / 28.9644 = 287.05 J kg^-1 K^-1
+
+(constants of C-R1; dry air well mixed below about 86 km). `options="legacy"` uses MATLAB's 286.9 (`cjw_airdensity.m`, origin unknown; densities 0.05 % larger). A placeholder until density is supplied from elsewhere.
+
+- Source: ideal-gas law.
+- Used in: `parameters/background.py`.
+
+## Sampler relations
+
+### S-R1 Gaussian response of a plane wave
+
+A plane wave T' = a cos(k_x E + k_y N + m (z - z0) + phi) in local east (E), north (N) and altitude (z), weighted by a 3-D Gaussian centred at E = N = 0, z = z0, has the value
+
+    a R cos(phi),    R = exp( -( (k_along s_along)^2 + (k_across s_across)^2 + (m s_vertical)^2 ) / 2 )
+
+with k_along = k_x sin A + k_y cos A, k_across = -k_x cos A + k_y sin A, A the line-of-sight azimuth and s the standard deviations (S-R3). A displaced blob sees phase phi + k . (E, N) of its centre.
+
+- Assumptions: infinite Gaussian; local tangent plane (error of order k d L / R for centre offset d, node distance L).
+- Source: derived here (Fourier transform of a Gaussian).
+
+### S-R2 Uniform-node alias bound and node-count rule
+
+By Poisson summation, the weighted mean of exp(i k x) over n evenly spaced nodes (spacing h, Gaussian s) is the sum over integers q of the Gaussian response at k + 2 pi q / h; q = 0 is S-R1 and the nearest alias is about exp( -(s (2 pi / h - k))^2 / 2 ). Requiring it below eps gives
+
+    h <= 2 pi / ( k + c / s ),    c = sqrt( 2 ln(1 / eps) )
+
+and n is the smallest odd number (at least 3) with h = 2 e s / (n - 1) not above this, for nodes spanning +/- e s (`blob.fine_grid_required`). Truncation at +/- e s changes the response by about the tail mass 2 Q(e): 6.3e-5 for e = 4, 3.8e-8 for e = 5.5, 2e-9 for e = 6.
+
+- Assumptions: one axis at a time; no renormalisation in the alias count; one wave of wavenumber at most k.
+- Source: derived here.
+
+### S-R3 FWHM to standard deviation
+
+    sigma = FWHM / (2 sqrt(2 ln 2)) = FWHM / 2.35482...
+
+- Assumption: the stated instrument width is the FWHM of a Gaussian weighting function ([`instruments.md`](instruments.md)).
+- Source: standard identity. (`mode="matlab"` uses 2.355.)
+
+### S-R4 Blob frame, rotation and great-circle placement
+
+X is along the horizontal line of sight, Y across it (left of +X), z vertical; the azimuth A of +X is in degrees clockwise from north. An offset (X, Y) is
+
+    east = X sin A - Y cos A,    north = X cos A + Y sin A
+
+(for A = 0, +X is north and +Y is west), i.e. the matrix [cos(90-A) -sin(90-A); sin(90-A) cos(90-A)] applied to [X; Y]. A node lies at great-circle distance hypot(east, north) and bearing atan2(east, north) from the measurement. A node at vertical offset dz has the pressure of altitude z_c + dz, z_c being the altitude of the measurement pressure.
+
+- Assumptions: spherical Earth; standard-atmosphere kilometres (as MATLAB's `p2h`); each loader's azimuth is the bearing of +X (UNVERIFIED per instrument: [`instruments.md`](instruments.md)).
+- Source: rotation derived here; matrix form from MATLAB (`sampling_core_v3.m`).
+
+### S-R5 The factored identity
+
+With the same pressure levels in every column, trilinear interpolation is a bilinear horizontal stencil b_c over four columns times a linear-in-log-pressure vertical stencil l_k over two levels, and being on the grid is a horizontal condition times a vertical one. A blob's horizontal nodes (n, weight w_n) are the same at every height and its vertical nodes (j, weight u_j) the same in every column, so
+
+    sum_{n,j} w_n u_j sum_{c,k} b_{nc} l_{jk} T[k,c] = sum_{c,k} H[c] V[k] T[k,c],
+    H[c] = sum_n w_n b_{nc},    V[k] = sum_j u_j l_{jk}
+
+with sums over on-grid nodes. The valid weight is (sum of w_n over on-grid n)(sum of u_j over on-grid j). It is the direct method's sum, not an approximation.
+
+- Assumptions: no missing values (else S-R6 node by node); fixed pressure levels (else S-R7, S-R8); view zenith angle zero.
+- Source: derived here (algebra).
+
+### S-R6 The missing-data rule
+
+A node has no value if it is off the grid or any interpolation neighbour with non-zero weight is NaN. The sampled value is the sum of w T over nodes with a value divided by the sum of w over them; with none, NaN. `on_grid_fraction` is the sum of w over on-grid nodes; `valid_weight_fraction` the sum over nodes with a value. A measurement whose centre pressure is outside the model's vertical range has no value.
+
+- Assumptions: no down-weighting near a missing value; no minimum `valid_weight_fraction` (the caller thresholds).
+- Source: MATLAB (`IncludeNaNs`, `sampling_core_v3.m` lines 735-738; centre rule 585-588); neighbour rule stated here.
+
+### S-R7 The per-column operator (levels that vary between columns)
+
+Where the pressure of level k depends on column c (hybrid levels, p[k, c] = a[k] + b[k] ps[c, t]; or a stored pressure variable), take the bilinear weights b_c of the (up to four) stencil columns. In each column with b_c > 0, find the levels k, k + 1 bracketing p and interpolate linearly in ln p,
+
+    T_c(p) = (1 - w_c) T[k, c] + w_c T[k + 1, c],    w_c = ln(p / p[k, c]) / ln(p[k + 1, c] / p[k, c])
+
+then T(lon, lat, p) = sum_c b_c T_c(p). A point has a value only if EVERY column with b_c > 0 supports p (p[0, c] <= p <= p[last, c]) and the values used are finite. A measurement whose centre point lacks vertical support has no value. Nodes outside the horizontal grid or the nominal `pressure_range` (default: all) are off the grid; unsupported nodes show as `valid_weight_fraction` below `on_grid_fraction`.
+
+- Assumptions: level pressures increase with level index in each column (checked at run time); T linear in ln p between levels. Horizontal-first interpolation on model levels is a different operator when level pressures differ within a stencil; not used.
+- Source: derived here (a definition); UNVERIFIED against any published convention.
+
+### S-R8 The factored form on levels that vary between columns
+
+For the columns c a blob touches, let H[c] = sum over horizontal nodes n and stencil entries in column c of w_n b_{n,c}, and V[c, k] = sum over vertical nodes j of u_j l^c_{j,k}, with l^c_{j,k} the vertical weights of node j in column c (S-R7). Then
+
+    sum_{n, j} w_n u_j T(n, j) = sum_c H[c] sum_k V[c, k] T[k, c]
+
+V depends on the column, so a weight-table row is the sparse vector H[c] V[c, k] over (level, column), not a product (S-R5). A row is valid when every column supports every vertical node with non-zero weight and nothing under a weight is missing; it then equals the direct method, and the weights of nodes with a value sum to (sum_n w_n)(sum_j u_j). Other measurements use the direct method (S-R6, S-R7).
+
+- Assumptions: as S-R5, with the nominal `pressure_range` (default none) the only vertical range condition outside the columns.
+- Source: derived here (algebra).
+
+### S-R9 Dependence of table rows on the surface pressure
+
+A weight-table row (S-R8) depends on the surface pressure through the level pressures and through which nodes the columns support. Let n_fixed be the number of leading levels (top first) with b = 0, where p[k, c] = a[k] in every column. A vertical node is independent of ps when p is above the first level or between two of the n_fixed levels; otherwise it depends on ps. A row is stored separably (S-R5) only if all its weighted vertical nodes are independent and the validity of its nodes is an outer product; every row with a dependent node is flagged. A stored pressure variable has no leading levels: every row is flagged. For each time step used by flagged rows the table stores a SHA-256 of the vertical description of their columns; `apply_weights` refuses the field if it differs. Unflagged rows hold for any surface pressure.
+
+- Assumptions: b = 0 levels have the same pressure in every column and increase upward in pressure; a constant a[k] is the same for every time step.
+- Source: derived here.
+
+### S-R10 Linear interpolation in time
+
+For model steps t_0 < t_1 < ... and an observation at t_i <= t <= t_{i+1}, each step is sampled completely (S-R5 to S-R9) and the results combined:
+
+    S = (1 - f) S_i + f S_{i+1},    f = (t - t_i) / (t_{i+1} - t_i)
+
+S has no value if either step gives none, or for t outside [t_0, t_last]. This interpolates the sampled value, not the field: exact for a field linear in time, and equal to field interpolation wherever the sampling operator is linear (all but the node-dropping rule of S-R6).
+
+- Assumptions: nothing about the model between steps; linear interpolation smears the phase fronts of waves that move a fraction of a wavelength between steps (why "nearest" is the default).
+- Source: derived here (definition).

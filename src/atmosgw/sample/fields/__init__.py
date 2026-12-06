@@ -1,4 +1,4 @@
-"""Model fields: the interface, gridded fields and analytic test fields."""
+"""Model fields: interface, gridded fields and analytic test fields."""
 
 from atmosgw.sample.fields.analytic import (
     PlaneWave,

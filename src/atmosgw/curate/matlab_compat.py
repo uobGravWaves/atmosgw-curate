@@ -1,104 +1,9 @@
-"""
-MATLAB-compatible versions of a few numerical functions.
+"""MATLAB-compatible ``interp1``, ``unwrap`` and ``wrapToPi`` for ports of the group's
+MATLAB code.
 
-Reproduce the behaviour of MATLAB's ``interp1``, ``unwrap`` and ``wrapToPi``
-where NumPy's nearest equivalents behave differently, so that ports of the
-group's MATLAB code give the same results. Use these in ports; new code may
-prefer the NumPy/SciPy functions directly.
-
-Inputs and outputs
-------------------
-``interp1(x, v, xq, method="linear", extrapolate=None)``
-
-===============  ===========  ========  ==========================================
-Option           Type         Default   Description
-===============  ===========  ========  ==========================================
-``x``            1-D array    -         sample points, distinct, any order
-``v``            1-D array    -         sample values, same length as ``x``
-``xq``           array        -         query points, any shape
-``method``       str          "linear"  "linear", "nearest", "next", "previous",
-                                        "pchip", "spline" or "makima"
-``extrapolate``  bool/None    None      None: MATLAB's default for the method;
-                                        True: like ``interp1(..., 'extrap')``;
-                                        False: NaN outside the sample range
-===============  ===========  ========  ==========================================
-
-Returns a float64 array with the shape of ``xq``.
-
-``unwrap(p)``: 1-D array of finite angles (radians) -> unwrapped copy.
-
-``wrap_to_pi(angle)``: array of angles (radians) -> wrapped to [-pi, pi].
-
-MATLAB behaviour reproduced (each checked against MATLAB R2024b output in
-``tests/data/matlab_compat_fixtures.mat``):
-
-- ``interp1``:
-
-  - sample points may be in any order (MATLAB sorts them; ``np.interp``
-    silently gives wrong answers for unsorted or descending points);
-  - by default, NaN outside the sample range for linear, nearest, next and
-    previous, but extrapolation for pchip, spline and makima (``np.interp``
-    instead repeats the end values);
-  - NaN sample values: for linear, nearest, next and previous they spread
-    into the neighbouring intervals, but a query exactly at a sample point
-    returns that sample's value; for pchip, spline and makima, NaN samples
-    are dropped first (MATLAB warns "Columns of data containing NaN values
-    have been ignored");
-  - nearest: a query exactly midway between two samples takes the upper one;
-  - extrapolation with nearest uses the end values; next extrapolates only
-    below the range and previous only above it;
-  - linear interpolation is computed as ``(1 - t) * v0 + t * v1``, except
-    that between two equal values the result is exactly that value; this
-    matches MATLAB bit for bit (NumPy's formula differs in the last bit).
-    Checked on 80,000 further MATLAB results, including constant, step-wise
-    and nearly constant data; the equal-value rule is checked inside the
-    sample range only (with extrapolation it is assumed: UNVERIFIED).
-
-- ``unwrap``: jumps of pi or more between neighbours are removed by adding
-  whole multiples of 2*pi (a jump of exactly +-pi is left as it is). The
-  correction is accumulated as a whole number of cycles and then multiplied by
-  2*pi, which matches MATLAB bit for bit (``np.unwrap`` differs in the last
-  bit).
-
-- ``wrap_to_pi``: values already in [-pi, pi] are returned unchanged; positive
-  odd multiples of pi become pi and negative odd multiples become -pi.
-
-Not supported: ``interp1`` methods "cubic" and "v5cubic" (in R2024b "cubic"
-is cubic convolution, which needs evenly spaced points and falls back to
-"spline" otherwise); repeated or NaN sample points; matrices of values;
-``unwrap`` with NaN or a tolerance other than pi.
-
-``deg2rad`` and ``rad2deg`` need no copies: ``np.deg2rad`` and ``np.rad2deg``
-match MATLAB bit for bit.
-
-Origin
-------
-New code written to match MATLAB's documented behaviour and checked against
-MATLAB output; not a translation of MathWorks source code. Pchip, spline and
-makima use ``scipy.interpolate`` (``PchipInterpolator``, ``CubicSpline`` with
-not-a-knot end conditions, ``Akima1DInterpolator(method="makima")``).
-
-Validation
-----------
-``tests/test_matlab_compat.py``: against MATLAB R2024b Update 6 for ascending,
-descending and unsorted samples, NaN values and queries, midpoint ties, three
-samples and a limb-sounder-like profile, every method with and without
-extrapolation; unwrap with random jumps, exact +-pi, 2*pi and 3*pi jumps and
-dateline-crossing longitudes; wrap_to_pi at multiples of pi. Linear, nearest,
-next, previous, unwrap and wrap_to_pi are bit-identical; the tolerance for
-pchip, spline and makima is stated in the test.
-
-Status
-------
-Preliminary. AI-originated (Claude), not yet reviewed line by line.
-
-Usage
------
->>> import numpy as np
->>> from atmosgw.curate.matlab_compat import interp1
->>> interp1(np.array([3.0, 2.0, 1.0]), np.array([30.0, 20.0, 10.0]),
-...         np.array([0.5, 1.5, 2.5]))
-array([nan, 15., 25.])
+Written from MATLAB's documented behaviour, checked against MATLAB R2024b
+(``tests/data/matlab_compat_fixtures.mat``). New code may prefer NumPy/SciPy.
+``np.deg2rad``/``np.rad2deg`` already match MATLAB bit for bit.
 """
 
 import numpy as np
@@ -109,7 +14,29 @@ _SMOOTH = ("pchip", "spline", "makima")
 
 
 def interp1(x, v, xq, method="linear", extrapolate=None):
-    """MATLAB-compatible 1-D interpolation. See the module docstring."""
+    """MATLAB ``interp1`` for 1-D data; float64 with the shape of ``xq``.
+
+    x : 1-D distinct sample points, any order (MATLAB sorts; ``np.interp`` does not).
+    v : sample values, same length.
+    xq : query points, any shape.
+    method : "linear" (default), "nearest", "next", "previous", "pchip",
+        "spline" or "makima" (the last three via ``scipy.interpolate``).
+    extrapolate : None (MATLAB default: NaN outside for linear, nearest, next,
+        previous; extrapolate for the others), True ('extrap'; next only below,
+        previous only above the range), False (NaN outside).
+
+    NaN samples spread into neighbouring intervals (a query exactly on a sample
+    returns it) for the piecewise methods, and are dropped for pchip, spline and
+    makima. Nearest midpoint ties take the upper sample. Linear is
+    (1 - t) v0 + t v1, exactly v0 between equal values (bit-identical to MATLAB;
+    the equal-value rule under extrapolation is UNVERIFIED). Not supported:
+    "cubic", "v5cubic", repeated or NaN sample points, matrices.
+
+    >>> import numpy as np
+    >>> interp1(np.array([3.0, 2.0, 1.0]), np.array([30.0, 20.0, 10.0]),
+    ...         np.array([0.5, 1.5, 2.5]))
+    array([nan, 15., 25.])
+    """
     method = method.lower()
     if method in ("cubic", "v5cubic"):
         raise NotImplementedError(
@@ -160,7 +87,11 @@ def interp1(x, v, xq, method="linear", extrapolate=None):
 
 
 def unwrap(p):
-    """MATLAB-compatible unwrap of a 1-D array of angles. See the module docstring."""
+    """MATLAB ``unwrap`` of a 1-D array of finite angles (radians), bit-identical.
+
+    Jumps of more than pi get whole multiples of 2*pi (exactly +-pi is left);
+    no NaN or other tolerance.
+    """
     p = np.asarray(p, dtype=float)
     if p.ndim != 1:
         raise ValueError("unwrap takes a 1-D array.")
@@ -183,9 +114,8 @@ def unwrap(p):
 
 
 def unwrap_rows(p):
-    """unwrap of the finite values of each row of a 2-D array, all rows at
-    once (NaN stay NaN). The same arithmetic as unwrap() on each row's finite
-    values, so the results are identical."""
+    """unwrap of the finite values of each row of a 2-D array (NaN stay NaN), identical
+    to unwrap per row."""
     p = np.asarray(p, dtype=float)
     out = p.copy()
     if p.ndim != 2 or p.shape[1] < 2:
@@ -215,7 +145,8 @@ def unwrap_rows(p):
 
 
 def wrap_to_pi(angle):
-    """MATLAB-compatible wrapToPi (radians). See the module docstring."""
+    """MATLAB ``wrapToPi`` (radians): [-pi, pi] unchanged; positive odd multiples of pi
+    give pi, negative -pi."""
     angle = np.array(angle, dtype=float)  # a copy
     outside = (angle < -np.pi) | (angle > np.pi)
     shifted = angle[outside] + np.pi

@@ -20,7 +20,7 @@ value in one and not in the other. (2) The matching mode is run on every
 ``--variant-stride``-th profile with four settings, and each is compared with the
 MATLAB values and with the default mode: ``a_matlab`` (MATLAB's own: 3 sigma
 extent, 0.97 cut, vertical nodes weighted by the Gaussian at their height), ``b_nocut``
-(extent 4 sigma and no cut, as the default mode: ``docs/sample/quirks.md`` Q1),
+(extent 4 sigma and no cut, as the default mode: ``docs/matlab_differences.md`` SQ1),
 ``c_height_measure`` (``vertical_measure="height"``: each vertical node weighted by
 the height it covers, as the default mode: Q2) and ``bc_nocut_height`` (both). The
 differences between these separate the causes of the difference between the default

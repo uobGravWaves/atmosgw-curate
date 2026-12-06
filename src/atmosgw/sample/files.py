@@ -1,51 +1,13 @@
-"""
-Sampling plans and weight tables saved to netCDF and loaded back.
+"""Sampling plans and weight tables saved to netCDF and loaded back.
 
-Inputs and outputs
-------------------
-``save_plan(plan, path)`` writes a sampling plan (``plan.make_plan``) to a
-netCDF4 file; ``load_plan(path)`` returns it, checked (``check_plan``).
-``save_weights(table, path)`` (also ``WeightTable.save(path)``) writes a weight
-table, its plan and, for linear time, its second step; ``load_weights(path)``
-returns the table. A loaded table applies exactly as the original:
-``apply_weights`` still checks the grid, the plan and the surface pressure.
+Arrays round-trip bit for bit with their dtype; dictionaries are stored as JSON
+and attributes come back as netCDF stores them (a list as a NumPy array). A
+file of another format or ``FILE_VERSION``, or a table whose stored plan no
+longer matches its hash, is refused. A loaded table applies exactly as the
+original (``apply_weights`` still checks grid, plan and surface pressure).
 
-Every array round-trips bit for bit and with its dtype: floats and integers as
-stored, times as int64 counts in their own unit (NaT kept), booleans as bytes,
-fixed-width strings as strings, sparse matrices as their CSR arrays, a
-``fixed_mask`` bit-packed. Dictionaries (settings, the node choice, the
-surface-pressure dependence hashes) are JSON. Attribute values come back as
-netCDF stores them (equal, but a list as a NumPy array and numbers as NumPy
-scalars). Files carry ``file_format`` ("sampling_plan_file" or
-"weight_table_file") and a version (``FILE_VERSION``); a file of another
-format or version is refused (ValueError), and so is a table whose stored plan
-no longer matches its recorded hash. Numeric variables are zlib-compressed.
-
-A plan made by ``make_plan`` carries the observation variables the sampled
-output keeps (``observation_*``), so ``sample_model`` can run from a loaded
-plan where the observations are not available.
-
-Science
--------
-None: file formats only.
-
-Origin
-------
-New code (stage 5).
-
-Validation
-----------
-``tests/sample/test_files.py``.
-
-Status
-------
-New and preliminary. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
 >>> from atmosgw import save_plan, load_plan  # doctest: +SKIP
 >>> save_plan(plan, "plan.nc"); plan = load_plan("plan.nc")  # doctest: +SKIP
->>> table.save("table.nc"); table = load_weights("table.nc")  # doctest: +SKIP
 """
 
 import json
@@ -65,7 +27,7 @@ _LINEAR = ("time_before", "time_after", "time_fraction")
 
 
 def save_plan(plan, path):
-    """Write a sampling plan to a netCDF4 file (see the module docstring)."""
+    """Write a sampling plan to a netCDF4 file."""
     from atmosgw.sample.plan import check_plan
 
     check_plan(plan)
@@ -87,7 +49,7 @@ def load_plan(path):
 
 
 def save_weights(table, path):
-    """Write a weight table to a netCDF4 file (see the module docstring)."""
+    """Write a weight table (with its plan) to a netCDF4 file."""
     path = Path(path)
     _write(_table_dataset(table, "weight_table_file"), path, mode="w")
     _write(_encode(table.plan), path, mode="a", group="plan")
@@ -149,9 +111,9 @@ def _check_file(ds, kind, path):
 
 
 def _encode(ds):
-    """A copy of ``ds`` in types netCDF stores exactly (times as int64 counts in
-    their own unit, booleans as uint8, fixed-width strings as strings), marked
-    with the original dtype for ``_decode``."""
+    """A copy of ``ds`` in types netCDF stores exactly, marked with the original
+    dtypes for ``_decode``.
+    """
     out = ds.copy()
     for name in list(out.variables):
         var = out[name]

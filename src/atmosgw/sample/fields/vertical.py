@@ -1,64 +1,25 @@
-"""
-Vertical coordinates of a gridded field: fixed, hybrid, or a stored pressure.
+"""Vertical coordinates for ``GriddedField(..., vertical=...)``. Internal
+levels are ordered by increasing pressure, which must hold in every column
+used.
 
-Inputs and outputs
-------------------
-Three descriptors, given to ``GriddedField(..., vertical=...)``:
-
-- ``FixedLevels(pressure)``: pressures (hPa, any order) the same in every
-  column (the default: ``GriddedField(lon, lat, pressure, values)``).
+- ``FixedLevels(pressure)``: hPa, any order, same in every column (default).
 - ``HybridLevels(a, b, surface_pressure, *, axes=None,
-  log_surface_pressure=False, pressure_scale=1.0)``: the pressure of level k in
-  a column is ``pressure_scale * (a[k] + b[k] * ps)``, ``ps`` the surface
-  pressure of the column and time step in the units of ``a`` (``a`` and ``ps``
-  in the same unit; ``pressure_scale`` converts that unit to hPa, 0.01 for Pa).
-  ``surface_pressure`` is an array-like read lazily, with stored axes ``axes``
-  (default ``("time", "latitude", "longitude")``, ``"time"`` absent for a field
-  without times; ``"level"`` of length 1 is allowed). With
-  ``log_surface_pressure`` the stored variable is ln(ps) (ERA5 ``lnsp``).
+  log_surface_pressure=False, pressure_scale=1.0)``: p = pressure_scale *
+  (a[k] + b[k] ps), ``ps`` in the units of ``a`` (scale 0.01 for Pa);
+  ``surface_pressure`` read lazily on ``axes`` (default ``("time",
+  "latitude", "longitude")``); ``log_surface_pressure``: stored ln(ps) (ERA5
+  ``lnsp``). Ordered by nominal pressure at ps = 1013.25 hPa.
 - ``StoredPressure(pressure, *, axes=None, pressure_scale=1.0,
-  increasing_with_index=True)``: a stored pressure variable with the same
-  stored axes as the values (default: those), read lazily like the values.
-  ``increasing_with_index=False`` if the stored level index runs from the
-  surface upwards.
+  increasing_with_index=True)``: a stored pressure on the values' axes;
+  ``increasing_with_index=False`` if the index runs upwards from the surface.
 
-Attributes: ``kind`` ("fixed", "hybrid", "stored"), ``varies`` (False only for
-fixed levels), ``order`` (stored index of each internal level; internal levels
-are ordered by increasing pressure, a hybrid field by its nominal pressure at
-1013.25 hPa) and ``n_levels``. Method ``identity_bytes()``: bytes identifying
-the coefficients (not the surface pressure or the pressure data); ``independent
-(pressure)``: see Science.
+``independent(pressure)``: True where a vertical node's outcome does not
+depend on any column's surface pressure (above the first b == 0 level, or
+between leading b == 0 levels; S-R9, docs/theory.md).
 
-Science
--------
-Level pressures must increase with internal level index in every column that is
-used (checked where used). ``independent`` marks the pressures (hPa) at which
-the outcome of a vertical node does not depend on the surface pressure of any
-column: above the first level where b == 0 (the node is outside every column,
-whatever the surface pressure), and between two leading levels where b == 0.
-Anything else (a bracket that reaches a level with b != 0, or lies below the
-lowest level) depends on the surface pressure, and so do the weight-table rows
-that use it (``docs/sample/theory/relations.md``, S-R9). A stored pressure has no such
-levels.
-
-Origin
-------
-New code.
-
-Validation
-----------
-``tests/sample/test_hybrid.py``.
-
-Status
-------
-New and preliminary. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
 >>> import numpy as np
->>> from atmosgw.sample.fields.vertical import HybridLevels
 >>> levels = HybridLevels([0.1, 5.0, 0.0], [0.0, 0.0, 1.0], None)
->>> levels.order.tolist()  # nominal pressures 0.1, 5, 1013.25 hPa
+>>> levels.order.tolist()
 [0, 1, 2]
 >>> levels.independent(np.array([0.05, 1.0, 100.0])).tolist()
 [True, True, False]
@@ -133,8 +94,9 @@ class HybridLevels:
         return np.exp(raw) if self.log_surface_pressure else raw
 
     def column_pressure(self, block, lat, lon):
-        """Pressure (hPa) of the block's levels in the columns at the local
-        (latitude, longitude) indices: (len, levels)."""
+        """Pressure (hPa) (len, levels) of the block's levels at local (lat, lon)
+        indices.
+        """
         ps = block.surface[lat, lon]
         a, b = self.a[block.k0:block.k1], self.b[block.k0:block.k1]
         # a level with b == 0 is at a whatever the surface pressure (even NaN)
@@ -143,8 +105,7 @@ class HybridLevels:
         return self.scale * np.where(b[None, :] == 0, a[None, :], full)
 
     def level_bounds(self, ps_min, ps_max):
-        """Lowest and highest pressure (hPa) of each level for surface
-        pressures between ``ps_min`` and ``ps_max``."""
+        """Lowest and highest pressure (hPa) of each level, ps in [ps_min, ps_max]."""
         p1 = self.scale * (self.a + self.b * ps_min)
         p2 = self.scale * (self.a + self.b * ps_max)
         return np.minimum(p1, p2), np.maximum(p1, p2)

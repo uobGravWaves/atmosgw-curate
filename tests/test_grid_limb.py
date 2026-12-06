@@ -440,7 +440,7 @@ def test_q13_whole_number_extras_are_nan_where_the_temperature_is(tmp_path, writ
 
 # the public path (load_limb_sounders, then grid_limb_sounders) against the
 # private composition the MATLAB tests use (_load_limb_arrays, then
-# _grid_arrays). Tolerances (docs/design/gridding.md section 8): time 1 ms
+# _grid_arrays). Tolerances (docs/validation.md): time 1 ms
 # (the loader rounds native times to the millisecond), longitude 1e-9 degree
 # (wrapped in the native output, unwrapped again); everything else exact.
 

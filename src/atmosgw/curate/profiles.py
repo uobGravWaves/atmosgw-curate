@@ -1,103 +1,9 @@
-"""
-Operations on sets of profiles stored as [profiles x levels] arrays.
+"""Operations on sets of profiles as dicts of [profiles x levels (x ...)]
+arrays (or DataFrames, one row per profile), used inside the loaders.
+``skip``: variable names to leave untouched. ``OUTPUT_NAMES``: MATLAB names
+and their profile-format names. Ports of steps of ``get_limbsounders``,
+``cat_struct`` and ``reduce_struct``.
 
-Building blocks for loaders and analyses of profile data (limb sounders,
-radio occultation, lidar): join days of data, select profiles, put profiles
-on a common height grid, clip to a height range, mask bad points and select
-profiles in a latitude/longitude box. They work on a dict of arrays whose
-first two dimensions are [profiles x levels] (extra trailing dimensions are
-allowed), as produced inside the loaders.
-
-Inputs and outputs
-------------------
-``data`` is a dict of variables. Each is a NumPy array of shape
-[profiles x levels (x ...)], or a ``pandas.DataFrame`` with one row per
-profile. ``skip`` is a collection of variable names to leave untouched (e.g.
-metadata that is not per profile).
-
-==============================================================  ====================
-Function                                                        Returns
-==============================================================  ====================
-``concat_profiles(days, names, consume=False)``                 dict, profiles of
-                                                                all days stacked
-``select_profiles(data, keep, skip=())``                        dict, chosen
-                                                                profiles only
-``interpolate_profiles(alt, values, new_alt, method, extrap)``  array on new_alt
-``clip_to_height_range(data, alt, height_range, skip=())``      dict
-``mask_points(data, mask, skip=())``                            dict
-``profiles_in_box(lat, lon, lat_range, lon_range)``             bool, per profile
-``state_flags(value, lat_shape, masks)``                        flag array
-==============================================================  ====================
-
-``OUTPUT_NAMES``: the MATLAB names of the variables (used inside the
-loaders and gridders) and their names in the profile format.
-
-- ``concat_profiles``: ``days`` is a list of dicts; for each name in
-  ``names``, the arrays are padded with NaN to the largest size in every
-  dimension but the first, converted to float64, and stacked along the first
-  dimension (as the MATLAB ``cat_struct``). DataFrames are stacked by row.
-  With no days, every variable is a 0 x 0 float64 array. With
-  ``consume=True``, each variable is removed from the day dicts once it has
-  been stacked, so its memory can be freed during the stacking (for callers
-  that do not need the days afterwards); the result is the same.
-- ``select_profiles``: ``keep`` is an index array or boolean mask over
-  profiles (as the MATLAB ``reduce_struct`` along dimension 1).
-- ``interpolate_profiles``: each profile of ``values`` (and each trailing
-  slice) is interpolated from its own heights ``alt`` (km, [profiles x
-  levels]) to ``new_alt`` (1-D) with ``matlab_compat.interp1``. Only levels
-  with a finite height are used, and of repeated heights only the first. A
-  profile with fewer than three such levels is all NaN. ``extrap`` is passed
-  to ``interp1``: None gives MATLAB's default for the method. ``plan``
-  (keyword, default None): ``interpolation_plan(alt, new_alt)``, to save
-  recomputing it (piecewise methods; the result is identical).
-- ``clip_to_height_range``: points with ``alt`` outside ``height_range`` are
-  set to NaN in every variable shaped like ``alt`` (all trailing slices), then
-  levels with no finite in-range height are removed from every variable.
-- ``clip_to_height_range`` and ``mask_points`` take ``copy`` (default
-  True). With ``copy=False``, floating-point arrays of the [profiles x
-  levels] shape are changed in place (so the input dict's arrays change too)
-  instead of copied, which halves the memory needed; the results are the
-  same. ``load_limb_sounders`` uses this on its own arrays.
-- ``mask_points``: ``mask`` is a boolean [profiles x levels] array; masked
-  points become NaN in every variable (all trailing slices). A 2-D variable of
-  a different shape is masked through MATLAB-style linear indices (column-
-  major), as the MATLAB loader does.
-- ``profiles_in_box``: a profile is kept if at least one of its levels has
-  a finite latitude and longitude both inside the box (``in_box``). A
-  longitude range whose first value is greater than its second crosses the
-  dateline: (170, -170) is 170 to 180 and -180 to -170. Profiles with no
-  finite position are not kept. (Before 2026-11-26, as MATLAB: kept if the
-  latitude and longitude extremes overlapped the box, possibly at different
-  levels, so dateline-crossing and position-less profiles entered any box;
-  Q12 in ``docs/quirks.md``.)
-- ``state_flags``: the state flag (``data.states``) of one variable of the
-  shape of ``value`` ([profiles x levels (x ...)], or [rows x levels] of the
-  time_height and trajectory formats): the states of ``masks`` ({state name:
-  [profiles x levels] bool}, repeated over further dimensions; qualified
-  states only where there is a value), then, at every other NaN,
-  ``missing`` between the profile's first and last value (points removed
-  as bad count as values here) and ``no_observation`` outside.
-
-Origin
-------
-Ports of steps of the MATLAB ``get_limbsounders`` (uobGravWaves/
-MultiInstrumentFunctions, commit 78eef78) and of ``cat_struct`` and
-``reduce_struct`` (same repository), the group's own code. ``state_flags``
-is new code (moved here unchanged from ``obs/limb.py``).
-
-Validation
-----------
-Through ``tests/test_limb_matlab.py`` (against the MATLAB reference outputs)
-and ``tests/test_limb_known.py`` (known answers), and directly in
-``tests/test_profiles.py``.
-
-Status
-------
-Preliminary. AI-ported (Claude) from the MATLAB, not yet reviewed line by
-line.
-
-Usage
------
 >>> import numpy as np
 >>> from atmosgw.curate.profiles import interpolate_profiles
 >>> alt = np.array([[10.0, 12.0, 14.0, 16.0]])
@@ -124,7 +30,11 @@ OUTPUT_NAMES = {
 
 
 def concat_profiles(days, names, consume=False):
-    """Stack the days' variables along profiles, padding with NaN."""
+    """Stack the days' (list of dicts) variables ``names`` along profiles, padded
+    with NaN in the other dimensions, as float64 (MATLAB ``cat_struct``); no days
+    gives 0 x 0 arrays. consume=True removes each variable from the days once
+    stacked, to free memory.
+    """
     out = {}
     for name in names:
         parts = [day[name] for day in days]
@@ -155,9 +65,9 @@ def select_profiles(data, keep, skip=()):
 
 
 def interpolation_plan(alt, new_alt):
-    """The part of interpolate_profiles that depends only on the heights (for
-    the piecewise methods), computed once to reuse for every variable on the
-    same heights: a list of (rows, plan) chunks."""
+    """The height-only part of interpolate_profiles (piecewise methods), to reuse
+    for every variable on the same heights: a list of (rows, plan) chunks.
+    """
     alt = np.asarray(alt, dtype=float)
     new_alt = np.asarray(new_alt, dtype=float).ravel()
     rows = max(1, int(_CHUNK_ELEMENTS // max(1, alt.shape[1] * new_alt.size)))
@@ -167,9 +77,12 @@ def interpolation_plan(alt, new_alt):
 
 def interpolate_profiles(alt, values, new_alt, method="linear", extrap=None,
                          plan=None):
-    """Interpolate each profile to new_alt. See the module docstring. plan:
-    interpolation_plan(alt, new_alt), to save recomputing it (piecewise
-    methods; the result is identical)."""
+    """Interpolate each profile (and trailing slice) of values from its heights
+    alt (km, [profiles x levels]) to new_alt (1-D) with ``matlab_compat.interp1``.
+    Uses finite heights only, the first of repeats; a profile with fewer than
+    three is all NaN. extrap=None: MATLAB's default for the method. plan:
+    ``interpolation_plan(alt, new_alt)``, to save recomputing it.
+    """
     alt = np.asarray(alt, dtype=float)
     values = np.asarray(values)
     new_alt = np.asarray(new_alt, dtype=float).ravel()
@@ -193,7 +106,10 @@ def interpolate_profiles(alt, values, new_alt, method="linear", extrap=None,
 
 
 def clip_to_height_range(data, alt, height_range, skip=(), copy=True):
-    """NaN outside the height range, then drop levels with nothing in range."""
+    """NaN where alt is outside height_range (every variable shaped like alt),
+    then drop levels with no finite in-range height. copy=False changes float
+    arrays in place (halves memory).
+    """
     alt = np.asarray(alt)
     bad = (alt < min(height_range)) | (alt > max(height_range))
     levels = np.flatnonzero(np.any(np.isfinite(alt) & ~bad, axis=0))
@@ -211,7 +127,10 @@ def clip_to_height_range(data, alt, height_range, skip=(), copy=True):
 
 
 def mask_points(data, mask, skip=(), copy=True):
-    """Set masked [profiles x levels] points to NaN in every variable."""
+    """Set masked [profiles x levels] points to NaN in every variable; a 2-D
+    variable of another shape via MATLAB linear indices. copy as
+    clip_to_height_range.
+    """
     mask = np.asarray(mask, dtype=bool)
     out = {}
     for name, value in data.items():
@@ -228,14 +147,17 @@ def mask_points(data, mask, skip=(), copy=True):
 
 
 def profiles_in_box(lat, lon, lat_range, lon_range):
-    """True for profiles with a level inside the lat/lon box (see in_box)."""
+    """True for profiles with at least one level inside the box (``in_box``);
+    profiles with no finite position are never kept (Q12).
+    """
     return np.any(in_box(lat, lon, lat_range, lon_range), axis=1)
 
 
 def in_box(lat, lon, lat_range, lon_range):
     """True where (lat, lon) are finite and inside the box. lat_range in either
-    order; lon_range (west, east): if west > east the box crosses the
-    dateline. Longitudes in degrees east, -180 to 180 (or 0 to 360)."""
+    order; lon_range (west, east): west > east crosses the dateline, e.g.
+    (170, -170). Longitudes -180 to 180 (or 0 to 360).
+    """
     lat, lon = np.asarray(lat, dtype=float), np.asarray(lon, dtype=float)
     west, east = (float(x) for x in lon_range)
     lon = np.where(lon > 180, lon - 360, lon)
@@ -249,12 +171,10 @@ def in_box(lat, lon, lat_range, lon_range):
 
 
 def state_flags(value, lat_shape, masks):
-    """
-    The state flag of one data variable (shape of value): the states of
-    masks ([profiles x levels] masks by state name, repeated over any
-    further dimension); then, at every other NaN, missing between the
-    profile's first and last value along level, and no_observation outside
-    (above or below the profile, padding between profiles).
+    """The state flag of one data variable (shape of value): the states of masks
+    ({state name: [profiles x levels] bool}, repeated over further dimensions);
+    then at every other NaN, ``missing`` between the profile's first and last
+    value along level, ``no_observation`` outside.
     """
     def over_value(x):  # [profiles x levels] -> shape of value
         return np.broadcast_to(x.reshape(x.shape + (1,) * (value.ndim - 2)),
@@ -291,9 +211,9 @@ def state_flags(value, lat_shape, masks):
 
 
 def _inside_coverage(measured):
-    """True strictly between each profile's first and last measured point
-    (measured: bool array) along the level axis (axis 1), separately for any
-    further dimension."""
+    """True strictly between each profile's first and last measured point along
+    axis 1, per further dimension.
+    """
     finite = np.asarray(measured, dtype=bool)
     value = finite
     if value.ndim < 2 or value.shape[1] == 0:
@@ -345,11 +265,9 @@ def _interpolate_each(alt, values, new_alt, method, extrap):
 
 
 def _plan_rows(alt, q):
-    """
-    The height-only part of linear, nearest, next or previous interpolation of
-    every profile at once (see interpolation_plan), with exactly the
-    arithmetic and rules of matlab_compat.interp1 (so the results are
-    identical to _interpolate_each). alt [profiles x levels], q 1-D.
+    """Height-only part of linear, nearest, next or previous interpolation of all
+    profiles at once, with the arithmetic of matlab_compat.interp1 (identical
+    results). alt [profiles x levels], q 1-D.
     """
     n_prof, n_lev = alt.shape
     if n_prof == 0 or n_lev < 3 or q.size == 0:  # (fewer than 3 levels: NaN)
@@ -427,9 +345,9 @@ def _usable_levels(alt_row):
 
 
 def _set_nan(value, mask, copy=True):
-    """NaN where a [profiles x levels] mask is set, on every trailing slice.
-    copy=False changes a floating-point array in place (others are converted
-    to float64, i.e. copied, either way)."""
+    """NaN where a [profiles x levels] mask is set, on every trailing slice;
+    copy=False works in place on float arrays.
+    """
     if value.dtype.kind != "f":
         value = value.astype(float, copy=True)
     elif copy or not value.flags.writeable:

@@ -33,7 +33,7 @@ and NumPy; see tests/test_swath.py):
 - load-only, day/night, heights: identical.
 NaN patterns and shapes must match exactly.
 
-Deliberate differences since 0.5.1 (Q14 in docs/quirks.md): the regridded
+Deliberate differences since 0.5.1 (Q14 in docs/matlab_differences.md): the regridded
 positions are now those of the native pixels the values come from, and the
 cross-track axis is the median of every scan's, not the first scan's. The
 comparison is run with the MATLAB axis (the private setting

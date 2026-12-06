@@ -1,81 +1,29 @@
-"""
-Statistical outlier screens for nadir-sounder swaths, swappable.
+"""Statistical outlier screens for nadir-sounder swaths, registered by name in
+``SCREENS``.
 
-A screen marks values that are statistical outliers for their height level.
-Screens are interchangeable components: each is a function with the same
-signature, registered by name in ``SCREENS``, so a better method can replace
-one later without changing the loader:
+A screen is ``screen(temp, time, lat, lon, **settings) -> bool array``: temp
+[cross x along x level], time [cross x along] datenums, lat/lon degrees;
+True at outliers. The loader records them as ``statistical_outlier`` and sets
+them to NaN (unless ``keep_outliers``). ``load_nadir_sounders(screen=...)``
+takes a name, ``(name, settings)``, such a function or ``"none"``.
 
-    screen(temp, time, lat, lon, **settings) -> bool array
+``"rolling"`` (IASI default): rows grouped into ``step_minutes`` (1) blocks
+on a fixed UTC grid; per block and level, quartiles over the rows within
+``window_minutes`` (10), separately for day and night if
+``split_day_night`` (solar zenith angle 96 degrees, where the retrieval
+switches set-up); outliers beyond ``factor`` (5) IQRs of their group. Not
+applied with fewer than ``min_points`` (500) values or a zero IQR. The
+loader reads ``pad_minutes`` beyond each end and trims, so flags do not
+depend on the request.
 
-``temp``: [cross x along x level]; ``time``: [cross x along] datenums;
-``lat``, ``lon``: [cross x along] degrees. Returns True at outliers, shape of
-``temp``. A screen only marks points; the loader records them as the
-``statistical_outlier`` state and sets them to NaN (unless
-``keep_outliers``).
+``"pooled"``: MATLAB ``prep_airs_3d``: quartiles per level over everything
+loaded in one call, ``factor`` 3; flags depend on what is loaded together.
 
-Choosing a screen: each instrument's registry entry has a default
-(``screen``: a name and settings); ``load_nadir_sounders(screen=...)``
-overrides it per call with a name, a ``(name, settings)`` pair, a function
-with the signature above, or ``"none"``. ``resolve`` turns any of these into
-``(function, settings, description, pad_minutes)``; the description is
-recorded in the output attribute ``screen``.
-
-Registered screens
-------------------
-``"rolling"`` (default for IASI; agreed 2026-11-25):
-
-- scans are grouped into blocks of ``step_minutes`` (1 min) on a fixed UTC
-  grid, by the mean time of each along-track row;
-- for each block, at each height level, the quartiles are taken over every
-  point in the rows within ``window_minutes`` (10 min) centred on the block,
-  separately for day and night points if ``split_day_night`` (solar zenith
-  angle below or above 96 degrees, where the retrieval switches between its
-  day and night set-ups: L. Hoffmann's AIRS retrieval; the same for IASI,
-  which shares its code: C. Wright, 2026-12-05);
-- a block's points are outliers if more than ``factor`` (5) interquartile
-  ranges beyond the quartiles of their own group (5, agreed 2026-11-25: at 3,
-  about 2 % of IASI flags were within 50 K of the level median, most of them
-  wave-like; at 5, 3 of 12,473);
-- a level is not screened for a group in a window with fewer than
-  ``min_points`` (500) finite values of that group, or where the
-  interquartile range is zero (a safeguard for quantised data, where both
-  quartiles could be equal and every other value would be flagged).
-
-The loader reads extra data beyond each end of a request (``pad_minutes``:
-half a window plus half a granule) for this screen, then trims it, so a
-scan's flags do not depend on how the data were requested.
-
-``"pooled"``: the MATLAB ``prep_airs_3d`` screen (fixed 2026-11-25): the
-quartiles of each height level over every point loaded in one call, ``factor``
-(3) interquartile ranges. Kept for comparison with MATLAB; its flags depend
-on what is loaded together.
-
-``"none"``: no screen.
-
-Defaults, from measurements on 2026-11-25 (3 h on each of 2007-01-01,
-2010-07-01, 2013-01-15 and 2016-06-01, heights 24-57 km). IASI at 3
-interquartile ranges: a median 0.05 % (max 1.6 %) of points per granule
-flagged, 98 % of them more than 50 K from their level's median (median
-127 K), but 301 within 50 K, 181 of those wave-like (at least 3 of 4
-neighbours deviating the same way); at 5: 12,473 flagged (97.5 % of those at
-3), only 3 within 50 K. Hence 5. AIRS at 3: 0-0.16 % flagged, none more than
-50 K off (median 8 K): real variability in AIRS's narrow distributions (the
-IASI IQR at these heights is typically 15 K), so AIRS has no screen
-(``"none"``).
-
-Quartiles in both: as MATLAB ``prctile`` (NumPy's "hazen": linear
-interpolation at (k - 0.5)/n), NaN ignored.
-
-Origin
-------
-``pooled``: port of the IASI screen of ``prep_airs_3d.m`` (corwin365/
-MatlabFunctions, commit f1a78c0). ``rolling``: new.
-
-Status
-------
-AI-originated (Claude), from the agreed method; not yet reviewed line by
-line.
+Choice of defaults (3 h on each of 2007-01-01, 2010-07-01, 2013-01-15,
+2016-06-01, 24-57 km): IASI at 3 IQRs flagged 301 points within 50 K of the
+level median, mostly wave-like; at 5 only 3 of 12,473. AIRS at 3 flagged
+none more than 50 K off (real variability in narrow distributions), so AIRS
+has no screen. Quartiles as MATLAB ``prctile`` (NumPy "hazen"), NaN ignored.
 """
 
 import warnings
@@ -87,7 +35,7 @@ from atmosgw.curate.solar import day_retrieval
 
 def rolling_screen(temp, time, lat, lon, window_minutes=10.0, step_minutes=1.0,
                    factor=5.0, min_points=500, split_day_night=True):
-    """Rolling-window screen, day and night separately. See the module docstring."""
+    """Rolling-window screen, day and night separately (module docstring)."""
     temp = np.asarray(temp, dtype=float)
     time = np.asarray(time, dtype=float)
     out = np.zeros(temp.shape, dtype=bool)
@@ -135,10 +83,10 @@ def rolling_screen(temp, time, lat, lon, window_minutes=10.0, step_minutes=1.0,
 
 
 def hazen_quartiles(values):
-    """(q1, q3) of each column of values [points x levels], NaN ignored, as
-    np.nanpercentile(values, [25, 75], axis=0, method="hazen") gives them (the
-    same arithmetic: identical results), but with one sort for all columns
-    instead of one call per column. NaN for a column without values."""
+    """(q1, q3) of each column of values [points x levels], NaN ignored; identical
+    to np.nanpercentile(..., [25, 75], axis=0, method="hazen") but with one sort.
+    NaN for a column without values.
+    """
     values = np.asarray(values, dtype=float)
     ordered = np.sort(values, axis=0)  # (NaN last)
     n = np.sum(~np.isnan(values), axis=0)  # (as nanpercentile: inf counts)
@@ -164,7 +112,7 @@ def hazen_quartiles(values):
 
 
 def pooled_screen(temp, time, lat, lon, factor=3.0):
-    """MATLAB's screen: quartiles of each level over all points. See above."""
+    """MATLAB's screen: quartiles of each level over all points."""
     temp = np.asarray(temp, dtype=float)
     flat = temp.reshape(-1, temp.shape[-1])
     if flat.size == 0:

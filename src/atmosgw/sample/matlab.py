@@ -1,200 +1,43 @@
-"""
-MATLAB-matching mode: reproduce what the MATLAB sampler computes for a track.
+"""MATLAB-matching mode: reproduce what the MATLAB sampler computes for a track.
 
-The default method of this package deliberately differs from the MATLAB
-sampler (``docs/sample/quirks.md``). This module reproduces the MATLAB calculation
-step by step, so that Python can be compared with MATLAB reference outputs:
-the same nodes, weights, ranked cut, single-precision arithmetic where MATLAB
-uses single, interpolation and NaN rules. It is for checking, not speed: one
-measurement at a time, vectorised inside a measurement.
+Port of ``sampling_core_v3.m`` (set-up 204-358, 441; ``innercore`` 520-753),
+``common/gaussian_blob.m``, ``instrument_settings.m`` and
+``unified_reconstructor.m`` (Model-Sampling 9e2c32b; line numbers below are
+in that commit), for comparison with MATLAB reference outputs, not speed: one
+measurement at a time. ``sample_model(..., mode="matlab")`` runs it for a
+plan and a ``GriddedField``. Steps, named after the MATLAB code:
+``read_track``, ``prepare_model``/``model_from_field``, ``blob``, ``thin``,
+``rotate_blob``, ``place_blob``, ``nearest_time_step``, ``interpolate``,
+``combine``, ``sample_measurement`` (``innercore``), ``sample_track``,
+``reconstruct``, ``plan_to_track``.
 
-Inputs and outputs
-------------------
-Every function takes and returns NumPy arrays whose floating-point class
-follows MATLAB's rule (a ``single`` meeting a ``double`` gives ``single``;
-see ``_compat``): the class of what you pass in is the class used, so read a
-track file with its classes intact and the arithmetic follows. Quantities
-MATLAB converts with ``single(...)`` are float32 here whatever came in. The
-classes of the quantities that decide the result are the ones in the track
-file (``Track.Lat``, ``Lon``, ``Prs``, ``ViewAngleH``, ``Weight.X``, ...);
-``track_dtype``, ``weight_dtype`` and ``weight_rule`` (``plan_to_track``) say
-which classes a plan is turned into, and ``placement_class``
-(``sample_track``, ``sample_measurement``, ``place_blob``) is a diagnostic
-(see Science). ``vertical_measure`` (``blob``, ``sample_measurement``,
-``sample_track``) selects MATLAB's weighting of the vertical nodes or the
-weight per height covered, which is not MATLAB's.
+Quantities as MATLAB holds them: pressure log10(hPa); height the US Standard
+Atmosphere altitude (``p2h``, ``h2p``, double); X and Y nodes by MATLAB's
+colon from -BlobScale sigma (not symmetric about 0); vertical nodes even in
+log10 p, step FineGrid(3), weighted by the Gaussian in height with no
+Jacobian; weights the outer product of three densities, ranked, cut at
+MinSignal (0.97) of the total and normalised; rotation, ``distdim``,
+``reckon`` placement; nearest model step (first minimum); linear
+interpolant in (lon, lat, log10 p), NaN outside or at any NaN corner; value
+sum(T W)/sum(W) over numeric nodes; ``TSimple`` at the centre. Non-zero
+``ViewAngleZ``, ``Weight.Z`` < 0 and non-gaussian weights raise
+``NotImplementedError``; ``Weight.X``/``Y`` <= 0 ``ValueError``.
 
-Steps, each a function (names after the MATLAB code):
+Classes follow MATLAB (``_compat``): the class passed in is the class used,
+so read track files with classes intact. A single with a double in
+``+ - * /`` is computed in double and rounded once to single; comparisons
+are exact. ``placement_class="double"`` is a diagnostic, not MATLAB's.
+UNVERIFIED: a full run on a single-class track (verified function by
+function only); the order of MATLAB's single ``sum`` (``combine`` may differ
+in the last bits); the last element of a colon whose count is within
+rounding of an integer; single ``exp``/``sin``/``cos``/``atan2``/``log10``
+(one ulp in a few percent of values); a colon with double ends and a single
+step; a NaN corner with zero weight in ``griddedInterpolant``.
 
-======================  ====================================================
-``read_track``          track file or mapping -> dict of ``Track``,
-                        ``Weight``, ``Recon`` arrays (classes kept)
-``prepare_model``       core set-up: log10, pressure range, sort, longitude
-                        wrap, single arrays
-``model_from_field``    the same from a ``GriddedField``
-``blob``                ``gaussian_blob.m``: (X, Y, Prs, W), [nX, nY, nPrs]
-``thin``                the ranked cut: kept indices and normalised weights
-``rotate_blob``         the rotation to the line of sight (east, north)
-``place_blob``          distance, direction and ``reckon``
-``nearest_time_step``   nearest model time, first minimum on ties
-``interpolate``         the ``griddedInterpolant`` (linear, no extrapolation)
-``combine``             the weighted mean with ``IncludeNaNs``
-``sample_measurement``  ``innercore`` for one measurement
-``sample_track``        the loop, and ``unified_reconstructor``'s ordering
-``reconstruct``         the reshape of the results to [levels x profiles]
-``plan_to_track``       a sampling plan as ``Track``, ``Weight``, ``Recon``
-======================  ====================================================
+MATLAB -> Python names: FineGrid ``fine_spacing``, BlobScale ``blob_scale``,
+MinSignal ``min_signal``, MinPrs/MaxPrs ``min_prs``/``max_prs``,
+IncludeNaNs ``include_nans``, Points ``kept`` (0-based).
 
-``sample_track(track, weight, model, *, fine_spacing, recon=None, ...)`` returns
-a dict: ``T``, ``TSimple`` (flat, track order, class of ``Track.Lon``),
-``status`` (int8: 0 sampled; 2 NaN input; 3 centre above the pressure range;
-4 below it; MATLAB's ``InnerError``; 1 not computed, outside ``indices``),
-``time_step`` (0-based model step used, -1 where none), ``valid_weight`` (sum
-of the normalised weights of the nodes with a value), ``n_nodes`` (nodes kept
-by the cut), ``elapsed_seconds``, and,
-if ``recon`` is given, ``reconstructed``: ``T``, ``TSimple`` and every
-numeric ``Track`` field with the right number of points, reshaped to
-[levels x profiles] (float32 except ``Time``, as ``SaveSingles``).
-``keep_nodes=True`` adds ``nodes``: for each sampled measurement a dict with
-``X``, ``Y`` (blob frame, km), ``Prs`` (log10 hPa), ``W`` (normalised),
-``kept`` (0-based linear indices, column-major, into the full blob),
-``points`` (the same, 1-based as MATLAB's ``Points``), ``Lat``, ``Lon``,
-and ``Tnodes`` (and ``Wfull``, the weights of the whole blob, only with
-``keep_full_weights=True``); the total number of stored values is limited to
-``MAX_KEPT_VALUES`` (2e7), checked as the run proceeds. ``indices`` restricts
-the work to those flat track positions (0-based); the rest stay NaN.
-
-``sample_model(..., mode="matlab", fine_spacing=...)`` (see ``output``) runs this
-for a sampling plan and a ``GriddedField``.
-
-Science
--------
-The calculation is that of ``sampling_core_v3.m`` (``innercore`` and the set-up
-above it) and ``common/gaussian_blob.m`` of Model-Sampling at commit 9e2c32b;
-line numbers below are in that commit. Quantities in this mode are as MATLAB
-holds them:
-
-- pressure is log10(hPa) (lines 217, 286); height is the US Standard
-  Atmosphere altitude of the pressure (``p2h``, ``h2p``: double);
-- the blob extends BlobScale (3) sigma either way in X and Y, on grids made by
-  MATLAB's colon operator from -3 sigma with step FineGrid(1) and FineGrid(2)
-  km, which are generally NOT symmetric about 0 (``gaussian_blob.m`` 22-23);
-- the vertical nodes are evenly spaced in log10 pressure with step FineGrid(3)
-  (1/80 decade) between the pressures of the heights BlobScale sigma below
-  and above the centre (31-36, 73), and the weights are the Gaussian in
-  height at those nodes, with no Jacobian (92);
-- the weights are the outer product of the three 1-D densities (99-103),
-  ranked (stable, descending, NaNs first), accumulated, cut where the
-  cumulative sum first reaches MinSignal (0.97) of the total, and normalised
-  (640-655);
-- non-zero ``ViewAngleZ`` (the shear of lines 667-671) is not implemented and
-  raises ``NotImplementedError``; so do ``Weight.Z`` < 0 (channel weighting
-  functions, ``gaussian_blob.m`` 38-70) and weight formats other than
-  ``gaussian``; ``Weight.X`` or ``Weight.Y`` <= 0 raises ``ValueError`` as
-  MATLAB stops there (82-89);
-- the rotation is R = [cosd(90-A) -sind(90-A); sind(90-A) cosd(90-A)] applied
-  to (X, Y) (683-690); distance is ``distdim(quadadd(X, Y), 'km', 'deg')``,
-  direction ``wrapTo180(90 - atan2d(Y, X))``, position from ``reckon`` (701-714),
-  latitude forced real;
-- the model step is the nearest in time, the first minimum on ties (722); the
-  interpolant is linear in (longitude, latitude, log10 p) with NaN outside
-  the grid and NaN if any of the eight corners is NaN (351-357, 728);
-- the value is sum(T W) / sum(W) over the nodes where both are numbers
-  (``IncludeNaNs``, 735-738); ``TSimple`` is the interpolant at the centre
-  (744).
-
-Classes and arithmetic, as settled by the arithmetic fixture
-(``tests/sample/data/matlab_arithmetic_fixture.mat``, MATLAB R2024b, compared in
-``tests/sample/test_matlab_arithmetic.py``; the rules and the evidence are in
-``_compat``):
-
-- A ``single`` with a ``double`` in ``+ - * /`` is computed in double from the
-  exact values and rounded once to single (not "the double is made single
-  first"); a ``single`` compared with a ``double`` is compared exactly. Both
-  apply to the blob's end points (``-BlobScale*WeightX``), the height edges
-  ``BlobScale*[-1 1].*WeightZ + z``, the weights ``single(FWHM)/2.355``, the
-  cut threshold ``max(WSort).*MinSignal``, the pressure limits and
-  ``Sample.Prs < log10(MinPrs)``.
-- ``Fine.X``, ``Fine.Y``: MATLAB's colon with a ``single`` end point and a
-  double step is ``single`` (step kept as given): they take the class of the
-  weight (``single`` in the track files written by
-  ``oif_mergedlimb_singlefile.m`` lines 305-320). The densities (``normpdf``)
-  and W follow the class mix of their arguments.
-- Vertical: ``p2h`` and ``h2p`` return ``double``. The edges are single when
-  WeightZ is, so the heights are rounded to single before ``h2p``; the colon
-  between the two ``log10`` pressures is then double, and ``single()`` of it
-  gives ``Fine.Prs`` (73). The vertical density is ``normpdf`` of double x and
-  mu with a single sigma: single.
-- Interpolation: ``single`` data and query points (354, 728, 744).
-- Placement: ``quadadd``, ``distdim``, ``atan2d``, ``wrapTo180`` and ``reckon``
-  work in the class of X and Y. MATLAB's ``reckon`` on single inputs computes in
-  single (188 of 197 latitudes identical; a double calculation rounded at the end
-  gives 55), so ``placement_class="double"`` is not MATLAB's behaviour; it is
-  kept only as a diagnostic. The rotation ``R*A`` rounds the first product and
-  adds the second with one rounding (bit-identical).
-- Sums: ``cumsum`` is sequential in single (bit-identical) and so is
-  ``sum(x,'omitnan')`` in the one table recorded; the plain ``sum`` of singles is
-  neither sequential nor NumPy's pairwise order and was not identified, so
-  ``combine`` can differ from MATLAB in the last bits (within 2 spacings of the
-  result in the fixture; up to 6 spacings for sums of 2048 positive values over six
-  decades). The ranked cut (sort, cumulative sum, ``Cidx``, thresholds that land
-  on or beside a cumulative value) reproduces MATLAB exactly.
-- Track classes: in the reference files made by the generator ``Track`` and
-  ``Weight`` are double. A weight given by one number is ``single(ones).*FWHM
-  ./2.355`` (single-valued, stored as double); a weight given as a table against
-  height is a double ``interp1(...)./2.355`` (MLS across-track and vertical): see
-  ``plan_to_track`` and its ``weight_rule``. The files read by ``read_track`` give
-  arrays the class MATLAB gave them (whole numbers stored as ``uint8`` come back
-  double). The track files of ``oif_mergedlimb_singlefile.m`` are single except
-  ``Time``: pass float32 for those.
-
-Settled by the committed fixtures (``tests/sample/data``): with the double-class track
-of the sampler fixture (9 blobs, 2 model cases) ``Fine.X``, ``Fine.Y``,
-``Fine.Prs`` and the kept indices (set and order) are bit-identical; ``W`` to
-1.5e-13 relative; positions to 3e-14 degree; the interpolated values at the
-nodes are bit-identical, NaN border included, so the interpolant's formula and
-its NaN rule are right; the model limits and their rounding match the core's
-``Settings``; ``T`` is within 1e-4 K and ``TSimple`` exact. The arithmetic
-fixture settles the single-class paths function by function (blob in single,
-double and mixed classes: axes and ``Fine.Prs`` bit-identical, ``W`` within 4
-float32 spacings). What stays UNVERIFIED: a full sampler run on a single-class
-track (the fixtures' tracks are double; the single-class arithmetic is verified
-function by function, not end to end); the order of single-precision ``sum``;
-the exact last element of a colon whose count is within rounding of an
-integer (26 of 1,134 cases differ by up to 2 spacings of the larger end point);
-single-precision ``exp``, ``sin``, ``cos``, ``atan2`` and ``log10``, which MATLAB
-rounds differently from NumPy in a few percent of values (one unit in the last
-place); the class of a colon with double end points and a single step; a NaN
-corner with zero weight in ``griddedInterpolant``.
-
-Origin
-------
-Port of ``sampling_core_v3.m`` (set-up lines 204-358, 441; ``innercore`` 520-753),
-``common/gaussian_blob.m``, ``common/instrument_settings.m`` (FineGrid values) and
-``common/unified_reconstructor.m`` (Model-Sampling, commit 9e2c32b), with
-``p2h``/``h2p`` replaced by their Python equivalents in ``atmosgw.curate``. MATLAB
-names to Python names: ``Settings.FineGrid`` ``fine_spacing``; ``BlobScale``
-``blob_scale``; ``MinSignal`` ``min_signal``; ``MinPrs``, ``MaxPrs`` ``min_prs``,
-``max_prs``; ``IncludeNaNs`` ``include_nans``; ``Sample.WeightX/Y/Z``
-``weight_x/y/z``; ``Sample.AngleH`` ``angle_h``; ``Fine`` the tuple (X, Y, Prs);
-``W`` ``w``; ``Points`` ``kept`` (0-based); ``TSample``/``TSimple`` ``T``/``TSimple``.
-
-Validation
-----------
-``tests/sample/test_compat.py``, ``tests/sample/test_matlab_steps.py``,
-``tests/sample/test_matlab_sampler.py``: known answers for every step and the agreement
-with the default method on a smooth field. Against MATLAB:
-``tests/sample/test_matlab_fixture.py`` (committed reference),
-``tests/sample/test_matlab_arithmetic.py`` (the arithmetic fixture: every function, in
-single and double) and ``tests/sample/test_matlab_reference.py`` (larger local
-references).
-
-Status
-------
-New and preliminary. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
 >>> import numpy as np
 >>> from atmosgw.sample.matlab import blob, thin
 >>> x, y, p, w = blob(np.float32(1.0), np.float32(60.0), np.float32(8.0),
@@ -246,13 +89,10 @@ _STATUS_OK, _STATUS_NAN, _STATUS_ABOVE, _STATUS_BELOW = 0, 2, 3, 4
 
 
 def read_track(source):
-    """Track file (or mapping) -> ``{"Track": ..., "Weight": ..., "Recon": ...}``,
-    each a dict of NumPy arrays with the classes of the file (see the module
-    docstring). ``Track`` and ``Weight`` numeric arrays are flattened in MATLAB's
-    column-major order; ``Weight["Format"]`` is an array of str. ``source``: a
-    path to a MAT-file (version 7 through ``scipy``, version 7.3 through
-    ``atmosgw.curate.readers.read_mat``) or a mapping with keys ``Track``,
-    ``Weight`` and optionally ``Recon`` (e.g. from ``read_mat``)."""
+    """Track file (MAT v7 or v7.3) or mapping -> ``{"Track", "Weight", "Recon"}``
+    dicts of NumPy arrays with the file's classes; numeric ``Track`` and
+    ``Weight`` arrays flattened column-major; ``Weight["Format"]`` str.
+    """
     if isinstance(source, (str, os.PathLike)):
         source = _load_mat(source)
     if "Track" not in source or "Weight" not in source:
@@ -275,23 +115,15 @@ def read_track(source):
 
 def prepare_model(lon, lat, pressure_hpa, time_datenum, t, *, min_prs=0.0,
                   max_prs=1100.0):
-    """The core's model set-up (``sampling_core_v3.m`` 286-358, 441): log10
-    pressure; levels within [log10 min_prs, log10 max_prs]; ``max_prs`` and
-    ``min_prs`` narrowed to the model's range, rounded to 1e-4 hPa; every
-    axis sorted ascending (stable) with ``t`` reordered; a wrap-around column
-    at each end if the longitudes cover the globe without one; axes and values
-    as float32. ``t`` is [time, lon, lat, pressure] in the order given;
-    longitudes are used as given (MATLAB's loaders give -180 to 180).
+    """The core's model set-up (286-358, 441): log10 pressure, levels within
+    [min_prs, max_prs] (narrowed to the model, rounded to 1e-4 hPa), axes sorted
+    ascending, a wrap-around longitude column if global, float32. ``t`` is
+    [time, lon, lat, pressure]; longitudes used as given.
 
-    Returns a dict: ``Lon``, ``Lat``, ``Prs`` (log10 hPa), float32, ascending;
-    ``Time`` float64; ``T`` float32 [time, lon, lat, prs]; ``MinPrs``,
-    ``MaxPrs`` (hPa, as the core's ``Settings`` after set-up).
-
-    Memory: the model is held several times over while this runs (the input
-    ``t``, the level-trimmed copy, one sorted copy per axis, the wrap-around
-    concatenation and the final float32 copy), so allow about five times the size
-    of ``t``; the result holds one float32 copy. Nothing is released early, as
-    this mode is for checking against MATLAB, not for large models."""
+    Returns ``Lon``, ``Lat``, ``Prs`` (log10 hPa) float32; ``Time`` float64;
+    ``T`` float32 [time, lon, lat, prs]; ``MinPrs``, ``MaxPrs`` (hPa). Needs
+    about five times the size of ``t`` in memory while running.
+    """
     lon, lat, time_datenum = (_float_axis(a) for a in (lon, lat, time_datenum))
     prs = log10(_float_axis(pressure_hpa))
     t = np.asarray(t)
@@ -342,10 +174,9 @@ def prepare_model(lon, lat, pressure_hpa, time_datenum, t, *, min_prs=0.0,
 
 
 def model_from_field(field, *, min_prs=0.0, max_prs=1100.0):
-    """``prepare_model`` for a ``GriddedField``: longitudes brought into
-    [-180, 180] as MATLAB's model loaders do, one time step per model time
-    (a single step at datenum 0 if the field has no times). Fixed pressure
-    levels only: MATLAB has one pressure axis for every column."""
+    """``prepare_model`` for a fixed-level ``GriddedField``: longitudes into
+    [-180, 180], one step per model time (datenum 0 if none).
+    """
     if field.column_dependent:
         raise TypeError("the MATLAB-matching mode needs fixed pressure levels, "
                         "not hybrid or stored-pressure levels.")
@@ -363,21 +194,13 @@ def model_from_field(field, *, min_prs=0.0, max_prs=1100.0):
 
 def blob(sample_log10_prs, weight_x, weight_y, weight_z, fine_spacing, blob_scale=3.0,
          vertical_measure="log_pressure"):
-    """``gaussian_blob.m``: (X, Y, Prs, W), each [nX, nY, nPrs], MATLAB's
-    ``Fine.X``, ``Fine.Y``, ``Fine.Prs`` (``meshgrid`` of the three axes, as
-    lines 99-103) and ``W`` (the product of three normal densities). Flatten
-    with ``order="F"`` for MATLAB's ``(:)``. ``sample_log10_prs``: the centre in
-    log10 hPa; ``weight_x/y/z``: sigmas in km; ``fine_spacing``: (km, km, decades).
+    """``gaussian_blob.m``: (X, Y, Prs, W), each [nX, nY, nPrs] (flatten with
+    ``order="F"``). sample_log10_prs: centre (log10 hPa); weight_x/y/z: sigmas
+    (km); fine_spacing: (km, km, decades).
 
-    ``vertical_measure``: what a vertical node stands for. ``"log_pressure"``
-    (default, MATLAB's): every node has the weight of the Gaussian in height at
-    its height, as if the nodes were equally spaced in height, though they are
-    equally spaced in log10 pressure, so the weight of a node per kilometre of
-    height is the Gaussian divided by the local node density (a slow variation
-    across the blob; ``docs/sample/quirks.md``, Q2). ``"height"``: each node's weight
-    is multiplied by ``|dz/d log10 p|`` (the height covered by the node, from
-    the gradient of the node heights), i.e. the quadrature of the Gaussian in
-    height on these nodes. Not MATLAB's; it is the check of how much Q2 matters.
+    vertical_measure: "log_pressure" (default, MATLAB: Gaussian in height at
+    each node, no Jacobian; SQ2) or "height" (weight times |dz/d log10 p|, the
+    quadrature in height; not MATLAB's, for checking SQ2).
     """
     if vertical_measure not in ("log_pressure", "height"):
         raise ValueError(f"vertical_measure is {vertical_measure!r}; use "
@@ -424,12 +247,11 @@ def blob(sample_log10_prs, weight_x, weight_y, weight_z, fine_spacing, blob_scal
 
 
 def thin(w, min_signal=0.97):
-    """The ranked cut (``sampling_core_v3.m`` 640-655). Returns ``(kept,
-    weights)``: ``kept`` the 0-based indices (int64) into ``w.ravel(order="F")``
-    of the highest-weight points whose cumulative |W| first reaches
-    ``min_signal`` of the total, in ranked order; ``weights`` their W divided
-    by their sum (NaNs omitted). Use ``kept + 1`` for MATLAB's ``Points``. If W
-    has a NaN, nothing is kept (as MATLAB: ``find`` returns empty)."""
+    """The ranked cut (640-655): ``(kept, weights)``, kept the 0-based int64
+    indices into ``w.ravel(order="F")`` of the highest weights whose cumulative
+    |W| first reaches min_signal of the total, in rank order; weights their W
+    normalised (NaNs omitted). A NaN in W keeps nothing, as MATLAB.
+    """
     flat = np.asarray(w).reshape(-1, order="F")
     if not np.issubdtype(flat.dtype, np.floating):
         flat = flat.astype(np.float64)
@@ -449,11 +271,10 @@ def thin(w, min_signal=0.97):
 
 
 def rotate_blob(x, y, angle_h):
-    """Rotate blob-frame offsets (km) so that +X points ``angle_h`` degrees
-    clockwise from north (``sampling_core_v3.m`` 683-690); returns (east,
-    north) in km. MATLAB's ``R*A`` multiplies the first term and then adds the
-    second with one rounding (fused), which is reproduced (bit-identical to
-    MATLAB in ``tests/sample/test_matlab_arithmetic.py``)."""
+    """Rotate blob-frame offsets (km) so +X points ``angle_h`` degrees clockwise
+    from north (683-690), with MATLAB's fused ``R*A`` rounding; returns (east,
+    north) km.
+    """
     turn = arith(np.subtract, 90.0, angle_h)
     c, s = cosd(turn), sind(turn)
     x, y = np.asarray(x), np.asarray(y)
@@ -463,9 +284,9 @@ def rotate_blob(x, y, angle_h):
 
 
 def place_blob(lat0, lon0, east, north, *, placement_class=None):
-    """Latitude and longitude (degrees) of nodes at (east, north) km from
-    (lat0, lon0) (``sampling_core_v3.m`` 701-714). ``placement_class``: None
-    (MATLAB's class rule) or "double" (see the module docstring)."""
+    """Latitude and longitude (degrees) of nodes at (east, north) km from (lat0,
+    lon0) (701-714). placement_class: None (MATLAB's rule) or "double".
+    """
     dtype = _placement_dtype(placement_class)
     distance = km_to_deg(quadadd(east, north))
     cls = result_class(east, north)
@@ -474,15 +295,14 @@ def place_blob(lat0, lon0, east, north, *, placement_class=None):
 
 
 def nearest_time_step(model_time, time):
-    """0-based index of the model time nearest ``time`` (datenums); the first
-    of equal distances (``min`` returns the first minimum, line 722)."""
+    """0-based index of the model time nearest ``time`` (datenum); first on ties."""
     return int(np.argmin(np.abs(time - np.asarray(model_time, dtype=np.float64))))
 
 
 def interpolate(model, step, lon, lat, log_prs):
-    """The model's ``griddedInterpolant`` (linear, no extrapolation) at the
-    points: float32 arithmetic, NaN outside the grid (edges inclusive), NaN
-    where any of the eight corners is NaN. ``step``: 0-based time index."""
+    """The model's ``griddedInterpolant`` (linear) at the points, in float32: NaN
+    outside the grid (edges inclusive) or where any corner is NaN. step: 0-based.
+    """
     queries = [np.asarray(q, dtype=np.float32) for q in (lon, lat, log_prs)]
     shape = np.broadcast_shapes(*(q.shape for q in queries))
     queries = [np.broadcast_to(q, shape).reshape(-1) for q in queries]
@@ -514,14 +334,10 @@ def interpolate(model, step, lon, lat, log_prs):
 
 
 def combine(t_nodes, w, include_nans=True):
-    """``TSample`` (``sampling_core_v3.m`` 735-741): returns ``(value,
-    valid_weight)``. With ``include_nans`` the nodes where T and W are numbers
-    only; value NaN if there are none. ``valid_weight`` is the sum of W over
-    those nodes. Classes as MATLAB: the products ``T.*W`` and their sum are in
-    the class of the pair (single if either is), the sum of ``W`` in the class of
-    ``W``, and the division of a single by a double is rounded once to single.
-    The sums use NumPy's order; MATLAB's order for single sums is not known
-    (``docs/sample/validation.md``)."""
+    """``TSample`` (735-741): ``(value, valid_weight)`` over nodes where T and W
+    are numbers (with include_nans); NaN if none. Classes as MATLAB; sums in
+    NumPy's order (MATLAB's single order unknown).
+    """
     t_nodes, w = np.asarray(t_nodes), np.asarray(w)
     cls = result_class(t_nodes, w)
     if include_nans:
@@ -540,13 +356,12 @@ def sample_measurement(lat, lon, log_prs, time, angle_h, angle_z, weight_x, weig
                        min_signal=0.97, include_nans=True, placement_class=None,
                        keep_nodes=False, keep_full_weights=False,
                        vertical_measure="log_pressure"):
-    """``innercore`` for one measurement (``sampling_core_v3.m`` 569-751).
-    ``log_prs`` is log10 hPa, ``time`` a datenum, ``model`` from
-    ``prepare_model``. Returns a dict: ``status``, ``T``, ``TSimple``,
-    ``time_step``, ``valid_weight``, ``n_nodes`` and, if ``keep_nodes``,
-    ``nodes`` (see the module docstring); ``keep_full_weights`` adds ``Wfull``,
-    the weights of the whole blob, to ``nodes`` (large: not stored otherwise).
-    ``vertical_measure``: see ``blob``."""
+    """``innercore`` for one measurement (569-751). log_prs: log10 hPa; time:
+    datenum; model: from ``prepare_model``. Returns ``status``, ``T``,
+    ``TSimple``, ``time_step``, ``valid_weight``, ``n_nodes`` and, with
+    keep_nodes, ``nodes`` (see ``sample_track``; keep_full_weights adds
+    ``Wfull``). vertical_measure: see ``blob``.
+    """
     out = {"status": _STATUS_NAN, "T": np.float32(np.nan),
            "TSimple": np.float32(np.nan), "time_step": -1,
            "valid_weight": np.float32(np.nan), "n_nodes": 0}
@@ -596,17 +411,22 @@ def sample_track(track, weight=None, model=None, *, fine_spacing, recon=None,
                  placement_class=None, indices=None, keep_nodes=False,
                  keep_full_weights=False, vertical_measure="log_pressure",
                  save_singles=True):
-    """Sample ``model`` along a track as MATLAB does (see the module
-    docstring). ``track`` and ``weight``: dicts as from ``read_track`` (or the
-    whole ``read_track`` result as ``track``, with ``weight`` and ``recon``
-    omitted). ``fine_spacing``: (km, km, decades) or a key of ``FINE_SPACINGS``.
-    ``keep_nodes`` stores the node arrays of every measurement run; the total
-    number of stored values is limited to ``MAX_KEPT_VALUES`` (2e7: about 9
-    of the largest SABER blobs on the (10, 0.5, 1/80) grid, 245,000 nodes and nine
-    arrays each, or thousands of small ones) and exceeding it
-    raises ``ValueError`` as the run proceeds. ``keep_full_weights`` also keeps
-    ``Wfull``, the weights of the whole blob. ``vertical_measure``: ``"log_pressure"``
-    (MATLAB's) or ``"height"`` (see ``blob``)."""
+    """Sample ``model`` along a track as MATLAB does.
+
+    track, weight, recon: dicts from ``read_track`` (or its whole result as
+    track). fine_spacing: (km, km, decades) or a key of ``FINE_SPACINGS``.
+    indices: 0-based flat positions to compute (others NaN). vertical_measure:
+    see ``blob``.
+
+    Returns ``T``, ``TSimple`` (flat, track order), ``status`` (int8: 0 sampled,
+    1 not computed, 2 NaN input, 3/4 centre above/below the pressure range),
+    ``time_step`` (0-based, -1 none), ``valid_weight``, ``n_nodes``,
+    ``elapsed_seconds``; with recon, ``reconstructed`` ([levels x profiles],
+    float32 except ``Time``). keep_nodes adds per measurement ``nodes``: ``X``,
+    ``Y`` (km), ``Prs`` (log10 hPa), ``W``, ``kept``, ``points`` (1-based),
+    ``Lat``, ``Lon``, ``Tnodes`` (and ``Wfull`` with keep_full_weights); more
+    than ``MAX_KEPT_VALUES`` (2e7) stored values raises ValueError.
+    """
     if "Track" in track:
         track, weight, recon = (track["Track"], track["Weight"],
                                 recon if recon is not None else track.get("Recon"))
@@ -671,14 +491,12 @@ def sample_track(track, weight=None, model=None, *, fine_spacing, recon=None,
 
 
 def reconstruct(track, recon, result, save_singles=True):
-    """``unified_reconstructor.m``: the results and every ``Track`` variable
-    with as many points as ``Recon``, reshaped to the shape given by ``Recon``
-    (levels first, then profiles, for ``Recon.x`` the profile and ``Recon.z``
-    the level). Returns a dict. ``ViewAngleH`` and ``ViewAngleZ`` are
-    dropped; with ``save_singles`` the float64 arrays of one value per point
-    except ``Time`` become float32. The scalar ``PatternDay`` stays float64: that
-    is what the MATLAB output of the committed fixture holds (``SaveSingles``
-    in ``unified_reconstructor.m`` would convert it; the file shows it did not)."""
+    """``unified_reconstructor.m``: the results and every ``Track`` variable with
+    as many points as ``Recon``, reshaped to [levels x profiles]. ``ViewAngleH``,
+    ``ViewAngleZ`` dropped; save_singles makes per-point float64 arrays except
+    ``Time`` float32 (scalar ``PatternDay`` stays float64, as the fixture's
+    MATLAB output).
+    """
     order, shape = reconstruction_order(recon)
     out = {}
     for name, values in track.items():
@@ -700,11 +518,10 @@ def reconstruct(track, recon, result, save_singles=True):
 
 
 def reconstruction_order(recon):
-    """The ordering of ``unified_reconstructor.m`` 36-48: ``(order, shape)``,
-    0-based flat indices that put the points in order and the shape. The
-    ``Recon`` fields are the dimensions in descending name order (``z`` then
-    ``x``: first dimension fastest); points are sorted by the last
-    dimension first, as ``sortrows(List, NDims:-1:1)`` (stable)."""
+    """``unified_reconstructor.m`` 36-48: ``(order, shape)``: 0-based flat indices
+    and shape; Recon fields in descending name order, rows sorted by the last
+    dimension first (stable ``sortrows``).
+    """
     names = sorted((k for k in recon if k != "PatternDay"), reverse=True)
     if not names:
         raise ValueError("Recon has no dimension fields.")
@@ -716,29 +533,19 @@ def reconstruction_order(recon):
 
 def plan_to_track(plan, *, track_dtype=np.float64, weight_dtype=np.float64,
                   weight_rule="single"):
-    """A sampling plan as the MATLAB track: ``(track, weight, recon)`` dicts of
-    flat arrays, profiles in order and levels fastest (as MATLAB's
-    ``flatten(X')`` of a [profile x level] array), as ``read_track`` returns.
+    """A sampling plan as the MATLAB track: ``(track, weight, recon)`` flat dicts
+    (levels fastest), as ``read_track`` returns.
 
-    Track values are converted to ``track_dtype`` except ``Time`` (datenum,
-    float64); weights are sigma = FWHM / 2.355 (MATLAB's divisor, not
-    2 sqrt(2 ln 2)), stored in ``weight_dtype``. The generator forms them in two
-    ways (``oif_mergedlimb.m`` 205-232): a width given by one number is
-    ``single(ones).*FWHM./2.355``, a single divided by a double scalar, computed in
-    double and rounded once to single (``weight_rule="single"``, the default); a
-    width given as a table against height is ``interp1(...)./2.355``, a double
-    (``"double"``), even where the table happens to be constant. The plan cannot
-    say which, so give ``weight_rule`` as one string or a dict for ``"X"``,
-    ``"Y"``, ``"Z"``. The committed fixture shows both: MLS along-track single,
-    across-track and vertical double; HIRDLS and SABER all single.
-    ``ViewAngleH`` is the plan's horizontal viewing angle; ``ViewAngleZ``, the
-    tilt of the blob from the vertical, is 90 minus its vertical viewing angle
-    (0 for limb sounders, as ``oif_mergedlimb.m`` 197). As the track generator
-    (``oif_mergedlimb.m`` 238-246), measurements with latitude outside [-90, 90],
-    longitude outside [-180, 180] (longitudes are first wrapped to
-    [-180, 180], as MATLAB's loaders return them) or pressure outside
-    [1e-5, 1200] hPa, and plan measurements that are not ``valid``, are NaN in
-    every field. Recon: ``x`` the 1-based profile, ``z`` the 1-based level."""
+    Values in ``track_dtype`` except ``Time`` (datenum, float64). Weights are
+    sigma = FWHM / 2.355 in ``weight_dtype``; weight_rule ("single", default, or
+    "double"; or a dict for "X", "Y", "Z") picks the generator's rounding: a
+    single number width is ``single(ones).*FWHM./2.355`` (single), a table
+    width ``interp1(...)./2.355`` (double; e.g. MLS across-track and vertical).
+    ``ViewAngleZ`` = 90 - vertical viewing angle. As ``oif_mergedlimb.m``
+    238-246, measurements outside [-90, 90] latitude, [-180, 180] longitude
+    (after wrapping), [1e-5, 1200] hPa, or not ``valid``, are NaN. Recon ``x``:
+    1-based profile, ``z``: level.
+    """
     def flat(name):
         return np.asarray(plan[name].transpose("profile", "level").values).reshape(-1)
 
@@ -836,9 +643,9 @@ def _less(a, b):
 
 
 def _ten_to(x):
-    """10.^x in the class of x. A single result is the double result rounded
-    (MATLAB's single power is correctly rounded; NumPy's ``powf`` is not and
-    differs by one unit in the last place for some arguments)."""
+    """10.^x in the class of x; single results rounded from double (MATLAB's
+    single power is correctly rounded, NumPy's powf is not).
+    """
     x = np.asarray(x)
     cls = result_class(x)
     out = np.power(10.0, x.astype(np.float64)).astype(cls)
@@ -846,10 +653,9 @@ def _ten_to(x):
 
 
 def _round_1e4(x):
-    """round(x * 10000) / 10000 as MATLAB: the product is rounded to the class of
-    x (a single times a double scalar is a single, so above 838 hPa the scaled
-    value is a whole number of units already), then rounded half away from
-    zero, then divided by 10000 and rounded to the class."""
+    """round(x * 10000) / 10000 as MATLAB: product rounded to x's class, rounded
+    half away from zero, divided and rounded to the class.
+    """
     scaled = arith(np.multiply, x, 10000.0).astype(np.float64)
     rounded = np.sign(scaled) * np.floor(np.abs(scaled) + 0.5)
     out = arith(np.divide, rounded.astype(result_class(x)), 10000.0)

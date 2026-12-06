@@ -1,67 +1,20 @@
-"""
-Nadir-sounder reader for IASI 3-D temperature retrievals, in netCDF orbit
-files (provenance: ``docs/data_supply.md``), with the IASI outlier screen.
+"""Reader for IASI 3-D temperature retrievals (netCDF orbit dumps,
+``iasi_YYYYMMDDhhmmss.nc``; layout: docs/instruments.md). Port of
+``get_iasi_granule`` in ``prep_airs_3d.m``.
 
-Port of ``get_iasi_granule`` in ``prep_airs_3d.m`` (corwin365/MatlabFunctions,
-commit f1a78c0, which includes the November 2026 fixes).
+Files are back-to-back, so a file covers [its start, next file's start);
+files of the day before and after are read too, as orbits cross midnight.
+Pseudo-granule k of a day holds scans whose first pixel time lies in
+[6(k-1), 6k) min after 00:00 UTC (if invalid, the scan's median time). Rows
+have 60 cross-track positions; arrays as the AIRS reader.
 
-Files, below the IASI folder (``datasets.toml``, ``IASI`` ``raw``):
-``YYYY/DDD/iasi_YYYYMMDDhhmmss.nc``, one per orbit dump, named by the start
-of its first scan. A day's files are those of its date in its ``YYYY/DDD``
-folder and anywhere else below the IASI folder (a flat folder, or other
-nesting), so a day split between layouts is read whole; files whose date is
-not that of the ``YYYY/DDD`` folder they are in are left out (misfiled). A
-name found more than once is read once (the copy in the usual folder) and
-listed in ``multiple_matches``; a day with no file of its own anywhere is
-listed in ``files_not_found``. The tree is searched without entering other
-days' day folders, and walked whole only if a requested day (not one of the
-padding days either side) has no file otherwise (``list_files``; a file in a
-sub-folder of a day folder is found only then).
-Files are
-back-to-back (the next starts one 8-s scan after the last ends; checked at
-67 boundaries, 2007-2016), so a file covers [its start, the next file's
-start). Files of the day before and after are listed too, as orbits cross
-midnight.
-
-Pseudo-granules (MATLAB): granule k of a day holds the scans whose first
-cross-track position's time lies in [6(k-1), 6k) minutes after 00:00 UTC
-(computed in seconds, so the bin edges are exact); if that time is not valid,
-the median of the scan's valid times is used (MATLAB uses it regardless).
-A granule's time is the
-mean of its times; it belongs to the time range if that lies in it, as for
-AIRS. Granules can also be given explicitly.
-
-Variables (reader contract, ``docs/design/nadir_loader.md`` section 5), as
-for AIRS: ``Lat``, ``Lon``, ``Time`` (datenums), ``Temp`` [cross x along x
-level], ``Alt``, and per row ``Granule``, ``Day``, ``SourceFile``,
-``SourceRow`` (1-based row within its granule). 60 cross-track positions.
-
-Differences from MATLAB, by design:
-
-- files without temperature (e.g. all of 2007-05-29 and 2007-11-08 in the
-  group's archive) are skipped and recorded ("<file>: no ret_temp"); MATLAB stops
-  with an error;
-- the outlier screen (now the swappable ``obs._screen``, rolling by default)
-  marks points but this reader does not refill them: MATLAB fills in every
-  NaN from the nearest along-track value (screened points, and NaNs already
-  in the files: up to about 10 % of profiles on some days, e.g. 2007-05-31);
-  the gridder does it as a separate, flagged step (``fill_gaps``, IASI
-  default "linear" within runs of 5 along-track rows, state ``filled``;
-  ``grid.nadir``);
-- MATLAB's warnings when more than 5 % (``IasiFracBad``) or a connected 3 %
-  (``IasiRegionFracBad``) of the data loaded is bad are replaced by the
-  state counts in the output attributes (and the loader's warning when more
-  than 5 % of the values loaded are filled);
-- fill values and bad times (``_common.nadir_fill_to_nan``; the files declare
-  no fill values): latitude = longitude = 0 (scans without geolocation),
-  times of 0, stray pixel times (> 600 s from their scan, mostly at the swath
-  edges; 357 of the files with temperatures, mostly 2007-2013, census
-  2026-11-26) and scans more than a day from the file's start become NaN.
-  Scans with no valid time are dropped and recorded in ``files_not_found``
-  ("<day> granule g: n scans without valid times (<file>)", the granule from
-  the scan's position in the file), if that granule was requested. MATLAB
-  reads them as data: a zero time puts a scan in a 2000-01-01 granule (lost
-  from its own), and 0/0 positions crash regridding.
+Differences from MATLAB: files without temperature are skipped and recorded
+(MATLAB stops); screened points are not refilled here (MATLAB fills every NaN
+from the nearest along-track value; the gridder's ``fill_gaps`` does it as a
+flagged step); MATLAB's bad-fraction warnings are replaced by state counts;
+fill values, zero times, stray pixel times (> 600 s from the scan) and
+misdated scans become NaN, and scans without a valid time are dropped and
+listed in ``files_not_found`` (MATLAB reads them as data).
 """
 
 import os
@@ -91,30 +44,18 @@ FILE_NAMES = {"Lat": "l1_lat", "Lon": "l1_lon", "Temp": "ret_temp", "Alt": "ret_
 
 
 def list_files(root, first_day, last_day, inst_info=None, requested=None):
-    """(start datenum, path, copies) of every file for the days, in time
-    order: the files of each day in its usual yyyy/ddd/ folder and (with
-    inst_info) those of that date anywhere else below root (a flat folder, or
-    any other nesting), so a day split between layouts is read whole. Files
-    in another day's yyyy/ddd/ folder are left out (misfiled). A name found
-    more than once is read once: path is the copy in the usual folder, else
-    the first in search order; copies lists them all (the loader records
-    those it uses in multiple_matches).
+    """(start datenum, path, copies) of every file for the days, in time order:
+    those in each day's yyyy/ddd/ folder and (with inst_info) those of that date
+    anywhere else below root; files in another day's folder are skipped
+    (misfiled). A name found more than once is read once (the usual folder's
+    copy, else the first); copies lists all.
 
-    Searched in a chain, so a load does not walk the whole archive (walking
-    the group's archive whole takes about 0.5 s, against about 0.02 s for
-    steps 1 and 2; 2026-11-28): (1) each day's usual root/yyyy/ddd/
-    folder, read directly; (2) with inst_info, the rest of the tree, without
-    entering day folders (a folder ddd in a folder yyyy, at any depth) other
-    than those of the days asked for, and of those only their own files; (3)
-    only if a requested day still has no file, the whole tree, as before
-    2026-11-28. requested: (first, last) day datenums of the days actually
-    requested, within first_day..last_day (the loader pads the range by a
-    day each side, as orbits cross midnight); None: every day. A padding day
-    without a file does not start (3), so the files found do not depend on
-    whether the padding days have files, and a request at either end of the
-    archive keeps the speed-up. So a file in a sub-folder of a day folder
-    (yyyy/ddd/sub/file) is found only through (3), i.e. only when a
-    requested day has no other file."""
+    Searched in steps so a load does not walk the whole archive: (1) each day's
+    usual folder; (2) with inst_info, the rest of the tree without entering
+    other days' folders; (3) only if a day in requested ((first, last) datenums;
+    None: every day; padding days excluded) still has no file, the whole tree.
+    So a file in a sub-folder of a day folder is found only via (3).
+    """
     days = range(int(first_day), int(last_day) + 1)
     if inst_info is None:
         return _list_days(root, days, {})
@@ -166,10 +107,9 @@ _DAY_FOLDER = re.compile(r"^(\d{4})$"), re.compile(r"^(\d{3})$")
 
 
 def _files_by_date(root, inst_info, stamps=None):
-    """{yyyymmdd: IASI file paths of that date below root, in search order};
-    files in a yyyy/ddd/ folder of another day are left out. stamps None:
-    from the whole tree (readers.list_tree, once per load); else from
-    _partial_tree for those dates (list_files step 2)."""
+    """{yyyymmdd: IASI paths of that date below root, in search order}, misfiled
+    ones skipped. stamps None: whole tree; else _partial_tree for those dates.
+    """
     from atmosgw.curate.readers import list_tree
     root = str(root)
     if stamps is not None:
@@ -194,10 +134,9 @@ def _day_folder_date(parent_name, name):
 
 
 def _partial_tree(root, stamps):
-    """As readers.list_tree(root) (folders with a trailing separator, then
-    files, in its order), but without entering day folders (yyyy/ddd, at
-    any depth) except those of the dates in stamps, of which only the files
-    directly inside are listed."""
+    """As readers.list_tree(root), without entering day folders (yyyy/ddd at any
+    depth) except those of stamps, of which only direct files are listed.
+    """
     found = []
 
     def walk(folder):
@@ -227,8 +166,7 @@ def _partial_tree(root, stamps):
 
 
 def _by_date(listing):
-    """{yyyymmdd: paths} of the IASI file names in a listing, in its order;
-    files in a yyyy/ddd/ folder of another day left out (misfiled)."""
+    """{yyyymmdd: paths} of IASI file names in a listing; misfiled ones skipped."""
     by_date = {}
     for path in listing:
         if path.endswith(os.sep):
@@ -257,9 +195,9 @@ def granule_of(time_seconds):
 
 
 def _record_lost_scans(rec, path, place, lost, settings, wanted):
-    """Record scans without valid times under the granule they would be in
-    (time estimated from the scan number, linear between the file's valid
-    scans), if that granule or time was requested."""
+    """Record scans without valid times under the granule they would be in (time
+    interpolated from the scan number), if that granule or time was requested.
+    """
     rows = np.arange(place.size)
     good = np.flatnonzero(~lost)
     if good.size >= 2:
@@ -290,7 +228,7 @@ def _record_lost_scans(rec, path, place, lost, settings, wanted):
 
 
 def load(settings, inst_info, var_names):
-    """Read the granules; returns (data, file_list). See the module docstring."""
+    """Read the granules; returns (data, file_list)."""
     note_sources(inst_info, {**FILE_NAMES, "Time": "l1_time"})
     note(inst_info, "Time", "l1_time: seconds since 2000-01-01T00:00Z")
     extra = [n for n in var_names if n not in ("Lat", "Lon", "Time", "Temp", "Alt")]

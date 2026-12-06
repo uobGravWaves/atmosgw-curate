@@ -1,56 +1,19 @@
-"""
-Limb-sounder reader for SABER per-orbit Level 2A files (GATS, v2.0 product),
-selected with ``saber_files="orbit"``. New code (no MATLAB equivalent); the
-monthly reader is ``obs/_limb_saber.py``.
+"""Limb-sounder reader for SABER per-orbit Level 2A files (v2.0), selected with
+``saber_files="orbit"`` (files: docs/instruments.md). The monthly reader is
+``_limb_saber``. Of several versions of an orbit the newest is used (Q19).
 
-Files: ``<folder>/<yyyy>/<ddd>/SABER_L2A_<yyyyddd>_<orbit>_<version>.nc``,
-as on the server (https://data.gats-inc.com/saber/Version2_0/Level2A/); the
-folders are not needed, the names are searched for below the data folder. The
-day in the name (and folder) is the day the orbit *started*. Each orbit
-exists in two versions on the server (e.g. 02.0 and 02.07): of several files
-of one orbit, the newest version in the name is used (compared as integers,
-Q19) and the others are recorded in ``multiple_matches``.
+A file is named for the day its orbit started, and ``time`` counts from
+that midnight; event days follow the monthly reader's rule (Q21,
+``_limb_saber.event_times``), so each day reads its own and the previous
+day's files. Altitudes above 1000 km and negative times are NaN.
+``SourceProf`` is the event's 1-based position in its file; ``SourceFile``
+indexes the files that gave events. A day without files is in
+``files_not_found`` (the look-back day is not reported).
 
-Days: for each UTC day asked for, the orbit files of that day's and of the
-previous day's names are read (an orbit crossing midnight is named for the
-previous day), and the events whose event day (below, not ``date``) is that
-day are kept. ``time`` is ms from midnight of the day the orbit
-started, which is the start day S in the file name: times are S + time, and an
-event's day is floor(S + median valid time), not ``date``; the same code as
-the monthly reader (Q21, ``_limb_saber.event_times``, ``event_days``).
-Altitudes above 1000 km are NaN, as are negative times. Variables are read
-as ``readers.read_netcdf`` reads them (float64, -999 as NaN). Each orbit
-file is read once per load.
-
-Source indices: ``SourceProf`` is the 1-based position of the event in its
-orbit file (not the ``event`` variable, which has gaps); ``SourceFile`` is
-the 1-based index into the file list, which holds the files that gave at
-least one event.
-
-Missing files: a day with no file named for it is recorded in
-``files_not_found`` (as ``yyyy-mm-dd``); the previous day before the first
-day asked for is only looked at, so is not reported (nor are several versions
-of an orbit there). A day's folder ``<yyyy>/<ddd>`` is listed directly; only
-if it does not exist (flat folders, other nesting) the names are searched for,
-once per load.
-
-``additional_vars``: any variable of the orbit files, by its file name.
-Per-event variables (e.g. ``mode``, ``solKP``) are repeated over levels,
-per-level ones (one value per level) over events; any other shape is a
-ValueError (a variable whose first dimension has as many values as the file
-has events counts as per event, also if that equals the number of levels).
-Variables with ``_top`` in the name are on a separate altitude grid
-(about 150-280 km) and are not supported (ValueError). The orbit files hold
-levels the monthly files drop (155-158 km, with no temperature).
-
-Validation
-----------
-``tests/test_limb_saber_orbit.py``: synthetic files, and (where the data are)
-the same day as the monthly files, which give the same profiles.
-
-Status
-------
-New code, AI-written (Claude); not reviewed line by line.
+``additional_vars``: any file variable; per-event ones are repeated over
+levels, per-level ones over events, other shapes and ``_top`` variables
+(separate 150-280 km grid) are a ValueError. Orbit files also hold levels
+the monthly files drop (155-158 km, no temperature).
 """
 
 import math
@@ -92,7 +55,7 @@ def check_additional_vars(names):
 
 
 def load(settings, inst_info, var_names):
-    """Read all days; returns (data, file_list). See limb.py for the arguments."""
+    """Read all days; returns (data, file_list). Arguments: see limb.py."""
     first = math.floor(min(settings["time_range"]))
     last = math.floor(max(settings["time_range"]))
     check_additional_vars(settings["additional_vars"])
@@ -142,11 +105,10 @@ def load(settings, inst_info, var_names):
 
 
 def _orbit_files(inst_info, day, looked=None):
-    """The orbit files named for a day (the newest version of each orbit), in
-    orbit order; several versions of an orbit are recorded in ``looked`` (by
-    default inst_info). The day's own folder <path>/<yyyy>/<ddd>/ is listed if
-    it exists; otherwise (flat folders, other nesting) the files come from an
-    index of every orbit file below the data folder, made once per load."""
+    """Orbit files named for a day (newest version of each), in orbit order;
+    several versions recorded in ``looked``. Lists <path>/<yyyy>/<ddd>/ if it
+    exists, else a once-per-load index of all orbit files.
+    """
     year, day_of_year = year_and_day(day)
     stamp = year * 1000 + day_of_year
     folder = os.path.join(str(inst_info["path"]), f"{year:04d}", f"{day_of_year:03d}")
@@ -174,8 +136,9 @@ def _orbit_files(inst_info, day, looked=None):
 
 
 def _read_orbit(path, names):
-    """One orbit file: its variables (names), the datenum of the orbit's start
-    day (file name) and of each event's day, and its Data_Product_Version."""
+    """One orbit file: variables, datenums of the orbit's start day and of each
+    event's day, and its Data_Product_Version.
+    """
     try:
         data = read_netcdf(path, names)
     except KeyError as error:
@@ -191,8 +154,9 @@ def _read_orbit(path, names):
 
 
 def _orbit_store(content, events, file_number, var_names, settings):
-    """The variables of the chosen events of one orbit file, as the monthly
-    reader's: [events x levels], per-event extras repeated over levels."""
+    """The chosen events' variables, as the monthly reader's: [events x levels],
+    per-event extras repeated over levels.
+    """
     n_events = content["data"]["date"].shape[0]
     n_lev = content["data"]["time"].shape[1]
     working = {}

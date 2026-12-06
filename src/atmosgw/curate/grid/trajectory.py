@@ -1,137 +1,40 @@
-"""
-Grid trajectories: each flight on a regular axis (preliminary).
+"""Grid trajectories: each flight interpolated to a regular axis (preliminary).
 
-``load_trajectories`` returns each flight (a radiosonde ascent, an aircraft
-flight) as its samples, in path order, at their own positions, times and
-heights. ``grid_trajectories`` interpolates each flight to a regular axis:
-altitude, distance along the flight, or time. Flights stay rows; the
-``sample`` dimension becomes the regular axis. A model sampled along the
-flights is gridded with exactly the observations' settings through
-``like=`` (``docs/design/gridding.md`` section 7.4). First version: the
-defaults and rules below are preliminary.
+``grid_trajectories(ds, *, axis=None, spacing=None, dx=None, like=None)``
+-> ``xarray.Dataset`` in the trajectory format: ``flight`` rows kept,
+``sample`` becomes the regular axis ``k * spacing`` over the range of usable
+values. ``ds``: native trajectory data (``load_trajectories``) or a model
+sampled along them; other formats and gridded data are refused.
 
-Inputs and outputs
-------------------
-``grid_trajectories(ds, **options)`` -> ``xarray.Dataset``
+axis : "altitude" (km), "distance" (km along the flight from its first
+    position, great-circle steps) or "time" (s since ``start_time``).
+    Default by ``product``: "altitude" for "sounding", "distance" for
+    "flight" (``DEFAULT_AXIS``); another product needs ``axis``.
+spacing : km (s for "time"); default the median step between successive
+    distinct usable values.
+dx : bool, False. Also return ``dx``, km from the previous grid point.
+like : Dataset. Grid with the settings of ``like`` (its ``gridding``
+    attribute); no other option allowed; ``ds`` must have the same native
+    geolocation hash.
 
-``ds``: a native Dataset in the trajectory format, as ``load_trajectories``
-returns it, or a model sampled along its flights. Datasets of another
-format, and gridded ones, are refused.
+Usable samples: on "altitude" only the ascent (finite heights above every
+earlier one, up to the highest point, as ``to_profiles``), so an aircraft
+keeps only its climb; on the others every sample with a finite axis value.
+Samples sharing an axis value are averaged (NaN ignored; whole-number
+extras and non-``time`` datetime64 variables take the first with a value).
+Positions flagged ``bad_geolocation``, out of range or non-finite count as
+NaN.
 
-Options (type, default; None, the default of each, gives the value in
-brackets):
+Interpolation: linear between the samples either side, not across a NaN;
+pressure in log(pressure) [C-R3]; longitude unwrapped along the flight
+(output in [-180, 180]); whole-number extras and datetime64 variables other
+than ``time`` (e.g. ``model_time``) by nearest. Nothing is extrapolated.
+Non-float variables become float64. Coarser grids alias finer structure
+(no averaging). Each grid value has the states of the samples with weight;
+other NaN are ``missing`` within a flight's values, ``no_observation``
+outside. Per-flight and ``file`` variables are unchanged. Format and
+``gridding`` attribute: docs/formats.md.
 
-- ``axis`` (str, [by the Dataset's ``product``: "altitude" for "sounding"
-  (radiosondes), "distance" for "flight" (aircraft); ``DEFAULT_AXIS``]):
-  "altitude" (km), "distance" (km along the flight from its first position,
-  great-circle steps between successive positions, ``geodesy.haversine``)
-  or "time" (seconds since the flight's ``start_time``). Another product
-  needs ``axis``.
-- ``spacing`` (km, or s for "time"; [the median step along the axis
-  between successive distinct values of the usable samples (below) of every
-  flight]).
-- ``dx`` (bool, [False]): also return ``dx``, the great-circle distance (km)
-  from the previous grid point of the same flight (NaN for the first).
-- ``like`` (Dataset, None): grid with exactly the settings ``like`` was
-  gridded with (its ``gridding`` attribute). No other option may be given,
-  and ``ds`` must have exactly the native positions, times and heights that
-  ``like`` was gridded from (same SHA-256 hash).
-
-Usable samples: on "distance" and "time", every sample with a finite value
-along the axis, so the whole flight counts (an aircraft's climb, cruise and
-descent); samples sharing a value (a stationary aircraft, a repeated time
-stamp) are averaged (below). On "altitude", the radiosondes' default, only
-the ascent: the samples whose height is finite and above every earlier
-one, in path order, up to the flight's highest point (a sonde's burst), as
-in ``data.to_profiles`` (height can only be an axis while it increases). It
-is the only axis that drops part of a flight: on it an aircraft keeps only
-its climb.
-
-Bad positions: a sample's latitude and longitude are not used where the
-loader marked it ``bad_geolocation`` (in any variable's flag), or where
-they are out of range (latitude beyond +-90, longitude outside -180..360)
-or not finite: there they count as NaN, so the distance axis skips the
-sample and the grid points it would carry weight in have no position.
-(``load_trajectories`` already writes NaN positions at ``bad_geolocation``
-samples; the rule guards sampled or hand-made inputs.)
-
-**Output**: an ``xarray.Dataset`` in the trajectory format, dimensions
-``flight`` (as the input) and ``sample`` (the regular axis):
-
-- ``sample`` (coordinate): the axis, ``k * spacing`` for every whole number
-  k between the lowest and the highest usable value of any flight;
-- every (flight, sample) variable of the input interpolated to the axis
-  (see Science), a floating one in its own type, any other as float64 (NaN
-  where there is no value): ``latitude``, ``longitude`` (in [-180, 180]),
-  ``time`` (``datetime64[us]``, to the microsecond), ``altitude`` (on the
-  "altitude" axis: the axis itself), the data variables with their flags,
-  ``additional_vars``; other ``datetime64`` variables (e.g. a sampled
-  model's ``model_time``) as ``datetime64[us]``, by nearest (Science); NaN
-  (NaT) outside each flight's usable samples: nothing is extrapolated;
-- ``dx`` (with ``dx``), km;
-- per-flight variables and the ``file`` variables: unchanged.
-
-Data states: each grid value has every state of the samples that carry
-weight in it (of samples sharing an axis value, those with a value, or all
-where none has one). Points removed as bad by the loader are NaN, so a grid value
-interpolated from one is NaN, with its state. Every other NaN is
-``missing`` between a flight's first and last value of that variable,
-``no_observation`` outside (so beyond the flight); a value has at most one
-of the two, and neither with a state of a point removed as bad.
-
-Attributes: those of the input (``options`` stays the loader's call), with
-``state_counts`` recounted, and ``gridding`` (JSON): ``{"gridder":
-"grid_trajectories", "version": 1, "settings": {"axis": ..., "spacing":
-..., "dx": ...}, "native": {"geolocation_sha256": ..., "shape": [flights,
-samples]}}``. The hash is of the native latitude, longitude, time (integer
-microseconds) and altitude.
-
-Science
--------
-Samples sharing a value along the axis are first averaged, variable by
-variable (NaN ignored; one value kept exactly), their states ORed over
-those with a value, so every usable sample contributes; ``additional_vars``
-of whole numbers (flags, counts) and ``datetime64`` variables other than
-``time`` (e.g. a sampled model's ``model_time``) are not averaged but take
-the value of the first such sample (in path order) with a value. Then
-linear interpolation along the axis between the two (averaged) samples
-either side of each grid point; not across a missing value (NaN if either
-sample that carries weight is NaN); a grid point on a sample takes its
-values (pressure and longitude to rounding: through log and exp, and
-through radians). Pressure in log(pressure) [C-R3]; longitudes unwrapped
-along the flight, so a flight crossing the dateline interpolates correctly,
-and wrapped back
-(``matlab_compat.unwrap_rows`` and ``wrap_to_pi``, in radians, as
-``grid_limb_sounders``); ``additional_vars`` of whole numbers take the
-nearer sample's value, and so do ``datetime64`` variables other than
-``time`` (model time steps: a blend of two is meaningless). Limitation (as
-``data.to_profiles``): interpolating to a grid coarser than the samples
-neither averages nor filters them, so structure finer than the grid is
-aliased onto it.
-
-Origin
-------
-New code (no MATLAB equivalent). The ascent rule and the interpolation
-follow ``data.to_profiles`` (radiosondes to profiles).
-
-Validation
-----------
-``tests/test_grid_trajectories.py``: synthetic sonde and aircraft flights
-with known answers, stationary samples averaged on the distance axis
-(whole-number extras by nearest), the altitude axis ascent only, NaN outside
-each flight, bad positions not used, states (one coverage state per value),
-integer variables as float64, ``dx``, ``like=``; real DWDsondes
-(2020-01-02), IAGOS (2019-03-18) and FAAM (2025-07-09) files where present.
-
-Status
-------
-Proposal, preliminary (design of 2026-12-04). AI-originated (Claude); not yet
-reviewed line by line.
-
-Usage
------
->>> from atmosgw.curate.obs import load_trajectories  # doctest: +SKIP
->>> from atmosgw.curate.grid import grid_trajectories  # doctest: +SKIP
 >>> sondes = load_trajectories("2020-01-02", "DWDsondes")  # doctest: +SKIP
 >>> sondes_g = grid_trajectories(sondes, spacing=0.05)  # 50 m  # doctest: +SKIP
 """
@@ -194,16 +97,12 @@ def grid_trajectories(ds, *, axis=None, spacing=None, dx=None, like=None):
 
 
 def _grid_arrays(x, start, data, flags, nearest, settings):
-    """
-    (axis, data, flags) on the regular axis (module docstring, Science).
+    """(axis, data, flags) on the regular axis.
 
-    x: [flight x sample] values along the axis (_abscissa); start: each
-    flight's start_time, microseconds since 1970; data: {name: [flight x
-    sample] float64} (time as microseconds since 1970; positions NaN where
-    not usable); flags: {name: flag} of the data variables; nearest: names
-    of the whole-number extras (nearest_extras); settings: as _resolve
-    returns. The returned flags are final (flags_on_grid); with
-    settings["dx"], data has "dx".
+    x: [flight x sample] axis values; start: start_time (us since 1970); data:
+    {name: [flight x sample] float64} (time in us; unusable positions NaN);
+    flags: of the data variables; nearest: whole-number extras. Returned flags
+    are final; with settings["dx"], data has "dx".
     """
     usable = _usable(x, settings["axis"])
     grid = _axis_values(x[usable], settings["spacing"])
@@ -258,9 +157,8 @@ def _axis(axis, product):
 
 
 def _abscissa(ds, axis, lat, lon):
-    """[flight x sample] float64: each sample's value along the axis (km, or
-    s since the flight's start_time); NaN where it has none. lat, lon: the
-    positions used (NaN where not usable, _from_dataset)."""
+    """[flight x sample] float64 axis value of each sample (km, or s since start_time);
+    NaN where none."""
     if axis == "altitude":
         return np.asarray(ds["altitude"].values, dtype=np.float64)
     if axis == "time":
@@ -275,9 +173,7 @@ def _abscissa(ds, axis, lat, lon):
 
 
 def _resolve(options, axis, x):
-    """The gridding settings: options (those given) with the defaults filled
-    in (spacing: the median step between successive distinct values of the
-    usable samples), and checked."""
+    """The gridding settings with defaults filled in, checked."""
     options = {"spacing": None, "dx": False, **options}
     check_flags(options, ("dx",))
     spacing = options["spacing"]
@@ -293,15 +189,12 @@ def _resolve(options, axis, x):
 
 
 def _usable(x, axis):
-    """[flight x sample] bool: the samples used (module docstring): on the
-    "altitude" axis the ascent (``increasing``), on the others every sample
-    with a finite value along the axis."""
+    """[flight x sample] bool: the ascent on "altitude", else finite axis values."""
     return increasing(x) if axis == "altitude" else np.isfinite(x)
 
 
 def _axis_values(usable_values, spacing):
-    """k * spacing for every whole number k from the lowest to the highest
-    usable value (empty without values or spacing)."""
+    """k * spacing for whole k over the usable range (empty if none)."""
     if spacing is None or usable_values.size == 0:
         return np.zeros(0)
     low = int(np.ceil(usable_values.min() / spacing))
@@ -310,10 +203,8 @@ def _axis_values(usable_values, spacing):
 
 
 def _from_dataset(ds):
-    """({name: [flight x sample] float64} of every (flight, sample) variable but
-    the flags (time: microseconds since 1970; latitude and longitude NaN at
-    bad positions, module docstring), {name: flag} of the data variables,
-    the names of the whole-number extras, nearest_extras)."""
+    """({name: [flight x sample] float64} (time in us; bad positions NaN), {name:
+    flag}, whole-number extras)."""
     data, flags = {}, {}
     for name, var in ds.variables.items():
         if var.dims == _FS and not name.endswith("_flag"):
@@ -334,8 +225,7 @@ def _from_dataset(ds):
 
 
 def _to_dataset(ds, grid, data, flags, settings, native):
-    """The gridded arrays as a Dataset with the variables and attributes of
-    ds (see the module docstring)."""
+    """The gridded arrays as a Dataset with the variables and attributes of ds."""
     variables, coords = {}, {}
     for name, var in ds.variables.items():
         target = coords if name in ds.coords else variables

@@ -1,10 +1,6 @@
-"""AtmosGW Curate: atmospheric gravity-wave observations in common formats.
-
-Import the main functions from ``atmosgw`` itself (``import atmosgw as gw``).
-The code lives in subpackages: loaders in ``obs``, gridders in ``grid``,
-formats and data states in ``data``, ``detrend`` and ``analyse_waves`` in
-``analysis``, ``wave_parameters`` in ``parameters``. Each module's docstring
-describes its options, science and validation. Status: pre-alpha (0.x).
+"""AtmosGW Curate: gravity-wave observations in common formats. Use
+``import atmosgw as gw``; code is in ``obs`` (loaders), ``grid``, ``data``
+(formats, states), ``analysis`` and ``parameters``.
 """
 
 from importlib.metadata import PackageNotFoundError, version

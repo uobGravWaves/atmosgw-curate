@@ -1,6 +1,6 @@
 """Fixes from the 2026-12-06 review: the table route's memory settings, the
 model's time coverage (nearest time), the gridding rules of the sampled
-model's diagnostics, and the common-support recipe of docs/sample/usage.md.
+model's diagnostics, and the common-support recipe of docs/usage.md.
 """
 
 import warnings
@@ -152,7 +152,7 @@ def test_nadir_viewing_angles_and_time_offset_are_gridded_by_nearest():
         assert np.isin(g[np.isfinite(g)], sampled[name].values).all(), name
 
 
-# 1.2 the common-support recipe (docs/sample/usage.md)
+# 1.2 the common-support recipe (docs/usage.md)
 
 
 def test_common_support_recipe_masks_both_and_still_validates():
@@ -170,7 +170,7 @@ def test_common_support_recipe_masks_both_and_still_validates():
     before_model = np.isnan(model_g["temperature"].values)
     assert (before_obs != before_model).any()  # (like= alone: different support)
 
-    # the recipe, as in docs/sample/usage.md
+    # the recipe, as in docs/usage.md
     name = "temperature"
     gone = np.isnan(obs_g[name].values) | np.isnan(model_g["temperature"].values)
     no_value_bits = sum(s.bit for s in states.STATES if s.no_value)

@@ -1,19 +1,9 @@
 """
-Limb-sounder reader for SOFIE (GATS Level 2 netCDF files). Port of
-``module_load_SOFIE.m`` (uobGravWaves/MultiInstrumentFunctions, commit 78eef78).
-
-Files: one per day, the file below the SOFIE folder whose path contains
-``Level2_<yyyy><ddd>`` (of several, the newest version in the name, e.g.
-``_01.3.nc``, else the first: Q19). Variables are read as ``rCDF`` reads
-them (see ``readers.read_netcdf``): float64, with ``missing_value``
-(-1e24) as NaN.
-``Temperature`` and ``Pressure`` are [events x altitudes]; ``Altitude`` is one
-set of levels for all events; positions are those at 83 km
-(``Latitude_83km``, ``Longitude_83km``). ``Time_UT`` is in hours since the
-start of the day, although the files give its units as "msec" (checked on
-2007-06-01: values 0.87-23.4). The day of an event is the file's ``Date``
-(yyyyddd), not the day in the file name: the last event of some files is on the
-next day (Q22).
+Limb-sounder reader for SOFIE (GATS Level 2 netCDF). Port of
+``module_load_SOFIE.m``. ``Temperature``, ``Pressure`` [events x altitudes],
+one ``Altitude`` grid, positions at 83 km; -1e24 as NaN. ``Time_UT`` is
+hours of the day (the files say "msec"); an event's day is the file's
+``Date``, not the file name (Q22).
 """
 
 import math
@@ -94,7 +84,7 @@ def load(settings, inst_info, var_names):
             if name == "InstrumentBad":
                 # heights not endorsed for scientific use (SOFIE V1.3 data
                 # description, Table 1: temperature endorsed 15-88 km, reported
-                # 10-102 km; checked 2026-11-26)
+                # 10-102 km)
                 alt = working["Altitude"][None, :]
                 with np.errstate(invalid="ignore"):
                     bad = (alt < ENDORSED_KM[0]) | (alt > ENDORSED_KM[1])

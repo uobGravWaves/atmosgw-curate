@@ -1,44 +1,16 @@
 """
-Limb-sounder reader for LIMS (Nimbus-7 Limb Infrared Monitor of the
-Stratosphere), Version 6 revised Level 2 ASCII files.
+Limb-sounder reader for LIMS (Nimbus-7), Version 6 revised Level 2 ASCII
+files (format: LIMS V6 User's Guide, section 5).
 
-Files: one per day, ``LIMS_2_<yyyymmdd>_V6.ASCII``, anywhere below the LIMS
-folder. Format (LIMS V6 User's Guide, section 5, "Data Format And Example";
-checked against the files on 2026-11-27): a description block (``####  Year =
-1978`` ...), then one block per scan: three marker lines (``*###  SCAN n``),
-a header line, six channel lines, and ``nl_std`` (109) lines of 18 values on
-the standard pressure grid (1000 to 0.001 mb), top level first.
-
-- Header line: fixed width (195 characters). Fields run together when wide
-  (e.g. ``gt2`` and ``icloud`` as ``0.00100``) and the time has blanks
-  (``0: 2: 8``), so it is read by column (``HEADER_COLUMNS``), not by
-  splitting on blanks. The columns were found from the files: every header
-  of the 201 files held in the group's archive parses to values in range.
-- Level lines: ``dang_std zt_std pt_std tt_std rad_std1..6 tg_std1..2
-  qmix_std1..5 geo_heights`` (``LEVEL_NAMES``); 1e24 is missing (NaN).
-
-Output: ``Temp`` = tt_std (K), ``Alt`` = zt_std (km, geometric height:
-its increments exceed the hypsometric thickness by the geometric/
-geopotential ratio, while those of ``geo_heights`` match it to 0.04%;
-1978-11-08), ``Pres`` =
-pt_std (mb = hPa), position = the 30 km tangent point (``alat``, ``alon``,
-degrees east, 0-360) for every level, as the files give one per scan.
-``Time`` = the day ``iday`` (day of the year, of the file's year, or the next
-year after 31 December) + ``time`` (GMT). Geopotential height
-(``geo_heights``, km, referenced to the NMC 50 mb heights) and every other
-level or header value are available through ``additional_vars``, by the
-names in ``LEVEL_NAMES`` and ``HEADER_COLUMNS``.
-
-Days: the files hold complete orbits, so a file usually starts at the first
-orbit of its day and continues into the next; but two start before their
-day (1979-03-27 by 1.24 h, 1979-05-15 by 0.12 h; the files do not
-overlap). Each request also reads the previous and the next day's files,
-and the core keeps the profiles whose mean time is in the requested range.
-
-No screening: the User's Guide says the temperature retrievals are not
-screened (section 2) and not cloud-screened (section 3).
-
-Origin: new code (no MATLAB equivalent).
+Each scan: a fixed-width header line, read by column (``HEADER_COLUMNS``;
+fields run together and the time has blanks), six channel lines, and 109
+level lines on the standard pressure grid, top first (``LEVEL_NAMES``; 1e24
+missing). Output: ``Temp`` = tt_std (K), ``Alt`` = zt_std (km, geometric),
+``Pres`` = pt_std (hPa), position the 30 km tangent point (``alat``,
+``alon``) at every level; ``Time`` = day ``iday`` + ``time`` (GMT).
+``geo_heights`` (geopotential, km) and every other level or header value
+are available through ``additional_vars``. Neighbouring days' files are read
+too (files hold whole orbits). Not screened, as distributed.
 """
 
 import math
@@ -141,11 +113,9 @@ def load(settings, inst_info, var_names):
 
 def read_lims_file(path):
     """
-    Every scan of one LIMS V6 ASCII file. Returns a dict: ``n_scans``,
-    ``n_levels``; each level value (``LEVEL_NAMES``) as [scans x levels]
-    float64, 1e24 as NaN; each header value (``HEADER_COLUMNS``,
-    ``REST_NAMES``) as a vector over scans, float64; ``time`` (datenums);
-    ``version`` (the file's ``Version`` line).
+    Every scan of one file: dict of ``n_scans``, ``n_levels``, level values
+    [scans x levels] and header values [scans] (float64, 1e24 as NaN),
+    ``time`` (datenums), ``version``.
     """
     with open(path, encoding="ascii", errors="replace") as handle:
         text = handle.read()

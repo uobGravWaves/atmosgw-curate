@@ -1,25 +1,10 @@
-"""
-Reader for the ALOMAR lidar (Andoya, Norway; yearly HDF5 files). Port of
-``module_load_ALOMAR.m`` (uobGravWaves/MultiInstrumentFunctions, commit 78eef78,
-with the height fix of commit e13e247, branch fix-alomar-heights).
+"""Reader for the ALOMAR lidar (yearly HDF5 files; port of ``module_load_ALOMAR.m``).
 
-Files: ``<ALOMAR folder>/<yyyy>_V2026-07-27_file4juli.h5``, one per year, with
-one group per measurement day (groups read in name order, which is date
-order). Each group holds ``T1_lidar`` (temperature, the higher-resolution
-product) and ``T1_lidar_unc`` as [times x heights], ``time_lidar`` (POSIX
-seconds) and ``z_lidar`` (heights, km). Each profile has its own day's heights:
-the grid can change between days (in 2007, from 2007-05-14). Before the fix
-(Q7 in ``docs/quirks.md``), the first day's heights were used for all days.
-
-Profiles are the lidar's time steps. All are at the site (69.38 N, 16.08 E).
-``SourceProf`` counts profiles through each yearly file in day order, and
-``SourceFile`` counts the yearly files read. Pressure is estimated from height
-with ``height_to_pressure``.
-
-Days are concatenated, padded with NaN, then profiles in the (expanded) time
-range are kept. Unlike the other readers, ``additional_vars`` are not passed
-through ``conform_vars`` (as in MATLAB): one value per time step is repeated
-over heights, anything else is used as it is.
+Each day uses its own ``z_lidar`` heights (Q7). Profiles are the lidar's time
+steps at the site (69.38 N, 16.08 E); pressure is estimated with
+``height_to_pressure``. As in MATLAB, ``additional_vars`` bypass
+``conform_vars``: one value per time step is repeated over heights, anything
+else is used as it is.
 """
 
 import os

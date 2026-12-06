@@ -1,108 +1,16 @@
 """
-The blob (the weighting volume of one measurement): its fine grid of points,
+The blob (the weighting volume of one measurement): its fine grid of nodes,
 their Gaussian weights, and where they lie on the sphere.
 
-Inputs and outputs
-------------------
-``fwhm_to_sigma(fwhm)``: Gaussian standard deviation from full width at half
-maximum (same units, same shape).
+Weights are the product of three normalised 1-D Gaussians on evenly spaced
+nodes (counts, not spacings, as Wright and Hindley 2018, A3.1), summing to 1
+over the nodes kept (no pruning, no renormalisation for the truncation)
+[S-R2, S-R3]. Blob frame: x along the horizontal line of sight, y to its
+left, z up; nodes placed by great circle on a 6371 km sphere [S-R4].
+``DEFAULT_FINE_GRID`` (x, y, z) and ``DEFAULT_EXTENT_SIGMA`` are the fallback
+for a characterisation without ``[sampling]``; they only start the automatic
+choice (``auto_fine_grid``).
 
-``gaussian_axis(sigma, n, extent_sigma=4.0)`` -> ``(offsets, weights)``: n
-evenly spaced offsets (same units as sigma) symmetric about 0 spanning
-+/- ``extent_sigma * sigma``, and weights proportional to the Gaussian
-probability density at the offsets, normalised to sum to 1. ``n`` must be odd
-(so that 0 is a point); n = 1 gives ``([0], [1])``.
-
-``fine_grid_required(sigma, k_max, eps, extent_sigma=4.0)`` -> the smallest odd n
-for which the discretisation error of the response to a wave of wavenumber
-up to ``k_max`` is about ``eps`` (relative to the amplitude; at least 3).
-
-``DEFAULT_FINE_GRID = (33, 9, 61)`` (points in x, y, z) and
-``DEFAULT_EXTENT_SIGMA = 4.0``: the fallback for a characterisation without a
-``[sampling]`` table. The instrument files carry their own defaults, chosen by
-the stage 4 sensitivity study (``docs/sample/validation.md``): HIRDLS (49, 7, 31),
-SABER (49, 9, 31), MLS (49, 5, 121), all at 4 sigma. These are the STARTING
-counts of the automatic choice (``auto_fine_grid``), which refines them for
-each call until the estimated error is within the tolerance.
-
-``make_template(sigma_x, sigma_y, sigma_z, fine_grid, extent_sigma)``
--> ``BlobTemplate``, a named tuple holding the widths, the counts and, for
-each axis separately, 1-D offsets (km) and normalised 1-D weights: ``x``, ``wx``
-(along), ``y``, ``wy`` (across), ``z``, ``wz`` (vertical). The axes are kept
-separate because the product structure is what later methods exploit. Methods:
-
-- ``weights()``: the full product, shape (nx, ny, nz), summing to 1 (no pruning);
-- ``horizontal_weights()``: shape (nx * ny,), index ``ix * ny + iy``;
-- ``weights_2d()``: shape (nx * ny, nz).
-
-``group_by_template(sigmas, decimals=9)`` -> ``(unique_sigmas, inverse)``:
-``sigmas`` is (n, 3) (x, y, z, km); widths are rounded to ``decimals`` places
-(1e-9 km by default) to form keys, so measurements whose widths agree to that
-tolerance share one template; ``unique_sigmas[inverse]`` are the (rounded)
-widths used.
-
-``offsets_to_east_north(x_km, y_km, azimuth)``: blob-frame offsets in km to
-local (east, north) offsets in km; arguments broadcast together.
-
-``place_nodes(lat0, lon0, azimuth, x_km, y_km)``: ``(latitude, longitude)`` in
-degrees of the points at blob-frame offsets (x_km, y_km) from the position
-(lat0, lon0); arguments broadcast together, longitude in [-180, 180].
-
-Science
--------
-Weights: the product of three normalised 1-D Gaussian weights, so they sum to
-1 over the full Cartesian product (the fine grid of Wright and Hindley 2018,
-Sect. A3.1, given here by counts rather than spacings). FWHM = 2 sqrt(2 ln 2)
-sigma = 2.3548 sigma.
-
-Counts: the weighted mean of a plane wave exp(i k x) over the points is, by the
-Poisson summation formula, the sum over integers q of the transform of the
-weight function at k + 2 pi q / h, where h is the spacing. The q = 0 term is
-the exact Gaussian response exp(-(k sigma)^2 / 2); the nearest alias (q = -1)
-is about exp(-(sigma (2 pi / h - k))^2 / 2). Requiring that alias to be below
-eps gives sigma (2 pi / h - k) >= c with c = sqrt(2 ln(1 / eps)), i.e.
-
-    h <= 2 pi / (k + c / sigma).
-
-The truncation at +/- extent_sigma * sigma changes the response by up to about
-the Gaussian tail mass 2 Q(extent_sigma): 6.3e-5 for 4 sigma, 3.8e-8 for 5.5
-sigma. The points are not renormalised for that: the weights sum to 1 over the
-points kept. UNVERIFIED against a reference; checked numerically in
-``tests/sample/test_blob.py`` and ``tests/sample/test_engine_analytic.py``.
-
-Blob frame (fixed convention): x along the horizontal line of sight, y across
-it, z vertical. ``azimuth`` A (the horizontal viewing angle alpha) is the
-bearing of +x in degrees clockwise from north; +y is to the LEFT of +x. Hence
-
-    east  = x sin(A) - y cos(A)
-    north = x cos(A) + y sin(A)
-
-(for A = 0, +x is north and +y is west). This is the MATLAB rotation
-``R = [cosd(90-A) -sind(90-A); sind(90-A) cosd(90-A)]`` applied to ``[X; Y]``.
-A point at (east, north) is placed by great circle from the measurement
-position: distance ``hypot(east, north)`` (spherical Earth of radius 6371 km,
-``atmosgw.curate.geodesy``) and bearing ``atan2(east, north)``. A point at zero
-distance is the measurement position itself.
-
-Origin
-------
-New code for the weights and counts (the MATLAB ``gaussian_blob.m``,
-Model-Sampling commit 9e2c32b, uses a fixed spacing instead). The placement
-follows the rotation and the ``distdim``/``reckon`` step of ``innercore`` in
-``sampling_core_v3.m``, rewritten.
-
-Validation
-----------
-``tests/sample/test_blob.py``: weights and counts; a point at +x lies at bearing A
-from the centre and a point at +y at bearing A - 90, for several A; zero
-offset; MATLAB matrix.
-
-Status
-------
-New and preliminary. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
 >>> from atmosgw.sample.blob import gaussian_axis, make_template, place_nodes
 >>> x, w = gaussian_axis(10.0, 5)
 >>> x.tolist()
@@ -158,7 +66,9 @@ def fwhm_to_sigma(fwhm):
 
 
 def gaussian_axis(sigma, n, extent_sigma=4.0):
-    """Offsets and normalised Gaussian weights of one axis (see module docstring)."""
+    """``(offsets, weights)``: n (odd) evenly spaced offsets spanning
+    +-extent_sigma * sigma (units of sigma) and Gaussian weights summing to 1;
+    n = 1 gives ([0], [1])."""
     n = _check_nodes(n)
     sigma = float(sigma)
     if not np.isfinite(sigma) or sigma <= 0:
@@ -174,7 +84,8 @@ def gaussian_axis(sigma, n, extent_sigma=4.0):
 
 
 def fine_grid_required(sigma, k_max, eps, extent_sigma=4.0):
-    """Smallest odd number of nodes for tolerance eps and wavenumber k_max."""
+    """Smallest odd node count (at least 3) with alias error about eps
+    (relative) for wavenumbers up to k_max [S-R2]."""
     if not 0 < eps < 1:
         raise ValueError("eps must be between 0 and 1.")
     if sigma <= 0 or k_max < 0:
@@ -190,7 +101,9 @@ def fine_grid_required(sigma, k_max, eps, extent_sigma=4.0):
 
 def make_template(sigma_x, sigma_y, sigma_z,
                   fine_grid=DEFAULT_FINE_GRID, extent_sigma=4.0):
-    """The template of one set of widths (km); see the module docstring."""
+    """``BlobTemplate`` of one set of widths (km): counts and per-axis 1-D
+    offsets (km) and weights ``x``, ``wx`` (along), ``y``, ``wy`` (across),
+    ``z``, ``wz`` (vertical)."""
     fine_grid = tuple(int(n) for n in fine_grid)
     if len(fine_grid) != 3:
         raise ValueError("fine_grid must be (x, y, z) counts.")
@@ -203,7 +116,8 @@ def make_template(sigma_x, sigma_y, sigma_z,
 
 
 def group_by_template(sigmas, decimals=9):
-    """Unique (rounded) width triples and the index of each row's triple."""
+    """``(unique_sigmas, inverse)`` of (n, 3) widths (km) rounded to
+    ``decimals`` places."""
     sigmas = np.asarray(sigmas, dtype=np.float64)
     if sigmas.ndim != 2 or sigmas.shape[1] != 3:
         raise ValueError("sigmas must have shape (n, 3).")
@@ -223,7 +137,8 @@ def offsets_to_east_north(x_km, y_km, azimuth):
 
 
 def place_nodes(lat0, lon0, azimuth, x_km, y_km):
-    """Latitude and longitude (degrees) of nodes at blob-frame offsets."""
+    """Latitude and longitude ([-180, 180]) of nodes at blob-frame offsets (km)
+    from (lat0, lon0); ``azimuth``: bearing of +x (degrees); broadcasts."""
     east, north = offsets_to_east_north(x_km, y_km, azimuth)
     distance_km = np.hypot(east, north)
     bearing = np.rad2deg(np.arctan2(east, north))

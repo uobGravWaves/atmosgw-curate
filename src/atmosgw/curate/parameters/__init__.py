@@ -1,11 +1,6 @@
-"""Parameter Engine: physical wave properties from wave records.
-
-``wave_parameters`` turns the records of ``atmosgw.curate.analysis.analyse_waves``
-into wavelengths, directions, potential energy and momentum flux. The
-background state it uses (buoyancy frequency, gravity, density) is in
-``atmosgw.curate.parameters.background``.
-See ``help(atmosgw.curate.parameters.engine)``.
-``wave_parameters`` is also importable from ``atmosgw`` (the same function).
+"""Parameter Engine: ``wave_parameters`` turns ``analyse_waves`` records into
+wavelengths, directions, potential energy and momentum flux (background
+state: ``parameters.background``; details: help(parameters.engine)).
 """
 
 from atmosgw.curate.parameters.background import (

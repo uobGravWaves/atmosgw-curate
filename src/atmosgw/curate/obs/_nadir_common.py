@@ -1,39 +1,10 @@
-"""
-Internal: what the nadir loader and ``grid_nadir_sounders`` share.
+"""Internal: facts shared by the nadir loader and ``grid_nadir_sounders``.
 
-- ``GEOMETRY``: per instrument (the swath Dataset's ``instrument``
-  attribute), the facts about its swath that loading and gridding need, in
-  one table so that ``load_nadir_sounders`` and ``grid_nadir_sounders``
-  cannot disagree: nominal scan width (km, first to last pixel), the time
-  gap that splits a swath into segments (s), seconds per native along-track
-  row, the gridding defaults (``n_cross`` points across track,
-  ``rows_per_granule`` along track per 6-minute granule, ``fill_gaps``), the
-  regridding kind ("scan_lines": ``swath.regrid``; "footprints":
-  ``swath.regrid_footprints``) and the cross-track columns never regridded
-  (CrIS fields of regard 1 and 30, ``EMPTY_COLUMNS``);
-- ``TRUSTED_HEIGHT_KM``: per instrument, the heights (km) where its 3-D
-  retrieval is trusted, the loader's default ``height_range``;
-- ``placeable`` and ``plausible_width``: which scans have positions, a time
-  and a width good enough to be placed on a grid (the loader splits segments
-  around the others and marks implausible widths ``bad_geolocation``; the
-  gridder regrids only segments of placeable scans);
-- ``derived_variable``: the values and states of a variable the files
-  provide already derived (e.g. a producer's perturbation), from the main
-  variable's states;
-- ``swap_along_cross``: [cross x along (x ...)] <-> [along x cross (x ...)],
-  between the readers' arrays and the Dataset's.
-
-Arrays are [cross x along (x ...)], as the nadir readers return them.
-
-Origin
-------
-Moved unchanged from ``obs/nadir.py`` (the loader before the gridding split,
-``docs/design/gridding.md``); the instrument facts are those of its
-``INSTRUMENTS`` table, the CrIS columns those of ``obs/_nadir_cris.py``.
-
-Status
-------
-AI-moved (Claude); not yet reviewed line by line.
+``GEOMETRY`` (per instrument: scan width, segment gap, gridding defaults,
+regridding kind, ``EMPTY_COLUMNS``), ``TRUSTED_HEIGHT_KM`` (default
+``height_range``), ``placeable``/``plausible_width`` (scans fit to grid),
+``derived_variable`` and ``swap_along_cross``. Arrays are
+[cross x along (x ...)], as the readers return them.
 """
 
 import numpy as np
@@ -55,7 +26,7 @@ EMPTY_COLUMNS = tuple(3 * (j - 1) + c for j in EMPTY_FORS for c in range(3))
 GEOMETRY = {
     "AIRS": {
         # nominal scan width, first to last pixel (km): the middle of the
-        # widths of 1.5e6 scans 2002-2025, 1735-1835 km (2026-11-26)
+        # widths of 1.5e6 scans 2002-2025, 1735-1835 km
         "scan_width_km": 1785.0,
         # the daily files store times as float32, in steps of 16 s in 2007 to
         # 64 s in 2025, so a 1.5-scan rule would split every granule; a
@@ -74,7 +45,7 @@ GEOMETRY = {
         "row_seconds": 4.0, "n_cross": 90, "rows_per_granule": 135,
         # gaps (screened points, NaN in the files) filled along track, as
         # MATLAB fills every one (fillmissing 'nearest'); linear here, runs of
-        # at most 5 along-track rows (2.5 scans) by default (decided 2026-11-28)
+        # at most 5 along-track rows (2.5 scans) by default
         "fill_gaps": "linear", "regrid": "scan_lines", "empty_columns": (),
     },
     # CrIS: L. Hoffmann's daily 2-D files, in the index layout (90 across, 3
@@ -94,16 +65,16 @@ GEOMETRY = {
 }
 
 # 3-D retrievals: the heights (km) whose values are trusted scientifically, the
-# loader's default height_range (decided 2026-12-04); an instrument without an
+# loader's default height_range; an instrument without an
 # entry keeps every level
 TRUSTED_HEIGHT_KM = {"AIRS": (20.0, 60.0), "IASI": (20.0, 60.0)}
 
 
 def placeable(lat, lon, time, nominal_km):
-    """True for each along-track row whose positions are all valid (finite and
-    in range, as for bad_geolocation), whose width is plausible (within
-    WIDTH_FACTORS of nominal_km) and which has a valid time (a stray pixel
-    time alone does not stop regridding). time: datenums (NaN: missing)."""
+    """True for each along-track row with all positions valid, a plausible width
+    and a valid time (a stray pixel time alone does not count). time: datenums
+    (NaN: missing).
+    """
     lat, lon = np.asarray(lat, float), np.asarray(lon, float)
     with np.errstate(invalid="ignore"):
         ok = (np.isfinite(lat) & np.isfinite(lon) & (np.abs(lat) <= 90)
@@ -113,15 +84,9 @@ def placeable(lat, lon, time, nominal_km):
 
 
 def plausible_width(lat, lon, nominal_km):
-    """True for scans whose width (first to last pixel) is within
-    WIDTH_FACTORS of the instrument's nominal width nominal_km (AIRS
-    2015-01-07 granule 170 has scans 13.6 km wide, with temperatures of 0 K,
-    which collapsed the whole regridded swath; real scans vary by less than
-    3 %). Judged scan by scan, so it does not depend on what else is loaded
-    (until 2026-11-26 it was 20 % of the median of the scans loaded, so a
-    collapsed granule loaded alone passed, and one loaded beside a healthy
-    granule of the same length could fail both: Q14). True where the width is
-    unknown (missing positions: handled elsewhere)."""
+    """True for scans whose first-to-last-pixel width is within WIDTH_FACTORS of
+    nominal_km (Q14), judged scan by scan; True where the width is unknown.
+    """
     if lat.shape[0] < 2 or lat.shape[1] == 0:
         return np.ones(lat.shape[1], dtype=bool)
     arc, _ = swath.arc_distance(lat[0], lon[0], lat[-1], lon[-1])
@@ -132,14 +97,11 @@ def plausible_width(lat, lon, nominal_km):
 
 
 def derived_variable(value, flags, keep_outliers):
-    """
-    (value, flags) of a variable the files provide already derived (e.g. a
-    producer's perturbation), on the grid of the main variable: value as
-    float32, NaN where the main variable has a "no value" state (flags)
-    unless keep_outliers; its states those of the main variable, without
-    "extrapolated" where it has no value and without "filled" (fill_gaps
-    fills the main variable only), plus "derived" at every value and
-    "no_observation" at a NaN with no other "no value" state.
+    """(value, flags) of a variable the files provide already derived, on the main
+    variable's grid: float32, NaN where the main variable has a "no value" state
+    unless keep_outliers; flags are the main variable's, minus "extrapolated" at
+    no-value points and "filled", plus "derived" at values and "no_observation"
+    at other NaNs.
     """
     value = np.asarray(value).astype(np.float32).reshape(flags.shape)
     if not keep_outliers:

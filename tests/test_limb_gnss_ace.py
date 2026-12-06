@@ -1,5 +1,5 @@
 """ACE and GNSS: pressure units and the GNSS corrections (Q9-Q11 in
-docs/quirks.md; obs/_limb_ace_gnss.py).
+docs/matlab_differences.md; obs/_limb_ace_gnss.py).
 
 Synthetic: an ACE file written with scipy (pressure in atm); GNSS files as
 read_mat would return them (the MATLAB table MetaData cannot be written from

@@ -1,45 +1,16 @@
-"""
-Limb-sounder reader for ACE-FTS, GNSS radio occultation, and "Misc" files
-(any files in the same MATLAB format). Port of ``module_load_ACE_GNSS.m``
-(uobGravWaves/MultiInstrumentFunctions, commit 78eef78).
+"""Limb-sounder reader for ACE-FTS, GNSS radio occultation and "Misc" MATLAB day files
+(port of ``module_load_ACE_GNSS.m``).
 
-File format: one MATLAB .mat file per day, holding [profiles x levels] arrays
-named as in the output (``Lat``, ``Lon``, ``Temp``, and for ACE and Misc
-``Alt`` and ``Time``). GNSS files instead hold ``MSL_alt`` (one row of
-heights) and a table ``MetaData`` with a ``time`` column (one per profile).
-If there is no ``Pres``, it is estimated from ``Alt`` with
-``height_to_pressure``.
+One .mat file per day of [profile x level] arrays (``Lat``, ``Lon``,
+``Temp``; ACE and Misc ``Alt``, ``Time``; GNSS ``MSL_alt`` and a
+``MetaData`` table). Without ``Pres``, pressure is from ``Alt``
+(``height_to_pressure``). Files not at their usual path are searched for by
+name below the dataset folder; Misc: first match of
+``*<identifier>*<yyyy>d<ddd>*.mat`` below ``misc_path``.
 
-File names: ACE ``<path>/<yyyy>/ace_v52_<yyyy>d<ddd>.mat``; GNSS
-``<path>/<yyyy>/merged_ro_<yyyy>_<ddd>.mat``; Misc: the first file below
-``misc_path`` matching ``*<identifier>*<yyyy>d<ddd>*.mat``. An ACE or GNSS
-file not at its usual path is looked for by name anywhere below the dataset
-folder (a flat folder, or other nesting).
-
-Units and corrections (not in the MATLAB ``module_load_ACE_GNSS.m``, which
-reads the files as they are; Q9-Q11 in ``docs/quirks.md``):
-
-- ACE ``Pres`` is in atmospheres and GNSS ``Pres`` in pascals (median ratio
-  to the U.S. Standard Atmosphere at 12-40 km: ACE 0.00088-0.0010 in every
-  year 2004-2025, 1/1013.25 = 0.000987; GNSS 97-103 in every year
-  2001-2025), so both are converted to hPa. Misc files are read as they are.
-- GNSS (``gnss_fixes``): the netCDF default fill value 9.97e36 (in
-  ``Temp``, ``Pres`` and ``Azim`` of most years) becomes NaN. Profiles with
-  no position at any level take their ``MetaData`` latitude and longitude at
-  every level (2-46 % of profiles on the days checked, 2002-2025, nearly all
-  JPL retrievals). Where a profile's ``MetaData`` time is more than 10
-  minutes from the time in its occultation id (``...-yyyymmddHHMM``), or is
-  exactly on the hour and more than a minute from it, the id's time is used
-  (JPL times in the files are rounded down to the hour: median 30 min, up
-  to 62 min early; other centres agree with the id to within 6 min).
-- GNSS: an occultation present more than once (the same id from several
-  processing centres: 2-64 % of profiles on the days checked) is returned
-  once, unless ``keep_duplicate_occultations``: of the copies with per-level
-  positions and a good time (if any), the finest original vertical
-  resolution (smallest median ``PTRes``: UCAR about 0.1, JPL 0.4, ROM SAF
-  1.2, units not stated in the files), the first in the file if equal
-  (decided 2026-11-26). In practice UCAR or ROM SAF is kept
-  over JPL, and UCAR over ROM SAF.
+Corrections not in MATLAB (Q9-Q11, docs/matlab_differences.md): ACE pressure
+(atm) and GNSS pressure (Pa) to hPa (Misc as read); GNSS fixes in
+``gnss_fixes``.
 """
 
 import os
@@ -65,7 +36,7 @@ from atmosgw.curate.readers import read_mat
 
 
 def load(settings, inst_info, var_names):
-    """Read all days; returns (data, file_list). See limb.py for the arguments."""
+    """Read all days; returns (data, file_list). Arguments: see limb.py."""
     instrument = settings["instrument"]
     sources = {name: name for name in ("Lat", "Lon", "Temp", "Pres", "Alt", "Time")}
     if instrument == "GNSS":
@@ -165,13 +136,15 @@ _ID_TIME = re.compile(r"(\d{12})$")  # yyyymmddHHMM at the end of an occid
 
 
 def gnss_fixes(inst_data, inst_info, keep_duplicates=False):
-    """
-    The GNSS corrections of the module docstring, in place on one file's
-    variables (read_mat output, [profiles x levels] arrays and the MetaData
-    table): fill values to NaN, MetaData time from the occultation id where
-    the file's is wrong (and the Time array, if the file has one, as the PW
-    files), positions from MetaData for profiles with none, and one copy of
-    each occultation. Returns the 0-based file rows kept, in file order.
+    """GNSS corrections in place on one file's variables; returns the 0-based file rows
+    kept.
+
+    Fill 9.97e36 to NaN; MetaData time replaced by the occultation id's
+    (``...-yyyymmddHHMM``) where more than 10 min off, or exactly on the hour
+    and more than 1 min off (JPL rounds down); MetaData position at every level
+    for profiles with none; one copy per occultation unless
+    ``keep_duplicate_occultations``: among copies with positions and a good
+    time, the smallest median ``PTRes``, first in file if equal.
     """
     n_prof = np.shape(inst_data["Lat"])[0]
     for name, value in list(inst_data.items()):
@@ -310,10 +283,8 @@ _RETRIEVAL = re.compile(r"atmosphericRetrieval_[^_]+_([A-Za-z]+)_([^_]+)_")
 
 
 def file_version(instrument, path, inst_data):
-    """The data version a file states (see note_version): ACE from its name;
-    GNSS, a list: each processing centre's retrieval version in the
-    source-file names of the profiles returned, and the merge version if the
-    file records one; Misc none."""
+    """Data version stated: ACE from its name; GNSS a list of centre retrieval versions
+    (and merge version); Misc none."""
     name = os.path.basename(str(path))
     if instrument == "ACE":
         found = re.search(r"ace_(v\d+)_", name)

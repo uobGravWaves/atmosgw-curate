@@ -6,7 +6,7 @@ the job, no new layers, tooling or process unless agreed.
 ## Layout
 - One package, `atmosgw`: observations and analysis in `src/atmosgw/curate/`,
   the model sampler in `src/atmosgw/sample/` (tests in `tests/` and
-  `tests/sample/`, docs in `docs/` and `docs/sample/`; the sampler's instrument
+  `tests/sample/`, docs in `docs/`; the sampler's instrument
   files in `characterisations/`, its studies in `validation/`).
 - Users import the main functions from `atmosgw` (`import atmosgw as gw`). A
   new main function goes in `_EXPORTS` in `src/atmosgw/__init__.py`; helpers
@@ -27,7 +27,7 @@ the job, no new layers, tooling or process unless agreed.
 
 ## Porting and science
 - Match the MATLAB reference outputs before changing behaviour; science fixes
-  come afterwards, each listed in `docs/quirks.md` or `docs/sample/quirks.md`.
+  come afterwards, each listed in `docs/matlab_differences.md`.
 - Traps: `np.interp` clamps where `interp1` returns NaN (`left=np.nan,
   right=np.nan`); MATLAB is column-major (`order="F"`); `'` conjugates;
   MATLAB `sort` is stable (`kind="stable"`); float32 can flip `argmax` ties;
@@ -35,8 +35,8 @@ the job, no new layers, tooling or process unless agreed.
 - Never copy or translate MathWorks source; re-implement from documented
   behaviour. Third-party code only if its licence allows. The group's own code
   ports freely.
-- Relations are listed with sources in `docs/theory/relations.md` (`[C-Rn]`)
-  and `docs/sample/theory/relations.md` (`[S-Rn]`). Unchecked equations,
+- Relations are listed with sources in `docs/theory.md` (`[C-Rn]`,
+  `[S-Rn]`). Unchecked equations,
   citations and values are marked UNVERIFIED.
 - Conventions: upward propagation (m <= 0); wavenumbers as 1/wavelength in
   km^-1; momentum flux in mPa, positive eastward/northward; directions as
@@ -51,3 +51,7 @@ the job, no new layers, tooling or process unless agreed.
 - Commit straight to `main` in small commits. CI (Linux and Windows) runs on
   every push. No releases or tags unless agreed; install from `main` or a
   commit. Don't commit data, large reference outputs or environments.
+
+## History
+Removed documentation, design records and changelogs are indexed in
+`docs/history.md` (Git permalinks). Read it only when a task needs history.

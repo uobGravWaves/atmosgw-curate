@@ -1,157 +1,11 @@
-"""
-Operations on swaths stored as [cross-track x along-track (x ...)] arrays.
+"""Swath geometry and regridding for nadir sounders (arrays [cross x along (x level)]).
 
-Building blocks for the nadir-sounder loader and gridder (AIRS, IASI, CrIS;
-later IASI-NG; ``obs.nadir``, ``grid.nadir``):
-distances across and along a swath, regridding a swath onto a regular grid in
-distance, and putting its levels onto a regular vertical grid. Port of the
-regridding in the MATLAB ``prep_airs_3d`` (its ``regularise_airs`` and its
-vertical-interpolation step), plus a regridding from footprints at their own
-positions (new code, for CrIS).
+Distances across and along a swath, regridding onto a regular grid in
+distance (port of ``regularise_airs`` and the vertical step of the group's
+``prep_airs_3d.m``), regridding footprints at their own positions (new, for
+CrIS), and regular vertical levels. Sphere of radius 6371 km
+(``geodesy.EARTH_RADIUS_KM``), as MATLAB's defaults.
 
-Arrays are [cross x along (x level ...)], as MATLAB's ``l1_lat``,
-``ret_temp`` (after its permute) and the nadir reader contract
-(``docs/design/nadir_loader.md`` section 5); the output Dataset puts
-``along_track`` first.
-
-Inputs and outputs
-------------------
-======================================================  ========================
-Function                                                Returns
-======================================================  ========================
-``arc_distance(lat1, lon1, lat2, lon2)``                ``(arc, azimuth)``:
-                                                        great-circle arc in
-                                                        degrees, and direction
-                                                        (MATLAB ``distance``)
-``swath_distances(lat, lon)``                           dict: ``cross`` (km),
-                                                        ``along`` (km),
-                                                        ``heading`` (degrees),
-                                                        ``basis`` (0-based
-                                                        middle cross index)
-``regular_axis(values, n=None, spacing=None,           regular 1-D axis over
-centred=False)``                                        the range of values
-                                                        (centred: a spacing
-                                                        axis symmetric about
-                                                        the middle)
-``regrid(lat, lon, fields, ...)``                       dict (see below)
-``footprint_track(lat, lon)``                           dict: the track of a
-                                                        swath of footprints
-``footprint_coordinates(lat, lon)``                     (along, cross) km of
-                                                        every footprint
-``regrid_footprints(lat, lon, fields, cross_axis,       dict, as ``regrid``
-...)``                                                  (see its docstring)
-``regular_levels(z, spacing=3)``                        regular heights, km
-``interpolate_levels(z, values, new_z)``                values on new_z
-``unwrap_degrees(x)``                                   x with jumps > 180
-                                                        degrees removed
-======================================================  ========================
-
-``regrid(lat, lon, fields, n_cross=None, n_along=None, dx_cross=None,
-dx_along=None, method="linear", extrapolate=None, cross_axis=None,
-flags=None, cross=None, cross_edge=0.0)``:
-
-- ``lat``, ``lon``: [cross x along], degrees.
-- ``fields``: dict of arrays [cross x along (x ...)] to regrid (e.g.
-  temperature, time as a number). Each trailing slice is regridded
-  separately.
-- ``n_cross``, ``n_along``: number of grid points across and along track
-  (default: as many as the input); ``dx_cross``, ``dx_along``: spacing in km
-  instead (override the numbers). As MATLAB's ``NXT``, ``NAT``, ``dXT``,
-  ``dAT``.
-- ``method``: ``"linear"`` or ``"nearest"``; ``extrapolate``: None (NaN
-  outside the input), ``"linear"`` or ``"nearest"``. As MATLAB's
-  ``Interpolant`` and ``Extrapolant``.
-- ``flags``: optional data-state flags [cross x along (x ...)] (integers),
-  returned in ``flags``: each output point gets the OR of the flags of every
-  input point that contributes to it with a non-zero weight.
-- ``cross_axis``: a cross-track axis (km) to use instead of one built from
-  this swath, so that several segments of a swath share one (overrides
-  ``n_cross`` and ``dx_cross``).
-- ``cross``: the input's cross-track distance of each scan position (km),
-  instead of those of the first scan (MATLAB's assumption).
-- ``cross_edge``: cross-track grid points up to this distance (km) beyond
-  the input's outermost scan positions take the outermost value instead of
-  NaN (returned in ``cross_edge``, a bool per cross-track point); 0 (the
-  default, as MATLAB) for none. Only without ``extrapolate``.
-- Returns a dict: ``lat``, ``lon`` [n_cross x n_along]; ``fields`` (dict, same
-  names); ``cross``, ``along`` (km, the regular axes); ``spacing`` ((km
-  across, km along); NaN if one point).
-
-Science
--------
-As MATLAB, step for step:
-
-1. Distances: on the middle cross-track row (``basis``, MATLAB
-   ``round(n_cross/2)``), the cross-track distance of each position from the
-   basis point, measured on the first scan (all scans are assumed to have the
-   same cross-track geometry), negative on the side of the first position;
-   along-track, the cumulative great-circle distance between successive
-   basis points, and the heading of each step (the first heading repeated
-   for the first point).
-2. A regular grid over the range of those distances.
-3. Positions of the new grid: along-track, the basis point's latitude,
-   longitude and heading interpolated linearly in distance (extrapolated if
-   needed); across, a great-circle step of the cross-track distance at
-   heading + 90 degrees (``geodesy.reckon``). Longitude and heading are
-   unwrapped first (multiples of 360 degrees added at jumps over 180), so a
-   swath crossing the dateline, or a heading crossing north, is not
-   interpolated across the jump (fixed in the MATLAB on 2026-11-25).
-4. Fields: bilinear (or nearest-neighbour) interpolation in distance space,
-   with the input's distances as a rectilinear grid (MATLAB
-   ``griddedInterpolant``). A NaN spreads to the grid points that use it
-   with a non-zero weight (in MATLAB also to those where its weight is zero,
-   e.g. a grid point exactly on a good input point beside a missing one:
-   Q14).
-
-Sphere of radius 6371 km (``geodesy.EARTH_RADIUS_KM``), as MATLAB's defaults.
-
-Footprints (``regrid_footprints``; new code, no MATLAB equivalent): for
-swaths whose footprints do not lie on straight scan lines. The track is the
-point midway between each row's two middle footprints, smoothed over 3 rows
-(one CrIS scan: the rows of a scan are unevenly spaced and offset across
-track, and an unsmoothed track's heading zigzags with them); each
-footprint's cross-track distance and along-track offset from its row's
-track point are exact on the sphere (spherical right triangle); values are
-interpolated barycentrically in the Delaunay triangles of the footprints in
-(along, cross) km, so a field linear in distance is reproduced exactly, and
-a NaN vertex with a non-zero weight makes the grid point NaN. Every row
-needs positions (a row without them breaks the track's distances).
-
-Vertical (``regular_levels``, ``interpolate_levels``): a grid with the given
-spacing over the range of ``z``, starting at the lowest input level (MATLAB
-computes it relative to the middle level, but as min:step:max from the
-bottom, so despite its comment the grid starts at the lowest level, not the
-middle; the same here; for AIRS levels, every 3 km, the two agree);
-linear interpolation, NaN outside the input levels (``profiles``
-``interpolate_profiles``, which matches MATLAB ``interp1`` exactly).
-
-Origin
-------
-Port of ``regularise_airs`` and the vertical step of ``prep_airs_3d.m``
-(corwin365/MatlabFunctions, commit f1a78c0; C. Wright), the group's own code.
-``arc_distance`` is new code matching the documented behaviour of the MATLAB
-Mapping Toolbox ``distance`` (spherical default), not a translation of
-MathWorks code.
-
-Validation
-----------
-``tests/test_swath.py``: against MATLAB R2024b output for synthetic swaths
-(mid-latitude, crossing the dateline, near the turning latitude) with each
-option (``tests/data/matlab_swath_fixtures.mat``); known answers (rotation
-in longitude, regular spacing, NaN outside, the vertical grid). Tolerances
-stated in the tests. Footprints: ``tests/test_nadir_cris.py`` (known
-distances; a heading that ignores the zigzag within a scan; a linear field
-reproduced to 1e-3 K; fields linear in the true along- and cross-track
-distance returned as the grid's own distances to 3 km; no bridging of a
-missing footprint).
-
-Status
-------
-Preliminary. AI-ported (Claude) from the MATLAB; not yet reviewed line by
-line.
-
-Usage
------
 >>> import numpy as np
 >>> from atmosgw.curate.swath import regular_levels
 >>> regular_levels(np.array([0, 3, 6, 9, 12, 15, 20, 25])).tolist()
@@ -166,7 +20,8 @@ from atmosgw.curate.profiles import interpolate_profiles
 
 
 def arc_distance(lat1, lon1, lat2, lon2):
-    """Great-circle arc (degrees) and azimuth from point 1 to point 2 (degrees)."""
+    """Great-circle arc (degrees) and azimuth from point 1 to point 2 (degrees), as
+    MATLAB ``distance``."""
     p1, l1, p2, l2 = (np.deg2rad(np.asarray(a, dtype=float))
                       for a in (lat1, lon1, lat2, lon2))
     a = (np.sin((p2 - p1) / 2) ** 2
@@ -185,7 +40,13 @@ def unwrap_degrees(x):
 
 
 def swath_distances(lat, lon):
-    """Cross- and along-track distances (km) and headings of a swath."""
+    """Cross- and along-track distances (km) and headings of a swath.
+
+    Returns dict ``cross``, ``along`` (km), ``heading`` (degrees), ``basis``
+    (0-based middle cross index, MATLAB ``round(n_cross/2)``). Cross-track
+    distances are from the first scan (all scans assumed alike), negative on
+    the side of the first position.
+    """
     lat = np.asarray(lat, dtype=float)
     lon = np.asarray(lon, dtype=float)
     basis = _matlab_round(lat.shape[0] / 2) - 1  # MATLAB round(n/2), 1-based
@@ -206,14 +67,13 @@ def swath_distances(lat, lon):
 
 
 def regular_axis(values, n=None, spacing=None, centred=False):
-    """Regular axis over [min, max] of values: n points, or a step of spacing.
+    """Regular axis over [min, max] of values: n points (linspace), or a step of
+    spacing.
 
-    With spacing: min:spacing:max (MATLAB, anchored on min), or with centred
-    the middle of [min, max] plus and minus whole steps, so one point lies
-    exactly on the middle and the axis is symmetric about it; every point
-    within [min, max] (a point within a few rounding errors of an end is kept,
-    and put on it, as _matlab_colon). centred does not change the n-point
-    axis (linspace from min to max)."""
+    With spacing: min:spacing:max (MATLAB), or with ``centred`` symmetric about
+    the middle with a point on it. Points within a few rounding errors of an
+    end are kept and put on it.
+    """
     low, high = float(np.nanmin(values)), float(np.nanmax(values))
     if spacing is not None:
         if centred:
@@ -225,7 +85,33 @@ def regular_axis(values, n=None, spacing=None, centred=False):
 def regrid(lat, lon, fields, n_cross=None, n_along=None, dx_cross=None,
            dx_along=None, method="linear", extrapolate=None, cross_axis=None,
            flags=None, cross=None, cross_edge=0.0):
-    """Regrid a swath onto a regular grid in distance. See the module docstring."""
+    """Regrid a swath onto a regular grid in distance (MATLAB ``regularise_airs``).
+
+    lat, lon : [cross x along], degrees.
+    fields : dict of [cross x along (x ...)] arrays; each trailing slice
+        regridded separately.
+    n_cross, n_along : number of points (default: as the input); ``dx_cross``,
+        ``dx_along`` (km) override them (MATLAB ``NXT``, ``NAT``, ``dXT``, ``dAT``).
+    method : "linear" or "nearest"; extrapolate : None (NaN outside), "linear"
+        or "nearest" (MATLAB ``Interpolant``, ``Extrapolant``).
+    flags : optional [cross x along (x ...)] state flags; each output point gets
+        the OR of inputs with non-zero weight.
+    cross_axis : cross-track axis (km) to share between segments (overrides
+        n_cross, dx_cross).
+    cross : per-scan-position cross-track distance (km) instead of the first
+        scan's.
+    cross_edge : km beyond the outermost positions that take the outermost value
+        instead of NaN (0, as MATLAB); only without extrapolate.
+
+    New positions: basis lat/lon/heading interpolated along track, then a
+    great-circle step at heading + 90 degrees; longitude and heading are
+    unwrapped first (dateline-safe). A NaN spreads only to grid points where its
+    weight is non-zero (MATLAB: also zero weight; Q14).
+
+    Returns dict ``lat``, ``lon`` [n_cross x n_along], ``fields``, ``flags``,
+    ``cross``, ``along`` (km), ``spacing`` (km across, km along; NaN if one
+    point), ``cross_edge`` (bool per cross point).
+    """
     method = method.lower()
     if method not in ("linear", "nearest"):
         raise ValueError("method must be 'linear' or 'nearest'.")
@@ -288,21 +174,13 @@ def regrid(lat, lon, fields, n_cross=None, n_along=None, dx_cross=None,
 
 
 def footprint_track(lat, lon, span=3):
-    """
-    The track of a swath of footprints [cross x along] (degrees): for each
-    along-track row, the point midway (on the sphere) between its two middle
-    footprints, smoothed by a centred mean over ``span`` rows (odd; fewer at
-    the ends); its cumulative along-track distance (km); and its heading
-    (degrees clockwise from north, from the smoothed point ``span`` rows
-    before to the one ``span`` rows after, using only points smoothed over
-    all ``span`` rows, so fewer at the ends). The default
-    span of 3 rows is one CrIS scan of the index layout: the midpoints of a
-    scan's 3 rows are 16 km apart but 22 km from the next scan's and offset
-    across track by up to a few km, so unsmoothed, the heading from
-    neighbouring rows zigzags by about 5 degrees (moving footprints at the
-    swath edge up to 90 km along track, 2019-01-01) and the
-    distance summed along the zigzag is too long (0.7% for a 1.5 km offset).
-    Returns dict ``lat``, ``lon``, ``along``, ``heading`` (each per row).
+    """Track of a footprint swath [cross x along]: per row, the midpoint of its two
+    middle footprints, smoothed over ``span`` rows.
+
+    ``span`` 3 is one CrIS scan (unsmoothed, the heading zigzags by about 5
+    degrees and the summed distance is too long). Heading (degrees from north)
+    uses only fully smoothed points ``span`` rows either side. Returns dict
+    ``lat``, ``lon``, ``along`` (km), ``heading``, per row.
     """
     lat = np.asarray(lat, dtype=float)
     lon = np.asarray(lon, dtype=float)
@@ -332,15 +210,8 @@ def footprint_track(lat, lon, span=3):
 
 
 def footprint_coordinates(lat, lon, track=None):
-    """
-    Along- and cross-track distances (km) of every footprint [cross x along]
-    from the track (``footprint_track``): each footprint is measured from
-    its own row's track point, exactly on the sphere (spherical right
-    triangle with the great circle through the track point at its heading):
-    cross = asin(sin d sin A), along offset = atan2(sin d cos A, cos d), with
-    d the arc from the track point and A the bearing from the track heading;
-    cross is positive to the right of the heading. Returns (along, cross).
-    """
+    """(along, cross) km of every footprint [cross x along] from its own row's track
+    point, exact on the sphere; cross positive right of the heading."""
     lat = np.asarray(lat, dtype=float)
     lon = np.asarray(lon, dtype=float)
     track = footprint_track(lat, lon) if track is None else track
@@ -355,40 +226,27 @@ def footprint_coordinates(lat, lon, track=None):
 def regrid_footprints(lat, lon, fields, cross_axis, n_along=None, dx_along=None,
                       method="linear", extrapolate=False, flags=None, edge=0.0,
                       max_edge_km=200.0, block=135, vertices=None):
-    """
-    Regrid footprints at their own positions onto a regular grid in distance,
-    for instruments whose footprints do not lie on straight scan lines (CrIS:
-    each field of regard's 3 x 3 fields of view rotate towards the swath
-    edges).
+    """Regrid footprints at their own positions onto a regular grid in distance (CrIS;
+    new code).
 
-    - ``lat``, ``lon``: [cross x along] footprint positions (degrees), in any
-      layout whose rows follow the track (CrIS: the index layout).
-    - ``fields``: dict of [cross x along (x ...)] arrays to regrid.
-    - ``cross_axis``: the regular cross-track axis (km, positive right of the
-      track); the along-track axis is regular over the track's distances,
-      ``n_along`` points or a step of ``dx_along`` km.
-    - ``method``: "linear": barycentric interpolation in the Delaunay
-      triangles of the footprints in (along, cross) km, which reproduces a
-      field linear in distance exactly; "nearest": the nearest footprint in
-      (along, cross) km, for grid points inside the triangles.
-    - A NaN at a vertex with a non-zero weight makes the grid point NaN (no
-      bridging of missing values); ``flags``: each grid point gets the OR of
-      the flags of those vertices.
-    - Grid points outside the triangles (outside the swath, or in a triangle
-      with an edge longer than ``max_edge_km``) are NaN with no flag, unless
-      the nearest footprint is within ``edge`` km, or ``extrapolate``: then
-      they take its value and flags, and are marked in ``extrapolated``.
-    - Triangulated in blocks of ``block`` output rows, each with the
-      footprints within 300 km along track of it.
-    - ``vertices``: [cross x along] bool, the footprints that may be
-      vertices (default: all with positions). Leaving out footprints that
-      never hold a value (CrIS fields of regard 1 and 30) lets grid points
-      beside them take the edge rule instead of a NaN vertex.
+    lat, lon : [cross x along] degrees; rows follow the track (CrIS index layout).
+        Every row needs positions.
+    fields : dict of [cross x along (x ...)] arrays.
+    cross_axis : regular cross-track axis (km, positive right of track);
+        along-track: ``n_along`` points or ``dx_along`` km over the track.
+    method : "linear" (barycentric in Delaunay triangles in (along, cross) km;
+        exact for fields linear in distance) or "nearest".
+    flags : OR of the flags of contributing vertices.
+    edge, extrapolate : points outside the triangles (or in triangles with an
+        edge > ``max_edge_km``) are NaN with no flag, unless the nearest
+        footprint is within ``edge`` km or ``extrapolate``; then they take its
+        value and are marked in ``extrapolated``.
+    block : output rows per triangulation block (footprints within 300 km).
+    vertices : [cross x along] bool, footprints allowed as vertices (default
+        all with positions; leaving out never-valid ones lets the edge rule apply).
 
-    Returns a dict as ``regrid``: ``lat``, ``lon`` (the grid's own positions,
-    from the track and a step across at heading + 90 degrees), ``fields``,
-    ``flags``, ``cross``, ``along``, ``spacing``, and ``extrapolated``
-    [cross x along] (bool), ``track`` (``footprint_track``).
+    A NaN vertex with non-zero weight makes the grid point NaN. Returns a dict
+    as ``regrid`` plus ``extrapolated`` [cross x along] and ``track``.
     """
     from scipy.spatial import Delaunay, cKDTree
 
@@ -516,7 +374,8 @@ def _from_unit(x, y, z):
 
 
 def regular_levels(z, spacing=3.0):
-    """Regular heights (km) from the lowest level of z, as MATLAB (see above)."""
+    """Regular heights (km) every ``spacing`` from the lowest level of z up to the
+    highest (as MATLAB)."""
     z = np.asarray(z, dtype=float).ravel()
     middle = float(np.median(z))
     if middle not in z:
@@ -555,11 +414,8 @@ def interpolate_levels(z, values, new_z):
 
 
 def interpolate_level_flags(z, flags, new_z):
-    """
-    Data-state flags [..., level] carried to new_z with interpolate_levels:
-    each new level takes the flags of the levels that contribute to it with a
-    non-zero weight (OR); none outside the input levels.
-    """
+    """Flags [..., level] carried to new_z: OR of the levels with non-zero weight; none
+    outside."""
     flags = np.asarray(flags)
     plan = _level_plan(z, new_z)
     if plan is None:
@@ -575,9 +431,8 @@ def interpolate_level_flags(z, flags, new_z):
 
 
 def _level_plan(z, new_z):
-    """Intervals and weights for interpolating from levels z to new_z, with the
-    arithmetic and rules of matlab_compat.interp1 (linear, no extrapolation),
-    once for all columns. None if the heights are not finite and distinct."""
+    """Intervals and weights from z to new_z (matlab_compat.interp1 rules); None if
+    heights not finite and distinct."""
     z = np.asarray(z, dtype=float).ravel()
     q = np.asarray(new_z, dtype=float).ravel()
     if not np.all(np.isfinite(z)) or np.unique(z).size != z.size:
@@ -616,8 +471,7 @@ def _axis_weights(grid, q, method, extrapolate):
 
 
 def _apply_weights(value, axes, block=1024):
-    """Interpolate value [cross x along (x ...)] with per-axis cells and weights,
-    in blocks of output along-track rows (to bound temporary memory)."""
+    """Interpolate with per-axis cells and weights, in blocks of output rows."""
     (ix, wx), (iy, wy) = axes
     extra = (None,) * (value.ndim - 2)
     n_a = iy[0].size
@@ -677,14 +531,7 @@ def _matlab_linspace(low, high, n):
 
 
 def _matlab_colon(low, step, high):
-    """MATLAB low:step:high for step > 0 (up to high, within rounding).
-
-    The last point is kept if it lies within a few rounding errors of high
-    (2 eps relative to the larger end), so a range of 8.99999999999997 steps
-    gives 9 points, as in MATLAB. Where the range is within about 1e-13 of a
-    whole number of steps, the count can still differ from MATLAB's by one,
-    because the distances themselves agree with MATLAB only to about 1e-12 km.
-    """
+    """MATLAB low:step:high for step > 0; the last point kept within 2 eps of high."""
     if step <= 0 or high < low:
         return np.empty(0)
     tol = 2 * np.finfo(float).eps * max(abs(low), abs(high)) / step
@@ -693,10 +540,7 @@ def _matlab_colon(low, step, high):
 
 
 def _centred_colon(low, step, high):
-    """middle + step * (-k..k), middle = (low + high) / 2, with the largest k
-    keeping every point within [low, high] (a half-range within a few
-    rounding errors of k steps keeps k, as _matlab_colon; the end points are
-    then clipped onto [low, high]). New code, no MATLAB equivalent."""
+    """middle + step * (-k..k) with the largest k inside [low, high] (ends clipped)."""
     if step <= 0 or high < low:
         return np.empty(0)
     middle = 0.5 * (low + high)

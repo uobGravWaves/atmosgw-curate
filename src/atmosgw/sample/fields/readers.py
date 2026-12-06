@@ -1,101 +1,17 @@
-"""
-Readers: model files opened lazily as ``GriddedField`` objects.
+"""Readers: model files opened lazily as ``GriddedField`` objects.
 
-Inputs and outputs
-------------------
-``open_model(name, time_range, *, path=None, **options)`` opens the model
-``name`` ("era5", "jawara", "jra3q" or "merra2") and calls
+Common to all readers: ``time_range`` is ``(first, last)`` datetime64, one
+time, or a Dataset with ``time`` (observations or a plan: the span of its
+valid times). The steps returned bracket the whole range (last step at or
+before ``first`` to first at or after ``last``), using the day before and
+after when present; a missing day's file, or no step at or after ``last``,
+raises ``FileNotFoundError`` listing the files looked for. Folder: ``path``,
+else ``atmosgw.curate.paths.dataset_dir(name)``, else the data root /
+ERA5, JAWARA/regular, JRA-3Q/regular or MERRA2. Only coordinates and the
+first step's level mask are read on opening; ``field.description`` and
+``field.files`` record what was used.
 
-- ``open_era5(time_range, *, path=None, surface_pressure="file", variable="t",
-  min_pressure=None, max_pressure=None)``: daily files
-  ``<ERA5>/YYYY/era5_YYYYdDDD.nc`` on 137 model levels, in two layouts found
-  in the group's archive: old (dimensions ``time``, ``level``; ``t`` and
-  ``lnsp`` packed short integers; time in hours since 1900-01-01) and new
-  (``valid_time``, ``model_level``; float32; seconds since 1970-01-01); the two
-  may be mixed. ``surface_pressure="file"``: ``HybridLevels`` from the file's
-  ``lnsp`` (ln of the surface pressure in Pa): full-level pressure is the mean
-  of the two bounding half-level pressures, p_half = A + B ps, with the A and B
-  of ``data/ecmwf_l137.txt``. ``"matlab"``: what the MATLAB loader does, one
-  fixed pressure axis for every column from ln ps = 11.06059 (ps = 636 hPa),
-  with the top level set to 0.01 hPa (fixed levels; ``min_pressure`` and
-  ``max_pressure`` (hPa) keep the levels within them, as the loader's
-  ``inrange``). ``variable``: another variable of the files on the same grid
-  (``"u"``, ``"v"``).
-- ``open_jawara(time_range, *, path=None, matlab_levels=False)``:
-  ``<JAWARA>/regular/YYYY/jawara_t_YYYYMMDD.nc`` (``t``; ``level`` in hPa;
-  hourly), ``open_jra3q(...)`` (same arguments):
-  ``<JRA-3Q>/regular/YYYY/jra3q_t_YYYYMMDD.nc`` (``pressure`` in Pa; 6-hourly).
-  All levels are kept, except the ones that are entirely missing at the first
-  step (reported in ``field.description``); ``matlab_levels=True`` drops the
-  lowest-pressure and the highest-pressure level, as the MATLAB loaders
-  (``Prs(2:end-1)``) do.
-- ``open_merra2(time_range, *, path=None)``: ``<MERRA2>/YYYY/merra2_t_YYYYDDD.nc``,
-  ``T`` and the mid-level pressure ``PL`` (Pa) on 72 model levels (level 1 at the
-  top): ``StoredPressure``.
-- ``from_dataset(ds, variable="temperature", *, vertical=None, ...)``: a user's
-  own regular gridded ``xarray.Dataset``.
-- ``as_matlab_model(field)``: the arrays of the MATLAB loader's layout (see
-  ``matlab.model_from_field``) of a fixed-level field.
-
-``time_range``: ``(first, last)`` datetime64 (or a single time), or the
-observations or a plan themselves (a Dataset with ``time``: the span of its
-valid times, NaT ignored, as ``open_era5(obs)``): the model steps
-returned are the last step at or before ``first`` and the first step at or
-after ``last`` and all between (so the steps that bracket every time of the
-range, whether sampled "nearest" or "linear"), spanning the daily files, the
-day before and the day after included when they exist. A day of the range
-whose file is missing, or no step at or after ``last``, raises
-``FileNotFoundError`` listing the files looked for. Folders: ``path`` if
-given; else ``atmosgw.curate.paths.dataset_dir(name)`` if configured there;
-else the data root (``local_data_dir()``) / ERA5, JAWARA/regular,
-JRA-3Q/regular or MERRA2. Every field has ``description`` and ``files`` (the
-files whose steps it uses). Nothing is read but coordinates, times and the
-first step's level mask: values are read in blocks by the engine, across the
-daily files, by ``ConcatTime``, a lazy concatenation of one variable of
-several files along time that also picks levels.
-
-Science
--------
-ERA5 full levels. p_k = (p_half[k-1] + p_half[k]) / 2 with p_half = A + B ps,
-levels counted from the top (k = 1 ... 137, p_half[0] = 0): ECMWF's definition
-of the full-level pressure used for graphics and interpolation (the value at
-the layer's mid-point in pressure). It is linear in ps, so a hybrid level pair
-a_k = (A[k-1] + A[k]) / 2, b_k likewise, describes it exactly. The MATLAB
-loader (``load_era5.m``) uses ln ps = 11.06059 for every column and sets level 1
-to 0.01 hPa because its routine gives a NaN there (this reader: 0.010002 hPa,
-set to 0.01 exactly in ``"matlab"`` mode). The L137 coefficients: a copy of the
-group's ``ecmwf_prs_v3.m``, checked against ECMWF's table at every row (see
-``data/ecmwf_l137.txt``; nine rows tested in ``tests/sample/test_sample_readers.py``).
-The
-packed ``t`` and ``lnsp`` of the old files are decoded by netCDF4 (scale and
-offset; the fill value becomes NaN).
-
-JAWARA and JRA-3Q levels are those of the files (JAWARA: 124 levels in hPa
-down to 1e-6 hPa; the top one is entirely missing in the files read, so it is
-dropped; JRA-3Q: 57 levels, 274 hPa to 0.01 hPa). The MATLAB loaders drop the
-two end levels of the 57 or 124 (a quirk, ``docs/sample/quirks.md``).
-
-Origin
-------
-New code. The coefficient table is copied from ``ecmwf_prs_v3.m`` (the group's
-MatlabFunctions repository, 2021); the file layouts and the "matlab"
-mode follow ``load_era5.m``, ``load_jawara.m``, ``load_jra3q.m`` and
-``load_merra2.m`` of Model-Sampling.
-
-Validation
-----------
-``tests/sample/test_sample_readers.py`` (synthetic files in every layout; always run)
-and
-``tests/sample/test_real_models.py`` (local data).
-
-Status
-------
-New and preliminary. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
 >>> from atmosgw.sample.fields.readers import open_model  # doctest: +SKIP
->>> t = np.datetime64("2007-01-01T06:00")  # doctest: +SKIP
 >>> field = open_model("era5", (t, t))  # doctest: +SKIP
 """
 
@@ -122,11 +38,11 @@ _PRESSURE_UNITS = {1.0: _HPA, 0.01: _PA}  # by the factor to hPa
 class ConcatTime:
     """One variable of several files as one lazy array along its first axis.
 
-    ``variables``: netCDF4 variables (or any arrays) with the same other axes;
-    only steps ``first`` to ``stop`` of the concatenation are visible.
-    ``levels``: optional stored indices of the levels (axis 1) to keep. Indexing
-    is by (time, ...) with an integer or slice first; the rest is forwarded, so
-    a read touches only the files and slices asked for."""
+    ``variables``: netCDF4 variables (or arrays) with the same other axes; only
+    steps ``first`` to ``stop`` are visible. ``levels``: optional stored indices
+    of the levels (axis 1) to keep. Index by (time, ...), integer or slice first;
+    a read touches only the files and slices asked for.
+    """
 
     def __init__(self, variables, first=0, stop=None, levels=None):
         self.variables = list(variables)
@@ -160,7 +76,9 @@ class ConcatTime:
 
 
 def open_model(name, time_range, *, path=None, **options):
-    """Open the model ``name`` (see the module docstring)."""
+    """Open model ``name`` ("era5", "jawara", "jra3q", "merra2") with that
+    reader's ``open_*`` and keyword ``options``.
+    """
     readers = {"era5": open_era5, "jawara": open_jawara, "jra3q": open_jra3q,
                "merra2": open_merra2}
     key = str(name).lower().replace("-", "")
@@ -172,7 +90,16 @@ def open_model(name, time_range, *, path=None, **options):
 
 def open_era5(time_range, *, path=None, surface_pressure="file", variable="t",
               min_pressure=None, max_pressure=None):
-    """ERA5 on 137 model levels (see the module docstring)."""
+    """ERA5 on 137 model levels from daily files ``<ERA5>/YYYY/era5_YYYYdDDD.nc``
+    (old and new layouts, may be mixed).
+
+    surface_pressure: "file" (default): each column's own ``lnsp``; full-level
+    pressure is the mean of the bounding half levels p_half = A + B ps
+    (``data/ecmwf_l137.txt``). "matlab": one fixed axis from ln ps = 11.06059
+    (636 hPa), top level 0.01 hPa, as ``load_era5.m`` (SQ9); then
+    ``min_pressure``, ``max_pressure`` (hPa) keep levels within them.
+    variable: "t" (default) or another variable on the same grid ("u", "v").
+    """
     if surface_pressure not in ("file", "matlab"):
         raise ValueError("surface_pressure must be 'file' or 'matlab'.")
     root = _root("era5", path)
@@ -219,7 +146,11 @@ def open_era5(time_range, *, path=None, surface_pressure="file", variable="t",
 
 
 def open_jawara(time_range, *, path=None, matlab_levels=False):
-    """JAWARA temperature on pressure levels (see the module docstring)."""
+    """JAWARA temperature on pressure levels:
+    ``<JAWARA>/regular/YYYY/jawara_t_YYYYMMDD.nc`` (hourly). Levels entirely
+    missing at the first step are dropped; matlab_levels=True also drops both end
+    levels, as MATLAB (SQ10).
+    """
     root = _root("jawara", path)
     return _pressure_levels(
         "JAWARA", root, time_range, lambda day: _daily(root, day, "jawara_t_"),
@@ -227,7 +158,10 @@ def open_jawara(time_range, *, path=None, matlab_levels=False):
 
 
 def open_jra3q(time_range, *, path=None, matlab_levels=False):
-    """JRA-3Q temperature on pressure levels (see the module docstring)."""
+    """JRA-3Q temperature on pressure levels:
+    ``<JRA-3Q>/regular/YYYY/jra3q_t_YYYYMMDD.nc`` (6-hourly, 57 levels).
+    matlab_levels as ``open_jawara``.
+    """
     root = _root("jra3q", path)
     return _pressure_levels(
         "JRA-3Q", root, time_range, lambda day: _daily(root, day, "jra3q_t_"),
@@ -235,7 +169,9 @@ def open_jra3q(time_range, *, path=None, matlab_levels=False):
 
 
 def open_merra2(time_range, *, path=None):
-    """MERRA-2 temperature on 72 model levels with its own pressure ``PL``."""
+    """MERRA-2 temperature on 72 model levels with its own pressure ``PL``
+    (``<MERRA2>/YYYY/merra2_t_YYYYDDD.nc``; ``StoredPressure``).
+    """
     root = _root("merra2", path)
     sources = _collect(root, time_range, lambda day: _merra2_file(root, day))
     first, stop = _steps(sources, time_range)
@@ -259,13 +195,12 @@ def from_dataset(ds, variable="temperature", *, vertical=None, description=None,
     """A ``GriddedField`` from the user's own regular gridded ``xarray.Dataset``.
 
     ``variable`` has dimensions (``time``,) ``level``, ``latitude``,
-    ``longitude`` in any order (named by the other arguments; the time dimension
-    may be absent). With ``vertical=None`` the ``level`` coordinate is the
-    fixed pressure (hPa) of every column; otherwise give
-    ``HybridLevels(a, b, ps, ...)`` or ``StoredPressure(p, ...)`` (their data
-    arrays should be lazily loaded ``DataArray`` s with the dimension order
-    given by their ``axes``). Longitudes need to be ascending and regular, any
-    range. The variable stays on disk until sampled."""
+    ``longitude`` in any order (names given by the other arguments; time may be
+    absent). vertical=None: ``level`` is fixed pressure (hPa); otherwise
+    ``HybridLevels(a, b, ps, ...)`` or ``StoredPressure(p, ...)`` (lazy
+    DataArrays in the order of their ``axes``). Longitudes ascending and regular,
+    any range. Read only when sampled.
+    """
     da = ds[variable]
     names = {time: "time", level: "level", latitude: "latitude",
              longitude: "longitude"}
@@ -288,13 +223,11 @@ def from_dataset(ds, variable="temperature", *, vertical=None, description=None,
 
 
 def as_matlab_model(field):
-    """The model as the MATLAB loaders (``load_era5.m``) return it, ready for
-    ``matlab.prepare_model(Lon, Lat, Prs, Time, T)``: a dict ``Lon`` (wrapped
-    to -180..180, sorted, one padding column at each end: the first minus and
-    the last plus the mean spacing), ``Lat`` (ascending), ``Prs`` (hPa,
-    ascending), ``Time`` (datenum) and ``T`` [time, lon, lat, prs] (float64;
-    one whole time step is held at a time while it is made, and the result
-    holds all the field's steps). Fixed levels only."""
+    """The fixed-level model as ``load_era5.m`` returns it, for
+    ``matlab.prepare_model``: dict ``Lon`` (-180..180, sorted, one padding column
+    at each end), ``Lat`` (ascending), ``Prs`` (hPa, ascending), ``Time``
+    (datenum), ``T`` [time, lon, lat, prs] float64 (all steps in memory).
+    """
     from atmosgw.curate.matlab_time import datetime_to_datenum
     if field.column_dependent:
         raise TypeError("the MATLAB layout needs fixed pressure levels (open the "
@@ -401,8 +334,9 @@ def _decode_times(var):
 
 
 def _collect(root, time_range, file_of):
-    """Open the daily files of a time range, the day before and the day after
-    included when they exist. Returns a list of dicts (file, ds, times)."""
+    """Open the daily files of a time range (plus the day before and after when
+    present): list of dicts (file, ds, times).
+    """
     first, last = _range(time_range)
     d0, d1 = first.astype("datetime64[D]"), last.astype("datetime64[D]")
     one_day = np.timedelta64(1, "D")
@@ -440,9 +374,9 @@ def _steps(sources, time_range):
 
 
 def _check_pressure_units(var, accepted, file):
-    """Refuse a pressure variable whose ``units`` attribute is not one of
-    ``accepted`` (lower case); a variable without the attribute is taken as
-    the layout's unit."""
+    """Refuse a pressure variable whose ``units`` is not in ``accepted`` (lower
+    case); no attribute means the layout's unit.
+    """
     units = getattr(var, "units", None)
     if units is not None and str(units).strip().lower() not in accepted:
         raise ValueError(f"{file}: {var.name!r} has units {units!r}; expected one "

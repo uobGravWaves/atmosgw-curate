@@ -1,4 +1,4 @@
-"""Regridded swath geometry (Q14 in docs/quirks.md): positions of the values,
+"""Regridded swath geometry (Q14, docs/matlab_differences.md): positions of values,
 spacing of partial granules, scans that cannot be placed, segments after a
 box, zero-weight corners.
 

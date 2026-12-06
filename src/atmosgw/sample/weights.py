@@ -1,115 +1,15 @@
 """
-The weight table: the factored weights of a plan on a grid, stored and reused.
+The weight table: a plan's factored sampling weights on a grid, stored and
+reused across fields on the same grid (``sample_model(method="table")``).
 
-Inputs and outputs
-------------------
-``build_weights(plan, field, *, fine_grid=None, extent_sigma=None,
-time="nearest", fixed_mask=None, memory_budget=DEFAULT_MEMORY_BUDGET,
-batch_points=None, fine_grid_tolerance=(0.01, 0.1))`` -> ``WeightTable``
-(``fine_grid``, ``extent_sigma``, ``fine_grid_tolerance``: as ``engine``; the counts
-used are in ``settings["nodes"]`` and, if chosen automatically,
-``settings["fine_grid_choice"]``). ``field``: a ``GriddedField``. With given
-``fine_grid`` only its grid, times and vertical coordinate are read (the model
-values are not read to build a table); with automatic counts (``fine_grid=None``)
-the check samples the field's values on a small subsample, seen through the
-``fixed_mask`` if one is given. ``fixed_mask``: None, or a
-bool array (level, column) of the cells known to hold valid values at build
-time, levels ascending in pressure and columns the flattened (latitude
-ascending, longitude) grid (the layout of ``GriddedField.values``);
-``mask_from_field(field, time_index)`` makes one from a field's NaNs (it reads
-a whole time step). ``time="linear"``: the table holds two sets of rows, one
-for each bracketing step (``table.after`` is the second).
-
-``apply_weights(table, field, *, plan=None, memory_budget=DEFAULT_MEMORY_BUDGET,
-batch_points=None)`` -> the dict of (profile, level) arrays of
-``sample_direct``. ``field`` must be a ``GriddedField`` on the same grid (axes,
-vertical coefficients and time steps, checked by SHA-256: ValueError otherwise;
-TypeError for anything else, since the layout of a bare array cannot be
-checked). Rows that depend on the surface pressure (see Science) are applied
-only if the field's surface pressure or pressure, at the columns they use, is
-identical to the one the table was built with (ValueError otherwise). The plan
-stored in the table (a deep copy made at build) is checked against its
-recorded hash, and ``plan``, if given, must be the plan the table was built for
-(ValueError otherwise). The model is read in blocks within ``memory_budget``
-(``budget``); the table, the plan and the results are not counted.
-
-A ``WeightTable`` holds, for every measurement (profile-major flat position),
-a row kind in ``kind``: 0 not sampled, 1 separable, 2 exception, 3
-unsupported (no support, or centre without vertical support: NaN,
-``valid_weight_fraction`` 0). Separable rows: ``H`` (CSR, rows x columns) and
-``V`` (CSR, rows x levels), each row summing to 1, for the measurements
-``separable_index``; exception rows: ``W`` (CSR, rows x (levels * columns), row
-summing to 1) for ``exception_index``. ``dependent`` (bool, per measurement):
-the row depends on the surface pressure; ``simple_w`` (CSR, measurements x
-(levels * columns)) the weights of the centre value, ``simple_on`` where it
-exists and ``simple_dependent``; ``dependence``: for each time step with
-dependent rows, the columns they use and the SHA-256 of the field's vertical
-description at them. Also ``on_grid_fraction`` and ``valid_weight_fraction``
-implied by the fixed mask and the vertical support, ``step`` (model time
-index), ``model_time``, ``model_time_offset_seconds`` (NaT and NaN for linear
-time, where ``time_before``, ``time_after`` and ``time_fraction`` hold the
-steps), ``settings``, ``grid_hash`` and ``plan_hash`` (SHA-256) and the
-``plan`` itself. Properties: ``counts`` (rows of each kind), ``nnz``,
-``nbytes``.
-
-Science
--------
-Fixed mask. A node is dropped if any neighbour carrying non-zero weight is
-invalid (the node-level missing-data rule, relation S-R6). Per measurement:
-
-- all nodes valid (or only on-grid ones dropped): a separable row;
-- the validity matrix [horizontal node, vertical node] is an exact outer
-  product of a horizontal and a vertical vector: still separable, using only
-  those nodes, renormalised;
-- otherwise an exception row: the correctly renormalised node-level weights
-  collapsed onto grid cells. (Two columns, two levels, equal weights and only
-  the diagonal valid gives weights diag(1/2, 1/2), which no outer product
-  H V^T can represent.)
-- no valid node: unsupported.
-
-Column-dependent levels (hybrid, stored pressure; S-R7-R9). The operator
-interpolates vertically within each column, so the weight of a level differs
-from column to column and a row is in general one sparse vector over (level,
-column) with coefficient H[c] V[c, k], not the product of one horizontal and
-one vertical vector. A row is stored separably only if every level it uses,
-including the interpolation brackets, has b == 0 (the levels are then the same
-in every column) and the node outcomes do not depend on the surface pressure;
-any other supported row is an exception row, flagged ``dependent``. Rows with
-no support are flagged too if their outcome depends on the surface pressure.
-Dependent rows are valid only for the pressure field they were built with.
-
-Field-dependent missing values at apply time: every measurement whose stored
-weights touch a NaN value is recomputed with the direct method (so the result
-equals the direct method's); the others use the stored weights. The fixed mask
-is stored in the table and wins over the field: a cell the mask marks invalid is
-treated as missing everywhere (stored rows, the direct-method fallback and
-``temperature_simple``) even where the field holds a finite value there, so a
-measurement gives the same answer whether or not another NaN sent it to the
-fallback.
-
-Linear time: two tables, one per bracketing step, each built with its own
-vertical geometry; applying them gives the two sampled values, blended as in
-``engine`` (the smaller of the two fractions of weight).
-
-Origin
-------
-New code.
-
-Validation
-----------
-``tests/sample/test_methods.py``, ``tests/sample/test_weights.py``,
-``tests/sample/test_hybrid.py``,
-``tests/sample/test_time_linear.py``, ``tests/sample/test_lazy.py``.
-
-Status
-------
-New and preliminary. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
->>> from atmosgw.sample.weights import build_weights, apply_weights  # doctest: +SKIP
->>> table = build_weights(plan, field)  # doctest: +SKIP
->>> result = apply_weights(table, field)  # doctest: +SKIP
+A ``WeightTable`` has a row kind per measurement (``kind``: 0 not sampled,
+1 separable ``H`` x ``V``, 2 exception ``W`` over (level, column), 3
+unsupported), the centre-value weights (``simple_w``), the fractions,
+model steps, ``settings``, ``grid_hash``, ``plan_hash`` and a copy of the
+``plan``. Rows on column-dependent levels that depend on the surface pressure
+are flagged ``dependent`` and hold only for the pressure field they were
+built with [S-R8, S-R9]. A fixed mask that makes the node validity no outer
+product gives an exception row [S-R6].
 """
 
 import hashlib
@@ -249,7 +149,19 @@ def build_weights(plan, field, *, fine_grid=None, extent_sigma=None,
                   time="nearest", fixed_mask=None,
                   memory_budget=DEFAULT_MEMORY_BUDGET, batch_points=None,
                   fine_grid_tolerance=DEFAULT_TOLERANCE):
-    """Build the weight table of a plan on a grid (see the module docstring)."""
+    """
+    Build the weight table of ``plan`` on ``field`` (a ``GriddedField``).
+
+    ``fine_grid``, ``extent_sigma``, ``time``, ``memory_budget``,
+    ``batch_points``, ``fine_grid_tolerance``: as ``engine.sample_direct``;
+    counts used in ``settings["nodes"]``. With a given ``fine_grid`` the
+    model values are not read; automatic counts sample a small subsample.
+    ``fixed_mask``: None, or bool (level, column) of cells valid at build
+    time (levels ascending in pressure, columns flattened latitude-ascending,
+    longitude; e.g. ``mask_from_field``). The mask wins over the field at
+    apply time: a masked cell counts as missing even where the field has a
+    value. ``time="linear"``: a second set of rows in ``table.after``.
+    """
     check_time(time)
     require_method(plan, "table")
     require_gridded(field, "the weight table")
@@ -301,7 +213,17 @@ def build_weights(plan, field, *, fine_grid=None, extent_sigma=None,
 
 def apply_weights(table, field, *, plan=None, memory_budget=DEFAULT_MEMORY_BUDGET,
                   batch_points=None):
-    """Apply a weight table to a field (see the module docstring)."""
+    """
+    Apply ``table`` to ``field``; returns the dict of ``sample_direct``.
+
+    ``field`` must be a ``GriddedField`` on the table's grid (axes, vertical
+    coefficients, times; ValueError otherwise, TypeError for a bare array),
+    with the same vertical data at the columns of ``dependent`` rows.
+    ``plan``, if given, must be the one the table was built for.
+    Measurements whose weights touch a NaN are recomputed by the direct
+    method, so results equal it. ``memory_budget`` bounds the model blocks
+    read (table, plan and results not counted).
+    """
     field = _as_field(table, field)
     flat, _ = prepare_plan(table.plan)
     if _plan_hash(flat) != table.plan_hash:
@@ -333,8 +255,7 @@ def apply_weights(table, field, *, plan=None, memory_budget=DEFAULT_MEMORY_BUDGE
 
 
 def _as_field(table, x):
-    """The field, if it is a GriddedField on the table's grid. (A bare array is
-    refused: its layout cannot be checked against the table.)"""
+    """The field, if a GriddedField on the table's grid (bare arrays refused)."""
     if not isinstance(x, GriddedField):
         raise TypeError("apply_weights needs a GriddedField (its grid is checked "
                         f"against the table's), not {type(x).__name__}.")
@@ -346,8 +267,7 @@ def _as_field(table, x):
 
 
 class _MaskedField(GriddedField):
-    """A GriddedField whose values are NaN where a fixed mask is False: the
-    view of a field the table's rows (and its direct-method fallback) see."""
+    """A GriddedField view, NaN where the fixed mask is False."""
 
     def __init__(self, base, mask):
         self.__dict__.update(base.__dict__)
@@ -690,12 +610,8 @@ def _build_chunk_columns(field, template, where, lat0, lon0, p0, az, time_index,
 
 
 def _sparse_rows(cb, keep, node_h, node_v, total, rows, n_cols, n_levs):
-    """Rows of the weight matrix over (level, column) for the measurements
-    ``rows``: coefficient of pair u (a column of measurement i) and vertical node
-    j at its two bracketing levels is
-    sum over horizontal nodes n and stencil entries a with column u of
-    w_n b_na keep[n, j], times the vertical node weight and the level weight,
-    over the total weight."""
+    """Rows over (level, column) for ``rows``: per column u and vertical node j,
+    sum_n w_n b_nu keep[n, j] x node weight x level weight / total [S-R8]."""
     m, nh = cb.on_h.shape
     nz = node_v.shape[1]
     n_pairs = cb.u_col.size
@@ -802,8 +718,7 @@ def _check_identity(table, field, t, time_index):
 
 
 def _by_rows(n, counts, limit, shares, fn):
-    """Results of ``fn(first, last)`` for runs of rows with at most ``limit``
-    entries in all, halving a run on ``_TooBig``; the concatenated result."""
+    """Concatenated ``fn(first, last)`` over runs of at most ``limit`` entries."""
     out = np.empty(n)
     ends = np.cumsum(counts)
     todo = []

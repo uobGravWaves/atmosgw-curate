@@ -1,529 +1,15 @@
-"""
-Measure waves in detrended limb profiles and nadir swaths with the Stockwell
-transform (preliminary).
+"""Measure waves in detrended limb profiles and nadir swaths with the Stockwell
+transform (``ndst``). Signal processing only: wavenumbers as measured
+(1/wavelength, km^-1); wavelengths, directions and fluxes are
+``atmosgw.curate.parameters.wave_parameters``. Options, outputs and MATLAB
+differences: ``help(analyse_waves)``. Equations and sources: docs/theory.md;
+evidence: docs/validation.md.
 
-``analyse_waves(ds, preset)`` takes the output of ``analysis.detrend`` and
-S-transforms each profile along ``level`` with the ``ndst`` package, then
-measures the dominant wave at every level: its amplitude and its vertical
-wavenumber and, for the adjacent-profile pairs of Alexander et al. (2008), the
-horizontal wavenumber along the line between the two profiles. For nadir swaths
-(``swath_3d``, ``swath_2dp1``, ``swath_2d``, see "Nadir swaths" below) it
-transforms each along-track segment over (along_track, cross_track, level) or
-level by level and measures the dominant wave at every point. It is signal
-processing only: no gravity, buoyancy frequency, density, east/north rotation
-or upward-propagation sign flip. Wavenumbers are reported as measured, as
-1/wavelength in km^-1; turning them into wavelengths, directions, energy and
-momentum flux is the job of ``atmosgw.curate.parameters.wave_parameters``.
-
-Inputs and outputs
-------------------
-``analyse_waves(ds, preset, var=None, *, verbose=False, **options)`` -> a new
-``xarray.Dataset`` (the input is not altered).
-
-``verbose`` (bool, False): print progress: what is analysed, about every 10 %
-of the profiles, pairs or swath segments with the elapsed seconds, and the
-total time; for ``swath_2d`` and ``swath_2dp1`` with five segments or fewer,
-also the levels within each segment. Not an option of the sets below and not
-recorded in the output.
-
-Limb presets. ``ds``: a "profile" Dataset (dimensions ``profile``, ``level``) holding
-``<var>_perturbation`` and its flag from ``detrend`` (``fill_nan="zero",
-fill_ends=True`` reproduces what MATLAB does before its transform), and
-``altitude``. ``limb_pairs`` also needs ``latitude``, ``longitude``, ``time``.
-Levels must be evenly spaced (spacing spread below 1 %,
-``REGULAR_GRID_TOLERANCE``, as ``grid_limb_sounders`` gives them) and
-ascending, or a ValueError is raised; nothing is regridded.
-``var`` (None: ``temperature``): the variable that was detrended.
-
-``preset``:
-
-- ``"limb_1d"``: per profile, 1-D S-transform along ``level``; at each level
-  the voice (scale) with the largest amplitude is the wave. Outputs on
-  (profile, level).
-- ``"limb_pairs"``: PRELIMINARY LAYOUT. Links are adjacent profile pairs
-  (profile i, i+1). The cospectrum ``S_a conj(S_b)`` of the two spectra is
-  taken at each level and its largest peak is the wave. Outputs live on their
-  own ``pair`` dimension, (pair, level), length ``profile - 1``, with the
-  midpoint of the pair as coordinates.
-
-``options``: ``options="legacy"`` reproduces the group's earlier analysis
-(``gwanalyse_limb.m``) as exactly as the data format allows;
-``options="default"`` (or none) is the clean set. Any other keyword overrides
-the set chosen. Defaults (clean | legacy):
-
-=====================  =====================  ==================================
-option                 clean | legacy         meaning
-=====================  =====================  ==================================
-``c``                  1 | 1                  Gaussian window parameter (STc)
-``pad``                20 | 20                zero levels added at each end
-                                              before the transform (STPadSize)
-``scales``             "all" | "unpadded"     "all": 1 ... half the padded
-                                              length (cycles over the padded
-                                              profile); "unpadded": 1 ... half
-                                              the unpadded (with ``taper``: the
-                                              tapered) length; or an array
-``min_wavelength_km``  None | None            shortest / longest vertical
-``max_wavelength_km``  None | None            wavelength kept (MinLz, MaxLz)
-``boost``              True | True            ``limb_1d``: also report the boosted
-                                              amplitude (``amplitude_boosted``, see
-                                              "Amplitudes" below); False omits it.
-                                              No effect on ``limb_pairs``
-``drop_first_scale``   False | pairs: True;   ignore the first (longest) scale,
-                       limb_1d: True if       as MATLAB's "drop modal
-                       n_waves is above 1     frequency": ``limb_pairs``, and
-                                              ``limb_1d`` with n_waves above 1
-``min_valid_levels``   5 | 5                  profiles with fewer non-zero
-                                              levels are not analysed
-``max_distance_km``    300 | 300              ``limb_pairs``: a pair level
-``max_time_s``         900 | 900              further apart in space or time
-                                              is flagged (MaxdX, Maxdt)
-``min_fraction``       0.5 | 0.5              a pair with a larger share of
-                                              flagged levels than 1 - this is
-                                              flagged as a whole (MinFracInProf)
-``min_phase_cycles``   0.025 | 0.025          phase differences below this are
-                                              flagged (MindPhi)
-``check_link``         True | True            False: no distance or time
-                                              checks (NoDistDiscard)
-``n_waves``            1 | 1                  waves per point (NPeaks); above 1
-                                              adds a ``wave`` dimension (below)
-``peak_rule``          "consistent" |         how waves 1 ... n_waves are chosen
-                       "findpeaks"            when n_waves is above 1 (below)
-``taper``              False | False          True: zero levels down to 0 km and
-                                              up to 100 km (widened to the data),
-                                              or (bottom_km, top_km); the first
-                                              of them ramp linearly from the
-                                              edge value to 0 (PadandTaper)
-``taper_length_km``    5 | 5                  length of the ramp (TaperLength)
-``full_spectrum``      False | False          also return each profile's whole
-                                              transform (FullST, below)
-=====================  =====================  ==================================
-
-Several waves (``n_waves`` above 1). The outputs that describe a wave gain a
-last dimension ``wave`` (coordinate 1 ... n_waves, 1 the strongest):
-``amplitude_voice``, ``amplitude_voice_b``, ``amplitude_covarying``,
-``wavenumber_level``, ``phase``, ``phase_difference``, ``wavenumber_link`` and
-``wave_flag``. Geometry (``separation``, ``time_difference``, position) and
-``amplitude_boosted`` / ``boost_factor`` (boosting is defined for the dominant
-voice only: the largest voice, whatever ``peak_rule`` is) keep their
-dimensions. Where a point has fewer waves than n_waves the rest are NaN and
-flagged ``no_peak``. A level whose dominant amplitude (unboosted or boosted) is
-0 or NaN is flagged ``no_peak`` in every wave. ``peak_rule`` (amplitudes:
-``abs(S)`` for ``limb_1d``, ``abs(S_a conj(S_b))`` for pairs, the first scale
-left out with ``drop_first_scale``):
-
-- ``"consistent"``: wave 1 is the largest voice, exactly the single-wave
-  result (for ``limb_1d`` unless ``drop_first_scale`` is set, which the
-  single-wave ``limb_1d`` ignores); waves 2 ... are the other local maxima over
-  scale, largest first.
-- ``"findpeaks"`` (MATLAB, NPeaks above 1): MATLAB ``findpeaks`` local maxima
-  only, largest first (stable on ties): never the first or last scale nor a
-  scale next to a left-out one, a flat peak gives its first scale. Wave 1 can
-  then differ from the single-wave result. In the ``legacy`` set ``limb_1d``
-  also leaves out the first scale when n_waves is above 1 (MATLAB's Analysis 1
-  does so only then), and pairs search ``sqrt(abs(S_a conj(S_b)))`` in single
-  precision, as MATLAB. With n_waves 1 the largest voice is taken in both rules.
-
-Taper (``taper``, PRELIMINARY). Its purpose: profiles of different height
-ranges (two instruments, say) tapered to the same limits are transformed over
-the same length, so they share the same voices (scale frequencies) and their
-spectra can be compared voice by voice. The tapered profile spans the limits:
-``floor((top - bottom) / dz) + 1`` levels (to 1e-6 of a step), with ``dz`` the
-mean level step (altitudes filled linearly along each profile first); the data
-sit at the nearest of them and the rest are zero. So the voices are the same
-whenever the level step and the limits are: pass the same explicit
-``(bottom_km, top_km)``, covering every instrument, and the same ``pad`` and
-``scales``. ``taper=True`` (0 to 100 km) does the same only if every
-instrument lies within 0-100 km: it widens the limits to data beyond them,
-differently for each; so does an explicit limit within the data. The
-voices being the same does not make the values at a shared height the same:
-the windows of the longer voices also reach heights only one instrument covers
-(in a test, two ranges of one plane wave differed by up to 10 % in amplitude
-8 km inside the shorter range). The first ``round(taper_length_km / dz)``
-added levels on each side, made odd, ramp linearly from the edge level's value
-to 0 (weights ``linspace(1, 0, ramp + 2)`` without its ends); the very top
-level is never ramped. The ``pad`` zero levels are added outside this, and the
-scales (``"all"`` or ``"unpadded"``) are those of the tapered length. All
-outputs are on the original levels. A profile is analysed if it has
-``min_valid_levels`` non-zero levels among its original ones; the ``legacy``
-set counts the ramp levels too. The ``analysis`` attribute records the levels
-added (below, above, ramp).
-
-Full spectrum (``full_spectrum``): ``spectrum_real`` and ``spectrum_imag``
-(float32, units of the input) on (profile, level, scale): each profile's
-transform on its original levels, ``spectrum_wavenumber`` (km^-1, on scale)
-the frequency of each scale. Two real variables, so that the record can be
-saved to netCDF. The voices are ndst's, not conjugated, as ``phase``; MATLAB's
-FullST is the same (nph_ndst.m's conjugating transpose is undone by
-gwanalyse_limb.m's ``ST'``). The voices are never boosted (boosting changes
-only ndst's dominant voice). With wavelength limits only the scales kept are
-returned. Pairs: each profile's own spectrum, on the input's
-``profile`` dimension. Values are kept at missing levels (MATLAB: NaN); a
-profile that is not analysed is NaN. As MATLAB, all profiles must share one
-frequency grid (to 1e-6 relative), or a ValueError is raised.
-
-Output variables, on (profile, level) for ``limb_1d`` and (pair, level) for
-``limb_pairs`` (with ``n_waves`` above 1 also ``wave``, see above). Data types
-(computed in float64 and, as ndst, partly single precision): the wave
-quantities, including ``time_difference``, are float32; ``separation``,
-``latitude``, ``longitude`` and ``altitude`` are float64; ``time`` is
-datetime64[us]; ``profile_a`` and ``profile_b`` are int64; ``wave_flag`` is
-uint16.
-
-- ``latitude``, ``longitude``, ``time``, ``altitude``: the input's (pairs:
-  midpoint of the two profiles, by the mean of the unit vectors, and time
-  halfway between; ``altitude`` the mean of the two). The midpoint longitude
-  is returned in (-180, 180] whatever range the input uses (inputs 350 and 355
-  give -7.5).
-- ``amplitude_voice`` (units of the input): ``abs(S)`` of the dominant voice, never
-  boosted, in every preset and option set. Pairs: of the first profile of the pair;
-  ``amplitude_voice_b``: of the second.
-- ``amplitude_boosted`` (``limb_1d`` with ``boost``; not in ``limb_pairs``) and
-  ``boost_factor`` (``amplitude_boosted / amplitude_voice``; NaN where the voice
-  amplitude is 0 or NaN): the boosted amplitude of the same voice. See
-  "Amplitudes" below. Their attributes ``amplitude_kind`` ("voice", "boosted") and
-  ``comment`` say what each is.
-- ``amplitude_covarying`` (pairs): ``sqrt(abs(S_a conj(S_b)))``, the geometric
-  mean of the two voice amplitudes (never boosted).
-- ``wavenumber_level`` (km^-1): the voice's frequency, 1/(vertical
-  wavelength). ndst keeps the positive half of the spectrum, so it is always
-  positive: the vertical sign is not measured, and the horizontal sign below
-  is relative to a vertical wavenumber taken as positive.
-- ``phase`` (``limb_1d``, rad): the phase of the voice; ``ndst`` is not
-  conjugated in 1-D, so the phase increases with height for a wave with
-  positive wavenumber.
-- ``phase_difference`` (pairs, rad, in (-pi, pi]): phase of member b minus
-  phase of member a, ``angle(conj(S_a) S_b)`` at the peak.
-- ``separation`` (pairs, km): great-circle distance between the two profiles at
-  each level; ``time_difference`` (s): time of b minus time of a.
-- ``wavenumber_link`` (pairs, km^-1): ``phase_difference / (2 pi separation)``,
-  the horizontal wavenumber projected on the line from a to b. PRELIMINARY
-  sign: as measured, positive when the phase increases from member a to
-  member b. ``1/abs(wavenumber_link)`` is MATLAB's ``Lh``. A true phase
-  difference of exactly +-pi (and anything beyond it) is aliased, so the sign
-  of ``wavenumber_link`` is not determined there.
-- ``profile_a``, ``profile_b`` (pairs, per pair): 1-based positions of the
-  members along the input's ``profile`` dimension.
-- ``wave_flag`` (uint16): bit mask; NaN is used only where nothing could be
-  computed. A value is never removed because a test failed. The bits map the
-  MATLAB ``FailReason`` codes: 1 ``link_too_far_or_late`` (code 1); 2
-  ``too_few_linked_levels`` (code 2: the whole pair); 4
-  ``phase_difference_too_small`` (code 3); 8 ``input_missing_or_filled`` (code
-  4: the level is NaN or ``filled`` in the input; pairs: in either member,
-  MATLAB tests the first only); 16 ``no_peak`` (code 5); 32 ``not_analysed``
-  (code 6: too few valid levels, or a pair with a profile that was not
-  analysed; values are NaN). More bits will be appended, never moved: 64
-  ``below_noise_floor`` and 128 ``no_noise_floor`` are added by
-  ``apply_noise_floor`` (``analysis.noise_floor``), not by ``analyse_waves``.
-  MATLAB gives one code per point: the first that applies of 4, 6, 2, 1, 3.
-
-Dataset attributes: ``format`` "wave_record" (PRELIMINARY name),
-``format_version`` 1, ``preset``, the input's identifying attributes,
-``detrending`` (the input's, unchanged) and ``analysis`` (JSON: preset, option
-set, every option value used, ``ndst`` version and commit, package version,
-the level spacing range, and the scales).
-
-Amplitudes: ``amplitude_voice`` and ``amplitude_boosted``
----------------------------------------------------------
-The dominant voice is chosen first, with no boosting, and is the same whether
-``boost`` is on or off: wavenumbers and the chosen voice never depend on it. In the
-``legacy`` set a point is also flagged where the boosted amplitude is 0 or NaN, so
-flags can differ from a ``boost=False`` run in such degenerate cases (none on the
-real data checked). The amplitude is reported in two
-ways, neither of which replaces the other:
-
-- ``amplitude_voice``: ``abs`` of the voice. For a compact wave packet it is a
-  lower bound of the amplitude (a packet of 1.5 cycles reads 0.53 to 0.66 of the
-  true peak amplitude in the tests). Use it for anything that decides whether a
-  wave is present: boosting raises the amplitude of noise.
-- ``amplitude_boosted`` (ndst's Hilbert boosting, as MATLAB): two steps. (1) The
-  voice field is multiplied by one number so that its mean ``abs`` equals the mean
-  envelope of the input (the ``abs`` of its analytic signal). (2) At each point
-  ``abs`` of the scaled voice is replaced by ``sqrt(abs(scaled voice) x
-  envelope of the input there)``. It is closer to the amplitude of an isolated
-  compact wave, but it is partly the envelope of the whole input (noise and other
-  waves included), it depends on what else is in the array, and it is defined for
-  the one dominant wave only. Use it for the amplitude of an isolated wave.
-
-How each is obtained. ``limb_1d``, ``swath_3d``, ``swath_2d``: ndst is called twice
-(``noboost`` and boosted); the unboosted call gives ``amplitude_voice`` and, unless
-the ``legacy`` set is used, the wavenumbers and phase (so they are bit for bit
-those of a run without boosting). The ``legacy`` set takes wavenumbers, phase and
-peaks from the boosted call, as MATLAB (the same voice; the phase differs from the
-unboosted one by float32 rounding, up to 5e-7 rad). Dividing the boosted amplitude
-by ndst's ``BoostFactor`` agrees with the unboosted one to 6e-8 relative on real
-data but gives 0/0 where the voice is 0 and not the unboosted phase, so it is not
-used. ``swath_2dp1``: the level's own unboosted amplitude is the largest ``abs`` of
-the spectra it already holds (ndst's unboosted ``A`` exactly), the boosted one is
-ndst's ``A`` of the same call; the linked-level and covarying amplitudes come from
-the (unboosted) spectra. ``limb_pairs``: ``amplitude_voice``, ``amplitude_voice_b`` and
-``amplitude_covarying`` come from the unboosted spectra in both option sets and there
-is no boosted amplitude: boosting is defined for a profile's or field's own dominant
-voice only, and the voice the cospectrum chooses is often not that (and depends on the
-partner profile); ``boost`` has no effect. For a boosted amplitude of the same
-profiles use ``limb_1d``. An amplitude that
-is 0 or NaN is flagged ``no_peak`` (values kept). With a height scaling (swaths) both
-amplitudes are divided by the same weights.
-
-Differences from MATLAB (``options="legacy"`` removes those under "set")
--------------------------------------------------------------------------
-- Values are kept and flagged where MATLAB sets NaN (FailReason 1, 2, 3, 4);
-  only not-analysed points are NaN. Apply the flags to mask as MATLAB does.
-- The phase sign: MATLAB's 1-D ``ST'`` conjugated, ``ndst`` does not;
-  ``phase_difference`` is the same number as MATLAB's ``angle(cospectrum)``
-  because the conjugation cancels in the product, and is signed here.
-- Outputs are wavenumbers, not ``Lz`` and ``Lh``, and nothing is computed from
-  g, N or density (no ``MF``, ``Ep``, ``BG``).
-- MATLAB also skips a profile whose perturbations sum to exactly zero
-  (``nansum(Tp) == 0``, FailReason 6); ``analyse_waves`` does not.
-- MATLAB's boosted ``A`` of Analysis 1 is ``amplitude_boosted`` (``amplitude_voice``
-  is the same voice unboosted).
-- Set: ``scales``, ``drop_first_scale``, ``peak_rule`` (table above).
-- NPeaks above 1: a missing pair wave is flagged ``no_peak`` (MATLAB leaves
-  FailReason 0 with A NaN); MATLAB's A of Analysis 1 is then unboosted, here
-  ``amplitude_voice``; a level with a dominant amplitude of 0 or NaN is
-  flagged in every wave (above; MATLAB flags only waves with no peak).
-- PadandTaper: the tapered length comes from the limits alone (MATLAB rounds
-  the levels added on each side up separately: the same counts when the levels
-  lie on the limits' lattice, one level more otherwise); a taper limit within
-  the data is widened to the data (MATLAB fails); the ramp is MATLAB's.
-- FullST is ``spectrum_real`` + i ``spectrum_imag``, values kept at missing
-  levels (MATLAB: NaN).
-- Not reproduced: the height regularisation (use ``grid_limb_sounders``) and
-  the detrending (use ``detrend``).
-
-Nadir swaths: ``swath_3d``, ``swath_2dp1``, ``swath_2d`` (PRELIMINARY)
-----------------------------------------------------------------------
-``ds``: a "swath" Dataset (dimensions ``along_track``, ``cross_track``,
-``level``) on its regular grid (``grid_nadir_sounders``), with
-``<var>_perturbation`` and its flag from
-``detrend`` (use ``fill_nan="zero", fill_ends=True``: the transform cannot take
-NaN), ``altitude`` (one height per level), ``distance_along``,
-``distance_cross`` (km) and ``segment``. Spacing is the mean step of those
-coordinates (along track within a segment, which restarts it). A ValueError is
-raised, as for limb, if the spacing along a dimension that is transformed or
-linked across (along and cross track always; ``level`` for ``swath_3d`` and
-``swath_2dp1``) varies by 1 % or more (``REGULAR_GRID_TOLERANCE``), if a
-coordinate is missing or descending, or if there are fewer than 2 cross-track
-points or 2 (``swath_2dp1``: 3) levels. Nothing is regridded or filled: NaN and
-``filled`` values are zero in the transform and flagged. Each segment (a run of
-equal ``segment``) is transformed on its own, with its own scales; one with
-fewer than ``min_segment_rows`` rows is not analysed (flag 32, NaN).
-
-- ``"swath_3d"``: the 3-D transform over (cross_track, along_track, level) at
-  the ``n_scales`` strongest 3-D Fourier components (ndst's guided mode, chosen
-  with ``ndst.guided_fourier_scales``); the voice with the largest amplitude at
-  each point is the wave: amplitude, three wavenumbers, phase.
-- ``"swath_2dp1"``: after nph_2dst_plus1.m. The horizontal wavevectors are the
-  3-D Fourier scales as above, one per horizontal pair (the strongest first;
-  horizontal wavelength limits applied after). Each level is S-transformed in
-  2-D at them (``ndst``, ``full``). The cospectrum of the level below and the
-  level above (``S_a conj(S_b)``; at the lowest and highest level the two
-  nearest) is averaged over levels with a Gaussian weight in height (FWHM
-  ``dz / c`` of the vertical, 2.355 standard deviations; weights of 0.2 or less
-  dropped; sum 1; single precision), and its largest peak chooses the horizontal
-  wavevector. The vertical wavenumber is the phase difference over ``2 dz``.
-- ``"swath_2d"``: each level on its own, 2-D, at its ``n_scales`` strongest 2-D
-  Fourier components: amplitude, the two horizontal wavenumbers, phase. No
-  vertical information; levels are not linked, so the level spacing is not
-  checked.
-
-Axis order: MATLAB's arrays are XT x AT x Z, (cross_track, along_track, level);
-the Dataset's are (along_track, cross_track, level). The transforms run on
-MATLAB's order, so ndst's F1 is the cross-track, F2 the along-track and F3 the
-vertical frequency, and its column-major tie rules (which member of a conjugate
-pair, which of two equal peaks) are MATLAB's. Per-dimension options and the
-spacing are given and recorded in the Dataset's order. Outputs are on the
-input's (along_track, cross_track, level) with its coordinates and
-``latitude``, ``longitude``, ``time``, ``altitude``, ``distance_along``,
-``distance_cross``, ``segment``, ``granule``, ``granule_day`` where it has them.
-
-Options (clean | legacy; a value per dimension is one number or three, in the
-order along_track, cross_track, level):
-
-=======================  ======================  =================================
-option                   clean | legacy          meaning
-=======================  ======================  =================================
-``c``                    0.25 | 0.25             Gaussian window parameter (STc)
-``n_scales``             1000 | 1000             number of Fourier components
-                                                 analysed (NScales)
-``min_wavelength_km``    None | None             shortest / longest wavelength
-``max_wavelength_km``    None | None             kept, per dimension (2D+1: only
-                                                 the horizontal two, applied to
-                                                 the scales of the 3-D Fourier
-                                                 pairs; as MATLAB)
-``boost``                True | True             also report ndst's Hilbert-boosted
-                                                 amplitude (``amplitude_boosted``);
-                                                 False omits it. The cospectra never
-                                                 use it; MATLAB's default is on
-``height_scaling``       None | "piecewise"      off; "piecewise": the piecewise
-                         (3d)                    scale height (below) at
-                                                 ``height_reference_km``; a scale
-                                                 height in km; or an array of one
-                                                 weight per level. The input is
-                                                 multiplied by exp(-(z - z_ref) /
-                                                 (2 H)) (or the weights) and the
-                                                 amplitudes divided by them after.
-                                                 gwanalyse_airs_3d.m scales on its
-                                                 3-D route only: None | None for
-                                                 ``swath_2dp1``. Not for ``swath_2d``
-``height_reference_km``  42 | 42                 z_ref of the scaling
-``vertical_sign``        "phase" | "fft"         ``swath_2dp1``: the sign of
-                                                 ``wavenumber_level`` from the
-                                                 measured phase difference, or
-                                                 (MATLAB, lines 368-370) from the
-                                                 3-D Fourier scale (always +)
-``copy_top_level``       False | True            ``swath_2dp1``: the top level
-                                                 takes every value but
-                                                 ``phase_difference`` from the one
-                                                 below (MATLAB lines 431-434)
-``zero_phase_nan``       False | True            ``swath_2dp1``: a phase difference
-                                                 of exactly 0 becomes NaN, and so
-                                                 does ``wavenumber_level`` (MATLAB
-                                                 line 341); the point is flagged 16
-``min_segment_rows``     4 | 4                   segments shorter than this are
-                                                 not analysed (at least 2)
-=======================  ======================  =================================
-
-Output variables, on (along_track, cross_track, level), float32 (computed in
-float64 and, as ndst, partly single precision), ``wave_flag`` uint16:
-
-- ``amplitude_voice`` (units of the input): ``abs(S)`` of the dominant voice, never
-  boosted (``swath_2dp1``: of the level itself, the voice with the largest amplitude
-  at the 3-D scales); ``amplitude_boosted`` and ``boost_factor`` as above (MATLAB's
-  A); attributes ``amplitude_kind``, ``comment`` and ``amplitude_scaled_back``
-  ("yes" if ``height_scaling`` is on, with ``height_scaling`` describing it; both
-  amplitudes are divided by the same weights). ``swath_2dp1`` also has
-  ``amplitude_voice_a`` and ``amplitude_voice_b`` (the levels below and above
-  at the peak's wavevector, each divided by its own level's weight),
-  ``amplitude_covarying`` (``sqrt(abs(averaged cospectrum))`` at the peak,
-  divided by the geometric mean of the two weights: for a height scaling that is
-  an exponential this is exact for the level, otherwise approximate).
-- ``wavenumber_along_track``, ``wavenumber_cross_track`` (km^-1): 1/wavelength
-  along that dimension, signed as measured: positive where the phase increases
-  with the dimension's index (distance). ``wavenumber_level``: ``swath_3d``:
-  positive by construction (ndst keeps the Fourier component with a positive
-  vertical wavenumber; a wave tilting the other way comes out with both
-  horizontal signs reversed). ``swath_2dp1``: ``phase_difference / (2 pi 2 dz)``,
-  signed as measured (positive: phase increases with height).
-- ``phase`` (``swath_3d``, ``swath_2d``, rad): phase of the voice.
-- ``phase_difference`` (``swath_2dp1``, rad, [-pi, pi]): phase of the level above
-  (b) minus the level below (a) at the peak, ``angle(conj(S_a conj(S_b)))``: PRELIMINARY
-  sign, as stage 1's pairs (b above a). MATLAB's ``Ph`` is the opposite
-  (a minus b).
-- ``wave_flag``: the bits above, with these meanings here: 8 the point's own
-  input is missing or ``filled`` (neighbours are not checked); 16 no peak (the
-  amplitude is 0: nothing in the segment or level, or in ``swath_2dp1`` the
-  averaged cospectrum is 0; wavenumbers and phases NaN there, ``amplitude_voice``
-  kept); also set where ``amplitude_voice`` or ``amplitude_boosted`` itself is NaN or
-  exactly 0 (and, with
-  ``zero_phase_nan``, where the phase difference is exactly 0), so every NaN
-  amplitude is flagged; 32 not analysed (segment too short, no scale, or a level
-  with none: all values NaN). Bits 1, 2 and 4 (links between profiles) are not used. A
-  value is never removed because a test failed.
-- Attributes: ``format`` "wave_record_swath" (PRELIMINARY name), ``analysis``
-  (JSON: option set, every option, spacing, height scaling, per-segment rows and
-  numbers of scales, ndst and package versions); the swath's ``gridding``
-  and ``spatial_dims``.
-
-Sign convention (PRELIMINARY). 3-D and 2-D voices are built from the half of the
-spectrum with a positive last-axis wavenumber, so their phase advances along
-the positive frequencies of ``F``, and ``swath_3d`` and ``swath_2d`` report
-them as they are. A 2-D voice at a scale whose along-track component is
-negative, however, runs as the opposite wavevector. In ``swath_2dp1`` the
-horizontal scales come from the 3-D components and can be of either sign, so
-with ``vertical_sign="phase"`` the horizontal wavevector is reported with the
-sign of the member whose phase is measured (positive along track), and
-``wavenumber_level`` then carries the tilt of the wave: a plane wave
-cos(k.x + l.y - m z) is (k, l, -m), and cos(k.x + l.y + m z) is (k, l, +m),
-for l > 0. With ``"fft"`` (MATLAB) the horizontal wavevector is the scale's and
-the vertical one is +|m|: the same wave is then (-k, -l, +m).
-
-Differences from MATLAB (``options="legacy"`` removes those under "set"):
-- Where nothing could be selected MATLAB sets ``Ph`` NaN (where it is exactly
-  0) and gives ``F1``, ``F2`` the first scale; here every wavenumber and phase
-  is NaN and the flag says 16 (MATLAB's exact-zero rule for ``Ph`` and ``F3``
-  alone is the option ``zero_phase_nan``).
-- Wavenumbers are reported as wavenumbers, not through ``k``, ``l``, ``m`` with
-  east/north rotation, and ``kh``; no wave mask (``bettermask``).
-- MATLAB's boosted ``A`` is ``amplitude_boosted``.
-- Set: ``vertical_sign``, ``copy_top_level``, ``zero_phase_nan``,
-  ``height_scaling`` (table above); everything else is the same in both sets.
-- The scales come from ``guided_fourier_scales``: of each conjugate pair of the
-  3-D FFT the one with the lower column-major index (positive vertical), ordered
-  by amplitude, ties in index order, as ndst's corrected mask (change A1 of
-  ndst's docs/validation.md), where nph_ndst.m found the pairs by sorting
-  |imag F|. This changes which voice is the largest at near-ties (see
-  docs/validation.md, "Nadir swaths").
-- MATLAB spacing: ``gwanalyse_airs_3d`` takes the along-track spacing from the
-  first cross-track column of the geolocation; here it is the grid's
-  ``distance_along`` (the loader's), so wavenumbers differ by that ratio for the
-  same scale.
-- ``ZRange``: choose the levels before the call (``isel``); MATLAB's extra
-  levels are not used by the transforms.
-
-Science
--------
-- Stockwell transform with the Gaussian window of ``c`` and its voices: see
-  ``ndst`` (Hindley et al. 2016, doi:10.5194/amt-9-2545-2016; Stockwell et al.
-  1996), not re-derived here.
-- Adjacent-profile pairs, cospectrum and horizontal wavenumber from the phase
-  difference over the separation: Alexander et al. (2008,
-  doi:10.1029/2007JD008807), as implemented in ``gwanalyse_limb.m`` (the method
-  confirmed against the paper by C. Wright, 2026-12-05); verified against the
-  MATLAB code.
-- ``wavenumber_link = phase_difference / (2 pi separation)`` assumes that the
-  phase difference is below pi in magnitude (no aliasing: wavelengths shorter
-  than twice the separation are folded) and that the separation is along the
-  wave's horizontal direction only in projection; the result is a projection.
-- The voice amplitude of a plane wave is not exactly its amplitude (the window
-  retains part of it); the tests state the retention found.
-- Swaths: the 3-D and 2-D voices, their windows and the amplitude boosting are
-  ndst's (above). The 2D+1 vertical wavenumber is the phase of the cospectrum
-  of the two linked levels over twice the level spacing, ``k = dphi / (2 pi 2
-  dz)``, so it is unambiguous only below ``1 / (4 dz)`` (a wavelength above
-  ``4 dz``); aliased phase differences are not detected. The Gaussian weights
-  (FWHM = ``dz / c`` of the vertical, 2.355 standard deviations, cut at 0.2) and
-  the single-precision accumulation are nph_2dst_plus1.m's, kept for the match.
-  The height scaling ``exp(-(z - z_ref) / (2 H))`` removes the growth of a wave
-  amplitude as the square root of the inverse density (scale height H); the
-  default scale height of the ``legacy`` set is gwanalyse_airs_3d.m's piecewise
-  H from pressure levels: the U.S. Standard Atmosphere 1976 layer bases
-  (0, 11, 20, 32, 47, 51, 71 km geopotential [C-R1]), H the mean log-pressure
-  scale height of each layer (checked 2026-12-05), 7.29 km at 42 km. The 2D+1 method:
-  Wright et al. (2021, AMT 14, 5873, doi:10.5194/amt-14-5873-2021), Sect. 3.3
-  (cospectrum of the levels above and below, Gaussian height weights with c = 1
-  a FWHM of one level; checked against the code); the paper's 1000 dominant
-  wavenumbers are replaced by ndst's. Verified against the MATLAB code.
-
-Origin
-------
-The group's own MATLAB (port freely): ``gwanalyse_limb.m`` (corwin365/
-MatlabFunctions, the S-transform call, Analysis 1 and 2); swaths:
-``gwanalyse_airs_3d.m`` (3-D route, height scaling) and ``nph_2dst_plus1.m``
-(2D+1), with ``nph_finddomfreqs`` (inside it) replaced by ndst's
-``guided_fourier_scales``. The selection, flags, segments and output layout are
-new code.
-
-Validation
-----------
-``tests/test_waves.py`` (known answers); ``tests/test_waves_matlab.py``
-(``options="legacy"`` against ``gwanalyse_limb_reference.mat`` and, for swaths,
-``gwanalyse_airs_3d_reference.mat``, made by ``tests/matlab/
-make_waves_airs_reference.m``); see ``docs/validation.md``.
-
-Status
-------
-New and preliminary: the pair layout, the flag bits, the output names, the
-swath layout and the horizontal-wavenumber, vertical-sign and phase-difference
-signs are proposals. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
->>> from atmosgw.curate.analysis import detrend, analyse_waves  # doctest: +SKIP
->>> d = detrend(ds, fill_nan="zero", fill_ends=True)  # doctest: +SKIP
->>> w = analyse_waves(d, "limb_pairs", options="legacy")  # doctest: +SKIP
->>> w3 = analyse_waves(swath_d, "swath_3d", options="legacy")  # doctest: +SKIP
->>> wp = analyse_waves(swath_d, "swath_2dp1", height_scaling=7.0)  # doctest: +SKIP
+Ported from the group's ``gwanalyse_limb.m``, ``gwanalyse_airs_3d.m`` and
+``nph_2dst_plus1.m`` (``nph_finddomfreqs`` replaced by ndst's
+``guided_fourier_scales``). PRELIMINARY: pair and swath layouts, flag bits,
+output names and the horizontal-wavenumber, vertical and phase-difference
+signs are proposals.
 """
 
 import json
@@ -594,8 +80,192 @@ VERBOSE_LEVELS_MAX_SEGMENTS = 5  # verbose: progress over levels up to this many
 
 
 def analyse_waves(ds, preset, var=None, *, verbose=False, **options):
-    """Waves in detrended limb profiles or nadir swaths (new and preliminary).
-    See the module docstring."""
+    """Dominant waves in detrended limb profiles or nadir swaths (PRELIMINARY).
+
+    Returns a new Dataset; the input is not altered.
+
+    Parameters
+    ----------
+    ds : xarray.Dataset
+        Output of ``detrend`` holding ``<var>_perturbation`` and its flag and
+        ``altitude`` (use ``fill_nan="zero", fill_ends=True``: the transform
+        cannot take NaN). Limb: a "profile" Dataset (``profile``, ``level``);
+        ``limb_pairs`` also needs ``latitude``, ``longitude``, ``time``. Swath:
+        a "swath" Dataset on its regular grid with ``distance_along``,
+        ``distance_cross`` (km) and ``segment``. Spacings must be ascending and
+        regular to 1 % (``REGULAR_GRID_TOLERANCE``) along every transformed or
+        linked dimension, or a ValueError is raised; nothing is regridded.
+        Swaths need at least 2 cross-track points and 2 levels (``swath_2dp1``: 3).
+    preset : str
+        ``"limb_1d"``: 1-D transform of each profile along ``level``; at each
+        level the voice with the largest amplitude; outputs on (profile, level).
+        ``"limb_pairs"``: adjacent profiles (i, i+1), Alexander et al. (2008);
+        the largest peak of the cospectrum ``S_a conj(S_b)`` at each level;
+        outputs on (pair, level), ``pair`` of length ``profile - 1`` with the
+        pair's midpoint (mean of unit vectors; longitude in (-180, 180]) and mean
+        time and altitude as coordinates.
+        ``"swath_3d"``: 3-D transform at the ``n_scales`` strongest 3-D Fourier
+        components; dominant voice at every point.
+        ``"swath_2dp1"`` (nph_2dst_plus1.m): horizontal wavevectors from the 3-D
+        Fourier scales; each level transformed in 2-D at them; the cospectrum of
+        the levels below and above, averaged over levels with a Gaussian height
+        weight (FWHM ``dz / c``, weights <= 0.2 dropped), picks the wavevector;
+        vertical wavenumber = phase difference / (2 pi 2 dz), so unambiguous only
+        for wavelengths above ``4 dz``.
+        ``"swath_2d"``: each level alone at its ``n_scales`` strongest 2-D
+        components; no vertical information.
+        Swaths: each along-track segment (run of equal ``segment``) is
+        transformed on its own; transforms run in MATLAB axis order (cross,
+        along, level), so ndst's F1/F2/F3 and tie rules are MATLAB's; options
+        and outputs are in Dataset order (along_track, cross_track, level).
+    var : str, optional
+        Detrended variable (default ``"temperature"``).
+    verbose : bool, default False
+        Print progress (about every 10 %, elapsed seconds); not recorded.
+    **options
+        ``options="legacy"`` reproduces MATLAB as far as the format allows;
+        ``"default"`` (or none) is the clean set. Other keywords override the
+        set; unknown names raise. clean | legacy:
+
+        Limb:
+
+        ======================  ===================  ===============================
+        ``c``                   1 | 1                Gaussian window (STc)
+        ``pad``                 20 | 20              zero levels added each end
+        ``scales``              "all" | "unpadded"   1 ... half the padded (or
+                                                     unpadded/tapered) length, or
+                                                     an array
+        ``min_wavelength_km``,  None | None          vertical wavelength limits
+        ``max_wavelength_km``                        (MinLz, MaxLz)
+        ``boost``               True | True          ``limb_1d``: add
+                                                     ``amplitude_boosted``
+        ``drop_first_scale``    False | pairs, and   ignore the longest scale
+                                limb_1d if n_waves>1
+        ``min_valid_levels``    5 | 5                fewer non-zero levels: not
+                                                     analysed
+        ``max_distance_km``,    300 / 900 (both)     pair level further apart is
+        ``max_time_s``                               flagged (MaxdX, Maxdt)
+        ``min_fraction``        0.5 | 0.5            pair with a larger share of
+                                                     flagged levels than 1 - this
+                                                     is flagged whole
+        ``min_phase_cycles``    0.025 | 0.025        smaller phase differences
+                                                     flagged (MindPhi)
+        ``check_link``          True | True          False: no distance/time checks
+        ``n_waves``             1 | 1                waves per point (NPeaks)
+        ``peak_rule``           "consistent" |       choice of waves 2 ... (below)
+                                "findpeaks"
+        ``taper``               False | False        PadandTaper (below)
+        ``taper_length_km``     5 | 5                taper ramp length
+        ``full_spectrum``       False | False        also return each transform
+        ======================  ===================  ===============================
+
+        Swath (per-dimension values: one number or three in Dataset order):
+
+        ========================  ====================  ============================
+        ``c``                     0.25 | 0.25           Gaussian window
+        ``n_scales``              1000 | 1000           Fourier components (NScales)
+        ``min_wavelength_km``,    None | None           per-dimension limits
+        ``max_wavelength_km``                           (``swath_2dp1``: horizontal
+                                                        only, on the 3-D scales)
+        ``boost``                 True | True           add ``amplitude_boosted``
+        ``height_scaling``        None | "piecewise"    multiply input by
+                                  (``swath_3d`` only)   exp(-(z - z_ref) / (2 H)),
+                                                        divide amplitudes after; H
+                                                        in km, "piecewise" (US
+                                                        Standard Atmosphere layers,
+                                                        7.29 km at 42 km) or an
+                                                        array of weights per level;
+                                                        not for ``swath_2d``
+        ``height_reference_km``   42 | 42               z_ref
+        ``vertical_sign``         "phase" | "fft"       ``swath_2dp1``: sign of
+                                                        ``wavenumber_level`` from
+                                                        the phase difference, or
+                                                        always + (MATLAB)
+        ``copy_top_level``        False | True          ``swath_2dp1``: top level
+                                                        copies the one below
+        ``zero_phase_nan``        False | True          ``swath_2dp1``: phase
+                                                        difference exactly 0 -> NaN,
+                                                        flagged 16
+        ``min_segment_rows``      4 | 4                 shorter segments not
+                                                        analysed (flag 32)
+        ========================  ====================  ============================
+
+    Several waves (``n_waves`` > 1): wave outputs gain a last dimension ``wave``
+    (1 = strongest); geometry and ``amplitude_boosted``/``boost_factor`` (dominant
+    voice only) do not. Missing waves are NaN and flagged ``no_peak``.
+    ``"consistent"``: wave 1 is the single-wave result, then the other local
+    maxima over scale, largest first. ``"findpeaks"`` (MATLAB): local maxima only
+    (never the first or last scale), so wave 1 can differ.
+
+    Taper (PRELIMINARY): zero levels down and up to the limits (``True``: 0 and
+    100 km; or ``(bottom_km, top_km)``), widened to the data; the first
+    ``round(taper_length_km / dz)`` (made odd) ramp linearly to 0. Profiles
+    tapered to the same explicit limits with the same ``pad`` and ``scales``
+    share the same voices, but values at shared heights still differ because
+    long windows reach heights only one covers. Outputs stay on the original
+    levels; the ``analysis`` attribute records the levels added.
+
+    Full spectrum: ``spectrum_real``, ``spectrum_imag`` (float32) on (profile,
+    level, scale) and ``spectrum_wavenumber`` (km^-1); not conjugated, never
+    boosted, values kept at missing levels; profiles must share one frequency
+    grid or a ValueError is raised. Pairs: each profile's own spectrum.
+
+    Returns
+    -------
+    xarray.Dataset
+        Wave quantities float32, ``wave_flag`` uint16, positions float64.
+        ``amplitude_voice`` (input units): ``abs(S)`` of the dominant voice,
+        never boosted; a lower bound for compact packets (1.5 cycles: 0.53-0.66
+        of the peak). Use it to decide whether a wave is present.
+        ``amplitude_boosted``, ``boost_factor`` (not ``limb_pairs``): ndst's
+        Hilbert boosting of the same voice (MATLAB's ``A``), nearer the amplitude
+        of an isolated wave but partly the envelope of the whole input. The voice,
+        wavenumbers and phase never depend on ``boost``.
+        Pairs: ``amplitude_voice`` (member a), ``amplitude_voice_b``,
+        ``amplitude_covarying`` = ``sqrt(abs(S_a conj(S_b)))``,
+        ``phase_difference`` (rad, b minus a, (-pi, pi]), ``separation`` (km),
+        ``time_difference`` (s, b minus a), ``wavenumber_link`` =
+        phase_difference / (2 pi separation) (km^-1, projection on a->b, positive
+        when phase increases from a to b; aliased at |dphi| >= pi; MATLAB's ``Lh``
+        is its inverse), ``profile_a``, ``profile_b`` (1-based).
+        ``wavenumber_level`` (km^-1): limb and ``swath_3d`` always positive (sign
+        not measured); ``swath_2dp1`` signed (positive: phase increases with
+        height). ``phase`` (rad; ``limb_1d``, ``swath_3d``, ``swath_2d``): ndst is
+        not conjugated, so phase increases with height for positive wavenumber.
+        Swaths: ``wavenumber_along_track``, ``wavenumber_cross_track`` (km^-1,
+        signed as measured); ``swath_2dp1`` also ``amplitude_voice_a``/``_b`` and
+        ``amplitude_covarying`` and ``phase_difference`` (above minus below;
+        MATLAB's ``Ph`` is the opposite). In ``swath_2dp1`` with
+        ``vertical_sign="phase"`` the wavevector carries the tilt:
+        cos(kx + ly - mz) is (k, l, -m) for l > 0; with ``"fft"`` it is (-k, -l, +m).
+        ``wave_flag`` bits (MATLAB FailReason): 1 ``link_too_far_or_late`` (1),
+        2 ``too_few_linked_levels`` (2), 4 ``phase_difference_too_small`` (3),
+        8 ``input_missing_or_filled`` (4), 16 ``no_peak`` (5; also where an
+        amplitude is 0 or NaN), 32 ``not_analysed`` (6; values NaN). 64 and 128
+        are added by ``apply_noise_floor``. Values are flagged, never removed;
+        mask with ``.where(wave_flag == 0)`` to match MATLAB.
+        Attributes: ``format`` "wave_record" / "wave_record_swath", ``preset``,
+        ``detrending`` (the input's), ``analysis`` (JSON: options, versions,
+        spacing, scales).
+
+    Notes
+    -----
+    Differences from MATLAB (``options="legacy"`` reverts those marked *):
+    values kept and flagged instead of NaN; ``phase`` not conjugated
+    (``phase_difference`` equals MATLAB's ``angle`` but signed); wavenumbers, not
+    ``Lz``/``Lh``, and no g, N or density quantities; no skip of profiles summing
+    to exactly 0; *``scales``, *``drop_first_scale``, *``peak_rule``; with NPeaks
+    > 1 a missing pair wave is flagged ``no_peak``; taper length from the limits
+    alone (MATLAB can add one more level) and a limit inside the data is widened
+    (MATLAB fails); swath scales from ``guided_fourier_scales`` (can change the
+    dominant voice at near-ties); swath along-track spacing from
+    ``distance_along``, not the first cross-track column; *``vertical_sign``,
+    *``copy_top_level``, *``zero_phase_nan``, *``height_scaling``. Choose levels
+    with ``isel`` instead of ``ZRange``.
+
+    >>> d = detrend(ds, fill_nan="zero", fill_ends=True)  # doctest: +SKIP
+    >>> w = analyse_waves(d, "limb_pairs", options="legacy")  # doctest: +SKIP
+    """
     say = print if verbose else _noop
     start = perf_counter()
     if preset not in PRESETS:
@@ -696,9 +366,9 @@ def _resolve_options(preset, set_name, given):
 
 
 def _prepare(ds, var, pairs):
-    """Check the Dataset and return float64 [profile x level] arrays: tp
-    (perturbation, 0 where missing or filled), missing (bool), dz (km, per
-    profile), and for pairs latitude, longitude, time."""
+    """Check the Dataset; return float64 [profile x level] tp (0 where missing or
+    filled), missing, dz (km per profile) and, for pairs, latitude, longitude, time.
+    """
     if ds.attrs.get("format") != "profile":
         raise ValueError("analyse_waves needs a limb 'profile' Dataset from "
                          "load_limb_sounders, grid_limb_sounders and detrend.")
@@ -750,13 +420,11 @@ def _prepare(ds, var, pairs):
 
 
 def _taper(data, opt, set_name):
-    """PadandTaper of gwanalyse_limb.m, in place: extend tp [profile x level] with
-    zero levels down and up to the taper limits (km), the first few of them on
-    each side a linear ramp from the edge level's value to 0. Adds data["core"]
-    (the original levels within the extended array), data["count"] (the levels
-    counted for min_valid_levels: the original ones, or in the legacy set the
-    whole extended profile, as MATLAB) and data["taper_levels"] (added below,
-    added above, ramp length; None without taper)."""
+    """PadandTaper of gwanalyse_limb.m, in place. Adds data["core"] (original
+    levels), data["count"] (levels counted for min_valid_levels; legacy: the
+    whole extended profile, as MATLAB) and data["taper_levels"] (below, above,
+    ramp; None without taper).
+    """
     tp = data["tp"]
     n_prof, n_lev = tp.shape
     data["core"] = data["count"] = slice(0, n_lev)
@@ -805,9 +473,9 @@ def _taper(data, opt, set_name):
 
 
 def _fill_linear(alt):
-    """alt [profile x level] with the NaN of each profile filled by linear
-    interpolation and extrapolation along level (MATLAB fillmissing 'linear');
-    profiles with fewer than 2 values are left as they are."""
+    """alt [profile x level] with NaN filled linearly along level (MATLAB
+    fillmissing 'linear'); profiles with fewer than 2 values unchanged.
+    """
     out = np.array(alt, dtype=np.float64)
     index = np.arange(out.shape[1])
     for row in out:
@@ -833,11 +501,9 @@ def _choose_voices(opt, n_lev):
 
 
 def _spacing_spread(ds, dims, dim):
-    """(spread of the steps along dim, std / mean, and the coordinate used),
-    or (None, None) where no spacing is known. level: altitude, every
-    profile together; cross_track: distance_cross; along_track:
-    distance_along, the largest spread within one segment (it restarts at
-    each segment)."""
+    """(std/mean spread of the steps along dim, coordinate used), or (None, None).
+    along_track: the largest spread within one segment.
+    """
     with warnings.catch_warnings(), np.errstate(invalid="ignore", divide="ignore"):
         warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN, one step)
         if dim == "level" and "altitude" in ds:
@@ -860,11 +526,10 @@ def _spacing_spread(ds, dims, dim):
 
 
 def _transform(tp, dz, scales, opt, boost, core=None, count=None):
-    """ndst of one zero-padded profile (n_lev,), or None if it is not analysed.
-    core: the levels returned (None: all; a taper's added levels are cut off);
-    count: the levels counted for min_valid_levels (None: all).
-    Returns a dict with ST [scale x level] (complex64), freqs [scale]
-    (km^-1) and the dominant voice's C, A, F1 [level] (boosted if boost)."""
+    """ndst of one padded profile, or None if not analysed. core: levels returned;
+    count: levels counted for min_valid_levels. Returns ST [scale x level],
+    freqs (km^-1) and the dominant voice's C, A, F1 [level].
+    """
     pad = int(opt["pad"])
     core = core or slice(0, tp.size)
     n_valid = np.count_nonzero(np.abs(tp[count or slice(None)]) > 0)
@@ -889,18 +554,16 @@ def _positive(a):
 
 
 def _ratio(boosted, voice):
-    """amplitude_boosted / amplitude_voice; NaN where the voice amplitude is 0 or NaN
-    (those points are flagged)."""
+    """amplitude_boosted / amplitude_voice; NaN where the voice amplitude is 0/NaN."""
     with np.errstate(divide="ignore", invalid="ignore"):
         return np.where(voice > 0, np.asarray(boosted, dtype=np.float64) / voice,
                         np.nan)
 
 
 def _new_spectra(opt, n_prof, n_lev):
-    """Storage for full_spectrum (None without it): each profile's transform
-    [profile x level x scale] and its frequencies [profile x scale], made at
-    the first analysed profile (ndst leaves out scales beyond the wavelength
-    limits); NaN for profiles that are not analysed."""
+    """Storage for full_spectrum (None without it): transforms [profile x level x
+    scale] and frequencies [profile x scale]; NaN for unanalysed profiles.
+    """
     if not opt["full_spectrum"]:
         return None
     return {"n_prof": n_prof, "n_lev": n_lev, "spectrum": None, "freqs": None}
@@ -926,9 +589,9 @@ def _add_spectrum(spectra, i, voice):
 
 
 def _spectrum_result(spectra):
-    """spectrum_real, spectrum_imag [profile x level x scale] and their
-    wavenumbers [scale] (km^-1, the mean over profiles). As MATLAB, the
-    profiles must share one frequency grid (to 1e-6 relative)."""
+    """spectrum_real, spectrum_imag [profile x level x scale] and wavenumbers
+    [scale] (km^-1); profiles must share one frequency grid (1e-6 relative).
+    """
     if spectra is None:
         return {}
     if spectra["spectrum"] is None:  # no profile analysed: no scales known
@@ -947,9 +610,9 @@ def _spectrum_result(spectra):
 
 
 def _findpeaks(y):
-    """Local maxima of y (1-D, float) as MATLAB findpeaks with default options,
-    in index order: never the first or last point nor a point next to a NaN; a
-    flat peak gives its first point."""
+    """Local maxima of y as MATLAB findpeaks (defaults): never the ends or next to
+    a NaN; a flat peak gives its first point.
+    """
     yt = np.concatenate(([np.nan], y, [np.nan]))  # bookended by NaN, as MATLAB
     finite = np.isfinite(yt)
     # keep the first of any run of equal values (and of NaNs)
@@ -962,11 +625,9 @@ def _findpeaks(y):
 
 
 def _choose_peaks(size, n_waves, rule):
-    """Scale indices [n_waves x level] of the waves in size [scale x level]
-    (float64; a NaN scale is never chosen); -1 where there is none. One wave:
-    the largest (first on ties, as MATLAB max). More: "consistent", the largest
-    then the other local maxima, largest first; "findpeaks", MATLAB's local
-    maxima only (never the first or last scale), largest first (stable sort)."""
+    """Scale indices [n_waves x level] of the waves in size [scale x level] (NaN
+    never chosen; -1: none). One wave: the largest (first on ties).
+    """
     choosable = np.where(np.isnan(size), -1.0, size)
     largest = np.argmax(choosable, axis=0)
     if n_waves == 1:
@@ -987,10 +648,10 @@ def _choose_peaks(size, n_waves, rule):
 
 
 def _single(data, scales, opt, faithful, say=_noop):
-    """limb_1d: the dominant voice of each profile at each level, unboosted
-    (amplitude_voice) and, with boost, boosted (amplitude_boosted). The voice is
-    the same either way; wavenumber, phase and peaks are those of the boosted
-    transform if faithful (the legacy set), else of the unboosted one."""
+    """limb_1d: the dominant voice per profile and level, unboosted and (with
+    boost) boosted. Wavenumber, phase and peaks from the boosted transform in
+    the legacy set, else the unboosted one.
+    """
     tp, missing = data["tp"], data["missing"]
     n_prof, n_lev = missing.shape
     n_waves = opt["n_waves"]
@@ -1155,10 +816,10 @@ def _pairs(data, scales, opt, say=_noop):
 
 
 def _pair_peaks(cospectrum, opt):
-    """The waves of a cospectrum [scale x level] (complex): its size
-    abs(cospectrum) (float64) and the scale indices [n_waves x level] of the
-    waves (-1: none), by the options n_waves, peak_rule and drop_first_scale.
-    Shared with the noise floor, so that it picks the same waves."""
+    """abs(cospectrum) (float64) and scale indices [n_waves x level] (-1: none) of
+    the waves of a cospectrum [scale x level]. Shared with the noise floor so it
+    picks the same waves.
+    """
     n_waves = opt["n_waves"]
     size = np.abs(cospectrum).astype(np.float64)
     # MATLAB's findpeaks runs on sqrt(abs()) in single precision, whose
@@ -1416,10 +1077,10 @@ def _analyse_swath(ds, preset, var, set_name, opt, faithful, say=_noop, start=0.
 
 
 def _prepare_swath(ds, var, preset):
-    """Check the Dataset and return: tp [along x cross x level] (perturbation, 0
-    where missing or filled; float64), missing (bool), spacing [along, cross,
-    level] (km, the level one NaN for swath_2d), altitude (level), runs (the
-    along_track slices of the segments)."""
+    """Check the Dataset; return tp [along x cross x level] (float64, 0 where
+    missing or filled), missing, spacing [along, cross, level] (km; level NaN for
+    swath_2d), altitude and the along_track slices of the segments.
+    """
     if ds.attrs.get("format") != "swath":
         raise ValueError("analyse_waves needs a nadir 'swath' Dataset from "
                          "load_nadir_sounders, grid_nadir_sounders and detrend.")
@@ -1499,8 +1160,7 @@ def _prepare_swath(ds, var, preset):
 
 
 def _per_dimension(value, name):
-    """An option given once or per dimension, as a Dataset-order array of 3
-    (None stays None)."""
+    """An option given once or per dimension, as a Dataset-order array of 3."""
     if value is None:
         return None
     arr = np.asarray(value, dtype=np.float64).ravel()
@@ -1513,8 +1173,7 @@ def _per_dimension(value, name):
 
 
 def _piecewise_scale_height(altitude):
-    """H (km) at altitude (km): scale_height in gwanalyse_airs_3d.m (piecewise
-    from pressure levels of a standard atmosphere, constant above 71 km)."""
+    """H (km) at altitude (km), as gwanalyse_airs_3d.m (constant above 71 km)."""
     p, z = zip(*_P_AT_SEA_LEVEL)
     heights = [-(z[i + 1] - z[i]) / np.log(p[i + 1] / p[i]) for i in range(6)]
     heights.append(heights[5])
@@ -1522,8 +1181,7 @@ def _piecewise_scale_height(altitude):
 
 
 def _height_weights(altitude, opt):
-    """(weights per level, description). The input is multiplied by the weights
-    and the amplitudes divided by them afterwards."""
+    """(weights per level, description)."""
     scaling = opt["height_scaling"]
     if scaling is None or scaling is False or altitude is None:
         return np.ones(0), {"mode": "off"}  # (no weights: the input is untouched)
@@ -1556,9 +1214,9 @@ def _height_weights(altitude, opt):
 
 
 def _swath_segment(preset, tp, data, weights, opt, faithful, say=_noop):
-    """One segment, tp [rows x cross x level] (Dataset order). None if nothing
-    can be analysed; else a dict: out (Dataset-order arrays), no_peak and
-    skipped (bool, same shape), n_scales."""
+    """One segment, tp [rows x cross x level]. None if nothing can be analysed;
+    else a dict: out, no_peak, skipped, n_scales.
+    """
     spacing = data["spacing"][list(DS_TO_M)]  # [cross, along, level]
     c = _per_dimension(opt["c"], "c")[list(DS_TO_M)]
     lo = _per_dimension(opt["min_wavelength_km"], "min_wavelength_km")
@@ -1587,8 +1245,7 @@ def _swath_segment(preset, tp, data, weights, opt, faithful, say=_noop):
 
 
 def _guided(x, opt, spacing, lo, hi):
-    """The scales of ndst's guided mode for x (axes in MATLAB order), strongest
-    first, N x M."""
+    """ndst guided-mode scales for x (MATLAB axis order), strongest first, N x M."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)  # (fewer scales than asked)
         scales, _ = guided_fourier_scales(x, opt["n_scales"], spacing, lo, hi)
@@ -1596,19 +1253,19 @@ def _guided(x, opt, spacing, lo, hi):
 
 
 def _transforms(args, opt, faithful):
-    """ndst of the same input without and, with boost, with the Hilbert boosting:
-    (the transform wavenumbers, phase and peaks come from, unboosted, boosted or
-    None). The voice is chosen before boosting, so it is the same in both; the
-    unboosted one is used unless faithful (the legacy set, as MATLAB)."""
+    """ndst unboosted and (with boost) boosted: (transform giving wavenumbers,
+    phase and peaks, unboosted, boosted or None). Legacy uses the boosted one.
+    """
     plain = ndst(*args, "noboost")
     boosted = ndst(*args) if opt["boost"] else None
     return (boosted if faithful else plain), plain, boosted
 
 
 def _amplitudes(plain, boosted, weights, faithful):
-    """(unboosted, boosted or None, peak, other): float64 amplitudes scaled back
-    by the weights, the peak mask of the transform the voice comes from, and the
-    points where only the other amplitude is 0 or NaN (flagged, values kept)."""
+    """(unboosted, boosted or None, peak, other): amplitudes scaled back by the
+    weights, the peak mask, and points where only the other amplitude is 0 or
+    NaN (flagged, values kept).
+    """
     amp = plain["A"].astype(np.float64)
     amp_boosted = None if boosted is None else boosted["A"].astype(np.float64)
     if weights.size:  # scaled back (A only, as MATLAB; phase is unchanged)
@@ -1684,11 +1341,7 @@ def _swath_2d(x, spacing, c, lo, hi, opt, faithful, say=_noop):
 
 
 def _swath_2dp1(x, spacing, c, lo, hi, weights, opt, say=_noop):
-    """swath_2dp1: nph_2dst_plus1.m. The horizontal wavevectors are the dominant
-    3-D Fourier scales (one member of each conjugate pair, one per horizontal
-    pair); every level is S-transformed in 2-D at them; the vertical wavenumber
-    comes from the phase of the cospectrum of the levels above and below,
-    averaged over levels with a Gaussian weight."""
+    """swath_2dp1 (nph_2dst_plus1.m); see analyse_waves."""
     n_c, n_a, n_l = x.shape
     dz = spacing[2]
     scales = _guided(x, opt, spacing, None, None)  # no limits: as MATLAB
@@ -1822,8 +1475,7 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt, say=_noop):
 
 
 def _zero_phase_to_nan(phase_difference, wavenumber):
-    """MATLAB's ``phasediff(phasediff == 0) = NaN``: a phase difference of exactly
-    0 and the wavenumber from it become NaN (new arrays)."""
+    """MATLAB's ``phasediff(phasediff == 0) = NaN``, also for the wavenumber."""
     zero = phase_difference == 0
     return (np.where(zero, np.nan, phase_difference),
             np.where(zero, np.nan, wavenumber))

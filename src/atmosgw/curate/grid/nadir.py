@@ -1,243 +1,71 @@
-"""
-Grid nadir-sounder swaths: gaps filled along track, a regular grid in
+"""Grid nadir-sounder swaths: gaps filled along track, a regular grid in
 distance, and, for 3-D products, a regular vertical grid.
 
-``load_nadir_sounders`` returns each swath on its native pixels (the native
-swath format). ``grid_nadir_sounders`` puts it on a regular grid in distance
-along and across track, segment by segment, after filling short gaps along
-track (IASI by default), and interpolates 3-D swaths to regular heights, so
-that ``detrend`` and ``analyse_waves`` can use it. A model sampled at the
-observations' pixels (atmosgw-sample) is gridded with exactly the
-observations' settings through ``like=`` (``docs/design/gridding.md``). The
-regridding is a port of the MATLAB ``prep_airs_3d`` (corwin365/
-MatlabFunctions, commit f1a78c0); CrIS's is new code.
+``grid_nadir_sounders(ds, **options)`` -> Dataset in the swath format on
+(``along_track``, ``cross_track``, ``level``), segment by segment, for
+``detrend`` and ``analyse_waves``. ``ds``: a native swath
+(``load_nadir_sounders``, or a model sampled at its pixels); its
+``instrument`` selects the defaults (``obs._nadir_common.GEOMETRY``). Other
+formats and gridded data are refused. Port of the regridding of
+``prep_airs_3d.m``; CrIS footprint regridding and gap filling are new.
 
-Inputs and outputs
-------------------
-``grid_nadir_sounders(ds, **options)`` -> ``xarray.Dataset``
+Options (None gives the value in brackets; MATLAB name):
 
-``ds``: a native Dataset in the swath format, as ``load_nadir_sounders``
-returns it, or a model sampled at its pixels; its ``instrument`` attribute
-(AIRS, IASI, CrIS) selects the instrument facts the gridding needs (nominal
-scan width, default gap fill, regridding kind, default grid sizes:
-``obs._nadir_common.GEOMETRY``, the table the loader uses too). Datasets of
-another format, and gridded ones (with a ``gridding`` attribute, or gridded
-by a version before the split), are refused.
+- ``n_cross`` (int, [90]; ``NXT``), ``n_along`` (int per granule, [135];
+  ``NAT`` is the total), or ``dx_cross``, ``dx_along`` (km; ``dXT``,
+  ``dAT``). With ``dx_cross`` the axis is centred, one point on the middle
+  (Q20); ``n_cross`` runs edge to edge.
+- ``interp_type`` (["linear"] or "nearest"; ``Interpolant``) and
+  ``extrapolate`` (bool, [False]): horizontal only; vertical is linear.
+- ``height_scale`` (array, km, 3-D only; [3 km steps from the lowest native
+  level]; ``VerticalSpacing``): give the native ``altitude`` to keep native
+  levels. The default is anchored on the lowest level the input has, so a
+  loader ``height_range`` moves it: put vertical ranges on the gridder.
+- ``height_range`` ((min, max) km; [(0, inf)]): clips ``height_scale``
+  (UserWarning if beyond the loader's own ``height_range``).
+- ``fill_gaps`` (["linear"] for IASI, ["none"] for AIRS and CrIS; or
+  "nearest", ties to the later row): fill NaN of the main variable along
+  track in native row number, within a segment (ends: nearest value), never
+  at ``bad_geolocation``; filled values have only the state ``filled``;
+  counts in the variable's ``comment``. Warns above 5 % filled.
+- ``fill_max_scans`` (int, [5]): longer runs of missing rows are left
+  unfilled; ``np.inf``: no limit (MATLAB).
+- ``dx``, ``dy`` (bool, [False]): also return great-circle distances (km)
+  from the previous along-track row (NaN in each segment's first) and the
+  previous cross-track point (NaN in the first column).
+- ``like`` (Dataset): grid exactly as ``like`` was (its ``gridding``,
+  including the cross-track axis); no other option allowed, and ``ds`` must
+  have like's native geolocation (SHA-256).
 
-Options (type, default; None, the default of each, gives the value in
-brackets; MATLAB name):
+Output: per-pixel variables regridded (datetime64 by nearest;
+``day_retrieval`` recomputed at the output positions), along-track variables
+from the nearest native row, ``segment``, ``distance_along`` (km from each
+segment's start), ``distance_cross`` (km); 3-D: per-pixel floats
+interpolated to ``altitude``. The main variable is ``temperature`` if
+present, else ``brightness_temperature``. Attributes ``grid_spacing_km``
+([along, cross, vertical]), ``geolocation``, ``gap_fill``, ``gridding``.
 
-- ``n_cross`` (int, [the instrument's: 90]; ``NXT``), ``n_along`` (int per
-  granule, [135]; ``NAT``, which in MATLAB is the total), ``dx_cross``,
-  ``dx_along`` (km; ``dXT``, ``dAT``; override the numbers).
-- ``interp_type`` (str, ["linear"]; ``Interpolant``): "linear" or
-  "nearest", horizontal only (vertical is always linear, as MATLAB).
-- ``extrapolate`` (bool, [False]; ``Extrapolant`` "linear" if True):
-  horizontal only.
-- ``height_scale`` (array, km, [a 3 km grid from the lowest native level up
-  to the highest, ``swath.regular_levels``]; ``VerticalSpacing`` 3, as
-  MATLAB): heights to interpolate to (3-D only). Give the native
-  ``altitude`` to keep the native levels (the values are then those of the
-  levels, unchanged). The default grid is anchored on the lowest level the
-  input has, so a loader ``height_range`` that drops levels moves it (the
-  loader's default keeps AIRS and IASI 3-D at 20-60 km, so the grid then
-  starts at the lowest level kept, at or above 20 km): e.g.
-  native levels 0.5 km and every 1.3 km to 19.7 km, then 20 km and every
-  2.7 km: loader ``height_range=(20, 60)`` gives 20, 23, 26, ... km, the
-  gridder's ``height_range=(20, 60)`` gives 21.5, 24.5, ... km, as the
-  loader's did before the split (AIRS's levels, every 3 km below 60 km,
-  give the same grid both ways). A vertical range belongs on the gridder.
-- ``height_range`` ((min, max), km, [(0, inf)]): clips ``height_scale``
-  (3-D only). A UserWarning is given if the clipped scale reaches heights
-  outside the loader's own ``height_range`` (recorded in the input's
-  ``options`` attribute): the native levels there were dropped.
-- ``fill_gaps`` (str, [the instrument's: IASI "linear"; AIRS and CrIS
-  "none"]): fill NaN values along track before regridding (MATLAB fills IASI
-  with ``fillmissing(..., 'nearest', 3)``). ``"linear"``: linear in
-  along-track row number between the nearest values either side;
-  ``"nearest"``: the nearest row's value (a tie: the later row); ``"none"``.
-  Along-track rows of the native swath, not 8-s scans: IASI has 2 rows per
-  scan, CrIS 3, AIRS 1. For each cross-track position and level of the main
-  variable (not ``additional_vars``, nor the producer's perturbation and
-  variance of 2-D products, which the loader has set NaN where the main
-  variable has no value), within a segment only; at a segment's ends, the
-  nearest value. Values with ``bad_geolocation`` are never filled. Filled
-  values have the state ``filled`` only (see Science); their number, split
-  into values removed as bad and values missing, is in the main variable's
-  ``comment``, and the choice in the attribute ``gap_fill``. Warns if more
-  than 5 % of all the values gridded are filled; MATLAB's ``IasiFracBad``
-  test is also over the whole call, but counts the NaN values before
-  filling.
-- ``fill_max_scans`` (int, [5]): a run of more than this many successive
-  missing along-track rows (at one position and level) is not filled, all of
-  it; ``np.inf``: no limit (as MATLAB).
-- ``dx``, ``dy`` (bool, [False]): also return ``dx`` and ``dy``, per grid
-  point the great-circle distance (km, ``geodesy.haversine``) from the
-  previous along-track row (NaN in the first row of each segment) and from
-  the previous cross-track point (NaN in the first column), between the
-  output positions.
-- ``like`` (Dataset, None): grid with exactly the settings ``like`` was
-  gridded with (its ``gridding`` attribute), its cross-track axis included.
-  No other option may be given, and ``ds`` must have exactly the native
-  latitude, longitude, time (and, for 3-D, altitude) that ``like`` was
-  gridded from (same SHA-256 hash, see ``gridding``), e.g. a model sampled at
-  the observations' pixels.
+Positions (Q14): each value's latitude and longitude are interpolated from
+the native pixels it uses, with the same weights; the regular grid's own
+where there is no value. One cross-track axis for all segments (median over
+placeable scans); scans that cannot be placed (bad position, no time,
+width under 0.5 or over 1.5 nominal) are left out, and segments are not
+interpolated across; partial granules get proportional rows. Cross-track
+points up to half a step beyond a segment's edge take the edge value
+(``extrapolated``). With no two successive placeable scans the result is
+empty, with a warning.
 
-**Output**: a Dataset in the swath format with dimensions
-``(along_track, cross_track, level)`` on the regular grid: every per-pixel
-variable of the input regridded (``latitude``, ``longitude``, ``time``, the
-main variable and its flag, the producer's variables, ``additional_vars``;
-other ``datetime64`` variables, e.g. a sampled model's ``model_time``, by
-nearest whatever ``interp_type`` (model time steps: a blend of two is
-meaningless), as ``datetime64[us]``, NaT where there is no value;
-``day_retrieval`` computed again at the output positions and times); the
-along-track variables (``granule``, ``granule_day``, ``source_file``,
-``source_row``) from the nearest native row along track, ``segment`` the
-segment of each row; ``distance_along`` (km from the start of each segment)
-and ``distance_cross`` (km); 3-D: ``altitude`` the height scale (its comment
-names the native heights), and every float per-pixel variable on the native
-levels interpolated to it like the main variable (linear, NaN outside);
-the main variable is ``temperature`` if the input has it (3-D, or a 2-D
-model sampled as the instrument), else ``brightness_temperature``; ``dx``
-and ``dy`` if asked; other variables unchanged. Attributes: those of the
-input (``options`` stays the loader's call), with ``state_counts``
-recounted, ``grid_spacing_km`` ([along, cross, vertical] km: the median
-along-track spacing over segments, the cross-track spacing, the vertical
-step if regular, else NaN), ``geolocation`` (how the positions were made),
-``gap_fill`` (e.g. "linear(max_scans=5)", or "none")
-and ``gridding`` (JSON): ``{"gridder": "grid_nadir_sounders", "version": 1,
-"settings": {"n_cross": ..., "dx_cross": ..., "cross_axis": [...],
-"n_along": ..., "dx_along": ..., "interp_type": ..., "extrapolate": ...,
-"height_scale": [...] (null for 2-D), "fill_gaps": ..., "fill_max_scans":
-..., "dx": ..., "dy": ...}, "native": {"geolocation_sha256": ..., "shape":
-[along, cross], "keep_outliers": ...}}``; ``keep_outliers`` is the loader's
-(from the input's ``options``; with ``like``, the one ``like`` recorded, so
-a sampled model is masked as the observations were), ``cross_axis`` the
-cross-track axis used (km), ``n_cross`` and ``n_along`` are null where a
-spacing was given, ``height_scale`` is the grid after ``height_range``
-(resolved into it, so not recorded), and an unlimited ``fill_max_scans`` is
-recorded as "inf".
+States: regridded points take the OR of the states of every input with
+non-zero weight; bad values are already NaN unless the loader kept outliers,
+so they spread; unexplained NaNs are ``no_observation``. Producer variables
+take the main variable's states.
 
-Positions of a regridded swath (Q14 in ``docs/quirks.md``): each value's
-latitude and longitude are those of the native pixels it is interpolated
-from, with the same weights (directions on the sphere); where there is no
-value, the regular grid's own position. ``distance_along`` and
-``distance_cross`` are the grid's coordinates in swath distance (along the
-middle scan position, across from the middle of each scan). The cross-track
-axis is the median over all scans that can be placed; scans less than half
-or more than 1.5 times the instrument's nominal width (AIRS 1785 km, IASI
-2125 km) cannot be placed (the loader marks them ``bad_geolocation``). With
-``dx_cross`` the axis is the middle of its range (not the reference pixel:
-5.0 km from it for AIRS 2007-01-01 granule 240 and 2007-01-02 granule 1)
-plus and minus whole steps, one point exactly on the middle (where the data
-are best), all within the range, for CrIS too (MATLAB: from the edge pixel,
-min:step:max; Q20); the ``n_cross`` axis runs from edge to edge.
-Cross-track points up to half a grid step beyond a segment's own edge take
-its edge value (``extrapolated``). A segment with part of a granule gets rows
-in proportion to its scans, so its spacing is that of whole granules;
-``grid_spacing_km`` gives the median over segments.
+CrIS: fields of view do not lie on straight scan lines, so values are
+interpolated barycentrically in Delaunay triangles of the footprints'
+(along, cross) distances; fields of regard 1 and 30 are always left out; a
+missing footprint makes nearby points NaN. Interpolation lowers variance
+and wave amplitude (docs/validation.md).
 
-Segments (numbered by the loader, ``segment``): each is regridded on its own
-along-track axis, all on one cross-track axis (the median over every scan
-that can be placed, Q14; MATLAB takes that of the first scan, assuming every
-scan has the same cross-track geometry). Rows of different segments are not
-interpolated across. A scan with any position missing or out of range, with
-no valid time, or of implausible width cannot be placed: the loader puts
-such scans in segments of their own, which are left out of the gridded
-swath (as a missing granule is) and do not enter the cross-track axis. If no
-two successive scans can be placed, the gridded swath is empty (with a
-warning), as it is when the input is. A stray pixel time alone is
-``bad_geolocation`` but does not stop its scan being regridded (its NaN time
-spreads to the regridded times around it).
-
-CrIS is regridded differently (``_regrid_footprints``,
-``swath.regrid_footprints``; new code): its fields of view do not lie on
-straight scan lines (each field of regard's 3 x 3 pattern rotates towards
-the swath edges), so the values are interpolated from the footprints' own
-positions in (along, cross) distance from the track, barycentrically in
-their Delaunay triangles, instead of along scan lines. The track is
-smoothed over one scan (3 rows). Fields of regard 1 and 30 (NaN in every
-file held) are left out by a fixed rule, so the grid and the triangles are
-the same whichever channels are asked for; the cross-track axis spans the
-other footprints. A missing footprint makes the grid points around it NaN
-in that variable (no bridging); grid points outside the footprints but
-within half a cross-track step of one take its value (``extrapolated``);
-"nearest" takes the nearest footprint in (along, cross) km. Interpolation
-lowers variance: the 15 micron high perturbation of 2019-01-01 has a
-standard deviation of 0.240 K native, 0.190 K regridded; how much of that is
-footprint noise and how much signal is not established. A coherent wave
-also loses amplitude: on the synthetic geometry of
-``tests/test_nadir_cris.py`` an along-track wave of 100 km keeps about 96%
-at the swath centre and 85% in the outer columns (200 km: 99% and 96%;
-``docs/validation.md``).
-
-Private layer (``_grid_arrays``, compared with MATLAB after the loader's
-``_load_nadir_arrays``): MATLAB-like names and [cross x along (x level)]
-arrays, times as datenums; it adds ``DistAlong``, ``DistCross``,
-``Spacing`` ([cross, along, vertical] km), ``TrackLat`` and ``TrackLon``
-(the regular grid's own positions, MATLAB's ``l1_lat``, ``l1_lon``).
-
-Science
--------
-- Regridding and vertical grid: ``swath.regrid``, ``swath.regular_levels``,
-  ``swath.interpolate_levels`` (see ``swath``), as MATLAB.
-- States (``data.states``): the native states are those of the input's
-  main-variable flag ("derived" is set again from the variable's ``origin``:
-  at every value of a variable of "derived" origin, e.g. a sampled model).
-  Unless the loader kept outliers, bad values are already NaN, so a
-  regridded point is NaN if any input it uses is (unless ``fill_gaps`` has
-  filled it: ``filled``, and none of the "no value" states, neither
-  ``missing`` nor the "removed as bad" one that explained the gap, so
-  ``states.no_value_mask`` keeps it; how many filled values had been
-  removed as bad and how many were missing is in the main variable's
-  ``comment``). Regridded points take the states of the inputs they use (the
-  OR of the flags of every input point with a non-zero weight; vertically,
-  of the levels used); regridded cross-track points taking a segment's edge
-  value, and with ``extrapolate`` points outside a segment's own distances,
-  are ``extrapolated`` (Q14); NaN points with no other state (outside the
-  input) are ``no_observation``. The producer's variables take the main
-  variable's states (``obs._nadir_common.derived_variable``).
-- Day/night (``day_retrieval``, if the input has it): ``solar.day_retrieval``
-  at the output positions and times.
-
-Origin
-------
-Moved unchanged in arithmetic from ``obs/nadir.py`` (``load_nadir_sounders``
-before the split, steps 4-6 of ``docs/design/nadir_loader.md``), a port of
-the regridding of ``prep_airs_3d.m`` (corwin365/MatlabFunctions, commit
-f1a78c0; C. Wright, 2019-2026), the group's own code, with the Python
-changes Q14 and Q20 (``docs/quirks.md``). The gap fill, CrIS footprint
-regridding, ``dx``, ``dy``, the ``gridding`` record and ``like=`` are new
-code.
-
-Validation
-----------
-``tests/test_nadir_matlab.py``: the private layers ``_load_nadir_arrays``
-then ``_grid_arrays`` against the MATLAB reference outputs of
-``test_prep_airs_3d.m`` (AIRS 2007-01-01; IASI 2007-11-06 and 07 with
-``screen="pooled"``; with ``fill_gaps="none"`` identical wherever Python has
-a value, with ``fill_gaps="nearest", fill_max_scans=np.inf`` identical
-everywhere, where the load is one segment; tolerances in the test).
-``tests/test_grid_nadir.py``: gap filling, the centred ``dx_cross`` axis,
-``like=``, ``dx`` and ``dy``, refusals. ``tests/test_nadir_*.py``: known
-answers on synthetic files (CrIS: a field linear in position reproduced by
-the footprint regridding to 1e-3 K, and fields linear in the true along-
-and cross-track distance returned as the grid's distances to 3 km). On
-2026-12-04 the outputs of ``load_nadir_sounders`` before the split (AIRS
-3-D and 2-D, IASI, CrIS; default and option cases) were compared with
-``grid_nadir_sounders(load_nadir_sounders(...))``; the differences are those
-of ``docs/design/gridding.md`` section 8.
-
-Status
-------
-Preliminary. The regridding matched the MATLAB reference outputs as part of
-``load_nadir_sounders`` (see the tests). AI-moved (Claude); not yet reviewed
-line by line.
-
-Usage
------
->>> from atmosgw.curate.obs import load_nadir_sounders  # doctest: +SKIP
->>> from atmosgw.curate.grid import grid_nadir_sounders  # doctest: +SKIP
 >>> obs = load_nadir_sounders("2007-01-01", "AIRS")  # doctest: +SKIP
 >>> obs_g = grid_nadir_sounders(obs)  # doctest: +SKIP
 >>> model_g = grid_nadir_sounders(model, like=obs_g)  # doctest: +SKIP
@@ -326,21 +154,16 @@ def grid_nadir_sounders(ds, *, n_cross=None, n_along=None, dx_cross=None,
 
 
 def _grid_arrays(data, settings, instrument, stacklevel=1, nearest=()):
-    """
-    Steps 4-6 of load_nadir_sounders before the split, step for step: gaps
-    filled along track, horizontal regridding segment by segment, the
-    vertical grid. Returns (data, note): the gridded arrays (with DistAlong,
-    DistCross, Spacing, TrackLat, TrackLon; dx and dy if asked) and the
-    gap-fill note for the main variable's comment (None if no fill ran).
+    """Gap fill, horizontal regridding per segment, vertical grid; compared
+    directly with the MATLAB reference outputs by the tests. Returns (data, note):
+    gridded arrays (with DistAlong, DistCross, Spacing [cross, along, vertical]
+    km, TrackLat, TrackLon: the grid's own positions; dx, dy if asked) and the
+    gap-fill note (None if no fill ran).
 
-    data: native arrays with MATLAB-like names, [cross x along (x level)],
-    datenum times, Flags {"Temp": flags} and Segment, as _load_nadir_arrays
-    returns them (consumed); settings: as _resolve returns (cross_axis is set
-    to the axis used); instrument: a key of GEOMETRY; nearest: names of
-    the other per-pixel fields regridded by nearest (datetime64 variables
-    but time, as microseconds: other_times). Used by
-    grid_nadir_sounders, and, after _load_nadir_arrays, compared directly
-    with the MATLAB reference outputs by the tests.
+    data: native arrays as _load_nadir_arrays returns them ([cross x along
+    (x level)], datenums, Flags, Segment; consumed); settings: from _resolve
+    (cross_axis set to the axis used); instrument: a key of GEOMETRY; nearest:
+    other per-pixel fields regridded by nearest.
     """
     info = GEOMETRY[instrument]
     flags = data.pop("Flags")["Temp"]
@@ -402,11 +225,10 @@ def _grid_arrays(data, settings, instrument, stacklevel=1, nearest=()):
 
 
 def _resolve(options, instrument, levels, recorded=False):
-    """The gridding settings: options (those given, or with recorded True
-    those recorded by like=) with the instrument's defaults filled in and
-    checked; height_scale (None for 2-D, levels None) resolved to the actual
-    grid and clipped to height_range (default (0, inf); a recorded grid is
-    already clipped, and kept as it is)."""
+    """The gridding settings: those given (or recorded, with like=) with the
+    instrument's defaults, checked; height_scale (None for 2-D) resolved and
+    clipped to height_range (a recorded grid is kept as it is).
+    """
     info = GEOMETRY[instrument]
     options = {"interp_type": "linear", "extrapolate": False,
                "fill_gaps": info["fill_gaps"], "fill_max_scans": 5, "dx": False,
@@ -462,12 +284,9 @@ def _resolve(options, instrument, levels, recorded=False):
 
 
 def _from_dataset(ds):
-    """
-    (data, main) of a native swath Dataset: its arrays as _load_nadir_arrays
-    returns them ([cross x along (x ...)], MATLAB-like names, datenum times;
-    other per-pixel variables under their own names), and the name of its
-    main variable. The main variable gets a trailing axis if it has none (one
-    channel); "derived" is cleared from its states (set again by origin).
+    """(data, main) of a native swath: arrays as _load_nadir_arrays returns them
+    and the main variable's name. The main variable gets a trailing axis if it
+    has none; "derived" is cleared from its states (set again by origin).
     """
     main = swath_main_variable(ds)
     value, flags = ds[main].values, ds[f"{main}_flag"].values
@@ -497,10 +316,9 @@ def _from_dataset(ds):
 
 
 def _fill(data, flags, good, settings, instrument, stacklevel):
-    """Gaps of data["Temp"] filled along track (settings fill_gaps,
-    fill_max_scans), in place, with their states (flags); good: the
-    placeable rows. Returns the note for the main variable's comment, or None
-    if no fill ran."""
+    """Fill gaps of data["Temp"] along track in place, with their states; good:
+    placeable rows. Returns the comment note, or None if no fill ran.
+    """
     method = settings["fill_gaps"]
     most = _max_scans(settings)
     if method == "none" or not data["Lat"].shape[1]:
@@ -638,20 +456,12 @@ def _regrid(data, flags, settings, info, extra, placeable, nearest=()):
 
 
 def _regrid_footprints(data, flags, settings, info, extra, placeable, nearest=()):
-    """
-    Regrid every segment from the footprints' own positions
-    (``swath.regrid_footprints``; CrIS); returns (data, flags, (cross km,
-    along km)), as ``_regrid``. One cross-track axis for all segments: over
-    the median, over the rows that can be placed, of each row's nearest and
-    farthest footprint across track (columns not in ``empty_columns``;
-    ``n_cross`` points or ``dx_cross`` km);
-    grid points outside the footprints but within half a cross-track step of
-    one take its value (``extrapolated``), as ``_regrid``'s edge rule. The
-    columns in ``info["empty_columns"]`` (CrIS fields of regard 1 and 30) are
-    left out of the axis and the triangles by that fixed rule, not by which
-    values the requested channels hold, so the grid, the triangles and each
-    variable's NaNs do not depend on the channels asked for. The extras named
-    in nearest are regridded by nearest.
+    """Regrid every segment from the footprints' own positions (CrIS,
+    ``swath.regrid_footprints``); returns as ``_regrid``. One cross-track axis
+    (median over placeable rows of each row's nearest and farthest footprint,
+    ``empty_columns`` excluded by fixed rule so results do not depend on the
+    channels asked for); points within half a cross-track step outside the
+    footprints take the nearest value (``extrapolated``).
     """
     lat, lon = data["Lat"], data["Lon"]
     segment = data["Segment"]
@@ -730,16 +540,15 @@ def _rows_along(data, rows, settings, info, native_rows):
     n_along = None if settings["dx_along"] is not None else per_granule * n_gran
     if n_along is not None and rows.size < 0.95 * native_rows * n_gran:
         # part of a granule (e.g. scans missing): rows in proportion, so the
-        # spacing is that of whole granules (Q14; was n_gran whole granules'
-        # worth, e.g. 135 rows for 75 scans, 9.9 km instead of 18 km)
+        # spacing is that of whole granules (Q14)
         n_along = max(2, int(round(per_granule * rows.size / native_rows)))
     return n_along
 
 
 def _part(data, out, new_flags, extra, rows, d_in, seg):
-    """The regridded arrays of one segment (out, from swath.regrid or
-    swath.regrid_footprints; rows: its native rows, d_in: their along-track
-    distances)."""
+    """The regridded arrays of one segment (out from swath.regrid(_footprints);
+    rows: its native rows; d_in: their along-track distances).
+    """
     # per-row information: from the nearest input row along track
     right = np.clip(np.searchsorted(d_in, out["along"]), 0, rows.size - 1)
     left = np.clip(right - 1, 0, rows.size - 1)
@@ -788,8 +597,9 @@ def _join(data, parts, cross_axis, spacing, steps):
 
 
 def _empty_grid(data, flags, settings, info, extra):
-    """(data, flags) of an empty regular grid (no rows), of the shape a
-    regridded swath has, so that empty and full results concatenate."""
+    """(data, flags) of an empty regular grid shaped like a regridded swath, so
+    empty and full results concatenate.
+    """
     cross_axis = settings["cross_axis"]
     n_x = (cross_axis.size if cross_axis is not None
            else settings["n_cross"] or info["n_cross"])
@@ -813,7 +623,8 @@ def _regriddable(segment, placeable):
 
 def _scan_cross_distances(lat, lon):
     """[cross x scans] signed cross-track distance (km) of each pixel from the
-    scan's middle pixel, as swath.swath_distances does for one scan."""
+    scan's middle pixel.
+    """
     basis = swath._matlab_round(lat.shape[0] / 2) - 1
     arc, _ = swath.arc_distance(lat[basis][None, :], lon[basis][None, :], lat, lon)
     arc = np.asarray(arc, dtype=float).copy()
@@ -822,9 +633,7 @@ def _scan_cross_distances(lat, lon):
 
 
 def _distances(lat, lon, segment):
-    """(dx, dy) [cross x along] km: great-circle distance from the previous
-    along-track row (NaN in the first row of each segment) and from the
-    previous cross-track point (NaN in the first column)."""
+    """(dx, dy) [cross x along] km: see the ``dx``, ``dy`` options."""
     dx, dy = distance_to_previous(lat, lon, 1), distance_to_previous(lat, lon, 0)
     if lat.shape[1]:
         dx[:, np.concatenate([[True], np.diff(segment) != 0])] = np.nan
@@ -840,31 +649,18 @@ _REMOVED_AS_BAD = states.FLAG_DTYPE(sum(s.bit for s in states.STATES
 
 
 def _fill_along_track(temp, flags, segment, placeable, method, max_scans):
-    """
-    Fill NaN values of temp [cross x along (x level ...)] along track, in
-    place, for each cross-track position and level separately, within each
-    segment of placeable scans (never across a segment break; segments of
-    scans without positions are left alone). Points with ``bad_geolocation``
-    (e.g. a pixel without a valid time in a scan that can be placed) are
-    never filled and keep their states; being NaN, they are no donors either.
+    """Fill NaN values of temp [cross x along (x level ...)] along track in place,
+    per cross-track position and level, within each segment of placeable scans.
+    ``bad_geolocation`` points are never filled nor donors.
 
-    - method "linear": linear in along-track row number between the nearest
-      valid rows either side; "nearest": the value of the nearest valid row, a
-      tie going to the later row (assumed to be MATLAB's fillmissing 'nearest'
-      rule; the MATLAB comparison in tests/test_nadir_matlab.py checks it on
-      real data). At a segment's ends (valid values on one side only), both
-      take the nearest valid value.
-    - max_scans: a run of more than this many successive NaN along-track rows
-      (at one position and level) is left as it is, all of it; None: no limit.
-    - flags (same shape): filled values get "filled" and lose every "no
-      value" state ("missing", and the "removed as bad" ones such as
-      "statistical_outlier"), in place.
+    method: "linear" in row number between the nearest valid rows; "nearest",
+    ties to the later row (as MATLAB fillmissing, checked on real data). Segment
+    ends take the nearest valid value. max_scans: longer NaN runs are left
+    whole; None: no limit. flags: filled values get "filled" and lose every "no
+    value" state, in place.
 
-    Returns (number of values filled, number of NaN values left (in runs
-    longer than max_scans, or in a position and level with no value in its
-    segment), number of the filled values that had a "removed as bad" state,
-    e.g. screened or out of range; the rest were missing). Points with
-    ``bad_geolocation`` are in none of the counts.
+    Returns (filled, NaN left, filled that had a "removed as bad" state);
+    ``bad_geolocation`` points are not counted.
     """
     filled_bit = states.FLAG_DTYPE(states.state("filled").bit)
     geo_bit = states.FLAG_DTYPE(states.state("bad_geolocation").bit)
@@ -926,16 +722,14 @@ def _interpolate_with_states(z, values, flags, new_z):
 
 
 def _drop_filled_where_nan(flags, values):
-    """Clear "filled" (in place) where values are NaN: after regridding a
-    point takes the OR of its inputs' states, but "filled" sits only on
-    values that exist. The point keeps its inputs' "no value" states (or
-    gets no_observation from the caller where it has none)."""
+    """Clear "filled" (in place) where values are NaN after regridding (the OR of
+    inputs' states put it there); the point keeps its "no value" states.
+    """
     flags[np.isnan(values)] &= ~states.FLAG_DTYPE(states.state("filled").bit)
 
 
 def _to_dataset(ds, main, data, settings, native, note):
-    """The gridded arrays as a Dataset with the variables and attributes of
-    ds (see the module docstring)."""
+    """The gridded arrays as a Dataset with the variables and attributes of ds."""
     flags = _swap(data["Flags"]["Temp"])
     if ds[main].ndim == 2:  # (one channel, no channel dimension)
         flags = flags[..., 0]

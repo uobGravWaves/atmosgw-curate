@@ -1,21 +1,12 @@
-"""
-Limb-sounder reader for HIRDLS (NASA Level 2 HDF-EOS5 files). Port of
-``module_load_HIRDLS.m`` and its ``get_HIRDLS`` (uobGravWaves/
-MultiInstrumentFunctions, commit 78eef78).
+"""Limb-sounder reader for HIRDLS (Level 2 HDF-EOS5). Port of
+``module_load_HIRDLS.m`` and ``get_HIRDLS``. One file per day (path matches
+``*_<yyyy>d<ddd>*``; newest version, Q19); float64, -999 as NaN; times s
+since 1993-01-01; altitudes m -> km.
 
-Files: one per day, the file below the HIRDLS folder whose path matches
-``*_<yyyy>d<ddd>*`` (of several, the newest version in the name, e.g.
-``_v07-00-20-c01_``, else the first: Q19). Variables are read from
-``HDFEOS/SWATHS/HIRDLS/Geolocation Fields/`` or ``.../Data Fields/`` as float64,
-with the HIRDLS fill value -999 set to NaN. Times are seconds since
-1993-01-01; altitudes are converted from m to km.
-
-Geolocation correction [C-R2]: HIRDLS gives each profile's position at 30 km,
-but the measurement point moves about 0.6 km along track for each km of
-vertical scan. Each point is moved by 0.6 * (z - 30 km) along the direction
-from its profile to the next (at the level nearest 30 km on average), forwards
-for upward scans and backwards for downward scans (``ScanUpFlag``; the
-direction rule is the group's own reasoning, see ``docs/theory/relations.md``).
+Geolocation correction [C-R2] (docs/theory.md): positions are given at
+30 km, so each point is moved 0.6 * (z - 30 km) along the direction to the
+next profile, forwards for upward scans, backwards for downward
+(``ScanUpFlag``).
 """
 
 import numpy as np
@@ -66,7 +57,7 @@ DATA_FIELDS = tuple(
 
 
 def load(settings, inst_info, var_names):
-    """Read all days; returns (data, file_list). See limb.py for the arguments."""
+    """Read all days; returns (data, file_list). Arguments: see limb.py."""
     note_sources(inst_info, {"Temp": "Temperature", "Lat": "Latitude",
                              "Lon": "Longitude", "Alt": "Altitude",
                              "Pres": "Pressure", "Time": "Time"})
@@ -96,7 +87,7 @@ def load(settings, inst_info, var_names):
             if name == "APrioriDominated":
                 # (V7 data quality document, section I.2: "Data points for which
                 # most of the information comes from the a priori have their
-                # precision fields set negative"; checked 2026-11-26)
+                # precision fields set negative")
                 with np.errstate(invalid="ignore"):
                     store[name] = (get("TemperaturePrecision") < 0).astype(float)
                 note(inst_info, "Temp", "values with negative TemperaturePrecision "
@@ -158,10 +149,9 @@ def load(settings, inst_info, var_names):
 
 
 def _get_hirdls(path, name):
-    """One variable as float64, fill values (-999) as NaN; 1-D as a column.
-    A name that is not a HIRDLS variable raises KeyError (get_HIRDLS prints a
-    message and returns NaN, which then failed later with a misleading size
-    error, or passed through as NaN with ignore_non_modal)."""
+    """One variable as float64, -999 as NaN, 1-D as a column. An unknown name
+    raises KeyError (get_HIRDLS returns NaN and fails later).
+    """
     if name in GEOLOCATION_FIELDS:
         group = "Geolocation Fields"
     elif name in DATA_FIELDS:

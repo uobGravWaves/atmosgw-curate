@@ -1,93 +1,7 @@
 """
-Finding and reading data files.
-
-Small, format-level helpers shared by the instrument loaders: find files by a
-wildcard pattern anywhere below a folder, and read MATLAB ``.mat`` files.
-
-Inputs and outputs
-------------------
-``find_files(root, pattern, case_sensitive=False, listing=None)``: list of
-paths (str) of files, and folders, below ``root`` whose path matches
-``pattern``. ``listing``: ``list_tree(root)``, to search a folder many times
-without listing it again (the same result).
-
-``read_mat(path)``: dict of the variables in a ``.mat`` file.
-
-``read_hdf5(path, name)``: one HDF5 dataset as a float64 array (as MATLAB's
-``H5D.read(..., 'H5T_NATIVE_DOUBLE', ...)``), in the file's (C) dimension
-order, i.e. the transpose of what MATLAB returns for a 2-D dataset.
-
-``read_netcdf(path, names, rows=None)``: dict of netCDF variables, processed
-as the group's MATLAB ``nph_getnet`` (used through ``rCDF``) does: numeric
-variables converted to float64; values equal to ``_FillValue`` and then to
-``missing_value`` set to NaN; then multiplied by ``scale_factor`` and
-``add_offset`` added, if those attributes exist. (netCDF4-python's own
-masking and scaling is switched off: it also applies ``valid_range`` and
-can return float32.) Text variables are returned as read. Arrays are in the
-file's (C) dimension order: for 2-D variables this is the transpose of what
-``rCDF`` returns (``rCDF`` reverses dimensions only for 3-D and higher). If
-``rows`` is given (an index array), only those indices of the first dimension
-are read, which saves memory for large files. ``read_netcdf_present``: the
-same, for those of ``names`` that the file has (others left out).
-
-``find_files`` reproduces the group's MATLAB ``wildcardsearch`` (which calls
-``regexpdir``):
-
-- ``pattern`` is a wildcard pattern: ``*`` matches any characters, ``?`` any
-  one character, ``.`` only a dot; other characters are used as regular
-  expression characters, as in MATLAB's ``regexptranslate('wildcard', ...)``.
-  The path separator character (``:`` on Linux, ``;`` on Windows) separates
-  alternative patterns.
-- It matches anywhere in the path relative to ``root`` (not only the file
-  name), and ignores case unless ``case_sensitive``.
-- Search order: at each level, sub-folders in name order (each one listed if
-  it matches, then searched), then the files in name order. Loaders that take
-  the first match therefore get the same file as MATLAB.
-- Symbolic links to folders are followed.
-
-Matching is against the path relative to the root. Until 2026-11-25 the
-MATLAB ``regexpdir`` remembered the root folder of its first call in a MATLAB
-session, so later calls matched against the full path instead; that could
-differ only if the root path itself matched the pattern. ``wildcardsearch.m``
-now clears it before each search, so the two agree (Q5 in
-``docs/quirks.md``).
-
-``read_attrs(path, group="/")``: the attributes of a netCDF file (global)
-or of an HDF5 group, as a dict of text (for the data versions the files
-state).
-
-``read_mat`` reads every MATLAB file version (including v7.3) with ``mat-io``.
-Arrays keep MATLAB's shapes (a row vector is 1 x n, a scalar 1 x 1). MATLAB
-tables become ``pandas.DataFrame``. A 1 x 1 MATLAB struct becomes a dict of
-its fields (recursively); struct arrays and cell arrays are returned as
-``mat-io`` gives them.
-
-Origin
-------
-``find_files``: new code written to reproduce the behaviour of
-``wildcardsearch.m`` and ``regexpdir.m`` (B. C. Hamans, 2007; third-party
-functions used by the group's MATLAB code, in corwin365/MatlabFunctions,
-commit c943399). No code or text is copied from them. ``read_mat``: new.
-``read_hdf5``: new. ``read_netcdf``: port of the processing in
-``nph_getnet.m`` (N. Hindley, corwin365/MatlabFunctions, commit c943399), the
-group's own code.
-
-Validation
-----------
-``tests/test_readers.py``: wildcard translation, case, matching on the
-relative path, alternatives, search order, folders that match; ``read_mat``
-shapes, structs and v5 files. ``find_files`` is also exercised by every
-loader test that reads files found by a pattern.
-
-Status
-------
-Preliminary. AI-originated (Claude), not yet reviewed line by line.
-
-Usage
------
->>> from atmosgw.curate.readers import find_files, read_mat  # doctest: +SKIP
->>> files = find_files("/data/ACE/raw", "*ace_v52_2007d001*.mat")  # doctest: +SKIP
->>> data = read_mat(files[0])  # doctest: +SKIP
+Finding and reading data files: format-level helpers shared by the loaders
+(``find_files`` as MATLAB ``wildcardsearch``; ``read_mat``, ``read_hdf5``,
+``read_netcdf`` as ``nph_getnet``; ``read_attrs``).
 """
 
 import os
@@ -100,10 +14,13 @@ import numpy as np
 
 
 def find_files(root, pattern, case_sensitive=False, listing=None):
-    """Files (and folders) below root whose relative path matches a wildcard
-    pattern, in MATLAB wildcardsearch order. See the module docstring.
-    listing: list_tree(root), to search a folder many times without listing
-    it again (the same result)."""
+    """Paths (str) of files and folders below root whose path relative to root
+    matches ``pattern`` anywhere, as MATLAB ``wildcardsearch``: ``*`` any
+    characters, ``?`` one, ``.`` a dot, other characters regular-expression
+    ones; ``os.pathsep`` separates alternatives; case ignored unless
+    ``case_sensitive``. Order: per level, sub-folders by name (listed, then
+    searched), then files by name; folder links followed. ``listing``:
+    ``list_tree(root)``, to search one folder many times."""
     alternatives = pattern.split(os.pathsep)
     regex = "|".join(f"({_wildcard_to_regex(a)})" for a in alternatives)
     flags = 0 if case_sensitive else re.IGNORECASE
@@ -126,7 +43,9 @@ def list_tree(root):
 
 
 def read_mat(path):
-    """Variables in a MATLAB .mat file, as a dict. See the module docstring."""
+    """Variables of a .mat file (any version, via ``mat-io``) as a dict, in
+    MATLAB shapes (row vector 1 x n); tables as DataFrame, a 1 x 1 struct as
+    a dict (recursively); struct and cell arrays as ``mat-io`` gives them."""
     try:
         contents = matio.load_from_mat(str(path))
     except Exception as error:  # (truncated, empty or not a MAT-file)
@@ -139,7 +58,8 @@ def read_mat(path):
 
 
 def read_hdf5(path, name):
-    """One HDF5 dataset as float64, in file (C) order. See the module docstring."""
+    """One HDF5 dataset as float64, in file (C) order (2-D: the transpose of
+    MATLAB's)."""
     try:
         f = h5py.File(path, "r")
     except OSError as error:
@@ -151,8 +71,7 @@ def read_hdf5(path, name):
 
 
 def read_attrs(path, group="/"):
-    """Attributes of a netCDF file or an HDF5 group, as text. See the module
-    docstring."""
+    """Attributes of a netCDF file or an HDF5 group, as a dict of text."""
     path = str(path)
     if path.lower().endswith((".nc", ".nc4")):
         with netCDF4.Dataset(path) as f:
@@ -168,7 +87,11 @@ def read_attrs(path, group="/"):
 
 
 def read_netcdf(path, names, rows=None):
-    """netCDF variables processed as nph_getnet. See the module docstring."""
+    """Dict of netCDF variables as MATLAB nph_getnet: numeric as float64,
+    ``_FillValue`` then ``missing_value`` to NaN, then ``scale_factor`` and
+    ``add_offset`` (``valid_range`` not applied); text as read. File (C)
+    order (2-D: transpose of rCDF's). ``rows``: read only these indices of
+    the first dimension."""
     out = {}
     with netCDF4.Dataset(path) as f:
         f.set_auto_maskandscale(False)

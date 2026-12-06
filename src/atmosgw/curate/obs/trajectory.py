@@ -1,128 +1,41 @@
-"""
-Load in-situ measurements along a path (radiosondes and aircraft; later
-balloons) in a common format.
+"""Load in-situ measurements along a path (radiosondes, aircraft) in the trajectory
+format.
 
-Each flight (an ascent, a flight) is one row of a [flight x sample] grid,
-its samples in path order with their own position, time and height, so
-that drift is kept. This is the "trajectory" format
-(``docs/design/data_formats.md``), version 1: it uses the variable names,
-state flags and attributes of the other formats, without a level grid.
-
-Inputs and outputs
-------------------
 ``load_trajectories(time_range, instrument, **options)`` -> ``xarray.Dataset``
+with one row per flight (``flight``) and its samples in path order
+(``sample``, NaN/NaT-padded), each at its own position, time and height
+(drift kept). Format and states: docs/formats.md; files and caveats:
+docs/instruments.md.
 
-``time_range``: one time (that day) or two (start and end), as
-``numpy.datetime64``, ISO strings or ``datetime`` objects, as for
-``load_limb_sounders`` (numbers are refused). A flight is selected by its
-start (launch, take-off) time.
+time_range : one time (that day) or two (start, end), as for
+    ``load_limb_sounders``; a flight is selected by its start time.
+instrument : "DWDsondes", "IAGOS" or "FAAM" (any case).
+stations : DWDsondes only; station ids or names (e.g. 1757, "01757",
+    "Greifswald"), or a list; None: all. Missing ones are listed in
+    ``files_not_found``.
+sample_rate : FAAM only; "1hz" (default; mean of each second's unflagged
+    32 Hz samples) or "full". ``stations``/``sample_rate`` for another
+    instrument is a TypeError.
+time_handling : "fuzzy" (default), "strict" or "generous", as for
+    ``load_limb_sounders``.
+keep_outliers : bool, False. Keep values removed as bad (states still set;
+    ``bad_geolocation`` positions stay NaN). IAGOS validity flags 3 and 7
+    and FAAM non-zero flags give ``instrument_flag``.
+additional_vars : extra per-sample file variables, as read (e.g. DWD
+    ``AE_RF``, ``AE_TD``; IAGOS ``O3_P1``; FAAM ``TAT_ND_R``).
+file_source : bool, False. Also return ``source_file``, ``original_files``.
+file_path : folder to read from (default: data root).
+verbose, date_warning : as for ``load_limb_sounders``.
 
-``instrument`` (any case, e.g. ``"dwdsondes"``):
+Output: float64 ``latitude``, ``longitude``, ``time`` (datetime64[us]),
+``altitude`` (km; DWD geopotential, IAGOS/FAAM GPS, IAGOS barometric where
+no GPS), ``pressure``, ``temperature``, winds (``upward_wind`` FAAM only)
+with flags; per flight ``flight_id``, ``platform_id``, ``platform_name``,
+``platform_type``, ``start_time`` (DWD ``reference_time``; IAGOS airports,
+``temperature_source``, ``altitude_source``). ``product`` is "sounding"
+(DWD) or "flight". DWD file-field meanings are inferred (see
+``obs/_traj_dwd_sondes.py``).
 
-- ``"DWDsondes"``: the DWD high-resolution radiosondes, 1990-2024. Each
-  sonde dataset gets its own name (e.g. a later ``"IGRAsondes"``), as the
-  files and their meanings differ.
-- ``"IAGOS"``: in-service aircraft (IAGOS, including the MOZAIC era),
-  1994-2024, from the zip archive of flight files or unzipped files.
-- ``"FAAM"``: the FAAM BAe-146 research aircraft, core data files.
-
-Options (type, default):
-
-- ``stations`` (station ids or names, or a list of them, None): DWDsondes
-  only: only these stations (e.g. ``1757``, ``"01757"`` or
-  ``"Greifswald"``); all if None. Stations asked for but not in the files
-  are listed in ``files_not_found``.
-- ``sample_rate`` (str, "1hz"): FAAM only: "1hz" (each second's mean of its
-  unflagged 32 Hz samples) or "full" (every sample).
-  ``stations`` or ``sample_rate`` given for another instrument is a
-  TypeError.
-- ``time_handling`` (str, "fuzzy"): "strict", "generous" or "fuzzy", as for
-  ``load_limb_sounders``.
-- ``keep_outliers`` (bool, False): keep the values removed as bad
-  (``outside_physical_range``, ``instrument_flag``, ``bad_geolocation``);
-  their states are still set. (FAAM at 1 Hz: flagged samples are left out
-  of each second's mean in any case.)
-- ``additional_vars`` (list of str, ()): extra per-sample variables, by their
-  names in the files, as read (fill values as NaN). DWD: ``AE_RF``
-  (relative humidity, %), ``AE_TD`` (dew point, degrees C), ``AE_FF``,
-  ``AE_DD``, ``QN_1``, ``MESSZEITPUNKT``; IAGOS and FAAM: any file
-  variable (e.g. ``O3_P1``, ``air_temp_AC``; ``TAT_ND_R``, ``PALT_RVS``).
-- ``file_source`` (bool, False): also return ``source_file`` and
-  ``original_files``.
-- ``file_path`` (str or Path, None): read the files from this folder.
-- ``verbose`` (bool, False), ``date_warning`` (bool, True).
-
-**Output**: an ``xarray.Dataset`` with dimensions ``flight`` and ``sample``
-(and ``file`` with ``file_source``), samples padded with NaN (NaT) to the
-longest flight (DWD flights in order of station, then start time; IAGOS and
-FAAM in order of their files):
-
-- ``latitude``, ``longitude`` (flight, sample): degrees;
-- ``time`` (flight, sample): ``datetime64[us]`` (to the ms; FAAM "full" to
-  the us);
-- ``altitude`` (flight, sample): km (DWD: geopotential height; IAGOS and
-  FAAM: GPS, geometric; IAGOS: barometric where a flight has no usable GPS
-  altitude);
-- ``pressure`` (hPa), ``temperature`` (K), ``eastward_wind``,
-  ``northward_wind`` and, FAAM only, ``upward_wind`` (m s-1) (flight,
-  sample), each with ``<name>_flag``;
-- per flight: ``flight_id``, ``platform_id`` (station or aircraft
-  registration), ``platform_name``, ``platform_type``, ``start_time``;
-  DWD: ``reference_time`` (the nominal synoptic time); IAGOS:
-  ``departure_airport``, ``arrival_airport``, ``temperature_source``,
-  ``altitude_source`` (the file variables used);
-- ``source_file`` (flight): 1-based index into ``original_files``.
-
-Data variables are float64. States (shared rules, ``data_formats.md`` 6.3):
-``no_observation`` (padding after a flight's last sample, and before or
-after a variable's values), ``missing`` (NaN between a variable's first and
-last value in the flight), ``outside_physical_range`` (temperature < 100 K,
-or > 400 K below 100 km), ``instrument_flag`` (IAGOS validity flags 3 and 7
-on pressure, temperature and winds; FAAM non-zero flags; no switch to turn
-these off, but ``keep_outliers`` keeps the values) and ``bad_geolocation``
-(position out of range: latitude and longitude NaN there, with
-``keep_outliers`` too); removal per variable (6.3). ``origin``
-"measured". ``availability``: ``upward_wind`` not_measured (DWD, IAGOS),
-the uncertainties not_provided. Attributes: as
-the other loaders (``format`` "trajectory", ``format_version``,
-``instrument``, ``product`` "sounding" (DWD) or "flight" (IAGOS, FAAM),
-``characterisation``, ``data`` "raw", ``preprocessing``, ``time_range``,
-``availability``, ``source``, ``atmosgw_curate_version``, ``options``,
-``files_read``, ``source_versions``, ``files_not_found``,
-``files_without_data``, ``multiple_matches``, ``state_counts``; FAAM:
-``sample_rate``).
-
-Science
--------
-DWD: see ``obs/_traj_dwd_sondes.py`` for the meanings of the file fields,
-which are inferred from the files (no description is published with them):
-times from the launch time plus seconds since launch (UTC, checked against
-ERA5); winds from speed and the direction the wind blows from (checked
-against the balloons' drift); positions of the sonde, or of the station
-where the files give none (early years). IAGOS and FAAM: see
-``obs/_traj_iagos.py`` and ``obs/_traj_faam.py``. Comparisons with ERA5
-are in ``docs/validation.md``.
-
-Origin
-------
-New code (no MATLAB equivalent).
-
-Validation
-----------
-``tests/test_new_loaders.py`` (synthetic files of each instrument:
-parsing, the DWD bisection against a full read, times, winds, flags, states,
-options, repeated files and revisions). Real files, against ERA5 and with
-censuses and day-boundary checks: ``docs/validation.md``.
-
-Status
-------
-Proposal (format version 1 is a draft for agreement). AI-originated
-(Claude), from the design agreed on 2026-11-27; not yet reviewed line by
-line.
-
-Usage
------
->>> from atmosgw.curate.obs import load_trajectories  # doctest: +SKIP
 >>> ds = load_trajectories("2020-01-07", "DWDsondes",  # doctest: +SKIP
 ...                        stations="Greifswald")
 """

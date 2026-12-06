@@ -1,42 +1,17 @@
 """
-Limb-loader reader for ROMEX GNSS radio-occultation profiles, 2022-09-01 to
-2022-11-30 (ROMEX: the IROWG Radio Occultation Modeling Experiment).
+Limb-loader reader for ROMEX GNSS radio-occultation profiles (IROWG Radio
+Occultation Modeling Experiment, 2022-09-01 to 11-30); files:
+docs/instruments.md.
 
-Files: one or more per mission, ``romex_<mission>rmx[...]_100m_v1a[...].nc``,
-anywhere below the ROMEX folder (e.g. ``romex_coseqrmx_100m_v1a-003.nc``,
-``romex_spirermxeum_274-304_100m_v1a.nc``). Every file is searched for each
-day. The files have no global attributes, so who processed them is not
-recorded in them. Variables (checked in the group's archive, 2026-11-27):
-``t`` (profile; s since 1970-01-01; 0 in a few profiles, which have no
-time), ``altitude`` (500 levels, 10 to 59.9 km every 100 m),
-``lat_full``/``lon_full`` (profile x level, degrees), ``lat``/``lon`` (one
-per profile), ``temp`` (degrees C), ``press`` (mb), ``ref`` (N),
-``Bend_ang`` (rad), ``azim`` (degree), ``is_bad`` (profile; "Is Profile
-Bad", 0 or 1; meaning not documented in the files), ``filestamp``
-(occultation id, e.g. ``C2E1.2022.244.05.02.R24``).
-
-Output: ``Temp`` = temp + 273.15 (K); ``Pres`` = press (mb = hPa);
-``Alt`` = altitude (km): geometric height (not stated in the files; on
-2022-10-15 the height increments exceed the hypsometric thickness by the
-geometric/geopotential ratio, 0.5% at 10-20 km to 1.5% at 40-50 km, and as
-geopotential height COSMIC-2 profiles sit within 30-70 m of ERA5's at the
-same pressure); positions per level from
-lat_full/lon_full, else the profile's lat/lon. Profiles without a time
-(``t`` = 0) are not returned; the number is recorded in the time
-variable's comment. With ``instrument_qc``, every level of a profile with
-``is_bad`` 1 is ``instrument_flag`` (removed unless ``keep_outliers``).
-Other numeric file variables (``ref``, ``Bend_ang``, ``azim``, ``is_bad``,
-``lat``, ``lon``) are available through ``additional_vars``. With
-``file_source``, ``original_files`` names each profile's file (mission).
-
-ROMEX is kept apart from "GNSS" (the merged daily files), which holds many
-of the same occultations for these months.
-
-Reading: for each file, the day's profiles are found from ``t``; they lie
-close together in the files (2026-11-27: the block read was at most 1.7 times
-the profiles wanted), so one contiguous block of rows is read per file.
-
-Origin: new code (no MATLAB equivalent).
+File variables: ``t`` (s since 1970; 0 = no time, such profiles dropped and
+counted in the time comment), ``altitude`` (km, 10-59.9 every 100 m),
+``lat_full``/``lon_full`` (else per-profile ``lat``/``lon``), ``temp``
+(degrees C), ``press`` (mb), ``ref``, ``Bend_ang``, ``azim``, ``is_bad``,
+``filestamp``. Output ``Temp`` K, ``Pres`` hPa, ``Alt`` geometric km (inferred,
+not stated). With ``instrument_qc`` every level of an ``is_bad`` 1 profile
+is ``instrument_flag``. Other numeric variables via ``additional_vars``.
+Kept apart from "GNSS", which holds many of the same occultations. Each
+file's day is read as one contiguous block of rows.
 """
 
 import math
@@ -99,8 +74,7 @@ def load(settings, inst_info, var_names):
 
 
 def read_rows(path, rows, seconds, var_names, file_count, settings):
-    """The given profile rows (0-based, sorted) of one file, as [profiles x
-    levels] arrays named as in var_names."""
+    """Profile rows (0-based, sorted) of one file, [profiles x levels]."""
     wanted = {"temp", "press", "lat_full", "lon_full", "lat", "lon"}
     if "InstrumentBad" in var_names:
         wanted.add("is_bad")

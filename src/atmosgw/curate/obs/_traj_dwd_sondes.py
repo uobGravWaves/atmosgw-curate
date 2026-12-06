@@ -1,64 +1,24 @@
-"""
-Trajectory reader for the DWD (Deutscher Wetterdienst) high-resolution
-radiosondes ("Sekundenwerte aero", CDC open data, CC BY as noted beside
-the data: credit DWD).
+"""Trajectory reader for DWD high-resolution radiosondes ("Sekundenwerte aero",
+CDC open data, CC BY: credit DWD). Files (docs/instruments.md):
+``produkt_sec_aero_*_<station>.txt`` (``;``-separated, one row per sample,
+-999 missing, sorted by reference time) with ``Metadaten_Sekunde_Aero_*``
+(launch times, sonde type) and ``Metadaten_Geographie_*`` (station position)
+beside it.
 
-Files (as unzipped from
-``opendata.dwd.de/climate_environment/CDC/observations_germany/radiosondes/
-high_resolution/historical/<yyyy>/sekundenwerte_aero_<station>_..._hist.zip``),
-anywhere below the folder:
+No field description is published; meanings inferred from the files:
 
-- ``produkt_sec_aero_<yyyymmdd>_<yyyymmdd>_<station>.txt``: one per station
-  and period (usually a year); ``;``-separated, one row per sample:
-  ``STATIONS_ID; BEZUGSDATUM_SYNOP`` (reference time, yyyymmddhh);
-  ``MESSZEITPUNKT`` (s); ``QN_1``; ``AE_GB_POS``, ``AE_GL_POS`` (degrees);
-  ``AE_GPM`` (gpm); ``AE_P`` (hPa); ``AE_TT`` (degrees C); ``AE_RF`` (%);
-  ``AE_TD`` (degrees C); ``AE_FF`` (m/s); ``AE_DD`` (degrees); ``eor``.
-  -999 is missing. Rows are in order of reference time (every file checked
-  is; a file found out of order where it is read, or at its last row, is
-  read in full instead: ``read_rows``).
-- ``Metadaten_Sekunde_Aero_<station>.txt`` (beside it): per ascent
-  ``Bezugsdatum``, ``AE_Start``, ``AE_Ende`` (yyyymmddHHMM), the burst
-  height and ``Geraete_Name`` (sonde type).
-- ``Metadaten_Geographie_<station>.txt``: station position, height and name
-  over periods (``von_datum``, ``bis_datum``).
+- sample time = ``AE_Start`` + ``MESSZEITPUNKT`` (s since launch), UTC
+  (ERA5 wind check); where ``AE_Start`` is invalid or missing the reference
+  time ``BEZUGSDATUM_SYNOP`` is used (recorded).
+- ``AE_GPM`` is geopotential height; ``AE_DD`` the direction the wind blows
+  from, clockwise from north.
+- positions are the sonde's; where absent (early years) the station position
+  for that date is used (recorded). Exactly 0.00 is a fill value -> NaN.
 
-No field description is published beside the data (checked 2026-11-27: the
-CDC folders hold only a station list), so the meanings below are inferred
-from the files (2026-11-27, stations 01757 in 2004 and 2020 and 01303 in
-1993):
-
-- a flight's samples have one ``BEZUGSDATUM_SYNOP``; ``MESSZEITPUNKT`` is
-  seconds since launch (its last value is within 50 s of AE_Ende - AE_Start
-  for 95% of flights, the metadata times being to the minute); sample time
-  = ``AE_Start`` + ``MESSZEITPUNKT``. Where AE_Start is not a valid time
-  (43 of 383,195 metadata rows) or missing, the reference time is used
-  (recorded). Times are UTC (not stated in the files; against ERA5 on four
-  days of 2020, the wind differences are smallest, or within 0.01 m/s of
-  the smallest, with no time shift, and grow for whole-hour shifts either
-  way; an offset of less than an hour would be implausible: agreed
-  2026-11-27). Launches are 13-76 min
-  before the reference time.
-- ``AE_GPM`` is geopotential height: height increments equal the
-  hypsometric thickness to 0.06% at 10-40 km (2020-01-07).
-- ``AE_DD`` is the direction the wind blows from, clockwise from north:
-  with u = -FF sin(DD), v = -FF cos(DD), the balloons' drift over 300
-  flights correlates 0.98 (east) and 0.99 (north) with the mean wind.
-- positions are the sonde's (they drift); early years give none (-999),
-  e.g. 2004. There the station position (``Metadaten_Geographie``, for the
-  flight's date) is used for every sample, and this is recorded.
-- a position of exactly 0.00 is a second fill value (e.g. 7,245 samples of
-  station 01757 in 2024 have latitude 0.00, most with longitude -999; the
-  stations are all in Germany): set to NaN. Samples without a position
-  inside a flight that has some are left NaN.
-
-Output names: ``Lat``, ``Lon``, ``Time`` (datenum), ``Alt`` = AE_GPM / 1000
-(km, geopotential), ``Pres`` = AE_P, ``Temp`` = AE_TT + 273.15, ``U``, ``V``
-(m s-1, from AE_FF, AE_DD); extras by their file names (``AE_RF``,
-``AE_TD``, ``AE_FF``, ``AE_DD``, ``QN_1``, ``MESSZEITPUNKT``). Samples are in
-file order (the path order).
-
-Origin: new code (no MATLAB equivalent).
+Output: ``Lat``, ``Lon``, ``Time`` (datenum), ``Alt`` = AE_GPM / 1000 (km,
+geopotential), ``Pres`` = AE_P (hPa), ``Temp`` = AE_TT + 273.15, ``U``,
+``V`` (m s-1, u = -FF sin DD, v = -FF cos DD); extras by file name
+(``AE_RF``, ``AE_TD``, ``AE_FF``, ``AE_DD``, ``QN_1``, ``MESSZEITPUNKT``).
 """
 
 import math
@@ -81,13 +41,11 @@ _ENCODING = "latin-1"  # (the metadata files use ISO 8859-1)
 
 
 def load(settings, inst_info):
-    """
-    The flights launched in settings["time_range"] (datenums) at the
-    stations asked for. Returns (flights, file_list): a list of dicts, one
-    per flight, with per-sample arrays (Lat, Lon, Time, Alt, Pres, Temp, U,
-    V and the extras asked for) and per-flight values (flight_id,
-    platform_id, platform_name, platform_type, start_time, reference_time,
-    source_file); file_list: the product files read (names).
+    """Flights launched in settings["time_range"] (datenums) at the requested
+    stations. Returns (flights, file_list): one dict per flight with per-sample
+    arrays (Lat, Lon, Time, Alt, Pres, Temp, U, V, extras) and per-flight values
+    (flight_id, platform_id, platform_name, platform_type, start_time,
+    reference_time, source_file); file_list: product file names read.
     """
     note_sources(inst_info, {"Lat": "AE_GB_POS", "Lon": "AE_GL_POS",
                              "Time": "AE_Start (metadata) + MESSZEITPUNKT",
@@ -208,18 +166,11 @@ def load(settings, inst_info):
 
 
 def read_rows(path, ref_lo, ref_hi):
-    """
-    The sample rows of one product file whose reference time (yyyymmddhh)
-    is in [ref_lo, ref_hi], as a float array [rows x 13] (COLUMNS), -999 as
-    NaN. The file is sorted by reference time, so the first row is found by
-    bisection on byte offsets. The order is checked on the lines looked at:
-    the bisection's probes, every row scanned up to and including the row
-    where reading stops, and the file's last row; if any two are out of
-    order, the whole file is read instead. Not detected: disorder only
-    among rows not looked at, e.g. the requested ascent placed just after a
-    later one (``05, 00, 11`` asked for 00: reading stops at 05 and 00 is
-    never seen). Reading every file in full would defeat the bisection; all
-    409 files in the group's archive were sorted, 2026-11-27. Blank lines are skipped.
+    """Rows of one product file with reference time in [ref_lo, ref_hi] as float
+    [rows x 13] (COLUMNS), -999 as NaN; blank lines skipped. The first row is
+    found by bisection on byte offsets; if any line looked at (probes, rows
+    scanned, last row) is out of order the whole file is read. Disorder only
+    among unread rows is not detected.
     """
     probes = []  # (offset, reference) of each line looked at
     with open(path, "rb") as handle:
@@ -342,8 +293,7 @@ def _ref_datenum(ref):
 
 
 def _read_launches(path):
-    """{reference time: (launch datenum or None, sonde type)} from a
-    Metadaten_Sekunde_Aero file ({} if there is none)."""
+    """{reference time: (launch datenum or None, sonde type)}; {} without a file."""
     if not os.path.isfile(path):
         return {}
     table = pd.read_csv(path, sep=";", encoding=_ENCODING, dtype=str,
@@ -364,8 +314,9 @@ def _read_launches(path):
 
 
 def _read_geography(path):
-    """[(from yyyymmdd, to yyyymmdd or 99999999, (lat, lon), name)] from a
-    Metadaten_Geographie file ([] if there is none)."""
+    """[(from yyyymmdd, to yyyymmdd or 99999999, (lat, lon), name)]; [] without a
+    file.
+    """
     if not os.path.isfile(path):
         return []
     table = pd.read_csv(path, sep=";", encoding=_ENCODING, dtype=str,

@@ -1,15 +1,8 @@
-"""
-Limb-sounder reader for MIPAS (Oxford retrieval, netCDF from CEDA). Port of
-``module_load_MIPAS.m`` (uobGravWaves/MultiInstrumentFunctions, commit 78eef78).
+"""Limb-sounder reader for MIPAS (Oxford retrieval, CEDA netCDF; port of
+``module_load_MIPAS.m``).
 
-Files: one per day, the file below the MIPAS folder whose path contains
-``_<yyyy><mm><dd>_nom`` (of several, the newest version in the name, e.g.
-``_v1.40.nc``, else the first: Q19). Variables are read as ``rCDF`` reads
-them (see ``readers.read_netcdf``): float64, with ``_FillValue`` (-999) as
-NaN.
-Temperature ``TEM``, pressure ``PRE`` and height ``hgt`` are [profiles x
-levels]; ``latitude``, ``longitude`` and ``time`` (hours since the start of
-the file's day) are per profile.
+One file per day, path containing ``_<yyyy><mm><dd>_nom`` (newest version
+in the name: Q19); read as ``rCDF`` (float64, -999 as NaN).
 """
 
 import os
@@ -40,7 +33,7 @@ FILE_NAMES = {"Temp": "TEM", "Lat": "latitude", "Lon": "longitude", "Alt": "hgt"
 
 
 def load(settings, inst_info, var_names):
-    """Read all days; returns (data, file_list). See limb.py for the arguments."""
+    """Read all days; returns (data, file_list). Arguments: see limb.py."""
     note_sources(inst_info, dict(FILE_NAMES))
     note(inst_info, "Time", "file time: hours since the start of the file's day")
 

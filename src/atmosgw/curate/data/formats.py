@@ -1,87 +1,13 @@
-"""
-The common data formats, and a checker for them.
+"""The common data formats (``FORMATS``, as data) and a checker for them.
 
-Every loader returns an ``xarray.Dataset`` in a named, versioned format, so
-that the Detrender, Stockwell wrappers, Parameter Engine, sampler and Fuse can
-use any instrument's data the same way. This module holds the format
-definitions as data, a checker (``validate``) and the ``availability`` helper.
-The formats are described in ``docs/design/data_formats.md``.
+Formats, versions and rules: docs/formats.md. ``validate(ds, format_name)``
+raises ``FormatError`` listing every problem; ``problems`` returns the list.
+It checks attributes, dimensions and their order, required and tracked
+variables (present or listed in ``availability``), types and units,
+coordinate ranges, flag variables and a "no value" state at every NaN,
+uncertainty variables, and detrend outputs. Older format versions are
+accepted without the newer entries.
 
-Inputs and outputs
-------------------
-============================================  ==================================
-Function                                      Returns
-============================================  ==================================
-``validate(ds, format_name)``                 None; raises ``FormatError``
-                                              listing every problem
-``problems(ds, format_name)``                 list of str (empty if valid)
-``availability(ds, name)``                    ``"present"``, or the variable's
-                                              availability state
-``data_variables(format_name)``               names of the format's data
-                                              variables
-============================================  ==================================
-
-Formats (``FORMATS``): ``"profile"`` version 3 (2 added the HLOS wind
-product; 3 lists the winds, and temperature where not required, in
-``availability`` when absent), ``"swath"`` version 2 (lists pressure, the
-winds and, for 2-D, temperature), ``"time_height"`` and ``"trajectory"``
-version 1 (they list temperature, pressure and the winds from the start).
-Older versions are still accepted, without the newer entries.
-
-What ``validate`` checks:
-
-- ``format`` and ``format_version`` attributes;
-- dimensions, and the order of each variable's dimensions;
-- required variables (some depend on ``product``, ``gridding`` or the data:
-  e.g. ``temperature`` for 3-D swaths, ``brightness_temperature`` for 2-D
-  unless it has ``temperature`` per channel (``swath_main_variable``);
-  profiles: ``temperature``, or ``hlos_wind`` for the "hlos_wind" product;
-  time_height and trajectory: at least one of temperature and the winds);
-- time_height: ``time`` never decreases and has no NaT (repeated times are
-  allowed);
-- the "hlos_wind" product needs profile format version 2;
-- trajectory: ``flight_id`` values unique;
-- types: data variables float32 (profile and trajectory formats: float32 or
-  float64, so the loaders' values are kept exactly); coordinates float64;
-  ``time`` ``datetime64[us]``; flags ``states.FLAG_DTYPE``;
-- ``units`` attributes; latitude in [-90, 90], longitude in [-180, 180];
-- required dataset attributes, and that ``characterisation`` looks like
-  ``<id>/<version>``;
-- for every data variable: a ``<name>_flag`` variable of the same
-  dimensions with the CF flag attributes of the registry, linked by
-  ``ancillary_variables``; an ``origin`` attribute; and a "no value" state at
-  every NaN;
-- for every data variable with a ``<name>_uncertainty`` variable: the
-  uncertainty has the dimensions, units and an allowed type of ``<name>``, a
-  ``comment`` saying what kind it is, is named in ``<name>``'s
-  ``ancillary_variables``, and is NaN wherever ``<name>`` is NaN (it has no
-  flag of its own);
-- every tracked optional variable (temperature, pressure, the winds,
-  viewing geometry, uncertainties, source indices ...) is either present or
-  listed in ``availability`` with a known state (entries added in a later
-  format version are not required of older Datasets);
-- ``<data variable>_perturbation`` and ``<data variable>_background``
-  (added by ``analysis.detrend``), if present: checked as float32 data
-  variables with the dimensions and units of the data variable.
-
-Origin
-------
-New code (no MATLAB equivalent).
-
-Validation
-----------
-``tests/test_data_formats.py``: a valid example of each format passes, and
-each kind of fault is reported; the trajectory format, profile versions 1-3
-and swath versions 1-2 also in ``tests/test_new_loaders.py``.
-
-Status
-------
-Proposal (the format versions are drafts for agreement). AI-originated
-(Claude), from the design agreed on 2026-11-25; not yet reviewed line by
-line.
-
-Usage
------
 >>> from atmosgw.curate.data import validate  # doctest: +SKIP
 >>> validate(ds, "swath")  # doctest: +SKIP
 """
@@ -110,8 +36,8 @@ _NATIVE = ("native_along", "native_cross")
 _GEOMETRY = ("satellite_latitude", "satellite_longitude", "satellite_altitude",
              "view_zenith_angle", "view_azimuth_angle")
 
-# profile data variables: float32 or float64 (proposal, 2026-11-25: the limb
-# loader's values stay exactly as loaded)
+# profile data variables: float32 or float64 (the limb loader's values stay
+# exactly as loaded)
 _PROFILE_DATA_TYPES = ("float32", "float64")
 
 # time_height: data variables float32 or float64, as profiles (the ALOMAR
@@ -318,9 +244,8 @@ def swath_main_variable(ds):
 
 
 def availability(ds, name):
-    """'present' if name is in ds, else its state from the 'availability' attribute.
-
-    Raises KeyError if the variable is neither present nor listed.
+    """'present' if name is in ds, else its state from the 'availability'
+    attribute; KeyError if neither.
     """
     if name in ds.variables:
         return "present"
@@ -545,8 +470,8 @@ def _check_data_variable(ds, name, var, listed):
 
 def _check_uncertainty(ds, name, var):
     """A present <name>_uncertainty: dimensions, units and type of <name>, a
-    comment saying what kind it is, named in <name>'s ancillary_variables,
-    and NaN wherever <name> is NaN (it has no flag of its own)."""
+    ``comment``, named in <name>'s ancillary_variables, NaN wherever <name> is NaN.
+    """
     out = []
     label = f"{name}_uncertainty"
     v, u = ds[name], ds[label]

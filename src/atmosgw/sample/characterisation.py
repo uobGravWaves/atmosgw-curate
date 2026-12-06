@@ -1,43 +1,13 @@
 """
-Instrument characterisation files: the numbers that make a model look like an
-instrument.
-
-Inputs and outputs
-------------------
-``read_characterisation(path_or_name, folder=None)`` -> dict: the file's
-contents (read with ``tomllib``) and checked, plus ``sha256`` (hex SHA-256 of
-the file's bytes) and ``path``. A mapping with the same keys may be passed
-instead; it is checked and returned as a copy (``sha256`` is then "").
-
-``find_characterisation(name, folder=None)`` -> ``pathlib.Path``. Looked for,
-in order: (1) ``name`` as an explicit path to a file; (2) ``folder``, if given;
-else the top-level ``characterisations/`` folder of a source checkout (found
-relative to this file, if it exists); (3) the copies packaged at
-``atmosgw/sample/characterisations/``. In a folder a file is matched by its
-name (``name`` or ``name.toml``; an id such as ``HIRDLS-TEMPERATURE-gaussian/2``
-also as ``HIRDLS-TEMPERATURE-gaussian-2.toml`` or
-``HIRDLS-TEMPERATURE-gaussian.toml``) and then by the ``id`` inside each file.
-
-``widths_at(characterisation, altitude_km)`` -> ``(along, across, vertical)``
-FWHM in km, float64 arrays of the shape of ``altitude_km``; a width table (any axis)
-is interpolated linearly in altitude with its end values held outside. A
-vertical width or kernel given as a file (``{ file = ... }``, ``kernel_file``)
-is read by ``nadir``; ``widths_at`` gives NaN for it.
-
-``vertical_kernel(characterisation)`` -> "across_line_of_sight" (the default,
-limb sounders) or "along_line_of_sight" (nadir sounders).
-``table_path(characterisation, name)`` -> ``pathlib.Path`` of a table file named
-in a characterisation: beside its file, else in the folders
-``find_characterisation`` searches.
-
-The schema (every key is required unless marked)::
+Instrument characterisation files (TOML; values: docs/instruments.md).
+Widths are FWHM (km); "along_line_of_sight" horizontal widths are at nadir.
+Schema (keys required unless marked)::
 
     id = "HIRDLS-TEMPERATURE-gaussian/2"   # ^[A-Za-z0-9_.-]+/\\d+$
     instrument = "HIRDLS"
     product = "temperature"
     kernel = "gaussian"      # or "tabulated" (with kernel_file)
-    vertical_kernel = "across_line_of_sight"   # optional (the default) or
-                                               # "along_line_of_sight"
+    vertical_kernel = "across_line_of_sight"   # optional; or "along_..."
     kernel_file = "..."      # "tabulated" only: netCDF weighting functions
     [widths_fwhm_km]
     along = 150.0
@@ -53,35 +23,12 @@ The schema (every key is required unless marked)::
     offset_degrees = 227.0                         # track_offset (else ignored)
     [sources]          # where each value comes from (or UNVERIFIED)
     along = "..."; across = "..."; vertical = "..."; line_of_sight = "..."
-    [sampling]         # optional: the default integration for this instrument
-    fine_grid = [33, 9, 61]      # odd counts along, across, vertical
-    extent_sigma = 4.0           # the blob is cut at +/- this many sigma
-    altitude_range_km = [0.0, 100.0]  # along_line_of_sight: the vertical grid
-    source = "..."               # where the values come from (e.g. a study)
+    [sampling]         # optional: default integration
+    fine_grid = [33, 9, 61]      # odd node counts
+    extent_sigma = 4.0
+    altitude_range_km = [0.0, 100.0]  # along_line_of_sight only
+    source = "..."
 
-Science
--------
-Widths are full widths at half maximum of the instrument's response (km);
-the sampler's Gaussian has sigma = FWHM / (2 sqrt(2 ln 2)). The sampler holds
-no instrument numbers: everything comes through this mapping. For
-"along_line_of_sight" kernels the horizontal widths are those at nadir and grow
-with the slant range (``nadir``).
-
-Origin
-------
-New code. The values in the files come from ``Model-Sampling``'s track
-generators and the sources named in each file.
-
-Validation
-----------
-``tests/sample/test_characterisation.py`` (small files in ``tests/sample/data``).
-
-Status
-------
-New and preliminary. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
 >>> from atmosgw.sample.characterisation import widths_at
 >>> c = {"widths_fwhm_km": {"along": 150.0, "across": 20.0, "vertical": 1.0}}
 >>> [float(w) for w in widths_at(c, 40.0)]
@@ -106,7 +53,8 @@ SCAN_KEYS = ("positions", "centre_position", "step_degrees", "orbit_height_km",
 
 
 def read_characterisation(path_or_name, folder=None):
-    """Read and check a characterisation (see the module docstring)."""
+    """Read and check a characterisation (path, name or id): its contents plus
+    ``sha256`` (of the file) and ``path``. A mapping is checked and copied."""
     if isinstance(path_or_name, dict):
         char = {k: (dict(v) if isinstance(v, dict) else v)
                 for k, v in path_or_name.items()}
@@ -126,7 +74,10 @@ def read_characterisation(path_or_name, folder=None):
 
 
 def find_characterisation(name, folder=None):
-    """Path of a characterisation file (see the module docstring)."""
+    """Path of a characterisation: ``name`` as a path, else in ``folder``
+    (default: the checkout's ``characterisations/``), then the packaged
+    copies; by file name (id ``X/2`` also as ``X-2.toml``, ``X.toml``),
+    then by ``id``."""
     name = str(name)
     explicit = Path(name)
     if explicit.is_file():
@@ -149,7 +100,8 @@ def find_characterisation(name, folder=None):
 
 
 def widths_at(characterisation, altitude_km):
-    """FWHM (km) along, across and vertical at the given altitudes (km)."""
+    """FWHM (km) along, across and vertical at ``altitude_km``: tables linear
+    in altitude, end values held; NaN for a width given as a file."""
     altitude = np.asarray(altitude_km, dtype=np.float64)
     widths = characterisation["widths_fwhm_km"]
     out = []
@@ -167,14 +119,13 @@ def widths_at(characterisation, altitude_km):
 
 
 def vertical_kernel(characterisation):
-    """Where the vertical sensitivity lies: "across_line_of_sight" (default)
-    or "along_line_of_sight"."""
+    """The ``vertical_kernel`` (default "across_line_of_sight")."""
     return characterisation.get("vertical_kernel", "across_line_of_sight")
 
 
 def table_path(characterisation, name):
-    """Path of a table file named in a characterisation (see the module
-    docstring)."""
+    """Path of a named table file: beside the characterisation, else as
+    ``find_characterisation``."""
     folders = [Path(characterisation["path"]).parent] if characterisation.get(
         "path") else []
     folders += [_source_folder(), _packaged_folder()]
@@ -199,11 +150,7 @@ def _packaged_folder():
 
 
 def _look_in(directory, name):
-    """``(path, mismatches)``: the file for ``name`` in a folder, or None and
-    the messages about files whose name matched but whose ``id`` did not.
-
-    File names are matched ignoring case, on every platform. If ``name`` is a
-    full id (``<name>/<n>``), the id inside the file must equal it exactly."""
+    """``(path or None, wrong-id messages)``."""
     stem = name[:-5] if name.lower().endswith(".toml") else name
     full_id = bool(ID_PATTERN.match(stem))
     files = {p.name.lower(): p for p in directory.glob("*.toml")}
@@ -324,7 +271,7 @@ def _check_width(axis, spec, present):
 
 
 def _check_sampling(sampling):
-    """Problems of the optional [sampling] table (none if it is absent)."""
+    """Problems of the optional [sampling] table."""
     if sampling is None:
         return []
     if not isinstance(sampling, dict):
@@ -350,6 +297,6 @@ def _check_sampling(sampling):
 
 
 def _is_number(value):
-    """True for a finite int or float (not a bool, NaN or infinity)."""
+    """True for a finite int or float (not bool)."""
     return (isinstance(value, (int, float)) and not isinstance(value, bool)
             and math.isfinite(value))

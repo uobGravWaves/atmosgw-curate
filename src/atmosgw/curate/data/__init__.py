@@ -1,16 +1,6 @@
-"""Common data formats, data states, and their checker.
-
-``validate(ds, format_name)``: check a Dataset against a format (``"swath"``,
-``"profile"``, ``"time_height"``, ``"trajectory"``); ``availability(ds,
-name)``: whether a variable is present, or why not; ``to_profiles(ds)``: a 3-D
-swath, a time_height series or radiosonde trajectories as profiles;
-``to_netcdf(ds, path)``,
-``load_netcdf(path)``: save a valid Dataset to a netCDF file and read it back.
-See ``formats.py``, ``states.py``, ``convert.py``, ``netcdf.py`` and
-``docs/design/data_formats.md``.
-
-``to_profiles``, ``to_netcdf`` and ``load_netcdf`` are also importable from
-``atmosgw`` (the same functions).
+"""Common data formats (docs/formats.md), data states and their checker:
+``validate(ds, format_name)``, ``availability(ds, name)``, ``to_profiles``,
+``to_netcdf``, ``load_netcdf`` (the last three exported by ``atmosgw``).
 """
 
 from atmosgw.curate.data.convert import to_profiles

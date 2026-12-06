@@ -10,7 +10,7 @@ native levels; HIRDLS with ``ViewDirectionAtNominalAltitude``, SABER with
 
 What is asserted, and why the bounds are what they are (the numbers observed on
 2026-12-02, on the 0.5 km grid the loader then returned, and on 2026-12-04, on
-native levels, are printed with ``-s`` and in ``docs/sample/validation.md``):
+native levels, are printed with ``-s`` and in ``docs/validation.md``):
 
 - the output passes ``atmosgw.curate.data.validate`` and every measurement
   between 18 and 60 km that the plan can sample (``valid``: points the loader

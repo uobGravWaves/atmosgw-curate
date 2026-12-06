@@ -55,7 +55,7 @@ NaN patterns, shapes and the number of profiles must match exactly.
 Q12 (boxes need one level inside, both coordinates): the MATLAB rows of a
 boxed case are reduced to those (_q12_rows) before the comparison.
 
-Deliberate differences from MATLAB since 0.5.1 (docs/quirks.md; the last
+Deliberate differences from MATLAB since 0.5.1 (docs/matlab_differences.md; the last
 release that reproduces MATLAB is 0.5.1): the MATLAB output of the affected
 cases is changed as documented before the comparison (_python_changes):
 ACE pressure x 1013.25 (Q9); GNSS pressure / 100 (Q9), positions from
@@ -519,7 +519,7 @@ def _interp_pressure_tol(tol, options):
     """tol, with the log-pressure tolerance for Pres when heights are
     interpolated, and POSITION_ATOL for Lon: file longitudes in 0-360 (e.g.
     SABER) are wrapped by the loader before the gridder unwraps them again,
-    so the last bits can differ (docs/design/gridding.md 8.2; largest seen
+    so the last bits can differ (docs/validation.md; largest seen
     1.4e-13 degrees, SABER, 2026-12-04)."""
     if options.get("original_z"):
         return tol

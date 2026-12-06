@@ -1,95 +1,6 @@
-"""
-The sampling plan: where each measurement is, which way it looks and how wide
-its blob is.
+"""The sampling plan: where each measurement is, which way it looks and how wide
+its blob is (``make_plan``).
 
-Inputs and outputs
-------------------
-``make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular")``
--> an ``xarray.Dataset`` on (``profile``, ``level``). ``obs``: a "profile"
-Dataset (``load_limb_sounders``) with ``latitude``, ``longitude``, ``time``,
-``altitude`` and ``pressure``; or a native "swath" (``load_nadir_sounders``):
-the plan is then on the swath's own dimensions and holds what ``nadir``
-describes (``plan_dims(plan)`` gives the dimensions). ``characterisation``: a
-mapping, a path or a
-name (see ``characterisation``). ``line_of_sight`` (None): an optional array
-of azimuths in degrees, shape (profile,) or (profile, level), that replaces
-the characterisation's rule. ``lon_mean`` ("circular"): how the ``track_offset``
-rule averages the longitudes of a profile; "arithmetic" is MATLAB's ``nanmean``
-(used by the MATLAB-matching mode, ``matlab``), and is wrong for a profile
-that straddles +/-180 degrees (``docs/sample/quirks.md``, Q6).
-
-Variables, all (profile, level): float64 ``latitude`` (degrees_north),
-``longitude`` (degrees_east), ``pressure`` (hPa), ``altitude`` (km, copied
-from ``obs`` for information; it also selects the width from a table),
-``horizontal_viewing_angle`` (degree; WH2018's alpha, clockwise from north),
-``vertical_viewing_angle`` (degree; WH2018's beta, anticlockwise from nadir:
-90 for limb sounders), ``sigma_x``, ``sigma_y``, ``sigma_z`` (km);
-``time`` datetime64[us]; ``valid`` (bool); ``source_profile`` and
-``source_file`` if ``obs`` has them (1-based, untouched).
-
-Attributes: ``format`` "sampling_plan", ``plan_version`` 1, ``instrument``,
-``characterisation`` (the id), ``characterisation_sha256``,
-``line_of_sight_rule``, ``built_from`` (JSON of the attributes of ``obs``) and,
-if the characterisation has a ``[sampling]`` table, ``fine_grid`` (three ints) and
-``extent_sigma``: the instrument's default integration. The plan also carries
-copies of the observation variables the sampled output keeps
-(``OBSERVATION_KEEP``, as ``observation_<name>``, unchanged) and the names of
-the observations' data variables (``observation_data_vars``, JSON), so that
-``sample_model`` can be run from a saved plan (``files.save_plan``) without
-the observations; ``observations_from_plan(plan)`` rebuilds them.
-
-``sampling_settings(plan, fine_grid=None, extent_sigma=None)`` -> ``(nodes,
-extent_sigma)``: an argument that is given wins, then the plan's ``fine_grid`` and
-``extent_sigma`` attributes, then ``DEFAULT_FINE_GRID`` and 4.0. Every sampling
-function resolves its settings this way.
-
-A measurement is sampled only where ``valid``: latitude, longitude, pressure
-(positive), time, azimuth and the three sigmas are finite (sigmas positive).
-
-``check_plan(plan)``: raises ValueError listing every problem. ``plan_valid
-(plan)``: the ``valid`` mask recomputed from the plan's values.
-
-Line-of-sight rules (``line_of_sight.rule`` of the characterisation):
-
-- ``file_variable``: the variable named in the characterisation, from ``obs``
-  ((profile, level), or (profile,) repeated over levels). Absent: error naming
-  ``load_limb_sounders(..., additional_vars=[name])``.
-- ``saber_los``: ``obs["line_of_sight_azimuth"]`` (atmosgw-curate's name).
-  Absent: error naming ``saber_los=True``.
-- ``track_offset``: as MATLAB ``oif_mergedlimb.m``: the bearing between
-  consecutive profiles' positions (means over levels of latitude and of
-  longitude, the longitude mean circular, NaN ignored) as a backward
-  difference, the first two profiles taking the third's value (with fewer than
-  three profiles, the last one's), then ``wrapTo180(bearing - offset_degrees)``
-  (bearing MINUS offset), repeated over levels. With ``lon_mean="arithmetic"``
-  the longitude mean is the arithmetic one, as MATLAB.
-- ``across_track`` (swaths): across track, away from the satellite
-  (``nadir.look_azimuth``).
-
-Science
--------
-Sigma = FWHM / (2 sqrt(2 ln 2)), the FWHM from the characterisation at the
-observation's altitude. ``offset_degrees`` applies to ``track_offset`` only;
-for the other rules it is ignored. UNVERIFIED: that the stored
-``horizontal_viewing_angle`` of each loader is the bearing of +X of the blob
-frame (the direction the instrument looks along, in degrees clockwise from
-north); this is the characterisation's responsibility.
-
-Origin
-------
-New code; ``track_offset`` ports lines 178-186 of ``oif_mergedlimb.m``
-(Model-Sampling, commit 9e2c32b).
-
-Validation
-----------
-``tests/sample/test_plan.py``.
-
-Status
-------
-New and preliminary. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
 >>> from atmosgw.sample.plan import make_plan  # doctest: +SKIP
 >>> plan = make_plan(obs, "HIRDLS-TEMPERATURE-gaussian/2")  # doctest: +SKIP
 """
@@ -133,7 +44,31 @@ SWATH_KEEP = ("latitude", "longitude", "time", "altitude", "granule", "granule_d
 
 
 def make_plan(obs, characterisation, *, line_of_sight=None, lon_mean="circular"):
-    """The sampling plan of obs (see the module docstring)."""
+    """The sampling plan of obs.
+
+    obs: a "profile" Dataset (``load_limb_sounders``) or a native "swath"
+    (``load_nadir_sounders``; plan on the swath's dimensions, ``plan_dims``).
+    characterisation: mapping, path or name. line_of_sight (None): azimuths in
+    degrees, (profile,) or (profile, level), replacing the characterisation's
+    rule. lon_mean ("circular"): longitude mean for ``track_offset``;
+    "arithmetic" is MATLAB's, wrong across +/-180 (SQ6).
+
+    Returns a Dataset on (``profile``, ``level``): ``latitude``, ``longitude``,
+    ``pressure`` (hPa), ``altitude`` (km), ``time``,
+    ``horizontal_viewing_angle`` (degree clockwise from north),
+    ``vertical_viewing_angle`` (degree from nadir: 90 for limb), ``sigma_x``,
+    ``sigma_y``, ``sigma_z`` (km; FWHM / (2 sqrt(2 ln 2))), ``valid`` (all
+    finite, pressure and sigmas positive), and copies of the observation
+    variables the output keeps (``observation_*``), so ``sample_model`` can run
+    from a saved plan.
+
+    Line-of-sight rules: ``file_variable`` (load it with ``additional_vars``),
+    ``saber_los`` (load with ``saber_los=True``), ``track_offset`` (as
+    ``oif_mergedlimb.m``: wrapTo180(bearing between consecutive profiles -
+    offset_degrees)), ``across_track`` (swaths: away from the satellite).
+    UNVERIFIED: that each loader's azimuth is the bearing the instrument looks
+    along.
+    """
     if lon_mean not in LON_MEANS:
         raise ValueError(f"lon_mean is {lon_mean!r}; available: "
                          f"{', '.join(LON_MEANS)}.")
@@ -205,11 +140,10 @@ def along_line_of_sight(plan):
 
 
 def observations_from_plan(plan):
-    """``(obs, dropped)``: the observations' variables a plan carries
-    (``observation_*``) as a Dataset of the observations' format with their
-    attributes, and the names of the observations' other data variables (which
-    the sampled output lists as no longer present). ValueError for a plan made
-    without them."""
+    """``(obs, dropped)``: the observation variables a plan carries
+    (``observation_*``) as a Dataset of the observations' format, and the names of
+    their other data variables. ValueError for a plan made without them.
+    """
     carried = [n for n in dict.fromkeys(OBSERVATION_KEEP + SWATH_KEEP)
                if f"observation_{n}" in plan.variables]
     if "observation_data_vars" not in plan.attrs or not carried:
@@ -235,9 +169,10 @@ def sampling_settings(plan, fine_grid=None, extent_sigma=None):
 
 
 def plan_valid(plan):
-    """Bool array (the plan's dimensions): measurements the plan lets be
-    sampled. A "tabulated" kernel needs finite coefficients instead of
-    ``sigma_z``; an along-line-of-sight one a finite beta."""
+    """Bool array (plan dimensions): measurements the plan lets be sampled. A
+    "tabulated" kernel needs finite coefficients instead of ``sigma_z``; an
+    along-line-of-sight one a finite beta.
+    """
     dims = plan_dims(plan)
     tabulated = plan.attrs.get("kernel") == "tabulated"
 
@@ -376,8 +311,7 @@ def _track_offset(lat, lon, offset_degrees, lon_mean="circular"):
         mean_lon = _nanmean_rows(lon)
     else:
         # circular mean: a profile whose levels straddle +/-180 has no meaningful
-        # arithmetic mean (MATLAB's nanmean has that fault; see docs/sample/quirks.md
-        # Q6)
+        # arithmetic mean (MATLAB's nanmean has that fault; SQ6)
         mean_lon = np.rad2deg(np.arctan2(_nanmean_rows(np.sin(np.deg2rad(lon))),
                                          _nanmean_rows(np.cos(np.deg2rad(lon)))))
     n = mean_lat.size

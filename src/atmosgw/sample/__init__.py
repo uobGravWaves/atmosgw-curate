@@ -1,9 +1,4 @@
-"""
-AtmosGW Sample: model fields as a satellite instrument would observe them.
-
-Import the main functions from ``atmosgw`` itself (``import atmosgw as gw``);
-see each module's docstring for details.
-"""
+"""Model fields sampled as an instrument observes them; use ``import atmosgw as gw``."""
 
 from atmosgw.sample.output import __version__
 

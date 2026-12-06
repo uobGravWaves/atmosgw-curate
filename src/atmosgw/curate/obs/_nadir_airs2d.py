@@ -1,50 +1,16 @@
 """
 Nadir-sounder reader for AIRS 2-D brightness temperatures (L. Hoffmann's
-granule files, with perturbations and variances).
+granule or daily perturbation files; which files: docs/instruments.md).
 
-Files, below the AIRS 2-D folder (``datasets.toml``, ``AIRS`` ``2d``):
-``YYYY/DDD/airs_YYYY_DDD_GGG.nc``, or ``DDD/airs_YYYY_DDD_GGG.nc`` (copies
-holding one year), else that name anywhere below the folder, one per
-granule; else, for a granule with no file of its own, its rows of the day's
-file as published (https://datapub.fz-juelich.de/slcs/airs/gravity_waves/
-data/perturbation/), ``YYYY/pert_airs_l1_YYYY_DDD.nc`` or that name anywhere
-below the folder: 240 granules of 135 rows in order (32,400 x 90; checked on
-2016-01-01 and 2019-01-01, the first row at 00:05:31 as granule 1), each
-granule's rows used only if their mean time is within 3 minutes of the
-granule's nominal middle. Granule and daily files alike: 135 along-track x
-90 cross-track points per granule (dimensions ``NTRACK``, ``NXTRACK``),
-with ``time`` (seconds since 2000-01-01T00:00Z), ``lat``, ``lon`` and,
-for each channel group, ``bt_<group>`` (K) and, except 8.1 micron, its
-perturbation ``bt_<group>_pt`` (K) and variance
-``bt_<group>_var`` (K^2).
-
-Channel groups (``channels`` option; default all, in this order):
-
-========== ==================== ============================== ============
-name       file variable        what (from the files)           nominal
-                                                                cm-1
-========== ==================== ============================== ============
-4mu        bt_4mu               4.3 micron                      2325.6
-8mu        bt_8mu               8.1 micron (no perturbation)    1234.6
-15mu_low   bt_15mu_low          15 micron, low altitudes         666.7
-15mu_high  bt_15mu_high         15 micron, high altitudes        666.7
-========== ==================== ============================== ============
-
-The wavenumbers are nominal (10^4 / wavelength in micron, from the files'
-descriptions), not the channels actually averaged by the producer:
-UNVERIFIED. Each channel is labelled in ``channel_name``.
-
-Variables (reader contract, ``docs/design/nadir_loader.md`` section 5):
-``Lat``, ``Lon``, ``Time`` (datenums), ``Temp`` (brightness temperature)
-[cross x along x channel], ``Channel`` (wavenumbers), ``ChannelName``, per row
-``Granule``, ``Day``, ``SourceFile``, ``SourceRow``, and the producer's
-perturbation and variance ``BTPert``, ``BTVar`` [cross x along x channel]
-(NaN for 8.1 micron), declared in ``DerivedVars`` so the loader returns
-them as ``brightness_temperature_perturbation`` and
-``brightness_temperature_variance`` with ``origin`` "derived".
-
-Granules are chosen as for the 3-D AIRS reader (``_nadir_airs``): by the
-mean of their times, or given explicitly; missing granules are recorded.
+Channel groups (``channels`` option; default all, in this order): ``4mu``
+(4.3 micron, 2325.6 cm-1), ``8mu`` (8.1 micron, 1234.6 cm-1, no
+perturbation), ``15mu_low`` and ``15mu_high`` (15 micron, low and high
+altitudes, 666.7 cm-1), from file variables ``bt_<group>`` (K), with
+``bt_<group>_pt`` (K) and ``bt_<group>_var`` (K^2). Wavenumbers are nominal
+(10^4 / wavelength), not the channels the producer averaged: UNVERIFIED.
+Perturbation and variance are returned as
+``brightness_temperature_perturbation`` / ``_variance``, ``origin``
+"derived" (NaN for 8mu). Granules are chosen as for 3-D AIRS.
 """
 
 import os
@@ -99,8 +65,8 @@ ROWS_PER_GRANULE = 135
 
 
 def find_daily_file(inst_info, day):
-    """Path of L. Hoffmann's daily file of a day (``pert_airs_l1_YYYY_DDD.nc``
-    anywhere below the folder), or None; looked up once per day."""
+    """Path of the day's ``pert_airs_l1_YYYY_DDD.nc`` below the folder, or
+    None (cached per day)."""
     cache = inst_info.setdefault("_daily_files", {})
     if day not in cache:
         year, doy = year_and_day(day)
@@ -127,7 +93,8 @@ def find_file(root, day, granule, inst_info=None):
 
 
 def load(settings, inst_info, var_names):
-    """Read the granules; returns (data, file_list). See the module docstring."""
+    """Read the granules; returns (data, file_list) with the reader's MATLAB
+    names [cross x along x channel]."""
     channels = list(settings.get("channels") or CHANNELS)
     unknown = [c for c in channels if c not in CHANNELS]
     if unknown:
@@ -226,10 +193,8 @@ def load(settings, inst_info, var_names):
 
 
 def _granule_rows_match(seconds, day, granule):
-    """True if rows taken from a daily file are the granule's: their mean
-    time within 3 minutes of the granule's nominal middle (a granule lasts
-    6 minutes; 2016-01-01 and 2019-01-01 files: 240 x 135 rows, the first at
-    00:05:31, as granule 1)."""
+    """True if daily-file rows are the granule's: mean time within 3 minutes
+    of its nominal middle (daily files: 240 granules x 135 rows)."""
     with np.errstate(invalid="ignore"):
         valid = np.where(seconds > 0, seconds, np.nan)
     if seconds.shape[0] != ROWS_PER_GRANULE or not np.any(np.isfinite(valid)):

@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite it using the metadata below, and the source of any physical relation your result depends on (docs/theory/relations.md)."
+message: "If you use this software, please cite it using the metadata below, and the source of any physical relation your result depends on (docs/theory.md)."
 title: "AtmosGW Curate"
 type: software
 authors:

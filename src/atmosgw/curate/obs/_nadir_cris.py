@@ -1,78 +1,44 @@
-"""
-Nadir-sounder reader for CrIS 2-D brightness temperatures (L. Hoffmann's
-daily perturbation files), for SNPP and NOAA-20.
+"""Nadir-sounder reader for CrIS 2-D brightness temperatures (L. Hoffmann's daily
+perturbation files; SNPP, NOAA-20).
 
-Files, below the CrIS folder (``datasets.toml``, ``CrIS``):
-``pert_cris_<sat>_<yyyy>_<ddd>.nc`` anywhere below it (in the group's archive
-``2016/`` for SNPP, ``2019/SNPP/`` and ``2019/J1/``), ``<sat>`` "snpp" or
-"j1" (NOAA-20), one per day: dimensions ``NTRACK`` (scans: usually 10,800
-a day, every 8 s, the first with a mean time of 00:00:12.88 in all 90 files
-in the group's archive; SNPP 2016-01-17 has 8,820, with a 4.6-hour gap),
-``NXTRACK`` (30 fields of regard, FOR, across
-the scan) and ``NFOV`` (the 9 fields of view, FOV, of each FOR); per
-footprint ``time`` (seconds since 2000-01-01T00:00Z; the same for the 9 FOVs
-of a FOR), ``lat``, ``lon`` and, for each channel group, ``bt_<group>``
-(K) and, for 4.3 and 15 micron, the producer's perturbation
-``bt_<group>_pt`` (K) and variance ``bt_<group>_var`` (K^2). Missing values
-are NaN, or netCDF's default fill 9.97e36 (no ``_FillValue`` attribute;
-SNPP 2016-01-17 and NOAA-20 2019-01-13, where every 15 micron and
-perturbation value is fill): any value above 1e30 in size is treated as
--9999 (missing, counted with the fill values). FORs 1 and 30, the
-outermost, are NaN in every channel in the files checked (2016-01-01;
-2019-01-01 and 15 of both satellites; the scan and fill census of all 90
-files): they are kept on the native grid as ``missing``, and left out of
-the gridded swath by a fixed rule (``obs._nadir_common.EMPTY_COLUMNS``,
-used by ``grid_nadir_sounders``), which spans FORs
-2-29 whichever channels are asked for (a note is recorded if the channels
-read have values there).
+Files ``pert_cris_<sat>_<yyyy>_<ddd>.nc`` anywhere below the CrIS folder,
+``<sat>`` "snpp" or "j1". Dimensions ``NTRACK`` (scans, every 8 s),
+``NXTRACK`` (30 fields of regard, FOR), ``NFOV`` (9 fields of view, FOV);
+per footprint ``time`` (s since 2000-01-01), ``lat``, ``lon``, ``bt_<group>``
+(K) and, for 4.3 and 15 micron, ``bt_<group>_pt`` and ``bt_<group>_var``.
+Values above 1e30 in size (netCDF default fill, no ``_FillValue``) count as
+missing. FORs 1 and 30 are empty in the files checked: kept natively as
+``missing``, left out of the gridded swath (``EMPTY_COLUMNS``).
 
-Channel groups (``channels`` option; default all, in this order):
+Channel groups (``channels``; default all, in this order):
 
-========== ===================== ============================= ===========
-name       file variable         what (from the files)         nominal
-                                                                cm-1
-========== ===================== ============================= ===========
-4mu        bt_4mu                4.3 micron                    2325.6
-8mu        bt_8mu                8.1 micron (no perturbation)  1234.6
-10mu       bt_10mu               10.4 micron (no perturbation)  961.5
-15mu_low   bt_15mu_low           15 micron, low altitudes       666.7
-15mu_high  bt_15mu_high          15 micron, high altitudes      666.7
-========== ===================== ============================= ===========
+========== ==================== ===========
+name       what                 nominal cm-1
+========== ==================== ===========
+4mu        4.3 micron           2325.6
+8mu        8.1 micron (no pt)   1234.6
+10mu       10.4 micron (no pt)  961.5
+15mu_low   15 micron, low       666.7
+15mu_high  15 micron, high      666.7
+========== ==================== ===========
 
-The wavenumbers are nominal (10^4 / wavelength in micron, from the files'
-descriptions), not the channels actually averaged: UNVERIFIED.
+Wavenumbers are nominal (10^4 / wavelength), not the channels averaged:
+UNVERIFIED.
 
-Layout (the native grid, as the loader returns it): the index layout, as the
-group's 2022 MATLAB granules: across, 3 x FOR + column; along, 3 x scan +
-row, with FOV k (1-based) at row (k - 1) // 3 and column (k - 1) % 3. At
-nadir this is a regular 3 x 3 grid about 16 km apart (FOV 1-3 behind the
-FOR centre, 7-9 ahead; 1, 4, 7 on the side of FOR 1). Towards the swath
-edges the FOV pattern of a FOR rotates (about 45-55 degrees in the files)
-and spreads (FOR centres 135 km apart), so neighbours in the array are no
-longer along and across the track there (checked 2026-11-27 on the files of
-2016-01-01 and 2019-01-01; the rotation with scan angle is the instrument's
-design: C. Wright, 2026-12-05). Each footprint keeps its own position, so
-``grid_nadir_sounders`` grids from the true positions instead
-(``swath.regrid_footprints``).
+Native grid in the index layout: across 3 x FOR + column, along 3 x scan +
+row, FOV k (1-based) at row (k - 1) // 3, column (k - 1) % 3. The FOV
+pattern rotates and spreads towards the swath edges, so array neighbours
+are not along/across track there; ``grid_nadir_sounders`` regrids from
+true positions (``swath.regrid_footprints``).
 
-Granules: pseudo-granules of 6 minutes (45 scans, 135 rows of the index
-layout, as AIRS), 240 a day: granule g holds the scans whose mean time is in
-the g-th 6-minute slot from the day's nominal first scan (``granule_slots``),
-so a granule number means the same time of day in every file, and a file
-with a gap gives partial or missing granules (recorded in
-``files_not_found`` where the request covers them). Chosen by the mean of
-their times, or given explicitly (``granules``). ``satellite`` chooses the
-files ("SNPP", the default, or "NOAA-20"; "J1" also accepted).
+Pseudo-granules of 6 minutes (45 scans, 135 rows), 240 a day, by each scan's
+mean time from the day's nominal first scan (``granule_slots``); a file with
+a gap gives partial or missing granules.
 
-Variables (reader contract, ``docs/design/nadir_loader.md`` section 5):
-``Lat``, ``Lon``, ``Time`` (datenums), ``Temp`` (brightness temperature)
-[cross x along x channel], ``Channel`` (wavenumbers), ``ChannelName``, per
-row ``Granule``, ``Day``, ``SourceFile``, ``SourceRow`` (1-based row of the
-index layout within its granule), and the producer's perturbation and
-variance ``BTPert``, ``BTVar`` (NaN for 8.1 and 10.4 micron), declared in
-``DerivedVars`` as for AIRS 2-D.
-
-Origin: new code (no MATLAB equivalent).
+Reader-contract variables: ``Lat``, ``Lon``, ``Time`` (datenums), ``Temp``
+[cross x along x channel], ``Channel``, ``ChannelName``, per row
+``Granule``, ``Day``, ``SourceFile``, ``SourceRow``, and ``BTPert``,
+``BTVar`` (NaN for 8.1 and 10.4 micron) declared in ``DerivedVars``.
 """
 
 import math
@@ -148,9 +114,8 @@ def find_file(inst_info, day, code):
 
 
 def index_layout(values):
-    """[scan x FOR x FOV (x ...)] -> [cross x along (x ...)] in the index
-    layout: cross = 3 FOR + column, along = 3 scan + row, FOV k (0-based) at
-    row k // 3, column k % 3."""
+    """[scan x FOR x FOV (x ...)] -> [cross x along (x ...)] in the index layout (FOV
+    k, 0-based, at row k // 3, column k % 3)."""
     n_scan = values.shape[0]
     out = np.empty((3 * N_FOR, 3 * n_scan) + values.shape[3:], dtype=values.dtype)
     for k in range(N_FOV):
@@ -160,9 +125,8 @@ def index_layout(values):
 
 
 def granule_slots(scan_time, day):
-    """Granule number (1-240) of each scan from its mean time (datenums):
-    the 6-minute slot it falls in, counted from the day's nominal first scan
-    (0 for a scan without a time)."""
+    """Granule number (1-240) of each scan from its mean time (datenums); 0 without a
+    time."""
     with np.errstate(invalid="ignore"):
         slot = np.floor(((scan_time - day) * 86400 - FIRST_SCAN_S + SCAN_S / 2)
                         / GRANULE_S) + 1
@@ -171,7 +135,7 @@ def granule_slots(scan_time, day):
 
 
 def load(settings, inst_info, var_names):
-    """Read the granules; returns (data, file_list). See the module docstring."""
+    """Read the granules; returns (data, file_list)."""
     channels = list(settings.get("channels") or CHANNELS)
     unknown = [c for c in channels if c not in CHANNELS]
     if unknown:

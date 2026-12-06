@@ -341,7 +341,8 @@ def test_interpolate_propagates_a_nan_corner_and_selects_the_time_step():
     assert np.isfinite(interpolate(model, 0, 100.0, 22.0, 1.3))  # another cell
     assert np.isfinite(interpolate(model, 1, 12.0, 22.0, 1.3))  # another step
     # a corner whose weight is zero (a point exactly on a grid point) also gives
-    # NaN: the rule assumed for MATLAB's interpolant, UNVERIFIED (docs/sample/quirks.md)
+    # NaN: the rule assumed for MATLAB's interpolant, UNVERIFIED
+    # (docs/matlab_differences.md)
     model["T"][0, i, j, k] = np.float32(1.0)
     model["T"][0, i + 1, j, k] = np.nan
     assert np.isnan(interpolate(model, 0, float(model["Lon"][i]),

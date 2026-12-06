@@ -1,21 +1,12 @@
 """
-Limb-sounder reader for output of the Wright and Hindley (2018) sampler
-(https://github.com/corwin365/Model-Sampling).
-Port of ``module_load_sampler.m`` (uobGravWaves/MultiInstrumentFunctions,
-commit 78eef78).
+Limb-sounder reader for Wright and Hindley (2018) sampler output. Port of
+``module_load_sampler.m``.
 
-File format: one MATLAB .mat file per day, ``<sample_path>/sampled_<datenum>.mat``
-(e.g. ``sampled_733043.mat`` for 2007-01-01), holding a struct
-``Sampled_Data`` whose fields are [levels x profiles] (transposed on reading):
-``Alt``, ``Lat``, ``Lon``, ``Time``, ``T`` (temperature), ``Prs`` (pressure)
-and ``SourceProf``.
-
-Where a day has no such file, the first netCDF file below ``sample_path``
-whose name ends ``<yyyy>d<ddd>.nc`` is read instead (new, not in the MATLAB):
-the sampler's netCDF output as in the SWANS DYAMOND runs, e.g.
-``HIRDLS-dyamond_geos3km-2020d020.nc``, holding the same variables (``Temp``
-for temperature, ``ObsProf`` for ``SourceProf``) as [levels x profiles],
--9999 (``_FillValue``) as NaN. ``Time`` is a datenum in both.
+``<sample_path>/sampled_<datenum>.mat``: struct ``Sampled_Data`` of
+[levels x profiles] ``Alt``, ``Lat``, ``Lon``, ``Time`` (datenum), ``T``,
+``Prs``, ``SourceProf``. A day without one reads instead the first netCDF
+file below ``sample_path`` ending ``<yyyy>d<ddd>.nc`` (SWANS output; ``Temp``,
+``ObsProf``; -9999 as NaN).
 """
 
 import os

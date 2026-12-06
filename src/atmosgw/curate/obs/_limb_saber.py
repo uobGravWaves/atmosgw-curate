@@ -1,33 +1,15 @@
-"""
-Limb-sounder reader for SABER (GATS monthly Temp_O3_H2O netCDF files, v2.0).
-Port of ``module_load_SABER.m`` (uobGravWaves/MultiInstrumentFunctions,
-commit 78eef78).
+"""Limb-sounder reader for SABER monthly Temp_O3_H2O netCDF files (v2.0). Port
+of ``module_load_SABER.m``. One file per month (path contains
+``<Month><yyyy>``, any case; newest version, Q19); float64, -999 as NaN.
 
-Files: one per month, the file below the SABER folder whose path contains
-``<Month><yyyy>`` (e.g. ``January2007``, any case; of several, the newest
-version in the name, e.g. ``_v2.0.nc``, else the first: Q19). Variables
-are read as ``rCDF`` reads them (see ``readers.read_netcdf``): float64, with
-``missing_value`` (-999) as NaN. Each event (profile) has ``date`` (yyyyddd),
-``orbit`` and, at each level, ``time`` in ms since midnight of the day the
-orbit STARTED, so >= 24 h for events just after midnight (00:00 to about
-01:35 UTC). ``date`` is mostly the event's own UTC date, but for the first
-profile(s) after midnight it keeps the start day (Q21). Rule, per orbit and
-per file: late(event) = median valid time >= 24 h; start day S = most common
-value of (day of ``date``) - late (ties: the smaller); time = S + time/24 h;
-event day = floor(S + median valid time).
-
-Days: from the day before the start (files are orbit-based, so a day's
-profiles can be in the previous day's month file) to the end day. Each day
-takes the events whose event day (not ``date``) is that day, from its own
-month's file and, if different, from the previous day's month's file (the
-first profile after midnight of an orbit that started on a month's last day
-is in that month's file but belongs to the next month's first day; each event
-is returned once). Events with no valid time have no event day (NaN) and are
-never selected, as in MATLAB (Q21). Altitudes above 1000 km are set to NaN, as
-are negative times.
-
-``date``, ``orbit`` and ``time`` are read for the whole file, once; then
-for each day only that day's events and the other variables needed.
+``time`` is ms since midnight of the day the orbit started (>= 24 h just
+after midnight), and ``date`` sometimes keeps that start day (Q21). Rule per
+orbit and file: late = median valid time >= 24 h; start day S = most common
+``date`` day - late (ties: smaller); event day = floor(S + median valid
+time). Each requested day takes events whose event day is that day, from
+its own and (if different) the previous day's month file; events without a
+valid time are never selected (as MATLAB). Altitudes above 1000 km and
+negative times are NaN.
 """
 
 import math
@@ -60,7 +42,7 @@ FILE_NAMES = {"Lat": "tplatitude", "Lon": "tplongitude", "Pres": "pressure",
 
 
 def load(settings, inst_info, var_names):
-    """Read all days; returns (data, file_list). See limb.py for the arguments."""
+    """Read all days; returns (data, file_list). Arguments: see limb.py."""
     first = math.floor(min(settings["time_range"])) - 1  # and the day before
     last = math.floor(max(settings["time_range"]))
     note_sources(inst_info, {**FILE_NAMES, "Time": "date, time"})
@@ -162,13 +144,9 @@ def _median_time(time_ms):
 
 
 def start_days(orbit, date_day, time_ms):
-    """
-    Datenum of the day each event's orbit started, [events] (Q21). ``date_day``
-    (datenum of ``date``, [events]) is an event's own UTC day, or the start day
-    for the first events after midnight, whose ``time`` is already >= 24 h:
-    per event ``date_day - late``, late = (median valid time >= 24 h); per
-    orbit the most common value (ties: the smaller, as MATLAB ``mode``). An event
-    with a NaN orbit is a group of its own (its vote is its own start day).
+    """Datenum [events] of the day each event's orbit started (Q21): per event
+    ``date_day - late``, per orbit the most common value (ties: smaller, as
+    MATLAB ``mode``); a NaN orbit is its own group.
     """
     orbit = np.asarray(orbit, dtype=float)
     late = _median_time(time_ms) >= DAY_MS
@@ -187,17 +165,16 @@ def start_days(orbit, date_day, time_ms):
 
 
 def event_days(start, time_ms):
-    """Datenum (whole day) of each event, [events]: floor(start + median valid
-    time); NaN if the event has no valid time (then it is never selected)."""
+    """Datenum (whole day) of each event: floor(start + median valid time); NaN
+    without a valid time.
+    """
     return np.floor(start + _median_time(time_ms) / DAY_MS)
 
 
 def event_times(start, time_ms):
-    """
-    Datenums [events x levels] of SABER events: ``start`` [events] is the
-    datenum of the day the orbit started, ``time_ms`` [events x levels] counts
-    from its midnight (Q21). Negative times are NaN. Also used by the
-    per-orbit reader (``_limb_saber_orbit``).
+    """Datenums [events x levels] from ``start`` [events] (orbit start day) and
+    ``time_ms`` [events x levels] (Q21); negative times NaN. Also used by
+    ``_limb_saber_orbit``.
     """
     time_ms = np.where(time_ms < 0, np.nan, time_ms)
     return start[:, None] + time_ms / DAY_MS

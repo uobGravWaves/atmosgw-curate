@@ -1,49 +1,21 @@
-"""
-Trajectory reader for FAAM (Facility for Airborne Atmospheric Measurements,
-BAe-146-301 research aircraft) core data files: one netCDF file per flight.
+"""Trajectory reader for FAAM core data (BAe-146 research aircraft), one netCDF
+file per flight (files: docs/instruments.md). Flights are selected by
+``time_coverage_start`` (else the first time); of several copies, the
+highest core version, then revision.
 
-Files: ``core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc`` (e.g.
-``core_faam_20250709_v005_r0_c420.nc``), anywhere below the FAAM folder.
-Variables (checked on the 27 files of 2025-07-09 to 2025-08-01 in
-the group's archive, v005 r0): ``Time`` (s since the flight day, one per second);
-measurements as (Time, sps<N>): N samples per second (32 for the ones read
-here), with ``<name>_FLAG`` (bit masks; 0 is good; e.g. ``TAT_DI_R_FLAG``
-1 mach_out_of_range, 2 discrepancy_threshold_exceeded, 4 in_cloud) and
--9999 as fill. Read: ``LAT_GIN``, ``LON_GIN``, ``ALT_GIN`` (GPS-aided
-inertial navigation: geometric altitude, m), ``PS_RVSM`` (hPa),
-``TAT_DI_R`` (K, the deiced Rosemount "true air temperature", which in
-FAAM's naming is the ambient air temperature), ``U_C``, ``V_C``, ``W_C``
-(m s-1, from the turbulence probe and GIN). Attributes ``flight_number``,
-``platform``, ``time_coverage_start``, ``processing_software_version``,
-``revision_number``.
+Read: ``LAT_GIN``, ``LON_GIN``, ``ALT_GIN`` (geometric, m), ``PS_RVSM``
+(hPa), ``TAT_DI_R`` (K, deiced ambient air temperature; usable in icing;
+``TAT_ND_R`` as an extra), ``U_C``, ``V_C``, ``W_C`` (m s-1), mostly at
+32 Hz with ``<name>_FLAG`` bit masks (0 good) and -9999 fill. ``Alt`` is
+``ALT_GIN`` (``PALT_RVS`` as an extra). A non-zero flag (including in-cloud)
+is ``instrument_flag`` and removed; flagged positions have no value.
 
-Choices: ``TAT_DI_R`` rather than the non-deiced ``TAT_ND_R`` (available
-as an extra), as it is usable in icing too. FAAM documentation (offline
-since the facility closed in 2026) gives no preference we could find
-(UNVERIFIED); flagged samples, including in-cloud ones (flag value 4), are
-removed, so the choice matters little (``docs/data_supply.md``);
-``Alt`` = ``ALT_GIN`` (GPS, decided 2026-11-27), pressure altitude
-``PALT_RVS`` as an extra. A sample whose flag is non-zero is
-``instrument_flag`` (``<key>Bad``; the rule is in each variable's
-``comment``).
-
-Sample rate (``sample_rate``, decided 2026-11-27): "1hz"
-(default): for each second, the mean of that second's unflagged samples
-(longitude: the mean on the circle, so a second across the dateline stays
-there; a position sample outside -90..90 or -180..360 gives the second
-that value, so it is bad_geolocation, not averaged into a plausible one;
-NaN, and the flag kept, if none is unflagged), at the centre of the
-second's samples (Time + 15.5/32 s for 32 Hz); "full": every sample, at
-Time + k/N s. Extras at other rates are averaged the same way ("1hz") or
-repeated to 32 Hz ("full"; rates that do not divide 32, e.g. 20 or 64 Hz,
-are refused there). Flagged positions (``LAT_GIN_FLAG`` ...) have no value.
-Of several copies of a flight in the folder, the highest core version
-(``_v<nnn>_``), then the highest revision, is read.
-
-Flights are selected by their start (``time_coverage_start``, else the
-first time).
-
-Origin: new code (no MATLAB equivalent).
+``sample_rate``: "1hz" (default): per second, the mean of its unflagged
+samples, at the centre of the second (Time + 15.5/32 s); longitude averaged
+on the circle; a position outside -90..90 / -180..360 gives the second that
+value (bad_geolocation); NaN with the flag if none is unflagged. "full":
+every sample at Time + k/N s; extras repeated to 32 Hz (rates not dividing
+32 refused).
 """
 
 import math
@@ -67,8 +39,9 @@ FILE_NAMES = {"Lat": "LAT_GIN", "Lon": "LON_GIN", "Alt": "ALT_GIN", "Pres": "PS_
 
 
 def load(settings, inst_info):
-    """Flights starting in settings["time_range"] (datenums). Returns
-    (flights, file_list); see trajectory.py for the flight dicts."""
+    """Flights starting in settings["time_range"] (datenums). Returns (flights,
+    file_list); flight dicts: see trajectory.py.
+    """
     note_sources(inst_info, dict(FILE_NAMES, Time="Time (+ sample within second)"))
     note(inst_info, "Alt", "ALT_GIN (GPS-aided inertial navigation, geometric "
                            "altitude) / 1000; pressure altitude PALT_RVS as an extra")
@@ -119,17 +92,16 @@ def load(settings, inst_info):
 
 
 def _unpacked(var, value):
-    """value with the variable's scale_factor and add_offset applied, if it
-    has any (automatic scaling is off, so that fill values are seen as
-    stored; none of the 2025 core variables is packed)."""
+    """value with scale_factor and add_offset applied, if any (automatic scaling is
+    off so fills are seen as stored).
+    """
     scale = float(getattr(var, "scale_factor", 1.0))
     offset = float(getattr(var, "add_offset", 0.0))
     return value if (scale == 1.0 and offset == 0.0) else value * scale + offset
 
 
 def read_flight(handle, settings):
-    """One flight's per-sample arrays and per-flight values (None if the
-    file has no times)."""
+    """One flight's per-sample arrays and per-flight values (None if no times)."""
     handle.set_auto_maskandscale(False)
     rate = settings.get("sample_rate", "1hz")
     seconds = np.asarray(handle["Time"][:], dtype=float)
@@ -141,11 +113,10 @@ def read_flight(handle, settings):
     seconds = _unpacked(handle["Time"], seconds)
 
     def per_sample(name, circular=False, valid=None):
-        """(values, flagged) of a variable at the output rate; circular: a
-        longitude (degrees), averaged on the circle where a second spans
-        more than 180 degrees; valid: (low, high) of a position: at 1 Hz, a
-        second with an unflagged sample outside it takes that sample's value
-        (so it is bad_geolocation, as at full rate) instead of a mean."""
+        """(values, flagged) at the output rate. circular: longitude, averaged on the
+        circle; valid: (low, high) of a position: at 1 Hz an unflagged sample outside
+        it gives the second its value instead of a mean.
+        """
         var = handle[name]
         value = np.asarray(var[:], dtype=float)
         value[value == float(getattr(var, "_FillValue", -9999.0))] = np.nan

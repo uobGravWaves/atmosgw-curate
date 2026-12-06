@@ -1,68 +1,10 @@
-"""
-Internal helpers shared by the gridders.
+"""Internal helpers shared by the gridders: input checks, the ``gridding``
+record and ``like=`` (docs/formats.md), time and whole-number handling,
+group averaging and linear interpolation with data states.
 
-The parts of gridding that are the same for every format, so that every
-gridder records its work and handles ``like=`` the same way
-(``docs/design/gridding.md`` section 6):
-
-- the input: ``check_native`` (the right format, not gridded already),
-  ``loader_options`` (the loader's options, as recorded in the input),
-  ``loader_keep_outliers`` (the loader's keep_outliers, with ``like`` the
-  one like's record holds);
-- the ``gridding`` record: ``native_record`` (a SHA-256 hash of the native
-  geolocation, and its shape), ``gridding_settings`` (the options given, or,
-  with ``like``, the settings another Dataset was gridded with, after
-  checking that the geolocation is the same), ``gridding_attr`` (the
-  attribute text) and ``read_gridding``;
-- ``warn_dropped_heights``: one warning when the grid reaches heights that
-  the loader's ``height_range`` dropped;
-- ``interpolated_altitude_attrs``: the attributes of heights on a new grid;
-- ``distance_to_previous``: great-circle distance from the previous point
-  along one axis (the ``dx`` and ``dy`` options);
-- ``SAMPLER_SMALLER``, ``SAMPLER_NEAREST``: the sampled model's diagnostics,
-  with fixed rules (the smaller of the samples carrying weight; nearest);
-- ``is_whole_numbers``: other extras (flags, counts) interpolated by nearest;
-  ``nearest_extras``: which entries of a gridder's data are such extras
-  (``grid_time_height``, ``grid_trajectories``);
-- ``times_to_numbers``, ``numbers_to_times``: datetime64 variables gridded
-  as float microseconds and turned back; ``other_times``: those other than
-  ``time``, gridded by nearest (e.g. a sampled model's ``model_time``: they
-  identify model time steps, a blend of two is meaningless);
-- ``in_own_type``: a gridded variable in its input's floating type (float64
-  for integer inputs: NaN has no integer form; datetime64[us] for times);
-- ``average_groups``: samples averaged in groups, states ORed (time bins of
-  ``grid_time_height``, samples sharing an axis value in
-  ``grid_trajectories``); whole-number extras take one sample's value;
-- linear interpolation between neighbouring samples, with data states
-  (``grid_time_height``, ``grid_trajectories``): ``increasing`` (the samples
-  usable as abscissa), ``linear_plan`` (neighbours and weights),
-  ``interpolate``, ``interpolate_values`` and
-  ``interpolation_kind`` (pressure in log(pressure), whole-number extras by
-  nearest) and ``carry_flags`` (the states of the samples that carry
-  weight), ``flags_on_grid`` (the final flag: carried states but
-  ``missing`` and ``no_observation``, then exactly one of these by coverage).
-
-The ``gridding`` attribute (JSON): ``{"gridder": <name>, "version": 1,
-"settings": {...}, "native": {"geolocation_sha256": ..., "shape": [...],
-...}}``. ``settings`` holds every gridding setting resolved to its values
-(e.g. the actual height grid), so that ``like=`` reproduces the gridding
-exactly; ``native`` describes the input (the gridder may add what it read
-from it, e.g. ``keep_outliers``).
-
-Origin
-------
-New code (no MATLAB equivalent).
-
-Validation
-----------
-``tests/test_grid_limb.py``, ``tests/test_grid_nadir.py``,
-``tests/test_grid_time_height.py``, ``tests/test_grid_trajectories.py``
-(``like=``, refusals, the warning, the linear interpolation and its states).
-
-Status
-------
-Proposal (design of 2026-12-04). AI-originated (Claude); not yet reviewed
-line by line.
+``gridding`` attribute (JSON): ``{"gridder", "version": 1, "settings":
+{every setting resolved to values}, "native": {"geolocation_sha256",
+"shape", ...}}``, so that ``like=`` reproduces a gridding exactly.
 """
 
 import hashlib
@@ -85,9 +27,7 @@ _COVERAGE = ("missing", "no_observation")
 
 
 def check_native(ds, format_name, gridder):
-    """ValueError unless ds is a native Dataset of the format: its ``format``
-    attribute is format_name and it was not gridded (no ``gridding``
-    attribute, nor an older version's mark of gridded output)."""
+    """ValueError unless ds has ``format`` format_name and was not gridded."""
     found = ds.attrs.get("format")
     if found != format_name:
         raise ValueError(f"{gridder} grids {format_name!r} Datasets, not "
@@ -104,28 +44,25 @@ def check_native(ds, format_name, gridder):
 
 
 def loader_options(ds):
-    """The options of the call that made ds, from its ``options`` attribute
-    (JSON; {} if absent or empty)."""
+    """The loader call's options from ds's ``options`` attribute ({} if none)."""
     return json.loads(ds.attrs.get("options") or "{}")
 
 
 def loader_keep_outliers(ds, like):
-    """The loader's keep_outliers, which the gridder follows: without like,
-    from ds's options (False if not recorded); with like, the one recorded
-    in like's gridding record (native), so that a model sampled at the
-    observations' positions, whose options are the sampler's, is masked
-    exactly as the observations were."""
+    """The loader's keep_outliers: from ds's options (False if absent); with like,
+    from like's gridding record, so a sampled model is masked as the
+    observations were.
+    """
     if like is None:
         return bool(loader_options(ds).get("keep_outliers", False))
     return bool(read_gridding(like)["native"].get("keep_outliers", False))
 
 
 def native_record(ds, names):
-    """{"geolocation_sha256": ..., "shape": [...]} of the native Dataset ds:
-    a SHA-256 hash of the variables names (positions, times, heights), each
-    with its name and shape; NaN and -0.0 are made canonical first, and times
-    are hashed as integer microseconds, so a copy of the same positions
-    (e.g. read back from netCDF) has the same hash."""
+    """{"geolocation_sha256", "shape"} of native ds. NaN and -0.0 are made
+    canonical and times hashed as integer microseconds, so a copy (e.g. from
+    netCDF) hashes the same.
+    """
     digest = hashlib.sha256()
     for name in names:
         value = np.asarray(ds[name].values)
@@ -141,12 +78,9 @@ def native_record(ds, names):
 
 
 def gridding_settings(gridder, options, like, native):
-    """
-    The settings to grid with. Without like: the options given (those not
-    None). With like (a Dataset gridded by gridder): its recorded settings;
-    TypeError if any option is also given, ValueError unless the record's
-    version is VERSION and like's native geolocation hash is native's (the
-    data must lie exactly where like's did).
+    """Settings to grid with: the options given (not None), or with like its
+    recorded settings. TypeError if options are also given; ValueError unless
+    the record version is VERSION and the native geolocation hashes match.
     """
     given = {name: value for name, value in options.items() if value is not None}
     if like is None:
@@ -185,8 +119,7 @@ def read_gridding(ds):
 
 
 def warn_dropped_heights(ds, heights, stacklevel):
-    """Warn if heights (km) reach outside the loader's height_range recorded
-    in ds: native levels there were dropped, so the grid can have no data."""
+    """Warn if heights (km) reach outside the loader's recorded height_range."""
     recorded = loader_options(ds).get("height_range")
     if recorded is None or np.size(heights) == 0:
         return
@@ -202,9 +135,9 @@ def warn_dropped_heights(ds, heights, stacklevel):
 
 
 def interpolated_altitude_attrs(attrs):
-    """The attributes of heights on a new grid, from those of the native
-    heights (attrs): no source variable; a comment naming the native heights'
-    origin (their comment, else their source variable)."""
+    """Attributes of heights on a new grid: no source variable; a comment naming
+    the native heights' origin.
+    """
     out = {k: v for k, v in attrs.items() if k not in ("source_variable", "comment")}
     origin = attrs.get("comment") or attrs.get("source_variable")
     out["comment"] = "the height scale; the data were interpolated to it" + (
@@ -213,9 +146,9 @@ def interpolated_altitude_attrs(attrs):
 
 
 def distance_to_previous(lat, lon, axis):
-    """km, the great-circle distance (geodesy.haversine) of each point of the
-    2-D arrays lat, lon (degrees) from the previous point along axis (0 or
-    1); NaN for the first."""
+    """Great-circle distance (km) of each point of 2-D lat, lon from the previous
+    point along axis; NaN for the first.
+    """
     lat, lon = np.asarray(lat), np.asarray(lon)
     distance = np.full(lat.shape, np.nan)
     if lat.shape[axis] > 1:
@@ -246,13 +179,10 @@ def is_whole_numbers(value):
 
 
 def nearest_extras(data, flags, skip=(), times=()):
-    """The names of the entries of data ({name: array}) that take one
-    sample's value (nearest) instead of being averaged or interpolated:
-    those named in times (datetime64 variables but time, as numbers:
-    times_to_numbers), and the extras of whole numbers (flags, counts):
-    those without a state flag (not in flags), not an uncertainty (name
-    ending "_uncertainty"), not in skip (e.g. the geolocation), whose values
-    are whole numbers (is_whole_numbers)."""
+    """Names in data taking one sample's value (nearest) instead of being averaged
+    or interpolated: those in times, and whole-number extras without a state
+    flag, not "_uncertainty", not in skip.
+    """
     return set(times) | {name for name, value in data.items()
                          if name not in flags and name not in skip
                          and not name.endswith("_uncertainty")
@@ -260,9 +190,7 @@ def nearest_extras(data, flags, skip=(), times=()):
 
 
 def times_to_numbers(value):
-    """value as float64; datetime64 values as microseconds since 1970 (NaN
-    for NaT; exact: whole numbers far below 2**53), to be gridded as numbers
-    and turned back by numbers_to_times."""
+    """value as float64; datetime64 as microseconds since 1970 (NaT -> NaN)."""
     value = np.asarray(value)
     if value.dtype.kind != "M":
         return np.asarray(value, dtype=np.float64)
@@ -271,18 +199,16 @@ def times_to_numbers(value):
 
 
 def other_times(ds, dims):
-    """The names of the datetime64 variables of ds (data variables or
-    coordinates) whose first dimensions are dims, other than time (e.g. a
-    sampled model's model_time): gridded by nearest, as numbers
-    (times_to_numbers), and returned as datetime64[us]."""
+    """datetime64 variables of ds on dims other than time (e.g. model_time):
+    gridded by nearest and returned as datetime64[us].
+    """
     return {name for name, var in ds.variables.items()
             if var.dims[:len(dims)] == tuple(dims) and var.dtype.kind == "M"
             and name != "time"}
 
 
 def numbers_to_times(value):
-    """Microseconds since 1970 (float) as datetime64[us], rounded to the
-    microsecond (NaT for NaN)."""
+    """Microseconds since 1970 -> datetime64[us], rounded (NaN -> NaT)."""
     value = np.asarray(value, dtype=np.float64)
     out = np.full(value.shape, np.datetime64("NaT", "us"))
     finite = np.isfinite(value)
@@ -291,10 +217,9 @@ def numbers_to_times(value):
 
 
 def in_own_type(value, dtype):
-    """A gridded variable (float64) in the input's dtype if that is a floating
-    type (e.g. float32 kept), datetime64[us] if a datetime64 one (from
-    microseconds, numbers_to_times), else float64: integers and booleans have
-    no NaN for the grid points without a value."""
+    """A gridded float64 variable in the input's floating dtype, datetime64[us] for
+    times, else float64 (integers have no NaN).
+    """
     kind = np.dtype(dtype).kind
     if kind == "M":
         return numbers_to_times(value)
@@ -305,10 +230,9 @@ def in_own_type(value, dtype):
 
 
 def increasing(x):
-    """[rows x samples] bool: the samples of each row of x whose value exceeds
-    every earlier finite value of the row (a strictly increasing running
-    maximum, so ending at the row's largest value; NaN never kept): the
-    samples usable as the abscissa of a linear interpolation."""
+    """[rows x samples] bool: samples exceeding every earlier finite value of the
+    row (usable as an interpolation abscissa).
+    """
     x = np.asarray(x, dtype=np.float64)
     valid = np.isfinite(x)
     running = np.maximum.accumulate(np.where(valid, x, -np.inf), axis=1)
@@ -318,18 +242,11 @@ def increasing(x):
 
 
 def average_groups(data, flags, group, size, nearest=(), rank=None):
-    """
-    Samples averaged in groups (repeated samples, time bins): each entry of
-    data ({name: [samples (x ...)]}) averaged over the samples of each group
-    (group: [samples] int, 0 to size - 1), NaN ignored (one value: kept
-    exactly; none: NaN); each flag of flags ({name: flag} of data entries)
-    ORed over the group's samples with a value of that variable (over all
-    its samples where the mean is NaN; 0 in an empty group). The entries
-    named in nearest (whole-number extras, nearest_extras) are not averaged:
-    each takes the value of the sample of lowest rank ([samples], e.g. the
-    distance from the bin centre; default 0) among the group's samples with a
-    value there, ties going to the earlier sample. Returns (data, flags), the
-    first axis of length size.
+    """Average data ({name: [samples (x ...)]}) over groups (group: [samples] int,
+    0..size-1), NaN ignored, and OR each flag of flags over the group's samples
+    with a value (all samples where the mean is NaN). Entries in nearest take
+    the value of the lowest-rank sample with a value (ties: earlier). Returns
+    (data, flags) with first axis of length size.
     """
     shape = (size,) + next(iter(data.values())).shape[1:]
     means = {}
@@ -355,9 +272,9 @@ def average_groups(data, flags, group, size, nearest=(), rank=None):
 
 
 def _first_in_groups(value, group, size, rank):
-    """[size (x ...)]: per group (and per element of the further axes) the
-    value of the sample of lowest rank (ties: the earlier sample) among those
-    with a finite value; NaN where none has one."""
+    """[size (x ...)]: per group the value of the lowest-rank sample with a finite
+    value (ties: earlier); NaN where none.
+    """
     value = np.asarray(value, dtype=np.float64)
     n = value.shape[0]
     flat = value.reshape(n, -1)
@@ -376,11 +293,9 @@ def _first_in_groups(value, group, size, rank):
 
 
 def linear_plan(x, new_x):
-    """
-    (lower, upper, weight, inside), each of new_x's shape, to interpolate
-    linearly from samples at x (1-D, finite, strictly increasing) to new_x:
-    the indices of the samples either side, the weight of the upper one, and
-    whether new_x lies within the samples (ends included).
+    """(lower, upper, weight, inside) of new_x's shape for linear interpolation from
+    x (1-D, finite, strictly increasing): neighbour indices, upper weight, and
+    whether new_x lies within x (ends included).
     """
     x, new_x = np.asarray(x, dtype=np.float64), np.asarray(new_x, dtype=np.float64)
     zeros = np.zeros(new_x.shape, dtype=np.intp)
@@ -396,9 +311,9 @@ def linear_plan(x, new_x):
 
 
 def interpolate(values, plan):
-    """values [samples (x ...)] interpolated along their first axis by plan
-    (linear_plan): NaN outside, and where a sample that carries weight is
-    NaN (no bridging); on a sample exactly, its value."""
+    """values [samples (x ...)] interpolated by plan: NaN outside and where a
+    weighted sample is NaN (no bridging).
+    """
     lower, upper, weight, inside = plan
     values = np.asarray(values, dtype=np.float64)
     shape = weight.shape + values.shape[1:]
@@ -413,18 +328,16 @@ def interpolate(values, plan):
 
 
 def interpolation_kind(name, nearest):
-    """How a variable is interpolated by interpolate_values: "log" for
-    pressure, "nearest" for whole-number extras (named in nearest,
-    nearest_extras), otherwise "linear"."""
+    """"log" for pressure, "nearest" for names in nearest, else "linear"."""
     if name == "pressure":
         return "log"
     return "nearest" if name in nearest else "linear"
 
 
 def interpolate_values(values, plan, kind):
-    """interpolate by kind: "linear"; "log": in log(values) (pressure [C-R3];
-    values <= 0 have no log: NaN); "nearest": the value of the sample with
-    the larger weight (the upper one at 0.5)."""
+    """interpolate by kind: "log" in log(values) [C-R3] (values <= 0: NaN);
+    "nearest": the sample with the larger weight (upper at 0.5).
+    """
     lower, upper, weight, inside = plan
     if kind == "nearest":
         return interpolate(values, (lower, upper, np.where(weight < 0.5, 0.0, 1.0),
@@ -437,8 +350,7 @@ def interpolate_values(values, plan, kind):
 
 
 def carry_flags(flags, plan):
-    """The state flags of the samples that carry weight in each interpolated
-    value (flags [samples (x ...)], ORed; none outside)."""
+    """State flags ORed over the samples carrying weight (none outside)."""
     lower, upper, weight, inside = plan
     shape = weight.shape + flags.shape[1:]
     if flags.shape[0] == 0:
@@ -450,12 +362,10 @@ def carry_flags(flags, plan):
 
 
 def flags_on_grid(value, carried):
-    """The flag of a gridded variable [rows x samples]: the states carried
-    (carry_flags, average_groups; qualified states only on values) but
-    missing and no_observation, which samples of one value can disagree on;
-    then at every other NaN exactly one of them: missing between the row's
-    first and last value (points removed as bad count as measured),
-    no_observation outside (profiles.state_flags)."""
+    """Flag of a gridded variable [rows x samples]: carried states except missing
+    and no_observation; then at every other NaN, missing between the row's first
+    and last value, no_observation outside.
+    """
     masks = {s.name: states.has_state(carried, s.name) for s in states.STATES
              if s.name not in _COVERAGE}
     return state_flags(value, value.shape, {name: mask for name, mask in masks.items()

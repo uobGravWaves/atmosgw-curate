@@ -1,64 +1,12 @@
-"""
-Analytic model fields: plane waves on an optional background.
+"""Analytic model fields: plane waves on an optional background, for exact-answer tests
+of the sampler.
 
-Used to test the sampler against exact answers, and to build gridded test
-fields.
+``PlaneWave(amplitude, kx, ky, m, phase, lat0, lon0, z0)``: K; kx, ky (east,
+north) and m in rad/km; phase rad; reference point (lat0, lon0) degrees, z0
+km. T' = amplitude cos(kx east + ky north + m (z - z0) + phase), with east,
+north the great-circle offset (km, 6371 km sphere) from the reference point
+and z = ``pressure_to_height(p)``. Gaussian response: S-R1, docs/theory.md.
 
-Inputs and outputs
-------------------
-``PlaneWave(amplitude, kx, ky, m, phase, lat0, lon0, z0)``: a frozen
-dataclass. ``amplitude`` in K; ``kx``, ``ky`` (east, north) and ``m``
-(vertical) in rad/km; ``phase`` in rad; ``(lat0, lon0)`` in degrees and
-``z0`` in km the reference point. ``PlaneWave.perturbation(lon, lat, z)``
-gives the temperature perturbation at longitude and latitude (degrees) and
-altitude z (km).
-
-``synthetic_field(waves, background=None, description=None)`` ->
-``SyntheticField`` (a ``fields.base.Field``): the sum of the waves plus the
-background, a constant (K) or a callable of altitude in km. It has no grid and
-no time dependence: ``times`` is None and ``evaluate`` works directly. A point
-whose pressure is outside the range of the standard atmosphere
-(``atmosphere.pressure_to_height`` is NaN) has no value and is off the grid.
-
-``gaussian_response(wave, sigma_x, sigma_y, sigma_z,
-azimuth)`` -> float: the factor by which a Gaussian blob centred at the
-wave's reference point reduces the amplitude (the response is real there).
-
-``field_on_grid(field, longitude, latitude, pressure, times=None)`` ->
-``GriddedField``: the field evaluated at the nodes of a regular grid (and
-repeated at each of ``times`` if given).
-
-Science
--------
-Local Cartesian coordinates about the reference point: for a query point the
-great-circle distance d and bearing b are computed from the reference point
-(spherical Earth, radius 6371 km), east = d sin(b), north = d cos(b) (km),
-z = ``pressure_to_height(p)`` (US Standard Atmosphere). Then
-
-    T' = amplitude cos(kx east + ky north + m (z - z0) + phase).
-
-The exact response of an infinite Gaussian blob centred at the reference point
-is exp(-((k_along sigma_x)^2 + (k_across sigma_y)^2
-+ (m sigma_z)^2) / 2) times the wave's value at the centre with the
-phase unchanged (a Gaussian is even, so only the cosine part survives), with
-k_along = kx sin(A) + ky cos(A) and k_across = -kx cos(A) + ky sin(A), where
-A is the line-of-sight azimuth (k_along is the wavenumber component along +X
-of the blob frame and k_across along +Y, which is to the left of +X).
-
-Origin
-------
-New code.
-
-Validation
-----------
-``tests/sample/test_engine_analytic.py``, ``tests/sample/test_gridded.py``.
-
-Status
-------
-New and preliminary. AI-written (Claude); not yet reviewed line by line.
-
-Usage
------
 >>> from atmosgw.sample.fields.analytic import PlaneWave, synthetic_field
 >>> wave = PlaneWave(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 >>> v, on = synthetic_field([wave], background=250.0).evaluate(0.0, 0.0, 100.0)
@@ -100,7 +48,8 @@ class PlaneWave:
 
 
 class SyntheticField(Field):
-    """Plane waves plus a background; see the module docstring."""
+    """Plane waves plus a background; no grid, ``times`` None. Pressures outside the
+    standard atmosphere are off the grid."""
 
     def __init__(self, waves, background=None, description=None):
         self.waves = tuple(waves)
@@ -130,12 +79,14 @@ class SyntheticField(Field):
 
 
 def synthetic_field(waves, background=None, description=None):
-    """A ``SyntheticField`` of the waves (an iterable) and a background."""
+    """``SyntheticField`` of the waves plus ``background`` (K constant, or callable of
+    altitude in km)."""
     return SyntheticField(waves, background, description)
 
 
 def gaussian_response(wave, sigma_x, sigma_y, sigma_z, azimuth_deg):
-    """Exact Gaussian response of the wave (see the module docstring)."""
+    """Factor (float) by which a Gaussian blob centred at the wave's reference point
+    scales its amplitude (S-R1)."""
     a = np.deg2rad(azimuth_deg)
     k_along = wave.kx * np.sin(a) + wave.ky * np.cos(a)
     k_across = -wave.kx * np.cos(a) + wave.ky * np.sin(a)
@@ -145,7 +96,8 @@ def gaussian_response(wave, sigma_x, sigma_y, sigma_z, azimuth_deg):
 
 
 def field_on_grid(field, longitude, latitude, pressure, times=None):
-    """Evaluate a field on a regular grid and return it as a GriddedField."""
+    """The field at the nodes of a regular grid as a GriddedField (repeated at each of
+    ``times`` if given)."""
     lon = np.asarray(longitude, dtype=np.float64)
     lat = np.asarray(latitude, dtype=np.float64)
     pres = np.asarray(pressure, dtype=np.float64)

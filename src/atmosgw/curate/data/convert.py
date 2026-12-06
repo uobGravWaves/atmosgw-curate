@@ -1,164 +1,8 @@
 """
-Conversions between the common data formats.
-
-``to_profiles(ds)``: a gridded 3-D swath (format "swath"), a time-height
-series (format "time_height") or radiosonde ascents (format "trajectory") as
-profiles (format "profile"), so that tools written for profiles (the
-sampler, profile operations, Fuse, the vertical detrending filter) can use
-nadir-sounder, ground-based and radiosonde data too.
-
-Inputs and outputs
-------------------
-``to_profiles(ds, dz_km=0.05, height_range=None)`` -> ``xarray.Dataset`` in
-the profile format (its current version; absent winds keep the input's
-``availability`` reason). ``dz_km`` (float, km) and ``height_range``
-((low, high) in km, or None) apply to trajectories only: given (other than
-the defaults) for a swath or time_height Dataset they are a TypeError.
-
-From "swath": a gridded swath (from ``grid_nadir_sounders``, with its
-``gridding`` attribute); a native swath raises ``ValueError``.
-
-- Each (along_track, cross_track) point becomes a profile, in along-track
-  order then cross-track (profile p = along * n_cross + cross, 0-based);
-  ``level`` is kept.
-- ``latitude``, ``longitude``, ``time`` are repeated over levels;
-  ``altitude`` is repeated over profiles (or reshaped, if it varies by point).
-- ``temperature`` and its flag (and ``temperature_uncertainty``, if
-  present) are reshaped. ``pressure`` (which the profile format requires):
-  the swath's own, with its flag and attributes, if it has one; otherwise
-  (as for AIRS and IASI here) estimated from altitude with
-  ``atmosphere.height_to_pressure`` (U.S. Standard Atmosphere 1976 [C-R1]):
-  ``origin`` "derived", and the ``derived`` state at every point.
-- Per profile: ``swath_along``, ``swath_cross`` (1-based positions in the
-  swath), ``granule``, ``granule_day``, ``segment``, and ``day_retrieval`` and
-  ``source_row`` if present.
-- ``source_file`` (if present, from ``file_source=True``): the row's value
-  repeated over cross-track positions and levels, dims (profile, level); the
-  ``original_files`` coordinate is kept. ``source_profile`` has no meaning
-  for a swath and is listed as ``not_provided``: ``source_row`` and
-  ``swath_cross`` identify the point in its file.
-- ``availability``: each tracked profile variable not in the output keeps
-  the swath's reason if the swath lists it (e.g. ``not_in_files``), else
-  ``not_requested``.
-- Attributes are kept (``gridding`` too), with ``format``,
-  ``format_version``, ``availability`` and ``state_counts`` set for the
-  profile format, and ``converted_from`` = "swath".
-
-2-D swaths have no levels and raise ``ValueError``.
-
-From "time_height" (``load_time_height``, or ``grid_time_height``: a gridded
-series keeps its ``gridding`` attribute, so ``detrend`` takes the profiles):
-
-- Each time (row) becomes a profile, in the same order; ``level`` is kept.
-- ``latitude``, ``longitude`` (the site) and ``time`` are repeated over
-  levels, ``altitude`` over profiles.
-- ``temperature``, its flag and the uncertainties (``temperature_``, and
-  ``pressure_uncertainty`` with the series' own pressure) are kept as they
-  are (copied); references in ``ancillary_variables`` to variables not
-  carried are dropped.
-  ``pressure``: the series' own if it has one, else
-  estimated from altitude as for swaths, in the temperature's type, with
-  ``origin`` "derived" and the ``derived`` state.
-- ``session`` is kept per profile (copied); ``source_profile`` and
-  ``source_file`` (``file_source=True``) are repeated over levels, and
-  ``original_files`` with ``original_file_version`` are kept.
-- ``availability`` and the attributes as for swaths, with ``converted_from``
-  = "time_height". A Dataset without temperature (e.g. radar winds only)
-  raises ``ValueError``: the profile format requires temperature.
-- Not carried: ``additional_vars`` (e.g. ``T2_lidar``), which the profile
-  format does not define, and winds (not converted yet: absent winds keep
-  their ``availability`` reason; winds the input does hold are listed
-  ``not_requested``); ``session`` is an extra per-profile variable.
-
-From "trajectory" (``load_trajectories``; radiosondes only):
-
-- Only datasets whose ``instrument`` ends in "sondes" (any case, e.g.
-  "DWDsondes"); others (IAGOS, FAAM aircraft) raise ``ValueError``. A
-  Dataset without temperature raises ``ValueError``.
-- Each flight becomes a profile, in the same order. Its ascent is kept: the
-  samples whose altitude exceeds every earlier valid altitude (a strictly
-  increasing running maximum, so it ends at the flight's highest altitude
-  and drops the descent after burst and any dip below an earlier height);
-  samples with NaN altitude are dropped. A flight with fewer than two such
-  samples has no values.
-- One regular grid for all flights: ``level`` ascending, ``altitude`` =
-  k * ``dz_km`` (integer k, not repeated addition), from the lowest to the
-  highest multiple of ``dz_km`` inside some flight's ascent, or the
-  multiples inside ``height_range`` (its ends to 1e-9 of a step, so
-  (0, 30) includes 30 km). ``altitude`` is repeated over profiles, with
-  the trajectory's attributes (DWD: geopotential height).
-- Interpolation, between the two ascent samples either side of each level:
-  linear in height for ``temperature``, the winds, ``latitude``,
-  ``longitude`` (unwrapped along the ascent where it crosses the dateline,
-  wrapped back to [-180, 180] as MATLAB ``wrapTo180``) and ``time`` (offsets
-  from ``start_time``, rounded to the us); ``pressure`` linearly in
-  log(pressure), as the limb loader (Q6, [C-R3]; pressures <= 0 have no log).
-  No extrapolation: outside a flight's own ascent (below its first or above
-  its last sample) every value is NaN (NaT). No bridging: if either of the
-  two samples of a level is NaN for a variable, that variable is NaN there.
-  Each interpolated variable's ``comment`` says so. Data variables keep the
-  input's type; ``latitude``, ``longitude``, ``altitude`` are float64.
-- States: on values, the qualified states (and, with ``keep_outliers``,
-  removal states) of the two samples; at a NaN, the removal states of the
-  two samples (e.g. ``outside_physical_range``), then, as the shared rules
-  (``data_formats.md`` 6.3), ``missing`` between the profile's first and
-  last value of that variable and ``no_observation`` outside it (so outside
-  the flight's ascent). No new qualified state is set.
-- ``pressure``: the sondes' own; if absent, estimated from the grid's
-  heights as for swaths (``origin`` "derived", ``derived`` state).
-- Per profile: every per-flight variable (``flight_id``, ``platform_id``,
-  ``platform_name``, ``platform_type``, ``start_time``, DWD
-  ``reference_time``). ``source_file`` (``file_source=True``) is repeated
-  over levels, and ``original_files`` with ``original_file_version`` are
-  kept. ``source_profile`` has no meaning for a flight and is listed as
-  ``not_provided`` (``flight_id`` and ``source_file`` identify the ascent).
-- ``availability`` as for swaths (the trajectory's reasons, e.g.
-  ``upward_wind`` ``not_measured``; uncertainties ``not_provided``);
-  attributes kept, with ``converted_from`` = "trajectory",
-  ``conversion`` (JSON: ``dz_km``, ``height_range``, the levels and the
-  rules) and ``gridding`` (JSON, as the gridders write it: ``{"gridder":
-  "to_profiles", "version": 1, "settings": {"dz_km": ..., "height_range":
-  ...}, "native": {"geolocation_sha256": ..., "shape": [flights,
-  samples]}}``), so that ``detrend`` takes the profiles.
-- Not carried: ``additional_vars`` (e.g. ``AE_RF``), which the profile
-  format does not define, and any uncertainty variable.
-
-Science
--------
-Swaths and time_height: reshaping only, apart from the pressure estimate
-(``atmosphere``, U.S. Standard Atmosphere 1976 [C-R1]).
-
-Trajectories: the default 50 m grid is the spacing used by Moffat-Griffin
-et al. for radiosondes (confirmed by the group (2026-11-28)). Pressure is
-interpolated in log(pressure), exact for an isothermal layer in geopotential
-height (C-R3 of ``docs/theory/relations.md``; DWD heights are geopotential).
-Limitation:
-putting 1-s sonde samples (about 10 m apart: DWD 2020, 2024) on a 50 m grid
-by linear interpolation neither averages nor filters them, so structure finer than
-the grid is aliased onto it rather than removed; a layer average would
-avoid this, and is not implemented.
-
-Origin
-------
-New code (no MATLAB equivalent).
-
-Validation
-----------
-``tests/test_data_convert.py``: shapes, order, values and states, file
-provenance and availability, and that the result passes
-``validate(ds, "profile")``. ``tests/test_convert_trajectory.py``:
-radiosonde ascents against known answers (linear and exponential
-profiles, burst, wiggles, gaps, the dateline, the grid options).
-
-Status
-------
-Proposal. AI-originated (Claude); not yet reviewed line by line.
-
-Usage
------
->>> from atmosgw.curate.data.convert import to_profiles  # doctest: +SKIP
->>> profiles = to_profiles(grid_nadir_sounders(load_nadir_sounders(
-...     ["2007-01-01T00:00", "2007-01-01T01:00"], "AIRS")))  # doctest: +SKIP
+Conversions between the common data formats: ``to_profiles`` turns gridded
+3-D swaths, time-height series and radiosonde ascents into profiles, so that
+profile tools (sampler, detrending, Fuse) can use them. Formats:
+docs/formats.md.
 """
 
 import json
@@ -173,7 +17,7 @@ from atmosgw.curate.data.formats import FORMATS, WIND_NAMES
 _PER_PROFILE = ("granule", "granule_day", "segment", "source_row")
 _GEOLOCATION = ("latitude", "longitude", "time", "altitude")  # of a trajectory
 
-DZ_KM = 0.05  # km: default radiosonde grid spacing (50 m; see the module docstring)
+DZ_KM = 0.05  # km: default radiosonde grid spacing (see to_profiles)
 _RANGE_TOLERANCE = 1e-9  # in grid steps: a given height_range end on a multiple
 _REMOVED_BITS = states.FLAG_DTYPE(sum(s.bit for s in states.STATES
                                       if s.group == "removed as bad"))
@@ -182,8 +26,46 @@ _QUALIFIED_BITS = states.FLAG_DTYPE(sum(s.bit for s in states.STATES
 
 
 def to_profiles(ds, dz_km=DZ_KM, height_range=None):
-    """A 3-D swath, a time_height Dataset or radiosonde trajectories as
-    profiles. See the module docstring."""
+    """
+    A gridded 3-D swath, a time_height series or radiosonde ascents as a
+    Dataset in the profile format.
+
+    ds : xarray.Dataset
+        "swath" (gridded by ``grid_nadir_sounders``; native or 2-D swaths
+        raise ValueError): one profile per (along, cross) point,
+        p = along * n_cross + cross; per-profile ``swath_along``,
+        ``swath_cross`` (1-based), ``granule``, ``granule_day``, ``segment``.
+        "time_height": one profile per time; ``session`` kept per profile.
+        "trajectory": radiosondes only (``instrument`` ending in "sondes";
+        aircraft raise ValueError): one profile per flight, see below.
+        Temperature is required (ValueError otherwise).
+    dz_km : float, default 0.05
+        Trajectories only: level spacing, km (the radiosonde spacing of
+        Moffat-Griffin et al.). TypeError if given for other formats.
+    height_range : (low, high) km or None
+        Trajectories only: the levels k * dz_km inside it (ends to 1e-9 of a
+        step); None: from the lowest to the highest level inside some ascent.
+
+    Returns the profile format; ``converted_from`` names the input format.
+    ``pressure`` is the input's own, else estimated from altitude with the
+    US Standard Atmosphere [C-R1] (``origin`` "derived", ``derived`` state).
+    ``source_profile`` is ``not_provided`` for swaths and trajectories;
+    absent variables keep the input's ``availability`` reason.
+    ``additional_vars``, winds (time_height) and uncertainties (trajectory)
+    are not carried.
+
+    Trajectories: only the ascent is kept (samples above every earlier
+    valid altitude, so the descent and dips are dropped); a flight with
+    fewer than two such samples has no values. Linear in height
+    (longitude unwrapped across the dateline), pressure linear in log p
+    ([C-R3]); no extrapolation beyond the ascent and no bridging of a NaN
+    sample. Linear interpolation of 1-s samples (about 10 m apart) onto a
+    50 m grid aliases finer structure rather than averaging it. A
+    ``gridding`` record is written, so ``detrend`` accepts the result.
+
+    >>> profiles = to_profiles(grid_nadir_sounders(load_nadir_sounders(
+    ...     ["2007-01-01T00:00", "2007-01-01T01:00"], "AIRS")))  # doctest: +SKIP
+    """
     kind = ds.attrs.get("format")
     if kind == "trajectory":
         return _trajectory_to_profiles(ds, dz_km, height_range)
@@ -536,9 +418,7 @@ def _check_grid_options(dz_km, height_range):
 
 
 def _height_grid(alt, keep, dz_km, height_range):
-    """The levels k * dz_km (km, ascending, integer k): those inside
-    height_range (to _RANGE_TOLERANCE of a step at its ends), else from the
-    lowest to the highest multiple of dz_km inside some flight's ascent."""
+    """Levels k * dz_km (km, ascending, integer k), as ``to_profiles``."""
     if height_range is not None:
         k_low = int(np.ceil(height_range[0] / dz_km - _RANGE_TOLERANCE))
         k_high = int(np.floor(height_range[1] / dz_km + _RANGE_TOLERANCE))
@@ -562,10 +442,8 @@ def _height_grid(alt, keep, dz_km, height_range):
 
 
 def _interpolation_plan(alt, keep, grid):
-    """(lower, upper, weight, inside), each [flight x level]: the samples
-    either side of each level in the flight's ascent (indices along sample),
-    the weight of the upper one, and whether the level is inside the ascent's
-    height range (first to last sample, ends included)."""
+    """(lower, upper, weight, inside) [flight x level]: bracketing ascent
+    samples, the upper's weight, and whether the level is within the ascent."""
     shape = (alt.shape[0], grid.size)
     lower, upper = np.zeros(shape, dtype=np.intp), np.zeros(shape, dtype=np.intp)
     weight, inside = np.zeros(shape), np.zeros(shape, dtype=bool)
@@ -584,9 +462,7 @@ def _interpolation_plan(alt, keep, grid):
 
 
 def _interpolate_time(ds, interpolate, shape):
-    """time on the grid (datetime64[us], NaT where there is none): offsets
-    from each flight's start_time (us, float64: exact for flights under
-    285 years) interpolated and rounded to the us."""
+    """Time on the grid: offsets from start_time (us) interpolated, rounded."""
     time = ds["time"].values.astype("datetime64[us]")
     ref = ds["start_time"].values.astype("datetime64[us]")
     ref = np.where(np.isnat(ref), np.datetime64(0, "us"), ref)
@@ -600,8 +476,8 @@ def _interpolate_time(ds, interpolate, shape):
 
 
 def _wrap_to_180(lon):
-    """Longitudes (degrees) wrapped to [-180, 180] as MATLAB wrapTo180:
-    values inside unchanged, positive odd multiples of 180 to 180."""
+    """Wrap to [-180, 180] as MATLAB wrapTo180 (positive odd multiples of
+    180 -> 180)."""
     lon = np.array(lon, dtype=np.float64)
     with np.errstate(invalid="ignore"):
         outside = (lon < -180) | (lon > 180)
@@ -613,10 +489,8 @@ def _wrap_to_180(lon):
 
 
 def _grid_flags(value, carried):
-    """The flag of a gridded variable: on values, the qualified and removal
-    states of the two samples either side (carried); at a NaN, their removal
-    states, then missing between the profile's first and last value along
-    level (removed points count as measured) and no_observation outside."""
+    """Flag of a gridded variable: the two samples' states (removal states
+    only at a NaN), then missing / no_observation as docs/formats.md."""
     nan = np.isnan(value)
     flag = np.where(nan, carried & _REMOVED_BITS,
                     carried & (_QUALIFIED_BITS | _REMOVED_BITS)).astype(
@@ -636,9 +510,8 @@ def _grid_flags(value, carried):
 
 
 def _pressure(ds, altitude, dtype, take):
-    """(pressure, its flag, its attributes) as profiles: the Dataset's own if
-    it has one (take(name) reshapes a variable), else estimated from altitude
-    with the U.S. Standard Atmosphere 1976, marked derived."""
+    """(pressure, flag, attrs): the Dataset's own (reshaped by ``take``), else
+    estimated from altitude, marked derived."""
     if "pressure" in ds and "pressure_flag" in ds:
         return take("pressure"), take("pressure_flag"), dict(ds["pressure"].attrs)
     pressure = np.asarray(height_to_pressure(altitude), dtype=dtype)
