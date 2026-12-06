@@ -52,6 +52,10 @@ the job, no new layers, tooling or process unless agreed.
   every push. No releases or tags unless agreed; install from `main` or a
   commit. Don't commit data, large reference outputs or environments.
 
+## Argument reference
+`docs/reference.md` has one line per public argument. When you add, remove or
+rename one, update it; `tests/test_reference_doc.py` fails until you do.
+
 ## History
 Removed documentation, design records and changelogs are indexed in
 `docs/history.md` (Git permalinks). Read it only when a task needs history.

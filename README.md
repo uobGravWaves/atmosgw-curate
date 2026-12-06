@@ -74,7 +74,8 @@ observations' own settings. Worked examples: [docs/usage.md](docs/usage.md).
 | Need | Look in |
 |---|---|
 | How to run each step, and what may surprise you | [docs/usage.md](docs/usage.md) |
-| Every option, output variable and attribute | docstrings: `help(gw.load_limb_sounders)`, `help(gw.sample_model)` ... |
+| Every argument, one line each | [docs/reference.md](docs/reference.md) |
+| Every option, output variable and attribute in full | docstrings: `help(gw.load_limb_sounders)`, `help(gw.sample_model)` ... |
 | Files each loader reads; instrument caveats; sampler characterisations | [docs/instruments.md](docs/instruments.md) |
 | Data formats, variables, units, data states, `like=`, saving | [docs/formats.md](docs/formats.md) |
 | Differences from MATLAB, and known limitations | [docs/matlab_differences.md](docs/matlab_differences.md) |

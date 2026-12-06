@@ -1,0 +1,478 @@
+# Argument reference
+
+One line per argument of each function exported by `import atmosgw as gw`; full details in `help(gw.<name>)`.
+Private arguments (leading underscore) are omitted.
+
+## Load
+
+### `load_limb_sounders`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `time_range` | required | One time (that whole day) or (start, end): datetime64, ISO string or datetime; numbers refused. |
+| `instrument` | required | "ACE", "GNSS", "HIRDLS", "MIPAS", "MLS", "SABER", "SOFIE", "ALOMAR", "LIMS", "ROMEX", "Aeolus", "Sampler" or "Misc". |
+| `keep_outliers` | `False` | Keep values that would be removed (states still set). |
+| `height_range` | `None` | (min, max) km; points outside are NaN, empty levels dropped; None keeps all levels. |
+| `lat_range` | `(-90, 90)` | (min, max) degrees; keep profiles with a level inside the box. |
+| `lon_range` | `(-180, 180)` | (west, east) degrees, eastwards from the first; any convention, may cross the dateline. |
+| `time_handling` | `'fuzzy'` | "fuzzy" (one time = whole day), "generous" (whole days) or "strict" (exact times). |
+| `verbose` | `False` | Print progress. |
+| `additional_vars` | `()` | Extra variables to load, by their names in the files. |
+| `date_warning` | `True` | Warn about dates with no data, missing or empty files, or no profiles in range. |
+| `hindley_pws` | `False` | Load planetary-wave-filtered data (`temperature_residual`, `temperature_pw`). |
+| `ignore_non_modal` | `False` | Pass through `additional_vars` not per point, profile or level, unprocessed. |
+| `file_source` | `False` | Also return `source_profile`, `source_file` and `original_files`. |
+| `misc_path` | `None` | Misc only: folder of the files. |
+| `misc_identifier` | `''` | Misc only: text in the file names before the date. |
+| `file_path` | `None` | Read files from this folder instead of the data root. |
+| `sample_path` | `None` | Sampler only: folder of the sampler output. |
+| `keep_duplicate_occultations` | `False` | GNSS: keep every centre's copy of an occultation instead of one. |
+| `instrument_qc` | `True` | Apply provider screening (MLS, SOFIE, ROMEX, Aeolus); failures flagged `instrument_flag`. |
+| `aeolus_channel` | `'rayleigh'` | Aeolus only: "rayleigh" (Rayleigh-clear) or "mie" (Mie-cloudy). |
+| `saber_files` | `'monthly'` | SABER only: "monthly" or "orbit" (per-orbit Level 2A files); not with `hindley_pws`. |
+| `line_of_sight` | `False` | Load what `sample_model` needs for the line of sight (HIRDLS, MLS, GNSS, SABER). |
+| `sampled_from` | `None` | Name of the model the data were sampled from (marks data "sampled"). |
+| `mls_height` | `None` | MLS only: level heights from "gph" (default), "hydrostatic" or "pressure". |
+
+### `load_nadir_sounders`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `time_range` | required | One time or two, as `load_limb_sounders`; granules selected by mean time; None if `granules` given. |
+| `instrument` | required | "AIRS", "IASI" or "CrIS". |
+| `product` | `'3d'` | "3d" retrieval or "2d" brightness temperature (AIRS; CrIS "2d" only). |
+| `time_handling` | `'fuzzy'` | "fuzzy", "generous" or "strict", as `load_limb_sounders`. |
+| `granules` | `None` | List of (date, number): load exactly these granules. |
+| `lat_range` | `(-90, 90)` | (min, max) degrees; keep rows with any pixel in the box. |
+| `lon_range` | `(-180, 180)` | (west, east) degrees, eastwards from the first; keep rows with any pixel inside. |
+| `height_range` | `None` | (min, max) km of 3-D levels kept; None: instrument's trusted range (AIRS, IASI 20-60 km). |
+| `keep_outliers` | `False` | Keep values whose state marks them bad. |
+| `screen` | `None` | Outlier screen: None (instrument default), a name, (name, settings), a function or "none". |
+| `channels` | `None` | 2-D channel groups, e.g. "4mu", "8mu", "15mu_low", "15mu_high" (CrIS also "10mu"); None: all. |
+| `satellite` | `None` | CrIS: "SNPP" (default) or "NOAA-20" ("J1"). |
+| `day_night` | `False` | Add `day_retrieval` (solar zenith angle < 96 degrees). |
+| `additional_vars` | `()` | Extra 3-D file variables on native pixels (`<name>_dim2`); 2-D products: TypeError. |
+| `file_source` | `False` | Add `source_file`, `source_row` and `original_files`. |
+| `file_path` | `None` | Read files from this folder instead of the data root. |
+| `sampled_from` | `None` | Name of the model the files were sampled from (marks data "sampled"). |
+| `date_warning` | `True` | Warn about missing dates, files or data. |
+| `verbose` | `False` | Print progress. |
+
+### `load_time_height`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `time_range` | required | One time (that day) or two: datetime64, ISO string or datetime; numbers refused. |
+| `instrument` | required | "ALOMAR". |
+| `time_handling` | `'fuzzy'` | "fuzzy", "generous" or "strict", applied to each row's own time. |
+| `height_range` | `(0, inf)` | (min, max) km; levels outside are dropped. |
+| `keep_outliers` | `False` | Keep values outside the physical range (100-400 K below 100 km). |
+| `additional_vars` | `()` | Extra file variables (ALOMAR: `T2_lidar`, `T2_lidar_unc`, `T_ecmwf`), passed through as read. |
+| `file_source` | `False` | Add `source_profile`, `source_file` and `original_files`. |
+| `file_path` | `None` | Read files from this folder instead of the data root. |
+| `verbose` | `False` | Print progress. |
+| `date_warning` | `True` | Warn about missing dates, files or data. |
+| `**other` | — | Not accepted: other `load_limb_sounders` options raise TypeError. |
+
+### `load_trajectories`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `time_range` | required | One time (that day) or (start, end), as `load_limb_sounders`; flights selected by start time. |
+| `instrument` | required | "DWDsondes", "IAGOS" or "FAAM". |
+| `stations` | `None` | DWDsondes only: station id(s) or name(s), e.g. 1757, "01757", "Greifswald"; None: all. |
+| `sample_rate` | `'1hz'` | FAAM only: "1hz" (mean of each second's unflagged 32 Hz samples) or "full". |
+| `time_handling` | `'fuzzy'` | "fuzzy", "strict" or "generous", as `load_limb_sounders`. |
+| `keep_outliers` | `False` | Keep values removed as bad (states still set; `bad_geolocation` positions stay NaN). |
+| `additional_vars` | `()` | Extra per-sample file variables, as read (e.g. DWD `AE_RF`, IAGOS `O3_P1`). |
+| `file_source` | `False` | Also return `source_file` and `original_files`. |
+| `file_path` | `None` | Folder to read from (default: the data root). |
+| `verbose` | `False` | Print progress. |
+| `date_warning` | `True` | Warn about missing dates, files or data. |
+
+### `list_stations`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `instrument` | `'DWDsondes'` | Trajectory instrument; only "DWDsondes" is supported. |
+| `file_path` | `None` | Folder to list instead of the data folder. |
+
+## Grid and convert
+
+### `grid_limb_sounders`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `ds` | required | Native profile Dataset (`load_limb_sounders`, or a model sampled there). |
+| `height_scale` | `None` | Heights (km) to interpolate to; None: 18 to 60 km in 0.5 km steps. |
+| `height_range` | `None` | (min, max) km clipping `height_scale`; None: (0, inf). |
+| `interp_type` | `None` | "linear" (default), "pchip", "spline" or "makima" (`matlab_compat.interp1` method). |
+| `extrapolate` | `None` | Extrapolate beyond each profile's heights; None: False. |
+| `dx` | `None` | Also return `dx`, km from the previous profile at each level; None: False. |
+| `like` | `None` | Dataset: grid exactly as `like` was; no other option allowed. |
+
+### `grid_nadir_sounders`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `ds` | required | Native swath (`load_nadir_sounders`, or a model sampled there). |
+| `n_cross` | `None` | Cross-track points, edge to edge; None: 90. |
+| `n_along` | `None` | Along-track points per granule; None: 135. |
+| `dx_cross` | `None` | Cross-track spacing (km), axis centred; alternative to `n_cross`. |
+| `dx_along` | `None` | Along-track spacing (km); alternative to `n_along`. |
+| `interp_type` | `None` | Horizontal interpolation: "linear" (default) or "nearest". |
+| `extrapolate` | `None` | Extrapolate horizontally (vertical never); None: False. |
+| `height_scale` | `None` | 3-D only: heights (km); None: 3 km steps from the lowest native level. |
+| `height_range` | `None` | (min, max) km clipping `height_scale`; None: (0, inf). |
+| `fill_gaps` | `None` | Along-track NaN filling: "linear", "nearest" or "none"; None: "linear" for IASI, else "none". |
+| `fill_max_scans` | `None` | Longest run of missing rows to fill; None: 5; `np.inf`: no limit. |
+| `dx` | `None` | Also return great-circle distance (km) from the previous along-track row; None: False. |
+| `dy` | `None` | Also return great-circle distance (km) from the previous cross-track point; None: False. |
+| `like` | `None` | Dataset: grid exactly as `like` was (including cross-track axis); no other option allowed. |
+
+### `grid_time_height`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `ds` | required | Native time_height Dataset (`load_time_height`, or a model sampled there). |
+| `time_step` | `None` | Axis step and bin width (s or timedelta64); None: median step between acquisitions. |
+| `height_scale` | `None` | Heights (km) to interpolate to; None: native heights (must lie on a regular lattice). |
+| `height_range` | `None` | (min, max) km clipping the heights; None: no clipping. |
+| `like` | `None` | Dataset: grid exactly as `like` was; no other option allowed. |
+
+### `grid_trajectories`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `ds` | required | Native trajectory data (`load_trajectories`, or a model sampled there). |
+| `axis` | `None` | "altitude" (km), "distance" (km along flight) or "time" (s); None: by product. |
+| `spacing` | `None` | Axis step, km (s for "time"); None: median step between distinct usable values. |
+| `dx` | `None` | Also return `dx`, km from the previous grid point; None: False. |
+| `like` | `None` | Dataset: grid with the settings of `like`; no other option allowed. |
+
+### `to_profiles`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `ds` | required | Gridded 3-D swath, time_height series or radiosonde trajectory Dataset. |
+| `dz_km` | `0.05` | Trajectories only: level spacing, km. |
+| `height_range` | `None` | Trajectories only: (low, high) km of levels; None: span of the ascents. |
+
+## Save
+
+### `to_netcdf`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `ds` | required | Valid Dataset ("profile", "swath", "time_height" or "trajectory"); checked before writing. |
+| `path` | required | Output file (str or Path); its folder must exist. |
+| `pack` | `False` | Lossy CF packing to int16/int32 (e.g. 0.01 K); for archives, not exact reproduction. |
+| `clobber` | `False` | Replace an existing file; otherwise FileExistsError. |
+
+### `load_netcdf`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `path` | required | netCDF file written by `to_netcdf`; must hold a valid Dataset. |
+
+## Detrend
+
+### `detrend`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `ds` | required | Gridded Dataset (from a gridder or `to_profiles`). |
+| `method` | `None` | "savgol", "polynomial", "hindley23" or "smooth"; None chooses by the data. |
+| `var` | `None` | Variable to detrend; None: `temperature` (`brightness_temperature` for 2-D swaths). |
+| `steps` | `None` | Chain of methods instead of `method`: names or (name, options) pairs. |
+| `skip_nan` | `False` | Fit with the values present (at least `min_points`); False: any NaN in a frame gives NaN. |
+| `mask_tropopause_kink` | `None` | "savgol" only: None masks at `tropopause_kink_km`; True also finds kinks; False never masks. |
+| `tropopause_kink_km` | `None` | Heights (km) of tropopause kinks to mask: one, or one per profile. |
+| `mask_half_width_km` | `2.0` | Half-width (km) of the masked region around each kink. |
+| `tropopause_kink_options` | `None` | Dict of options for `find_tropopause_kink`. |
+| `overwrite` | `False` | Replace an existing `<var>_perturbation`/`_background`; otherwise an error. |
+| `keep_steps` | `False` | Also return `<var>_perturbation_step<k>` after each step k (1-based). |
+| `fill_nan` | `None` | Fill interior NaN in the outputs: None, "linear" (in index) or "zero" (perturbation 0). |
+| `fill_dim` | `None` | Dimension to fill along; None: `level` (profile, time_height) or `along_track` (swath). |
+| `fill_max_points` | `None` | Leave runs longer than this many NaN unfilled; None: no limit. |
+| `fill_ends` | `False` | With `fill_nan`: also set the perturbation to 0 beyond each row's first and last value. |
+| `verbose` | `False` | Print progress and timings. |
+| `**params` | — | Options of a single method, e.g. `order`, `length_km`, `min_points`, `size`. |
+
+## Waves and parameters
+
+### `analyse_waves`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `ds` | required | Output of `detrend` with `<var>_perturbation` (NaN-free: use `fill_nan="zero", fill_ends=True`). |
+| `preset` | required | "limb_1d", "limb_pairs", "swath_3d", "swath_2dp1" or "swath_2d". |
+| `var` | `None` | Detrended variable; None: "temperature". |
+| `matlab_compat` | `False` | MATLAB-compatible behaviour; False uses the clean option set. |
+| `verbose` | `False` | Print progress (about every 10 %, elapsed seconds). |
+| `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`. |
+
+### `wave_parameters`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `records` | required | Output of `analyse_waves` ("wave_record" or "wave_record_swath"). |
+| `background` | `None` | The detrended Dataset given to `analyse_waves` (background temperature, pressure). |
+| `var` | `'temperature'` | Detrended variable whose `<var>_background` is used. |
+| `amplitude` | `'voice'` | "voice" (`amplitude_covarying`/`amplitude_voice`) or "boosted" (`amplitude_boosted`). |
+| `matlab_compat` | `False` | MATLAB-compatible behaviour. |
+| `buoyancy_frequency` | `None` | Buoyancy frequency N (s^-1); None: 0.02. |
+| `gravity` | `None` | Gravitational acceleration (m s^-2); None: 9.81. |
+| `temperature` | `None` | Background temperature (K); None: `<var>_background` of `background`. |
+| `pressure` | `None` | Pressure (hPa); None: `background.pressure`, else from altitude. |
+| `density` | `None` | Density (kg m^-3); None: ideal gas from temperature and pressure. |
+
+### `make_noise_floor`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `records` | required | Gridded, detrended limb Dataset, as `analyse_waves` takes. |
+| `var` | `None` | Detrended variable; None: `temperature`. |
+| `layout` | `'sliding'` | "sliding" (overlapping lat/lon/day windows) or "paper" (fixed 10 x 60 degree boxes, months). |
+| `lat_centres` | `None` | Latitude window centres (degrees); None: every 5 degrees, -87.5 to 87.5. |
+| `lon_centres` | `None` | Longitude window centres (degrees); None: every 30 degrees, -180 to 150. |
+| `day_centres` | `None` | Day-of-year window centres (datetime64 with `per_year`); None: every 15 days. |
+| `lat_half_width` | `5.0` | Latitude window half-width (degrees). |
+| `lon_half_width` | `30.0` | Longitude window half-width (degrees); 180 gives a zonal band. |
+| `day_half_width` | `15.5` | Day window half-width (days). |
+| `per_year` | `False` | Day axis in absolute time rather than seasons pooled over years. |
+| `keys` | `None` | Per-profile categorical variables; each adds a dimension, pairs formed within one value. |
+| `partners` | `10` | Random partners per profile ("sliding" layout). |
+| `min_separation_hours` | `24.0` | Minimum time (hours) between the two profiles of a pair. |
+| `paper_pairs` | `2500` | "paper" layout: maximum disjoint pairs per box. |
+| `min_tail` | `10` | Minimum samples above a percentile for it to be reported (else NaN). |
+| `bootstrap` | `20` | Cluster-bootstrap replicates for `noise_amplitude_se`; 0 omits it. |
+| `seed` | `0` | Seed of `numpy.random.default_rng`. |
+| `normalise` | `False` | Divide each profile's spectrum by its standard deviation (dimensionless floor). |
+| `noise_std` | `None` | Replace the records by white Gaussian noise of this standard deviation; not with `normalise`. |
+| `verbose` | `False` | Print progress. |
+| `**wave_options` | — | `analyse_waves` ("limb_pairs") options; the floor is valid only for these. |
+
+### `apply_noise_floor`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `waves` | required | "limb_pairs" output of `analyse_waves` or `wave_parameters`. |
+| `floor` | required | Output of `make_noise_floor`; spectrum and peak options must match `waves`. |
+| `null` | `'values'` | Null distribution to use: "values" or "peaks". |
+| `floor_percentile` | `99.0` | Percentile (%) defining `noise_floor` and the below-floor flag. |
+| `mask` | `None` | None/False: flag only; True or a percentile: set wave quantities below it to NaN. |
+| `records` | `None` | Dataset given to `analyse_waves`; needed with `keys` or a normalised floor. |
+| `method` | `None` | Table interpolation in day, latitude, longitude: "linear" or "nearest"; None by layout. |
+
+## Sample models
+
+### `sample_model`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `obs` | required | Native or gridded observations (limb profiles, nadir swaths) or a plan. |
+| `model` | required | A `Field` (`GriddedField`, `synthetic_field`) or a Dataset with position, pressure, time, temperature. |
+| `characterisation` | required | Characterisation: mapping, path or name (None allowed with a plan). |
+| `method` | `'auto'` | "direct", "factored", "column", "table" or "auto". |
+| `fine_grid` | `None` | Blob node counts (along, across, vertical); None/"auto": chosen by `choose_fine_grid`. |
+| `extent_sigma` | `None` | Blob cut at this many sigma; None: the characterisation's, else 4. |
+| `time` | `'nearest'` | Model time interpolation: "nearest" or "linear". |
+| `instrument` | `None` | Instrument to imitate; None: the characterisation's. |
+| `matlab_compat` | `False` | MATLAB-compatible behaviour (GriddedField only; ignores method, fine_grid, extent_sigma, time). |
+| `fine_spacing` | `None` | With `matlab_compat`: (km along, km across, pressure decades) or a preset key. |
+| `blob_scale` | `3.0` | With `matlab_compat`: MATLAB BlobScale. |
+| `min_signal` | `0.97` | With `matlab_compat`: MATLAB MinSignal. |
+| `memory_budget` | 1 GiB | Working-memory limit (bytes). |
+| `batch_points` | `None` | Starting batch size (nodes or stencil entries). |
+| `fine_grid_tolerance` | `(0.01, 0.1)` | (rms, largest) error target in K for the automatic `fine_grid`. |
+
+### `open_model`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `name` | required | "era5", "jawara", "jra3q" or "merra2". |
+| `time_range` | required | (first, last) datetime64, one time, or a Dataset with `time`. |
+| `path` | `None` | Model data folder; None: configured dataset folder or data root. |
+| `**options` | — | Keyword options of the chosen `open_*` reader. |
+
+### `open_era5`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `time_range` | required | As `open_model`. |
+| `path` | `None` | ERA5 data folder; None as `open_model`. |
+| `matlab_compat` | `False` | MATLAB-compatible behaviour: one fixed pressure axis instead of each column's `lnsp`. |
+| `variable` | `'t'` | Variable to read: "t" or another on the same grid ("u", "v"). |
+| `min_pressure` | `None` | With `matlab_compat`: keep levels at or above this pressure (hPa). |
+| `max_pressure` | `None` | With `matlab_compat`: keep levels at or below this pressure (hPa). |
+
+### `open_jawara`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `time_range` | required | As `open_model`. |
+| `path` | `None` | JAWARA data folder; None as `open_model`. |
+| `matlab_compat` | `False` | MATLAB-compatible behaviour: also drop both end levels. |
+
+### `open_jra3q`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `time_range` | required | As `open_model`. |
+| `path` | `None` | JRA-3Q data folder; None as `open_model`. |
+| `matlab_compat` | `False` | MATLAB-compatible behaviour: also drop both end levels. |
+
+### `open_merra2`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `time_range` | required | As `open_model`. |
+| `path` | `None` | MERRA-2 data folder; None as `open_model`. |
+
+### `from_dataset`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `ds` | required | Regular gridded `xarray.Dataset`. |
+| `variable` | `'temperature'` | Variable to sample, with dimensions (time,) level, latitude, longitude. |
+| `vertical` | `None` | None: `level` is fixed pressure (hPa); else `HybridLevels(...)` or `StoredPressure(...)`. |
+| `description` | `None` | Text describing the field. |
+| `time` | `'time'` | Name of the time dimension (may be absent). |
+| `level` | `'pressure'` | Name of the vertical dimension. |
+| `longitude` | `'longitude'` | Name of the longitude dimension (ascending, regular). |
+| `latitude` | `'latitude'` | Name of the latitude dimension. |
+
+### `synthetic_field`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `waves` | required | Sequence of `PlaneWave` objects. |
+| `background` | `None` | Background temperature: constant (K) or callable of altitude (km); None: 0. |
+| `description` | `None` | Text describing the field. |
+
+### `PlaneWave`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `amplitude` | required | Amplitude (K). |
+| `kx` | required | Eastward wavenumber (rad/km). |
+| `ky` | required | Northward wavenumber (rad/km). |
+| `m` | required | Vertical wavenumber (rad/km). |
+| `phase` | required | Phase at the reference point (rad). |
+| `lat0` | required | Reference latitude (degrees). |
+| `lon0` | required | Reference longitude (degrees). |
+| `z0` | required | Reference altitude (km). |
+
+### `field_on_grid`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `field` | required | Field to evaluate (e.g. a `synthetic_field`). |
+| `longitude` | required | Grid longitudes (degrees). |
+| `latitude` | required | Grid latitudes (degrees). |
+| `pressure` | required | Grid pressure levels (hPa). |
+| `times` | `None` | Times (datetime64) to repeat the field at; None: no time axis. |
+
+## Plans and weights
+
+### `make_plan`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `obs` | required | Profile Dataset (`load_limb_sounders`) or native swath (`load_nadir_sounders`). |
+| `characterisation` | required | Characterisation: mapping, path or name. |
+| `line_of_sight` | `None` | Azimuths (degrees), (profile,) or (profile, level), replacing the characterisation's rule. |
+| `matlab_compat` | `False` | MATLAB-compatible behaviour: arithmetic longitude mean for `track_offset`. |
+
+### `check_plan`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `plan` | required | Sampling plan to check. |
+
+### `save_plan`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `plan` | required | Sampling plan from `make_plan`. |
+| `path` | required | Output file. |
+
+### `load_plan`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `path` | required | File written by `save_plan`. |
+
+### `build_weights`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `plan` | required | Sampling plan from `make_plan`. |
+| `field` | required | `GriddedField` whose grid the table is built on. |
+| `fine_grid` | `None` | Blob node counts (along, across, vertical); None/"auto": chosen automatically. |
+| `extent_sigma` | `None` | Blob cut at this many sigma; None: the instrument's, else 4. |
+| `time` | `'nearest'` | Model time interpolation: "nearest" or "linear". |
+| `fixed_mask` | `None` | Bool (level, column) of valid cells (e.g. `mask_from_field`); overrides the field. |
+| `memory_budget` | 1 GiB | Working-memory limit (bytes). |
+| `batch_points` | `None` | Starting batch size (nodes or stencil entries). |
+| `fine_grid_tolerance` | `(0.01, 0.1)` | (rms, largest) error target in K for the automatic `fine_grid`. |
+
+### `apply_weights`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `table` | required | `WeightTable` from `build_weights` or `load_weights`. |
+| `field` | required | `GriddedField` on the table's grid. |
+| `plan` | `None` | Plan the table was built for; checked if given. |
+| `memory_budget` | 1 GiB | Limit (bytes) on model blocks read. |
+| `batch_points` | `None` | Starting batch size (nodes or stencil entries). |
+
+### `save_weights`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `table` | required | `WeightTable` from `build_weights`. |
+| `path` | required | Output file. |
+
+### `load_weights`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `path` | required | File written by `save_weights`. |
+
+### `mask_from_field`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `field` | required | `GriddedField` to read. |
+| `time_index` | `None` | Time step (0-based); required if the field has times. |
+
+### `choose_fine_grid`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `plan` | required | Sampling plan from `make_plan`. |
+| `field` | required | Model field the counts are checked on. |
+| `start` | `None` | Counts to begin from; None: the plan's `fine_grid`, else `DEFAULT_FINE_GRID`. |
+| `extent_sigma` | `None` | Blob cut at this many sigma; None: the instrument's, else 4. |
+| `time` | `'nearest'` | Model time interpolation: "nearest" or "linear". |
+| `fine_grid_tolerance` | `(0.01, 0.1)` | (rms, largest) error target in K. |
+| `memory_budget` | 1 GiB | Memory limit (bytes) for one check. |
+| `batch_points` | `None` | Starting batch size (nodes or stencil entries). |
+| `subsample` | `None` | Measurements to check; None: 2 % of valid ones (300 to 2000). |
+| `coarsen_margin` | `0.5` | Fraction of tolerance allowed when coarsening verified counts, in (0, 1]; 0 or None: off. |
+
+### `read_characterisation`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `path_or_name` | required | Path, name or id of a characterisation, or a mapping (checked and copied). |
+| `folder` | `None` | Folder to search first; None: the checkout's `characterisations/`. |
+
+### `find_characterisation`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `name` | required | Path, file name or id (e.g. "HIRDLS-TEMPERATURE-gaussian/2"). |
+| `folder` | `None` | Folder to search first; None: the checkout's `characterisations/`. |
