@@ -10,7 +10,7 @@ docs/instruments.md.
 time_range : one time (that day) or two (start, end), as for
     ``load_limb_sounders``; a flight is selected by its start time.
 instrument : "DWDsondes", "UKMOsondes", "USsondes", "GLOBALsondes",
-    "NYAsondes", "IAGOS" or "FAAM" (any case).
+    "BASsondes", "NYAsondes", "IAGOS" or "FAAM" (any case).
 stations : sondes only; station ids or names (e.g. 1757, "01757",
     "Greifswald"; 3808, "camborne"; 72489, "KREV"), or a list; None: all.
     Missing ones are listed in ``files_not_found``.
@@ -128,6 +128,12 @@ INSTRUMENTS = {
                   "variables": ("Pres", "Temp", "U", "V"),
                   "not_in_files": (), "not_measured": ("upward_wind",),
                   "per_flight": _SONDE_TEXT, "flight_times": {}, "options": ()},
+    "BASsondes": {"time_range": (datenum(2001, 1, 1), datenum(2018, 2, 1)),
+                  "reader": _traj_ukmo_sondes, "product": "sounding",
+                  "variables": ("Pres", "Temp", "U", "V"),
+                  "not_in_files": (), "not_measured": ("upward_wind",),
+                  "per_flight": _SONDE_TEXT, "flight_times": {},
+                  "options": ("stations",)},
     "USsondes": {"time_range": (datenum(2005, 8, 1), _FAR),
                  "reader": _traj_us_sondes, "product": "sounding",
                  "variables": ("Pres", "Temp", "U", "V"),
@@ -208,7 +214,7 @@ def load_trajectories(
 
 def list_stations(instrument="DWDsondes", file_path=None):
     """Stations available for a radiosonde set ("DWDsondes", "UKMOsondes",
-    "USsondes", "GLOBALsondes").
+    "USsondes", "GLOBALsondes", "BASsondes").
 
     Returns a pandas DataFrame, one row per station in the data folder (or
     ``file_path``): ``station_id`` (5 digits), ``name``, ``latitude``,
@@ -220,7 +226,7 @@ def list_stations(instrument="DWDsondes", file_path=None):
     >>> gw.list_stations("DWDsondes")  # doctest: +SKIP
     """
     name = find_instrument(instrument, ("DWDsondes", "UKMOsondes", "USsondes",
-                                        "GLOBALsondes"),
+                                        "GLOBALsondes", "BASsondes"),
                            " (station lists exist for radiosondes only)")
     path = str(file_path) if file_path is not None else str(
         dataset_dir(name, "raw", must_exist=False))

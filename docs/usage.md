@@ -108,7 +108,7 @@ ds = gw.load_trajectories("2025-07-09", "FAAM", sample_rate="full")   # 32 Hz
   `load_limb_sounders(..., "Sampler", sample_path=..., sampled_from=...)` or
   `load_nadir_sounders(..., "AIRS", file_path=..., sampled_from=...)`.
 - Radiosonde `stations` (`DWDsondes`, `UKMOsondes`, `USsondes`,
-  `GLOBALsondes`) are names or 5-digit ids (global: ids only; default: all). `gw.list_stations("DWDsondes")` lists those in
+  `GLOBALsondes`, `BASsondes`) are names or 5-digit ids (global: ids only; default: all). `gw.list_stations("DWDsondes")` lists those in
   your data folder, with positions and the dates their files cover.
 - `ds.attrs` record the load: `options`, `files_read`,
   `source_versions`, `multiple_matches`, the package version.

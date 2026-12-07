@@ -4,6 +4,8 @@
 (both Vaisala binary "edited data") or ``_autosonde-launch.tsv`` (the same data
 as text, temperature to 0.01 K). PRELIMINARY: not reviewed. Where a launch
 has both (stamps up to 1 s apart), the tsv is read.
+Also reads the British Antarctic Survey's Halley and Rothera sondes (CEDA
+``badc/bas``, "BASsondes"): ``radiosonde_<station>_<yyyymmddHH>.edt``.
 Not read: ``.dat[.gz]`` (Aberporth 1990-2000, undocumented; nearly all have an
 .edt).
 
@@ -43,7 +45,7 @@ from atmosgw.curate.obs._traj_dwd_sondes import _station_filter
 
 MISSING = -32768
 EXTRAS = ("RH", "TD", "MR", "DD", "FF")
-_NAME = re.compile(r"metoffice-.*radiosonde_([^_]+)_(\d{10})(\d{4})?"
+_NAME = re.compile(r"(?:metoffice-.*)?radiosonde_([^_]+)_(\d{10})(\d{4})?"
                    r"(\.edt|\.spf|_autosonde-launch\.tsv)$")
 _YEAR = re.compile(r"(?:^|[/\\])(\d{4})(?=[/\\])")
 _RECORD = np.dtype([("time", "<f4"), *((name, "<i2") for name in (
@@ -68,6 +70,7 @@ STATIONS = {
     "camborne": (50.21, -5.32), "castor-bay": (54.50, -6.34),
     "crawley": (51.08, -0.22), "eskdalemuir": (55.31, -3.21),
     "gan": (-0.69, 73.14), "gibraltar": (36.15, -5.34),
+    "halley": (-75.58, -26.57), "rothera": (-67.57, -68.12),
     "hemsby": (52.68, 1.68), "herstmonceux": (50.89, 0.32),
     "hillsborough": (54.48, -6.01), "lerwick": (60.13, -1.18),
     "mount-pleasant": (-51.81, -58.44), "shanwell": (56.43, -2.87),
@@ -89,7 +92,7 @@ def load(settings, inst_info):
     note(inst_info, "Time", "launch time (UTC) + elapsed time (s)")
     for name in settings["additional_vars"]:
         if name not in EXTRAS:
-            raise KeyError(f"Variable {name} not found in the Met Office radiosonde "
+            raise KeyError(f"Variable {name} not found in the radiosonde "
                            f"files (available: {', '.join(EXTRAS)})")
     start, end = settings["time_range"]
     wanted = _station_filter(settings.get("stations"))
@@ -126,7 +129,7 @@ def load(settings, inst_info):
         if not start <= launch <= end:
             continue
         if settings["verbose"]:
-            print(f"----> Loading Met Office radiosondes: {os.path.basename(path)}")
+            print(f"----> Loading {inst_info['inst']}: {os.path.basename(path)}")
         lat, lon, shifted = _right_signs(station, head, col["Lat"], col["Lon"])
         moved += shifted
         if np.all(np.isnan(lat) | np.isnan(lon)) and head["position"] is not None:
@@ -149,7 +152,7 @@ def load(settings, inst_info):
             f"station {w}" for w in sorted(wanted - matched))
     elif not launches:
         record(inst_info)["files_not_found"].append(
-            f"Met Office sonde files for {str(datenum_to_datetime(start))[:10]} to "
+            f"{inst_info['inst']} files for {str(datenum_to_datetime(start))[:10]} to "
             f"{str(datenum_to_datetime(end))[:10]}")
     position = (f"the sonde's position; the station's where the file gives none "
                 f"({filled} of {len(flights)} flights); wrong sign in the file's "
@@ -250,7 +253,7 @@ def _files(inst_info, start=None, end=None):
                    if os.path.isdir(f)] or [root]
     out = []
     for folder in folders:
-        for path in find_in(inst_info, "metoffice-*radiosonde_*", root=folder):
+        for path in find_in(inst_info, "*radiosonde_*", root=folder):
             found = _NAME.search(os.path.basename(path))
             if not found:
                 continue

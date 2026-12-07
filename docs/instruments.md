@@ -68,6 +68,7 @@ open-ended.
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
+| Antarctic (BAS) `"BASsondes"` | 2001-01-01 to 2018-01-31 | CEDA `badc/bas`: Halley, and Rothera 2008-2017 | `radiosonde_<station>_<yyyymmddHH>.edt` |
 | DWD `"DWDsondes"` | 1990-01-01 on | DWD CDC high-resolution text files | `produkt_sec_aero_yyyymmdd_yyyymmdd_<station>.txt` |
 | Global `"GLOBALsondes"` | 2014-10-01 on | ECMWF's BUFR archive at NOAA NCEI | `BTE?0001<yyyymmddHH>.*` |
 | Met Office `"UKMOsondes"` | 1990-03-01 on | CEDA `badc/ukmo-rad-hires` | `metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>` `.edt`, `.spf`, `_autosonde-launch.tsv` |

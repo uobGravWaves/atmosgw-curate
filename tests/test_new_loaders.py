@@ -1118,6 +1118,16 @@ def test_ukmo_sondes(tmp_path):
     assert table["latitude"][1] == -51.81
 
 
+def test_bas_sondes(tmp_path):
+    write_ukmo_sonde(tmp_path, "halley", 2005, "2005040111", ".edt", (-75.58, -26.57))
+    path = next(tmp_path.rglob("*.edt"))
+    path.rename(path.with_name("radiosonde_halley_2005040111.edt"))
+    ds = load_trajectories("2005-04-01", "BASsondes", file_path=tmp_path)
+    validate(ds, "trajectory")
+    assert list(ds.platform_name.values) == ["halley"]
+    np.testing.assert_allclose(ds.latitude.values[0, 0], -75.58)
+
+
 def test_ukmo_sondes_tsv_preferred_to_spf(tmp_path):
     write_ukmo_sonde(tmp_path, "watnall", 2019, "20190201231503", ".spf",
                      (53.01, -1.25))
