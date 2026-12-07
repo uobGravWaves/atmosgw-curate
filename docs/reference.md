@@ -212,7 +212,7 @@ Private arguments (leading underscore) are omitted.
 | `engine` | `'ndst'` | "ndst" or "juwavelet" (optional package; "limb_1d" and "limb_pairs" only). |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour; False uses the clean option set. |
 | `verbose` | `False` | Print progress (about every 10 %, elapsed seconds). |
-| `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`; "swath_2dp1": `link_weight_min` (0.2: levels averaged where their Gaussian weight exceeds it); engine "juwavelet": `dj` (wavelength step, octaves); "zink01": `power_threshold`, `boundary_fraction`, `wavelengths_km`. |
+| `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`; "swath_2dp1": `link_weight_min` (0.2: levels averaged where their Gaussian weight exceeds it); "swath_3d", "swath_2d": `n_batches` (groups of scales run at the same time, speed only; None: automatic); engine "juwavelet": `dj` (wavelength step, octaves); "zink01": `power_threshold`, `boundary_fraction`, `wavelengths_km`. |
 
 ### `wave_parameters`
 

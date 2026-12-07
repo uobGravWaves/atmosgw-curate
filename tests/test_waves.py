@@ -1321,6 +1321,46 @@ def test_boost_factor_is_nan_and_flagged_where_the_voice_amplitude_is_zero(prese
     assert np.isfinite(w["boost_factor"].values[ok]).all()
 
 
+@pytest.mark.parametrize("shape", [(20, 30, 12), (21, 25)])
+def test_batches_and_boosting_are_those_of_one_ndst_run(shape):
+    """Scales in 1, 3 or 8 batches, then _boost: bit for bit a single ndst call without
+    and with boosting (the boosting lines are repeated from ndst)."""
+    x = np.random.default_rng(3).standard_normal(shape)
+    spacing, c = [20.0, 18.0, 3.0][:x.ndim], [0.25] * x.ndim
+    scales, _ = waves_module.guided_fourier_scales(x, 100, spacing)
+    plain = waves_module.ndst(x, scales, spacing, c, "noboost")
+    boosted = waves_module.ndst(x, scales, spacing, c)
+    for n_batches in (None, 1, 3, 8):
+        got = waves_module._batched_ndst(x, scales, spacing, c, n_batches)
+        got_boosted = waves_module._boost(x, got)
+        for key in got:
+            assert np.array_equal(got[key], plain[key]), (n_batches, key)
+            assert np.array_equal(got_boosted[key], boosted[key]), (n_batches, key)
+            assert got_boosted[key].dtype == boosted[key].dtype, key
+
+
+def test_n_batches_option():
+    ds = make_swath(plane(1) + np.random.default_rng(4).normal(0, 1, (NA, NC, NL)))
+    for preset in ("swath_3d", "swath_2d"):
+        runs = [analyse_waves(ds, preset, n_scales=60, n_batches=n) for n in (1, 4)]
+        for name in runs[0].data_vars:
+            assert np.array_equal(runs[0][name], runs[1][name]), (preset, name)
+    with pytest.raises(ValueError, match="n_batches"):
+        analyse_waves(ds, "swath_3d", n_batches=0)
+
+
+def test_long_segment_warns():
+    """Over 10,000 km in one pass (per 1000 scales), not for the same rows in pieces."""
+    rows = 600  # 10,800 km
+    pert = np.random.default_rng(5).standard_normal((rows, 4, 3))
+    with pytest.warns(UserWarning, match="600 rows .* looping over granules"):
+        analyse_waves(make_swath(pert, ALT[:3]), "swath_3d", n_scales=5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        pieces = np.repeat([1, 2], rows // 2)
+        analyse_waves(make_swath(pert, ALT[:3], segment=pieces), "swath_3d", n_scales=5)
+
+
 def _verbose_limb_1d():
     return make(waves(np.linspace(0, 3, 12))), "limb_1d", {}
 

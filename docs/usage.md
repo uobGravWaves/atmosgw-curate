@@ -372,6 +372,11 @@ pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, pe
 - `swath_2d` takes the same `(along_track, cross_track, level)` swath as
   `swath_3d` and analyses each level as an independent horizontal slice; a
   brightness-temperature swath with a `channel` dimension is refused.
+- Swaths are transformed as given, each unbroken along-track segment in one pass
+  (a whole IASI day can be one segment), and share `n_scales` (1000) over it. Loop over
+  granules, e.g. `d3.isel(along_track=d3["granule"].values == 5)`; segments over
+  10,000 km warn. `swath_3d` and `swath_2d` use up to 8 cores and 2 GB for batches of
+  scales: set `n_batches=1` when running several copies at once (same results).
 - `engine="juwavelet"` is about 1.6x faster than ndst on limb profiles, but is
   1-D only (`limb_1d`, `limb_pairs`): swaths are refused, as 3-D would be about
   100x slower and less accurate at practical settings. At the same wavelengths

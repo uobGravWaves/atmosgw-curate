@@ -14,13 +14,17 @@ signs are proposals.
 """
 
 import json
+import os
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from importlib.metadata import PackageNotFoundError, distribution, version
 from time import perf_counter
 
 import numpy as np
+import scipy.fft
 import xarray as xr
-from ndst import guided_fourier_scales, ndst
+from ndst import guided_fourier_scales, ndst, nph_hilbertmask
+from ndst._core import hermitian_fftn
 from scipy.interpolate import interp1d
 
 from atmosgw.curate import __version__
@@ -75,8 +79,15 @@ CLEAN_SWATH = {
     "max_wavelength_km": None, "boost": True, "height_scaling": None,
     "height_reference_km": 42.0, "vertical_sign": "phase",
     "copy_top_level": False, "zero_phase_nan": False, "min_segment_rows": 4,
-    "link_weight_min": 0.2,
+    "link_weight_min": 0.2, "n_batches": None,
 }
+# swath_3d, swath_2d: scales transformed in batches at the same time (_batched_ndst)
+BATCHES_MAX = ((50000, 8), (10000, 4), (0, 1))  # (points from, batches), as timed
+BATCH_MEMORY = 2e9  # bytes, all batches together
+BATCH_BYTES_PER_POINT = 150  # peak of one ndst call (122 measured)
+# a segment longer than this shares its n_scales (per 1000) between too many waves;
+# about 4 AIRS or IASI granules, a judgement
+LONG_SEGMENT_KM = 10000.0
 # the 2D+1 vertical average keeps levels whose Gaussian weight exceeds
 # link_weight_min, and takes the FWHM as 2.355 standard deviations
 # (nph_2dst_plus1.m lines 158, 258)
@@ -226,6 +237,12 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
                                                         Gaussian weight exceeds
                                                         this (0 <= x < 1; lower:
                                                         more vertical smoothing)
+        ``n_batches``             None | None           ``swath_3d``, ``swath_2d``:
+                                                        groups of scales run at the
+                                                        same time; speed only, not
+                                                        results. None: up to 8 and
+                                                        2 GB; use 1 when running
+                                                        several copies at once
         ========================  ====================  ============================
 
     Several waves (``n_waves`` > 1): wave outputs gain a last dimension ``wave``
@@ -390,6 +407,8 @@ def _resolve_options(preset, set_name, given):
             raise ValueError("min_segment_rows must be at least 2.")
         if not 0 <= float(opt["link_weight_min"]) < 1:
             raise ValueError("link_weight_min must be in [0, 1).")
+        if opt["n_batches"] is not None and int(opt["n_batches"]) < 1:
+            raise ValueError("n_batches must be None (automatic) or at least 1.")
         if opt["vertical_sign"] not in ("phase", "fft"):
             raise ValueError(f"vertical_sign is {opt['vertical_sign']!r}; use "
                              "'phase' or 'fft'.")
@@ -621,6 +640,17 @@ def _transform(tp, dz, scales, opt, boost, core=None, count=None):
             "C": st["C"][0, cut], "A": st["A"][0, cut], "F1": st["F1"][0, cut]}
 
 
+def _unboosted(voice):
+    """A boosted _transform result with C, A and F1 of the same voice before boosting,
+    from the spectrum ST (never boosted): as a run without boosting, bit for bit.
+    """
+    size = np.abs(voice["ST"])
+    best = np.argmax(size, axis=0)  # (the first of equal voices, as ndst)
+    level = np.arange(best.size)
+    return {**voice, "C": voice["ST"][best, level], "A": size[best, level],
+            "F1": voice["freqs"][best]}
+
+
 def _positive(a):
     """True where an amplitude is finite and above 0 (a peak was found)."""
     return np.isfinite(a) & (a > 0)
@@ -740,14 +770,14 @@ def _single(data, scales, opt, faithful, say=_noop):
     level = np.arange(n_lev)
     began = perf_counter()
     for i in range(n_prof):
-        plain = _transform(tp[i], data["dz"][i], scales, opt, False, data["core"],
-                           data["count"])
-        if plain is None:
+        voice = _transform(tp[i], data["dz"][i], scales, opt, opt["boost"],
+                           data["core"], data["count"])
+        if voice is None:
             flag[i] |= _BIT["not_analysed"]
             _progress(say, "profiles", i + 1, n_prof, began)
             continue
-        boosted = _transform(tp[i], data["dz"][i], scales, opt, True, data["core"],
-                             data["count"]) if opt["boost"] else None
+        boosted = voice if opt["boost"] else None
+        plain = _unboosted(voice) if opt["boost"] else voice
         voice = boosted if faithful else plain
         _add_spectrum(spectra, i, voice)
         a = plain["A"].astype(np.float64)
@@ -1105,6 +1135,11 @@ def _analyse_swath(ds, preset, var, set_name, opt, faithful, say=_noop, start=0.
     say(f"--> Analysing waves: {preset} on {var}, {n_a} along x {n_c} cross x {n_l} "
         f"levels in {len(data['runs'])} segments, option set {set_name}, "
         f"boost {opt['boost']}")
+    rows = max((a1 - a0 for a0, a1 in data["runs"]), default=0)
+    if rows * data["spacing"][0] > LONG_SEGMENT_KM * max(1, opt["n_scales"] / 1000):
+        warnings.warn(f"{preset}: {rows} rows are being analysed in one pass with only "
+                      f"{opt['n_scales']} scales, so many waves may be missed. "
+                      "Consider looping over granules.", stacklevel=3)
     weights, scaling = _height_weights(data["altitude"], opt)
     names = list(_SWATH_OUTPUTS[preset])
     if opt["boost"]:
@@ -1329,12 +1364,64 @@ def _guided(x, opt, spacing, lo, hi):
 
 
 def _transforms(args, opt, faithful):
-    """ndst unboosted and (with boost) boosted: (transform giving wavenumbers,
+    """The transform unboosted and (with boost) boosted: (the one giving wavenumbers,
     phase and peaks, unboosted, boosted or None). Legacy uses the boosted one.
     """
-    plain = ndst(*args, "noboost")
-    boosted = ndst(*args) if opt["boost"] else None
+    plain = _batched_ndst(*args, opt["n_batches"])
+    boosted = _boost(args[0], plain) if opt["boost"] else None
     return (boosted if faithful else plain), plain, boosted
+
+
+def _batched_ndst(x, scales, spacing, c, n_batches):
+    """C, A and F1 ... FN of ndst(x, scales, spacing, c, "noboost"). The scales (not
+    the data) are split into batches transformed at the same time; the largest voice
+    over the batches is that of a single run. n_batches None: chosen here.
+    """
+    if n_batches is None:
+        most = next(n for points, n in BATCHES_MAX if x.size >= points)
+        n_batches = min(_n_cores(), most,
+                        int(BATCH_MEMORY // (BATCH_BYTES_PER_POINT * x.size)))
+    n_batches = max(1, min(int(n_batches), scales.shape[1]))
+    keys = ["C", "A"] + [f"F{i + 1}" for i in range(x.ndim)]
+
+    def run(part):
+        st = ndst(x, part, spacing, c, "noboost")
+        return {k: st[k] for k in keys}
+
+    if n_batches == 1:
+        return run(scales)
+    with ThreadPoolExecutor(n_batches) as pool:
+        batches = list(pool.map(run, np.array_split(scales, n_batches, axis=1)))
+    best = batches[0]
+    for batch in batches[1:]:  # in order: the first of equal voices is kept, as ndst
+        larger = batch["A"] > best["A"]
+        for k in keys:
+            best[k][larger] = batch[k][larger]
+    return best
+
+
+def _n_cores():
+    """Cores this process may use."""
+    if hasattr(os, "sched_getaffinity"):  # (Linux)
+        return len(os.sched_getaffinity(0))
+    return os.cpu_count() or 1
+
+
+def _boost(x, plain):
+    """Hilbert boosting of an unboosted transform of x: the last step of ndst (after
+    nph_ndst.m), repeated here because it needs the largest voice over all batches.
+    Bit for bit ndst's own (tests/test_waves.py).
+    """
+    x = x - np.mean(x)
+    h_in = scipy.fft.ifftn(hermitian_fftn(x) * nph_hilbertmask(x.shape), workers=-1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        # same mean amplitude as the Hilbert transform of x
+        mean = np.nanmean(plain["A"].astype(np.float64)).astype(np.float32)
+        voice = plain["C"] * np.float32(np.float32(np.nanmean(np.abs(h_in))) / mean)
+        # covarying amplitude of the two
+        covarying = np.sqrt(voice * np.conj(h_in).astype(np.complex64))
+        voice = voice * (np.abs(covarying) / np.abs(voice))
+    return {**plain, "C": voice, "A": np.abs(voice)}
 
 
 def _amplitudes(plain, boosted, weights, faithful):

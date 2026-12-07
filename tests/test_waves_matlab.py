@@ -572,6 +572,8 @@ def test_swath_tight_against_gwanalyse_airs_3d(airs_reference, port, monkeypatch
     """analyse_waves(matlab_compat=True) with ndst replaced by the faithful port of
     nph_ndst.m (and nph_finddomfreqs for 2D+1) against MATLAB, tightly."""
     preset, options = SWATH_CASES[case]
+    if case == "D3_options":  # (a _Guided stand-in is no list of scales to split)
+        options = {**options, "n_batches": 1}
     ds, want = _case(airs_reference, granule, case)
     _install_port(monkeypatch, port)
     with warnings.catch_warnings():
@@ -601,7 +603,8 @@ def test_swath_2d_tight_against_nph_ndst(airs_reference, port, monkeypatch, gran
     for options, suffix in (({"matlab_compat": True}, ""), ({}, "n")):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            got = analyse_waves(ds, "swath_2d", **options)
+            # (a _Guided stand-in is no list of scales to split)
+            got = analyse_waves(ds, "swath_2d", n_batches=1, **options)
         g = {"A": got["amplitude_voice" if suffix else "amplitude_boosted"]
              .values.astype(float),
              "F1": got["wavenumber_cross_track"].values.astype(float),
