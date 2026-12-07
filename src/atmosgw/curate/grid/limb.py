@@ -12,7 +12,8 @@ Options (None gives the value in brackets):
 - ``height_range`` ((min, max) km; [(0, inf)]): clips ``height_scale``
   (UserWarning if beyond the loader's own ``height_range``: no data there).
 - ``interp_type`` (str; ["linear"]): method of ``matlab_compat.interp1``;
-  "pchip", "spline", "makima" give values only where "linear" does (Q18).
+  "pchip", "spline", "makima" give values only where "linear" does (Q18),
+  and no ``*_uncertainty`` (listed ``not_provided`` in ``availability``).
 - ``extrapolate`` (bool; [False]): extrapolate beyond each profile's heights.
 - ``dx`` (bool; [False]): also return ``dx`` (km), the great-circle distance
   from the previous profile at each level (NaN for the first).
@@ -86,7 +87,7 @@ _PIECEWISE = ("linear", "nearest", "next", "previous")  # (the others: pchip ...
 _ANGLES = ("LOSAz",)  # azimuths in degrees, interpolated on the circle
 _UNCERTAINTY_GRIDDING = ("independent errors: sqrt((1-t)^2 s0^2 + t^2 s1^2) with the "
                          "linear interpolation weight t (exact for interp_type "
-                         "'linear'; the same weights for the other methods)")
+                         "'linear'; nearest, next and previous copy the sample's)")
 # native states given to the grid points a point contributes to: those of
 # points removed as bad, and the qualified ones (derived: by the origin)
 _SPREAD = tuple(s.name for s in states.STATES if s.group == "removed as bad"
@@ -410,6 +411,8 @@ def _to_dataset(ds, data, masks, settings, native):
 
     estimated = data.get("PresEstimated")
     flags_by_variable = {}
+    dropped_uncertainty = settings["interp_type"].lower() not in _PIECEWISE
+    no_uncertainty = []
     for name in flagged:
         dims, value, attrs = variables[name]
         flag = state_flags(value, lat_shape, masks)
@@ -419,6 +422,20 @@ def _to_dataset(ds, data, masks, settings, native):
         if derived is not None:
             states.set_state(flag, derived, "derived")
         attrs["origin"] = origin
+        if f"{name}_uncertainty" in variables and dropped_uncertainty:
+            # pchip, spline and makima weight more than the two neighbouring
+            # samples (spline weights can be negative), so the linear-weight
+            # formula is wrong for them: no uncertainty rather than a wrong one
+            del variables[f"{name}_uncertainty"]
+            attrs["ancillary_variables"] = " ".join(
+                v for v in str(attrs.get("ancillary_variables", "")).split()
+                if v != f"{name}_uncertainty")
+            note = (f"{name}_uncertainty dropped: interp_type "
+                    f"{settings['interp_type']!r} has no independent-error "
+                    "propagation (linear, nearest, next and previous do)")
+            attrs["comment"] = (f"{attrs['comment']}; {note}"
+                                if attrs.get("comment") else note)
+            no_uncertainty.append(f"{name}_uncertainty")
         if f"{name}_uncertainty" in variables:  # (NaN wherever the value is)
             u_dims, u_value, u_attrs = variables[f"{name}_uncertainty"]
             u_attrs = dict(u_attrs, gridding=_UNCERTAINTY_GRIDDING)
@@ -428,9 +445,11 @@ def _to_dataset(ds, data, masks, settings, native):
         flags_by_variable[name] = flag
 
     attrs = dict(ds.attrs)
+    availability = states.parse_availability(attrs.get("availability", ""))
     if settings["dx"]:
-        availability = states.parse_availability(attrs.get("availability", ""))
         availability.pop("dx", None)
+    availability.update({name: "not_provided" for name in no_uncertainty})
+    if settings["dx"] or no_uncertainty:
         attrs["availability"] = states.format_availability(availability)
     attrs["state_counts"] = states.counts_text(flags_by_variable)
     attrs["gridding"] = gridding_attr(_NAME, settings, native)

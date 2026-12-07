@@ -570,3 +570,17 @@ def test_floor_saves_to_netcdf_and_the_pools_use_the_detector_picks(tmp_path):
     # the peaks pool holds exactly one pick per pair and level (n_waves 1, no no_peak)
     picks = floor["sample_count"].sel(null="peaks").sum().item()
     assert picks == floor["pair_count"].item() * N_LEV
+
+
+def test_apply_again_replaces_the_earlier_noise_flags(known_floor, pair_waves):
+    """A second flag-only call flags as a fresh call would; other bits kept."""
+    scale = lon_scale(0.0) * day_scale(1.0)
+    waves = at(pair_waves, 98.0 * scale)  # the 98th percentile everywhere
+    first = apply_noise_floor(waves, known_floor)  # floor 99: all below
+    assert bit(first, 64).all()
+    again = apply_noise_floor(first, known_floor, floor_percentile=95.0)
+    fresh = apply_noise_floor(waves, known_floor, floor_percentile=95.0)
+    assert not bit(fresh, 64).any()
+    assert np.array_equal(again["wave_flag"].values, fresh["wave_flag"].values)
+    assert np.array_equal(again["wave_flag"].values & 63,
+                          waves["wave_flag"].values & 63)

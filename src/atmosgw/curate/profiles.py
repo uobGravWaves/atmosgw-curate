@@ -109,7 +109,7 @@ def interpolate_profiles(alt, values, new_alt, method="linear", extrap=None,
 def interpolate_uncertainty(alt, sigma, new_alt, extrap=None, plan=None):
     """1-sigma uncertainties [profiles x levels] on new_alt for independent errors
     of linearly interpolated values: sqrt((1-t)^2 s0^2 + t^2 s1^2) (exact for
-    linear interpolation; the same weights are used for the other methods)."""
+    linear interpolation; grid_limb_sounders drops it for pchip, spline, makima)."""
     alt = np.asarray(alt, dtype=float)
     sigma = np.asarray(sigma, dtype=float)
     new_alt = np.asarray(new_alt, dtype=float).ravel()

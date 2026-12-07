@@ -179,6 +179,36 @@ def test_irregular_and_descending_levels_raise():
         analyse_waves(make(waves([0, 0]), altitude=alt), "limb_1d")
 
 
+def test_linear_fill_enters_the_transform_and_zero_fill_does_not():
+    """A nonzero linear fill is transformed (and flagged); a zero fill is 0 in
+    the transform, as MATLAB."""
+    from test_detrend import example_profile
+
+    from atmosgw.curate.analysis import detrend
+    z = np.arange(18.0, 60.001, 0.5)
+    temp = 250 - 0.5 * (z - 18) + 3 * np.sin(2 * np.pi * z / 6.0)
+    temp[z == 38.0] = np.nan
+    ds = example_profile(temp[None, :], z)
+    out = {}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # (FilledValuesWarning)
+        for fill in ("linear", "zero"):
+            d = detrend(ds, "polynomial", skip_nan=True, fill_nan=fill)
+            gap = d["temperature_perturbation"].values[0, z == 38.0]
+            assert (gap != 0) == (fill == "linear")
+            out[fill] = analyse_waves(d, "limb_1d")
+    for w in out.values():
+        assert w["wave_flag"].values[0, z == 38.0] & 8
+    lin, zero = (out[f]["amplitude_voice"].values for f in ("linear", "zero"))
+    assert not np.allclose(lin, zero)
+    # the linear fill restores the wave: closer to the profile without a gap
+    full = analyse_waves(detrend(example_profile(
+        np.where(np.isnan(temp), 3 * np.sin(2 * np.pi * 38 / 6.0)
+                 + 250 - 0.5 * 20, temp)[None, :], z), "polynomial"),
+        "limb_1d")["amplitude_voice"].values
+    assert np.abs(lin - full).max() < np.abs(zero - full).max()
+
+
 def test_missing_and_filled_levels_are_flagged_not_removed():
     pert = waves([0.3, 0.3, 0.3, 0.3])
     pert[1, 40] = np.nan  # a NaN

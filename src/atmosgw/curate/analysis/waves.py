@@ -271,7 +271,8 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         cos(kx + ly - mz) is (k, l, -m) for l > 0; with ``"fft"`` it is (-k, -l, +m).
         ``wave_flag`` bits (MATLAB FailReason): 1 ``link_too_far_or_late`` (1),
         2 ``too_few_linked_levels`` (2), 4 ``phase_difference_too_small`` (3),
-        8 ``input_missing_or_filled`` (4), 16 ``no_peak`` (5; also where an
+        8 ``input_missing_or_filled`` (4; a filled value enters the transform,
+        a NaN enters as 0), 16 ``no_peak`` (5; also where an
         amplitude is 0 or NaN), 32 ``not_analysed`` (6; values NaN). 64 and 128
         are added by ``apply_noise_floor``. Values are flagged, never removed;
         mask with ``.where(wave_flag == 0)`` to match MATLAB.
@@ -420,8 +421,9 @@ def _resolve_options(preset, set_name, given):
 
 
 def _prepare(ds, var, pairs):
-    """Check the Dataset; return float64 [profile x level] tp (0 where missing or
-    filled), missing, dz (km per profile) and, for pairs, latitude, longitude, time.
+    """Check the Dataset; return float64 [profile x level] tp (0 where NaN),
+    missing (NaN or filled), dz (km per profile) and, for pairs, latitude,
+    longitude, time.
     """
     if ds.attrs.get("format") != "profile":
         raise ValueError("analyse_waves needs a limb 'profile' Dataset from "
@@ -453,13 +455,16 @@ def _prepare(ds, var, pairs):
         raise ValueError("the levels are in descending height order: reverse "
                          "the level dimension first.")
 
-    # missing: NaN, or filled by detrend (a zero, not a measurement)
-    missing = ~np.isfinite(pert)
+    # missing (flagged in the output): NaN, or filled (detrend fill_nan, the
+    # nadir gridder's fill_gaps); the transform gets 0 only where there is no
+    # value, so a linear fill enters it (a zero fill is 0 either way)
+    no_value = ~np.isfinite(pert)
+    missing = no_value.copy()
     flag_name = f"{name}_flag"
     if flag_name in ds:
         flag = np.asarray(ds[flag_name].transpose(*dims).values)
         missing |= states.has_state(flag, "filled")
-    tp = np.where(missing, 0.0, pert)
+    tp = np.where(no_value, 0.0, pert)
 
     data = {"tp": tp, "missing": missing, "dz": dz, "altitude": alt}
     if pairs:
@@ -1137,7 +1142,7 @@ def _analyse_swath(ds, preset, var, set_name, opt, faithful, say=_noop, start=0.
 
 def _prepare_swath(ds, var, preset):
     """Check the Dataset; return tp [along x cross x level] (float64, 0 where
-    missing or filled), missing, spacing [along, cross, level] (km; level NaN for
+    NaN), missing (NaN or filled), spacing [along, cross, level] (km; level NaN for
     swath_2d), altitude and the along_track slices of the segments.
     """
     if ds.attrs.get("format") != "swath":
@@ -1208,12 +1213,15 @@ def _prepare_swath(ds, var, preset):
                              f"{label} coordinate is in descending order; "
                              "reverse that dimension first.")
 
-    missing = ~np.isfinite(pert)
+    # (as _prepare: 0 in the transform only where there is no value; filled
+    # values enter it and are flagged)
+    no_value = ~np.isfinite(pert)
+    missing = no_value.copy()
     flag_name = f"{name}_flag"
     if flag_name in ds:
         flag = np.asarray(ds[flag_name].transpose(*SWATH_DIMS).values)
         missing |= states.has_state(flag, "filled")
-    return {"tp": np.where(missing, 0.0, pert), "missing": missing,
+    return {"tp": np.where(no_value, 0.0, pert), "missing": missing,
             "spacing": np.array([dx_along, dx_cross, dz]), "altitude": altitude,
             "runs": runs}
 

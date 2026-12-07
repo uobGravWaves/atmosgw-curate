@@ -300,7 +300,10 @@ out = gw.detrend(obs_g, fill_nan="zero", fill_ends=True)  # as MATLAB before its
   frame either side, and a row or band with any NaN is NaN. Values the
   input had but the output could not compute are `not_computed`.
 - The S-transform cannot take NaN: use `fill_nan` (`"zero"` or
-  `"linear"`) before `analyse_waves`. Filled values are flagged `filled`.
+  `"linear"`) before `analyse_waves`. Filled values are flagged `filled`;
+  `analyse_waves` uses them in the transform (a remaining NaN enters as 0)
+  and flags those points `input_missing_or_filled`. `"zero"` with
+  `fill_ends=True` is the MATLAB recipe.
 - Tropopause: where the lapse rate changes sharply, the Savitzky-Golay
   background cannot follow the kink, so the perturbation has a spurious
   spike within about 4-6 km of the tropopause. `detrend` can blank that
@@ -357,6 +360,9 @@ pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, pe
   pressure and density, each replaceable by a number or array. `swath_2d`
   gets no potential energy or momentum flux (no vertical wavenumber), with a
   warning.
+- `swath_2d` takes the same `(along_track, cross_track, level)` swath as
+  `swath_3d` and analyses each level as an independent horizontal slice; a
+  brightness-temperature swath with a `channel` dimension is refused.
 - `engine="juwavelet"` is about 1.6x faster than ndst on limb profiles, but is
   1-D only (`limb_1d`, `limb_pairs`): swaths are refused, as 3-D would be about
   100x slower and less accurate at practical settings. At the same wavelengths

@@ -336,9 +336,12 @@ def _amplitude_name(records, amplitude):
 
 
 def _add_flags(out, bits):
-    """OR bits into wave_flag and name them in its attributes."""
+    """Set the hodograph bits of wave_flag to bits (those of an earlier run are
+    cleared; the other bits kept) and name them in its attributes."""
     flag = out["wave_flag"]
-    out["wave_flag"] = (flag | bits.transpose(*flag.dims)).astype(flag.dtype)
+    owned = flag.dtype.type(HIGH_FREQUENCY | NO_FREQUENCY)
+    out["wave_flag"] = ((flag & ~owned) | bits.transpose(*flag.dims)).astype(
+        flag.dtype)
     out["wave_flag"].attrs = dict(flag.attrs)
     masks = [int(b) for b in np.atleast_1d(flag.attrs.get("flag_masks", []))]
     names = flag.attrs.get("flag_meanings", "").split()

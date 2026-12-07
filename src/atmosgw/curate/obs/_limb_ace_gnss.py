@@ -168,6 +168,11 @@ def load_ace(settings, inst_info, var_names):
     rows = rows[np.argsort(time[rows], kind="stable")]
 
     alt = read_netcdf(path, ["altitude"])["altitude"]
+    # read only the file rows spanning these (the file is nearly in time order,
+    # so a day is a short run of rows), then pick them
+    span = (slice(int(rows.min()), int(rows.max()) + 1) if rows.size
+            else slice(0, 0))
+    picked = rows - span.start
     store = {}
     for name in var_names:
         if name == "Time":
@@ -183,7 +188,7 @@ def load_ace(settings, inst_info, var_names):
         else:
             file_name = ACE_NAMES.get(name, name)
             try:
-                value = read_netcdf(path, [file_name])[file_name][rows]
+                value = read_netcdf(path, [file_name], span)[file_name][picked]
             except KeyError as error:
                 raise KeyError(f"Variable {name} not found in {path}") from error
             if name == "Pres":

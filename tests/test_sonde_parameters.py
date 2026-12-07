@@ -114,6 +114,11 @@ def test_high_frequency_flagged_not_removed():
     assert "high_frequency" in out["wave_flag"].attrs["flag_meanings"]
     loose = _run(*_wave(30.0, ratio=15.0), max_frequency_ratio=20)
     assert not np.any(loose["wave_flag"] & 256)
+    # a rerun on the output flags by its own ratio (other bits kept)
+    rerun = _run(out, _wave(30.0, ratio=15.0)[1], max_frequency_ratio=20)
+    assert np.array_equal(rerun["wave_flag"].values, loose["wave_flag"].values)
+    assert rerun["wave_flag"].attrs["flag_meanings"].split().count(
+        "high_frequency") == 1
 
 
 def test_placeholder_n_warns_and_is_recorded():

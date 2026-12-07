@@ -166,6 +166,27 @@ def test_hirdls_precision_loaded_and_gridded(tmp_path):
     validate(grid, "profile")
 
 
+def test_spline_gridding_drops_the_uncertainty(tmp_path):
+    """Spline weights reach beyond the two neighbours (here sqrt(sum w^2) is
+    1.127, not linear's 0.707): no uncertainty rather than a wrong one."""
+    _hirdls(tmp_path, precision=1.0)
+    ds = load_limb_sounders("2007-01-01", "HIRDLS", file_path=tmp_path)
+    for method in ("spline", "pchip", "makima"):
+        grid = grid_limb_sounders(ds, height_scale=np.array([22.5, 25.0]),
+                                  interp_type=method)
+        assert "temperature_uncertainty" not in grid
+        assert "temperature_uncertainty" not in grid.temperature.attrs[
+            "ancillary_variables"].split()
+        assert "temperature_uncertainty dropped" in grid.temperature.attrs["comment"]
+        listed = states.parse_availability(grid.attrs["availability"])
+        assert listed["temperature_uncertainty"] == "not_provided"
+        validate(grid, "profile")
+    for method in ("linear", "nearest"):  # (kept)
+        grid = grid_limb_sounders(ds, height_scale=np.array([22.5, 25.0]),
+                                  interp_type=method)
+        assert "temperature_uncertainty" in grid
+
+
 def test_mls_precision_sentinels_are_nan():
     working = {"L2gpValue": np.full((1, 4), 220.0),
                "L2gpPrecision": np.array([[0.8, 0.0, -0.5, np.nan]])}

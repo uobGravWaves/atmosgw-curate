@@ -577,6 +577,9 @@ def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
         "units": amp.attrs.get("units", ""), "null": null})
     flag = out["wave_flag"].transpose(*dims).values.astype(FLAG_DTYPE)
     bits = dict(NOISE_FLAG_BITS)
+    # a rerun: this call's bits replace an earlier call's where there is an
+    # amplitude (where an earlier mask made it NaN, its bit stays)
+    flag[seen] &= ~FLAG_DTYPE(bits["below_noise_floor"] | bits["no_noise_floor"])
     flag[below] |= bits["below_noise_floor"]
     flag[no_floor] |= bits["no_noise_floor"]
     flag_attrs = dict(out["wave_flag"].attrs)
