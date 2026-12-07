@@ -4,48 +4,65 @@ the instruments see them.
 >>> import atmosgw as gw  # doctest: +SKIP
 >>> ds = gw.load_limb_sounders("2020-01-20", "SABER")  # doctest: +SKIP
 
-``import atmosgw as gw`` is the public route; names are imported on first use.
+``import atmosgw as gw`` is the public route.
 """
 
-import importlib
-
+# ordinary imports: MATLAB can't see names a module only defines on first use
 from atmosgw.curate import __version__
+from atmosgw.curate.analysis import (
+    analyse_waves,
+    apply_noise_floor,
+    detrend,
+    make_noise_floor,
+)
+from atmosgw.curate.data import load_netcdf, to_netcdf, to_profiles
+from atmosgw.curate.grid import (
+    grid_limb_sounders,
+    grid_nadir_sounders,
+    grid_time_height,
+    grid_trajectories,
+)
+from atmosgw.curate.obs import (
+    list_stations,
+    load_limb_sounders,
+    load_nadir_sounders,
+    load_time_height,
+    load_trajectories,
+)
+from atmosgw.curate.parameters import wave_parameters
+from atmosgw.sample.auto_fine_grid import choose_fine_grid
+from atmosgw.sample.characterisation import find_characterisation, read_characterisation
+from atmosgw.sample.fields import (
+    PlaneWave,
+    field_on_grid,
+    from_dataset,
+    open_era5,
+    open_jawara,
+    open_jra3q,
+    open_merra2,
+    open_model,
+    synthetic_field,
+)
+from atmosgw.sample.files import load_plan, load_weights, save_plan, save_weights
+from atmosgw.sample.output import sample_model
+from atmosgw.sample.plan import check_plan, make_plan
+from atmosgw.sample.weights import apply_weights, build_weights, mask_from_field
 
-# name -> module it lives in; imported on first use (PEP 562)
-_EXPORTS = {
-    **dict.fromkeys(["load_limb_sounders", "load_nadir_sounders", "load_time_height",
-                     "load_trajectories", "list_stations"], "atmosgw.curate.obs"),
-    **dict.fromkeys(["grid_limb_sounders", "grid_nadir_sounders", "grid_time_height",
-                     "grid_trajectories"], "atmosgw.curate.grid"),
-    **dict.fromkeys(["to_profiles", "to_netcdf", "load_netcdf"], "atmosgw.curate.data"),
-    **dict.fromkeys(["detrend", "analyse_waves", "make_noise_floor",
-                     "apply_noise_floor"], "atmosgw.curate.analysis"),
-    "wave_parameters": "atmosgw.curate.parameters",
-    "sample_model": "atmosgw.sample.output",
-    **dict.fromkeys(["open_model", "open_era5", "open_jawara", "open_jra3q",
-                     "open_merra2", "from_dataset", "synthetic_field", "PlaneWave",
-                     "field_on_grid"], "atmosgw.sample.fields"),
-    **dict.fromkeys(["make_plan", "check_plan"], "atmosgw.sample.plan"),
-    **dict.fromkeys(["save_plan", "load_plan", "save_weights", "load_weights"],
-                    "atmosgw.sample.files"),
-    **dict.fromkeys(["build_weights", "apply_weights", "mask_from_field"],
-                    "atmosgw.sample.weights"),
-    **dict.fromkeys(["read_characterisation", "find_characterisation"],
-                    "atmosgw.sample.characterisation"),
-    "choose_fine_grid": "atmosgw.sample.auto_fine_grid",
-}
-
-__all__ = ["__version__", *_EXPORTS]
-
-
-def __getattr__(name):
-    """Import an exported name from its module when first asked for."""
-    if name not in _EXPORTS:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    value = getattr(importlib.import_module(_EXPORTS[name]), name)
-    globals()[name] = value  # later look-ups skip this function
-    return value
-
-
-def __dir__():
-    return sorted(set(globals()) | set(_EXPORTS))
+__all__ = [
+    "__version__",
+    "load_limb_sounders", "load_nadir_sounders", "load_time_height",
+    "load_trajectories", "list_stations",
+    "grid_limb_sounders", "grid_nadir_sounders", "grid_time_height",
+    "grid_trajectories",
+    "to_profiles", "to_netcdf", "load_netcdf",
+    "detrend", "analyse_waves", "make_noise_floor", "apply_noise_floor",
+    "wave_parameters",
+    "sample_model",
+    "open_model", "open_era5", "open_jawara", "open_jra3q", "open_merra2",
+    "from_dataset", "synthetic_field", "PlaneWave", "field_on_grid",
+    "make_plan", "check_plan",
+    "save_plan", "load_plan", "save_weights", "load_weights",
+    "build_weights", "apply_weights", "mask_from_field",
+    "read_characterisation", "find_characterisation",
+    "choose_fine_grid",
+]

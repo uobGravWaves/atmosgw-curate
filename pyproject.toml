@@ -62,7 +62,7 @@ Issues = "https://github.com/uobGravWaves/atmosgw-curate/issues"
 allow-direct-references = true  # for the ndst dependency from Git
 
 # one package, atmosgw: atmosgw.curate and atmosgw.sample (atmosgw/__init__.py
-# re-exports the main functions lazily)
+# re-exports the main functions)
 [tool.hatch.build.targets.wheel]
 packages = ["src/atmosgw"]
 

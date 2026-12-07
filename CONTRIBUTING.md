@@ -9,8 +9,8 @@ the job, no new layers, tooling or process unless agreed.
   `tests/sample/`, docs in `docs/`; the sampler's instrument
   files in `characterisations/`, its studies in `validation/`).
 - Users import the main functions from `atmosgw` (`import atmosgw as gw`). A
-  new main function goes in `_EXPORTS` in `src/atmosgw/__init__.py`; helpers
-  stay in their modules.
+  new main function is imported, and listed in `__all__`, in
+  `src/atmosgw/__init__.py`; helpers stay in their modules.
 - The Stockwell transform is the separate `ndst` package.
 
 ## Style
