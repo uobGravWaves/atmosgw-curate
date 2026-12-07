@@ -300,11 +300,12 @@ def _head(values, keys):
 
 def _clean(col):
     """Levels in time order up to the highest, one per time (the most complete);
-    None if there is no height.
+    None if there is no height. Levels of pressure 0 are dropped (an all-zero first
+    row at some US stations).
     """
     gaps = sum(np.isnan(col[name]).astype(int) for name in ("Z", "T", "FF", "DD", "P"))
     order = np.lexsort((gaps, col["time"]))
-    order = order[np.isfinite(col["time"][order])]
+    order = order[np.isfinite(col["time"][order]) & ~(col["P"][order] <= 0)]
     _, first = np.unique(col["time"][order], return_index=True)
     col = {name: value[order[first]] for name, value in col.items()}
     if col["time"].size == 0 or np.all(np.isnan(col["Z"])):
