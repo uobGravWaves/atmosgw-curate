@@ -24,7 +24,7 @@ estimated from height. With ``instrument_qc``, ``valid`` 0 is
 
 ``SIGN_CONVENTION``: HLOS = -u sin(az) - v cos(az), az degrees clockwise
 from north (as ``aeolus_uv2hlos.m``); found from ERA5 (correlation 0.81-0.98
-with this sign, negative with the other), UNVERIFIED against ESA
+with this sign, negative with the other); not checked against ESA
 documentation.
 """
 

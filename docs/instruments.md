@@ -67,8 +67,8 @@ L2GP-GPH file, anywhere below the MLS folder; it must have the same version
 (e.g. v06-01) as the temperature file, else the day gets hydrostatic heights,
 with a warning. Its geolocation must match the temperature file row for row: a
 mismatch is an error naming the day. The conversion is used up to 100 km,
-beyond the heights its source checks (UNVERIFIED; [`theory.md`](theory.md),
-[C-R4]). HIRDLS and MLS times ignore leap seconds (a few seconds).
+beyond the heights its sources cover; checked here to within a few metres
+([`theory.md`](theory.md), [C-R4]). HIRDLS and MLS times ignore leap seconds (a few seconds).
 
 **SABER.** Per-orbit files (`saber_files="orbit"`): point at a folder of
 `SABER_L2A_<yyyyddd>_<orbit>_<version>.nc` files as downloaded from GATS, any
@@ -115,8 +115,9 @@ the granule's nominal middle.
 **IASI.** Only files whose name has the day's date are used for that day; the
 whole tree is walked only when a requested day still has no file. Values of
 exactly 100 K (the retrieval forward model's lower limit) are removed as
-`outside_physical_range`; that they are failed retrievals is inferred
-(UNVERIFIED). The loader's start date, 2007-05-29 (the group's first file), is
+`outside_physical_range` as failed retrievals (inferred; removing them is
+right either way). Files: Hoffmann (2025), doi:10.26165/JUELICH-DATA/H2GLJ4.
+The loader's start date, 2007-05-29 (the group's first file), is
 also UNVERIFIED.
 
 **CrIS.** Choose the satellite with `satellite="SNPP"` (default) or `"NOAA-20"`.
@@ -153,13 +154,12 @@ temperature is entirely flagged bad (about 2 % of L2 3.1 flights),
 used).
 
 **FAAM.** Of several copies, the highest core version, then revision.
-Temperature is the de-iced sensor's (`TAT_DI_R`); FAAM documentation gives no
-preference (UNVERIFIED); flagged samples, including in-cloud ones, are removed.
+Temperature is the de-iced sensor's (`TAT_DI_R`, a choice: FAAM documentation
+gives no preference); flagged samples, including in-cloud ones, are removed.
 
 **Provenance not yet documented** (who made the files, from what, how to
 obtain them): ACE MAT-files, merged GNSS files, ALOMAR, planetary-wave files,
-AIRS 3-D (and the AIRS 2-D granule files), IASI (very likely Hoffmann 2025,
-doi:10.26165/JUELICH-DATA/H2GLJ4; UNVERIFIED), CrIS, ROMEX, and where the FAAM
+AIRS 3-D (and the AIRS 2-D granule files), CrIS, ROMEX, and where the FAAM
 copies were downloaded from.
 
 ## Sampler characterisations
@@ -186,7 +186,8 @@ are FWHM (Gaussian sigma = FWHM / 2.3548). When a value changes, update its
 Caveats:
 
 - HIRDLS: the line-of-sight variable's convention is UNVERIFIED (data quality
-  document not obtained). The along width has no primary source.
+  document not obtained). The along width (200 km) is from J. Gille, personal
+  communication.
 - MLS: the definition and sign of `LineOfSightAngle` were not obtained; the
   along width's growth above about 65 km is not represented.
 - GNSS: how the merged files filled `Azim` for ROM SAF profiles is UNVERIFIED

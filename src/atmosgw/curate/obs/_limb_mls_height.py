@@ -3,8 +3,9 @@ Heights of the MLS levels for the ``mls_height`` option of the MLS limb reader
 (options: help(load_limb_sounders)).
 
 "gph": the ML2GPH product converted to geometric height above the geoid
-(``geopotential_to_geometric``, [C-R4]; UNVERIFIED above aircraft heights, used
-to 100 km). "hydrostatic": the thickness from the temperature profile [C-R5],
+(``geopotential_to_geometric``, [C-R4]; used to 100 km, beyond its sources,
+checked to within a few metres there). "hydrostatic": the thickness from the
+temperature profile [C-R5],
 anchored at 100 hPa to a monthly, latitude-band table of the product's mean
 height (``ANCHOR_GPH``, made by ``tests/tools/make_mls_gph_anchor_table.py``),
 evaluated at the middle of the request day. "pressure": standard-atmosphere

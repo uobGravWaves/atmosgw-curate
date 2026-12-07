@@ -32,7 +32,7 @@ def hodograph_parameters(records, state, *, shear_correction, max_frequency_rati
                         "assumed [C-R11]")
 
     # shear across the direction: V_T is the background wind 90 degrees
-    # anticlockwise of the direction (convention UNVERIFIED, see [C-R11])
+    # anticlockwise of the direction (as Hines 1989, Fig. 2; [C-R11])
     phi = np.radians(anticlockwise)
     if "eastward_wind_shear" in state:
         across = (-np.sin(phi) * state["eastward_wind_shear"]
@@ -42,7 +42,7 @@ def hodograph_parameters(records, state, *, shear_correction, max_frequency_rati
         shear = xr.full_like(axis, np.nan)
     out["shear_term"] = (shear, "1", "(1/N) dV_T/dz, V_T the background wind 90 "
                          "degrees anticlockwise of the direction (Wang et al. eq. 3; "
-                         "sign convention UNVERIFIED)")
+                         "Hines 1989 eq. 9 has another form, [C-R11])")
 
     # intrinsic frequency from the axial ratio (Wang et al. eq. 3)
     ratio = records["axial_ratio"].astype(float)

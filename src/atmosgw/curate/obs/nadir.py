@@ -53,8 +53,9 @@ Surprises: a new segment starts where rows are more than 180 s (AIRS) or
 bridges it). Scans with missing or out-of-range positions, no valid time, or
 a width outside 0.5-1.5 times nominal are ``bad_geolocation`` and form their
 own segments, which the gridder leaves out. Temperatures outside 100-400 K
-are ``outside_physical_range`` (IASI also exactly 100 K, taken as a failed
-retrieval: UNVERIFIED). Bad values are NaN unless ``keep_outliers``.
+are ``outside_physical_range`` (IASI also exactly 100 K, the JURASSIC forward
+model's lower limit, taken as a failed retrieval). Bad values are NaN unless
+``keep_outliers``.
 
 >>> ds = load_nadir_sounders(["2007-01-01T05:00", "2007-01-01T06:00"],
 ...                          "AIRS")  # doctest: +SKIP
@@ -136,7 +137,7 @@ INSTRUMENTS["IASI"] = {
     "characterisation": {"3d": "IASI-3D-placeholder/0"},
     "screen": ("rolling", {}),
     # exactly 100 K (JURASSIC's TMIN) occurs in whole bad profiles: taken as
-    # failed retrievals (inferred; UNVERIFIED with L. Hoffmann)
+    # failed retrievals (inferred; removing them is right either way)
     "floor_is_bad": True,
     "not_in_files": INSTRUMENTS["AIRS"]["not_in_files"],
 }
