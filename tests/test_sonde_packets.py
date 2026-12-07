@@ -119,3 +119,20 @@ def test_no_duplicate_on_tilted_ridge():
     rec = analyse_waves(det, "zink01")
     strong = rec["peak_power"].values[0] > 0.5 * np.nanmax(rec["peak_power"])
     assert int(np.sum(strong)) == 2
+
+
+
+def test_zink01_min_levels():
+    """Profiles with fewer than min_levels levels from bottom_km up (401 here)
+    are not filtered; 40 by default, recorded."""
+    import json
+    ds = example_profile(((210 + ZS) * (1 + 0.01 * np.sin(ZS)))[None, :], ZS,
+                         converted_from="trajectory")
+    det = detrend(ds, "zink01")
+    assert np.isfinite(det["temperature_perturbation"].values[0, ZS > 13]).all()
+    step = json.loads(det["temperature_perturbation"].attrs["detrending"])["steps"][0]
+    assert step["min_levels"] == 40
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        short = detrend(ds, "zink01", min_levels=402)
+    assert np.isnan(short["temperature_perturbation"].values).all()

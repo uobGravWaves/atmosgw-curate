@@ -756,6 +756,19 @@ def test_aliases():
                                   b["temperature_perturbation"])
     g = detrend(ds, steps=[("gaussian", {"window": {"cross_track": 5}}), "polynomial"])
     assert record(g)["steps"][0]["kernel"] == "gaussian"
+    assert record(g)["steps"][0]["sigma"] == 0.65
+    # sigma: the default is 0.65 (bit-identical); another value changes the fit
+    same = detrend(ds, steps=[("gaussian", {"window": {"cross_track": 5},
+                                            "sigma": 0.65}), "polynomial"])
+    np.testing.assert_array_equal(same["temperature_perturbation"],
+                                  g["temperature_perturbation"])
+    wide = detrend(ds, steps=[("gaussian", {"window": {"cross_track": 5},
+                                            "sigma": 2.0}), "polynomial"])
+    assert record(wide)["steps"][0]["sigma"] == 2.0
+    assert not np.allclose(wide["temperature_perturbation"],
+                           g["temperature_perturbation"])
+    with pytest.raises(ValueError, match="sigma"):
+        detrend(ds, "gaussian", window={"cross_track": 5}, sigma=0)
 
 
 # ------------------------------------------------------ defaults by format

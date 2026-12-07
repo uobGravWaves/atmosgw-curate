@@ -126,7 +126,8 @@ def _operator(d, ds, dims, name, o, skip_nan):
         if not active:  # (nothing smoothed: the input itself)
             return None, highpass, lambda v, h: v.copy()
         dim = active[0]
-        return dim, highpass, _smoother(ds, dim, size[dim], o["kernel"], skip_nan)
+        return dim, highpass, _smoother(ds, dim, size[dim], o["kernel"], o["sigma"],
+                                         skip_nan)
     dim = o["dim"] or d._default_dim(ds)
     if kind == "all":
         options = {"order": order, "dim": dim, "abscissa": "index",
@@ -135,7 +136,8 @@ def _operator(d, ds, dims, name, o, skip_nan):
             None, v, ("row", dim), options, skip_nan)[0])
     if kind == "sliding" and order == 0:
         points = d._points(ds, dims, dim, o["window"])
-        return dim, highpass, _smoother(ds, dim, points, o["kernel"], skip_nan)
+        return dim, highpass, _smoother(ds, dim, points, o["kernel"], o["sigma"],
+                                         skip_nan)
     if kind == "sliding":
         options = {"order": order, "length_km": float(o["window"]),
                    "min_points": o["min_points"]}
@@ -146,11 +148,10 @@ def _operator(d, ds, dims, name, o, skip_nan):
         h, v, row_dims, order, bands, skip_nan, o["min_points"])[0])
 
 
-def _smoother(ds, dim, points, kernel, skip_nan):
+def _smoother(ds, dim, points, kernel, sigma, skip_nan):
     """fit_rows of an order-0 sliding window along dim (within each along-track
     segment of a swath, as detrend's smoothing)."""
-    gaussian = importlib.import_module("atmosgw.curate.analysis.detrend").GAUSSIAN_SIGMA
-    sigma = [gaussian, gaussian]
+    sigma = [float(sigma), float(sigma)]
     segments = None
     if dim == "along_track" and "segment" in ds and points > 1:
         segments = np.asarray(ds["segment"].values)

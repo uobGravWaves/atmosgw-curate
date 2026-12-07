@@ -75,10 +75,12 @@ CLEAN_SWATH = {
     "max_wavelength_km": None, "boost": True, "height_scaling": None,
     "height_reference_km": 42.0, "vertical_sign": "phase",
     "copy_top_level": False, "zero_phase_nan": False, "min_segment_rows": 4,
+    "link_weight_min": 0.2,
 }
-# the 2D+1 vertical average keeps levels whose Gaussian weight exceeds this, and
-# takes the FWHM as 2.355 standard deviations (nph_2dst_plus1.m lines 158, 258)
-LINK_WEIGHT_MIN = 0.2
+# the 2D+1 vertical average keeps levels whose Gaussian weight exceeds
+# link_weight_min, and takes the FWHM as 2.355 standard deviations
+# (nph_2dst_plus1.m lines 158, 258)
+LINK_WEIGHT_MIN = CLEAN_SWATH["link_weight_min"]
 FWHM_PER_SIGMA = 2.355
 VERBOSE_LEVELS_MAX_SEGMENTS = 5  # verbose: progress over levels up to this many
 
@@ -219,6 +221,11 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
                                                         flagged 16
         ``min_segment_rows``      4 | 4                 shorter segments not
                                                         analysed (flag 32)
+        ``link_weight_min``       0.2 | 0.2             ``swath_2dp1``: levels
+                                                        averaged where their
+                                                        Gaussian weight exceeds
+                                                        this (0 <= x < 1; lower:
+                                                        more vertical smoothing)
         ========================  ====================  ============================
 
     Several waves (``n_waves`` > 1): wave outputs gain a last dimension ``wave``
@@ -381,6 +388,8 @@ def _resolve_options(preset, set_name, given):
         opt.update(given)
         if int(opt["min_segment_rows"]) < 2:
             raise ValueError("min_segment_rows must be at least 2.")
+        if not 0 <= float(opt["link_weight_min"]) < 1:
+            raise ValueError("link_weight_min must be in [0, 1).")
         if opt["vertical_sign"] not in ("phase", "fft"):
             raise ValueError(f"vertical_sign is {opt['vertical_sign']!r}; use "
                              "'phase' or 'fft'.")
@@ -1466,7 +1475,7 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt, say=_noop):
     began = perf_counter()
     for z in range(n_l):
         w = np.exp(-(((index - z) * dz) / (np.sqrt(2) * zstd)) ** 2)
-        used = np.flatnonzero(w > LINK_WEIGHT_MIN)
+        used = np.flatnonzero(w > float(opt["link_weight_min"]))
         w = w[used] / np.sum(w[used])
         average = np.zeros((n_c, n_a, n_s), dtype=np.complex64)  # (single, as MATLAB)
         for j, wj in zip(used, w):

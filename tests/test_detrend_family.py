@@ -164,7 +164,7 @@ def test_option_errors(options, error, match):
 
 def test_old_option_names_say_what_replaced_them():
     ds = example_profile(np.full((1, 121), 250.0), np.arange(0, 60.5, 0.5))
-    for old in ("length_km", "size", "sigma", "abscissa"):
+    for old in ("length_km", "size", "abscissa"):
         with pytest.raises(TypeError, match="replaced by"):
             detrend(ds, "savgol", **{old: 1})
 

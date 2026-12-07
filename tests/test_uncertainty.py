@@ -70,6 +70,7 @@ Z_FINE = np.arange(0, 30.05, 0.1)  # (zink01 needs a short wavelength > 2 dz)
     {"preset": "savgol", "fill_nan": "linear", "gaps": (50,)},
     {"steps": [("boxcar", {"window": 2.0}), "savgol"]},
     {"steps": ["savgol", ("gaussian", {"window": 2.0})]},
+    {"steps": ["savgol", ("gaussian", {"window": 2.0, "sigma": 1.5})]},
     {"steps": [("smooth", {"window": 2.5, "filter": "highpass"})]},
     {"preset": "zink01", "altitude": Z_FINE},
 ], ids=lambda c: str(c.get("preset") or c["steps"]) + str(c.get("gaps", "")))

@@ -1355,3 +1355,17 @@ def test_verbose_prints_and_changes_nothing(case, capsys):
         assert not any("> levels" in line for line in lines)
     xr.testing.assert_identical(loud, quiet)  # (values, flags and attributes)
     assert "verbose" not in json.loads(loud.attrs["analysis"])["options"]
+
+
+def test_swath_2dp1_link_weight_min():
+    """0.2 by default (recorded); a higher value averages fewer levels."""
+    ds = make_swath(plane(1) + 0.3 * np.random.default_rng(1).standard_normal(
+        (NA, NC, NL)))
+    w = analyse_waves(ds, "swath_2dp1", n_scales=40)
+    same = analyse_waves(ds, "swath_2dp1", n_scales=40, link_weight_min=0.2)
+    np.testing.assert_array_equal(w["amplitude_covarying"], same["amplitude_covarying"])
+    assert json.loads(w.attrs["analysis"])["options"]["link_weight_min"] == 0.2
+    narrow = analyse_waves(ds, "swath_2dp1", n_scales=40, link_weight_min=0.99)
+    assert not np.allclose(narrow["amplitude_covarying"], w["amplitude_covarying"])
+    with pytest.raises(ValueError, match="link_weight_min"):
+        analyse_waves(ds, "swath_2dp1", link_weight_min=1.0)

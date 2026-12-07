@@ -30,8 +30,9 @@ from atmosgw.curate.data.formats import swath_main_variable
 # (smoothing); window: "all" (one fit per row), a sliding length (km along level,
 # odd points along other dimensions), (low, high) km bands along level, or a dict
 # by dimension (order 0 only)
+GAUSSIAN_SIGMA = 0.65  # Gaussian kernel sd, fraction of the half-width (smoothn)
 _FIT = {"filter": "highpass", "order": 2, "dim": None, "window": None,
-        "kernel": "box", "min_points": None}
+        "kernel": "box", "sigma": GAUSSIAN_SIGMA, "min_points": None}
 PRESETS = {
     "savgol": {**_FIT, "dim": "level", "window": 18.0},
     "polynomial": {**_FIT, "order": 4, "window": "all"},
@@ -45,15 +46,17 @@ PRESETS = {
     "hindley23": {"outlier_removal": True},
     # Zink & Vincent (2001, JGR 106, 10275), sect. 3.2: Butterworth band-pass
     # in height from 12 km (stands apart, like "hindley23")
-    "zink01": {"order": 5, "wavelengths_km": (0.45, 11.0), "bottom_km": 12.0},
+    # min_levels: fewer levels from bottom_km up are not filtered (filtfilt
+    # edge effects dominate short profiles); 40 is our choice, not the
+    # paper's: UNVERIFIED
+    "zink01": {"order": 5, "wavelengths_km": (0.45, 11.0), "bottom_km": 12.0,
+               "min_levels": 40},
 }
-ZINK_MIN_LEVELS = 40  # fewer levels from bottom_km up: not filtered
+ZINK_MIN_LEVELS = PRESETS["zink01"]["min_levels"]
 # options of earlier versions, and what replaced them
 _RENAMED = {"length_km": "window (km along level)",
             "size": "window (odd points per dimension, km along level)",
-            "sigma": "nothing: fixed at 0.65 of the half-width",
             "abscissa": "nothing: fits use the index (the grids are regular)"}
-GAUSSIAN_SIGMA = 0.65  # Gaussian kernel sd, fraction of the half-width (smoothn)
 BAND_TOLERANCE_KM = 1e-6  # a level this close to a band end is inside it
 # Savitzky-Golay frame for radiosondes (as Wright et al. 2016, AMT 9, 877)
 SONDE_LENGTH_KM = 5.0
@@ -142,7 +145,9 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         Butterworth band-pass along level, options ``order`` (5),
         ``wavelengths_km`` (half-power wavelengths, (0.45, 11.0); the long one
         is cut to the profile's extent if shorter, as in the paper) and
-        ``bottom_km`` (12.0: only data above are filtered, NaN below).
+        ``bottom_km`` (12.0: only data above are filtered, NaN below) and
+        ``min_levels`` (40, UNVERIFIED, ours: profiles with fewer levels from
+        bottom_km up are not filtered).
         Background = input - perturbation. UNVERIFIED (the paper does not
         say): zero phase (filtfilt, so the response is squared), a linear fit
         removed first, and filtering from bottom_km rather than the whole
@@ -169,8 +174,9 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
           km bands along level (one fit per band, in height; NaN outside the
           bands and in a band whose lowest or highest level has no value);
           or a dict of sliding lengths by dimension (order 0 only).
-        - ``kernel``: "box" or "gaussian" (order-0 sliding windows; sd 0.65
-          of the half-width).
+        - ``kernel``: "box" or "gaussian" (order-0 sliding windows).
+        - ``sigma``: Gaussian kernel sd as a fraction of the window half-width
+          (0.65, as MATLAB ``smoothn``; ``kernel="gaussian"`` only).
         - ``min_points``: with ``skip_nan``, the fewest values a gappy fit
           uses (default: half the frame, row or band, at least order + 2).
         - ``outlier_removal`` (``"hindley23"`` only, True, MATLAB
@@ -631,6 +637,8 @@ def _check_fit(name, o):
     if o["kernel"] not in ("box", "gaussian"):
         raise ValueError(f"{name}: kernel is {o['kernel']!r}; it must be 'box' or "
                          "'gaussian'.")
+    if not float(o["sigma"]) > 0:
+        raise ValueError(f"{name}: sigma is {o['sigma']!r}; it must be > 0.")
     kind = _window_kind(o["window"])
     if kind is None:
         raise TypeError(f"{name} needs window: 'all', a sliding length (km along "
@@ -810,7 +818,7 @@ def _fit_step(ds, current, dims, name, o, skip_nan, say=_noop):
     order = int(o["order"])
     if kind == "dict":
         size = {d: _points(ds, dims, d, w) for d, w in o["window"].items()}
-        smooth = {"size": size, "kernel": o["kernel"], "sigma": GAUSSIAN_SIGMA}
+        smooth = {"size": size, "kernel": o["kernel"], "sigma": float(o["sigma"])}
         fit, info = _smooth_step(ds, current, dims, smooth, skip_nan, say)
         return fit, info, None
     dim = o["dim"] or _default_dim(ds)
@@ -822,7 +830,7 @@ def _fit_step(ds, current, dims, name, o, skip_nan, say=_noop):
                 None)
     if kind == "sliding" and order == 0:
         size = {dim: _points(ds, dims, dim, o["window"])}
-        smooth = {"size": size, "kernel": o["kernel"], "sigma": GAUSSIAN_SIGMA}
+        smooth = {"size": size, "kernel": o["kernel"], "sigma": float(o["sigma"])}
         fit, info = _smooth_step(ds, current, dims, smooth, skip_nan, say)
         return fit, info, None
     if dim != "level":
@@ -854,7 +862,7 @@ def _butterworth_step(altitude, current, dims, o, skip_nan, say=_noop):
     for r in range(rows.shape[0]):
         ok = np.isfinite(rows[r]) & (alt[r] >= o["bottom_km"] - BAND_TOLERANCE_KM)
         idx = np.flatnonzero(ok)
-        if idx.size < ZINK_MIN_LEVELS:
+        if idx.size < int(o["min_levels"]):
             continue
         span = slice(idx[0], idx[-1] + 1)
         z, x = alt[r, span], rows[r, span]
@@ -881,7 +889,7 @@ def _butterworth_step(altitude, current, dims, o, skip_nan, say=_noop):
     say(f"--> zink01: {done} of {rows.shape[0]} profiles filtered")
     pert = _level_back(out, shape, axis)
     info = {"dim": "level", "profiles_filtered": done,
-            "zero_phase": True, "min_levels": ZINK_MIN_LEVELS}
+            "zero_phase": True}
     return current - pert, info, _level_back(inside, shape, axis)
 
 
