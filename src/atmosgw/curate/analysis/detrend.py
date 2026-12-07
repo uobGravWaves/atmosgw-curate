@@ -147,7 +147,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         is cut to the profile's extent if shorter, as in the paper) and
         ``bottom_km`` (12.0: only data above are filtered, NaN below) and
         ``min_levels`` (40, UNVERIFIED, ours: profiles with fewer levels from
-        bottom_km up are not filtered).
+        bottom_km up are not filtered; ``analyse_waves`` always needs 40).
         Background = input - perturbation. UNVERIFIED (the paper does not
         say): zero phase (filtfilt, so the response is squared), a linear fit
         removed first, and filtering from bottom_km rather than the whole

@@ -27,7 +27,8 @@ time_handling : "fuzzy" (default), "strict" or "generous", as for
     ``load_limb_sounders``.
 keep_outliers : bool, False. Keep values removed as bad (states still set;
     ``bad_geolocation`` positions stay NaN). IAGOS validity flags 3 and 7
-    and FAAM non-zero flags give ``instrument_flag``.
+    (MOZAIC temperatures: our check against the aircraft's), FAAM non-zero
+    flags and US sonde quality codes give ``instrument_flag``.
 additional_vars : extra per-sample file variables, as read (e.g. DWD
     ``AE_RF``, ``AE_TD``; UKMO and US ``RH``; IAGOS ``O3_P1``; FAAM ``TAT_ND_R``; none
     for ALLsondes).

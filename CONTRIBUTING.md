@@ -45,12 +45,12 @@ the job, no new layers, tooling or process unless agreed.
 ## Tests and Git
 - `uv sync --extra dev`, then `uv run ruff check .` and `uv run pytest`.
   About 220 tests need the group's data and MATLAB references (`data_dir`,
-  `reference_dir` in the settings file, README "Where the data are") and skip
+  `reference_dir` in the settings file, `help(atmosgw.curate.paths)`) and skip
   without them; a skip is not a pass. Run the full suite with data before any
   commit that could change numbers. State the tolerance in numerical tests.
 - Commit straight to `main` in small commits. CI (Linux and Windows) runs on
   every push. No releases or tags unless agreed; users install from the
-  latest tag (now `v0.14.0`, in the README), developers from `main`.
+  latest tag (now `v0.14.1`, in the README), developers from `main`.
   Don't commit data, large reference outputs or environments.
 
 ## Argument reference

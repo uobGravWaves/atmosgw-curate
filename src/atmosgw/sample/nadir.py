@@ -243,7 +243,10 @@ def swath_measurements(obs, char, line_of_sight=None):
     if char.get("vertical_kernel") != "along_line_of_sight":
         raise ValueError(f"characterisation {char['id']!r} is not for a nadir "
                          "sounder (vertical_kernel must be 'along_line_of_sight').")
-    three_d = "altitude" in obs.variables
+    if "gridding" in obs.attrs:  # (scan angles come from the column number)
+        raise ValueError("a gridded swath cannot be sampled: sample the native "
+                         "swath, then grid_nadir_sounders(sampled, like=obs_g).")
+    three_d ="altitude" in obs.variables
     main = "temperature" if three_d else "brightness_temperature"
     if main not in obs.variables or obs[main].dims[:2] != ("along_track",
                                                          "cross_track"):

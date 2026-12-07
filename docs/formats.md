@@ -168,7 +168,7 @@ plain, good value; several bits may be set.
 | 8 | `bad_geolocation` | NaN | latitude or longitude out of range (nadir: also NaN, missing time, implausible scan width) |
 | 16 | `outside_physical_range` | NaN | temperature < 100 K (IASI <= 100 K) or > 400 K (limb, time-height, trajectory: only below 100 km) |
 | 32 | `statistical_outlier` | NaN | the instrument's statistical screen (IASI by default) |
-| 64 | `instrument_flag` | NaN | the provider's QC (with `instrument_qc`: MLS, SOFIE, ROMEX, Aeolus; always: IAGOS, FAAM); rule in the variable's `comment` |
+| 64 | `instrument_flag` | NaN | the provider's QC (with `instrument_qc`: MLS, SOFIE, ROMEX, Aeolus; always: USsondes, FAAM, IAGOS, with our check of MOZAIC temperatures); rule in the variable's `comment` |
 | 128 | `derived` | value | computed, not measured or retrieved (e.g. pressure from height; sampled model data) |
 | 256 | `filled` | value | filled from neighbours (`grid_nadir_sounders` `fill_gaps`, IASI default; `detrend` `fill_nan`); counts in `comment` |
 | 512 | `extrapolated` | value | outside the source data's coverage, set by a gridder |
@@ -195,8 +195,9 @@ field). Provider sentinels (MLS precision <= 0, HIRDLS < 0: mostly a priori)
 are NaN. Otherwise `availability` says `not_provided`; modelled noise for
 instruments without per-point values (AIRS, GNSS, SABER, sondes) is not put
 here. Gridders assume independent errors (squared interpolation weights; a bin
-mean has sqrt(sum s^2)/n). Reserved: a `member` dimension for ensembles of
-perturbed inputs (not used yet).
+mean has sqrt(sum s^2)/n); `grid_limb_sounders` with "pchip", "spline" or
+"makima" gives none. Reserved: a `member` dimension for ensembles of perturbed
+inputs (not used yet).
 
 ## Required attributes (all formats)
 

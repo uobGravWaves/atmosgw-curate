@@ -60,8 +60,9 @@ def sample_model(obs, model, characterisation, *, method="auto",
 
     obs: native observations (``load_limb_sounders`` profiles or
     ``load_nadir_sounders`` swaths): sampled at their own levels, to be gridded
-    with ``grid_*(sampled, like=obs_g)``. Gridded observations are sampled at
-    their grid points (output keeps their ``gridding``). Or a plan
+    with ``grid_*(sampled, like=obs_g)``. Gridded limb profiles are sampled
+    at their grid points (output keeps their ``gridding``); gridded swaths are
+    refused. Or a plan
     (``make_plan``/``load_plan``): same output; characterisation may then be
     None, and if given must be the plan's. NaN positions are not sampled.
     model: a ``Field`` (``GriddedField``, ``synthetic_field``) or a Dataset with

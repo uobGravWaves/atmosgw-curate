@@ -201,8 +201,9 @@ node counts are chosen automatically to 0.01 K rms; `time="nearest"` (or
 `"linear"`); `matlab_compat=True` reproduces the MATLAB sampler (slow; limb
 only). Details: `help(gw.sample_model)`.
 
-**Alternative:** gridded observations may be passed instead of native ones;
-they are sampled at their grid points and the result is already gridded.
+**Alternative (limb only; swaths must be native):** gridded observations may be
+passed instead; they are sampled at their grid points and the result is already
+gridded.
 
 ### Same support
 

@@ -274,6 +274,8 @@ def test_native_swath_through_grid_nadir_sounders_like_the_observations(product)
     np.testing.assert_allclose(value[np.isfinite(value)], 250.0, rtol=0, atol=1e-4)
     assert sampled["model_time"].dims == ("along_track", "cross_track")
     obs_g = grid_nadir_sounders(obs)
+    with pytest.raises(ValueError, match="gridded swath"):
+        sample_model(obs_g, field, f"airs-{product}")
     model_g = grid_nadir_sounders(sampled, like=obs_g)
     validate(model_g, "swath")
     assert model_g.attrs["gridding"] == obs_g.attrs["gridding"]

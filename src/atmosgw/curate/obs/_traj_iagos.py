@@ -3,7 +3,7 @@ file per flight, unzipped or inside zip archives (files and choice among
 copies: docs/instruments.md). Flights are selected by departure time; only
 files whose name time is within a day of the request are opened.
 
-Old files (``.nc``, MOZAIC): ``<var>_val`` validity all -9999 (no screening),
+Old files (``.nc``, MOZAIC): ``<var>_val`` validity all -9999 (no flags),
 no GPS altitude, package temperature ``air_temp_PM``, aircraft in ``title``.
 New files (``.nc4``, L2 3.1.x): ``<var>_validity_flag`` (0 good, 2 limited,
 3 erroneous, 4 not_validated, 7 missing), package temperature

@@ -78,6 +78,10 @@ def load(settings, inst_info):
             rec["source_variables"][key] = f"{before}; {text}" if before else text
         new = _not_in(found, flights)
         repeats[name] = len(found) - len(new)
+        for key, text in own["notes"].items() if new else ():
+            before = rec["notes"].get(key)
+            text = f"{name}: {text}"
+            rec["notes"][key] = f"{before}; {text}" if before else text
         for flight in new:
             flight["source_file"] += len(file_list)
             flight["source_set"] = name

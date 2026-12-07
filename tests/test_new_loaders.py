@@ -1423,6 +1423,7 @@ def test_all_sondes_once_each(tmp_path):
     assert list(ds.source_set.values) == ["GLOBALsondes", "USsondes", "GLOBALsondes"]
     assert list(ds.platform_id.values) == ["72005", "72005", "72006"]
     assert ds.source_set.attrs["comment"].endswith("1 GLOBALsondes")
+    assert "USsondes: geopotential" in ds.altitude.attrs["comment"]
     # copies either side of the end of the period are still one launch
     cut = load_trajectories(("2020-01-31T23:15:45", "2020-02-01T01:00"), "ALLsondes",
                             file_path=tmp_path, date_warning=False)

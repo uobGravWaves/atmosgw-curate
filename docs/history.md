@@ -1,6 +1,6 @@
 # History index
 
-For maintainers and agents. Read only when a task needs history (why something
+For maintainers. Read only when a task needs history (why something
 was decided, an old result, a regression). The current docs and code take
 precedence over anything linked here.
 

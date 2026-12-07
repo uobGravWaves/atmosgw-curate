@@ -85,7 +85,7 @@ Private arguments (leading underscore) are omitted.
 | `sample_rate` | `'1hz'` | FAAM only: "1hz" (mean of each second's unflagged 32 Hz samples) or "full". |
 | `time_handling` | `'fuzzy'` | "fuzzy", "strict" or "generous", as `load_limb_sounders`. |
 | `keep_outliers` | `False` | Keep values removed as bad (states still set; `bad_geolocation` positions stay NaN). |
-| `additional_vars` | `()` | Extra per-sample file variables, as read (e.g. DWD `AE_RF`, UKMO and US `RH`, IAGOS `O3_P1`). |
+| `additional_vars` | `()` | Extra per-sample file variables, as read (e.g. DWD `AE_RF`, UKMO and US `RH`, IAGOS `O3_P1`); not ALLsondes. |
 | `file_source` | `False` | Also return `source_file` and `original_files`. |
 | `file_path` | `None` | Folder to read from (default: the data root). |
 | `verbose` | `False` | Print progress. |
@@ -135,7 +135,7 @@ Private arguments (leading underscore) are omitted.
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `ds` | required | Native time_height Dataset (`load_time_height`, or a model sampled there). |
+| `ds` | required | Native time_height Dataset (`load_time_height`). |
 | `time_step` | `None` | Axis step and bin width (s or timedelta64); None: median step between acquisitions. |
 | `height_scale` | `None` | Heights (km) to interpolate to; None: native heights (must lie on a regular lattice). |
 | `height_range` | `None` | (min, max) km clipping the heights; None: no clipping. |
@@ -145,7 +145,7 @@ Private arguments (leading underscore) are omitted.
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `ds` | required | Native trajectory data (`load_trajectories`, or a model sampled there). |
+| `ds` | required | Native trajectory data (`load_trajectories`). |
 | `axis` | `None` | "altitude" (km), "distance" (km along flight) or "time" (s); None: by product. |
 | `spacing` | `None` | Axis step, km (s for "time"); None: median step between distinct usable values. |
 | `dx` | `None` | Also return `dx`, km from the previous grid point; None: False. |
@@ -198,7 +198,7 @@ Private arguments (leading underscore) are omitted.
 | `fill_max_points` | `None` | Leave runs longer than this many NaN unfilled; None: no limit. |
 | `fill_ends` | `False` | With `fill_nan`: also set the perturbation to 0 beyond each row's first and last value. |
 | `verbose` | `False` | Print progress and timings. |
-| `**params` | — | Override the preset: `filter` ("highpass"/"lowpass"), `order`, `dim`, `window` ("all", sliding length, km bands, or dict by dimension), `kernel` ("box"/"gaussian"), `sigma` (Gaussian sd as a fraction of the half-width, 0.65), `min_points`; "hindley23": `outlier_removal`; "zink01": `order`, `wavelengths_km`, `bottom_km`, `min_levels` (40, UNVERIFIED: fewer levels above `bottom_km` are not filtered). |
+| `**params` | — | Override the preset: `filter` ("highpass"/"lowpass"), `order`, `dim`, `window` ("all", sliding length, km bands, or dict by dimension), `kernel` ("box"/"gaussian"), `sigma` (Gaussian sd as a fraction of the half-width, 0.65), `min_points`; "hindley23": `outlier_removal`; "zink01": `order`, `wavelengths_km`, `bottom_km`, `min_levels` (40, UNVERIFIED: fewer levels above `bottom_km` are not filtered; `analyse_waves` "zink01" always needs 40). |
 
 ## Waves and parameters
 
@@ -207,7 +207,7 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `ds` | required | Output of `detrend` with `<var>_perturbation` (NaN-free: use `fill_nan="zero", fill_ends=True`). |
-| `preset` | required | "limb_1d", "limb_pairs", "swath_3d", "swath_2dp1", "swath_2d" "sonde_bands" (band-detrended radiosondes) or "zink01" (wavelet packets in radiosondes). |
+| `preset` | required | "limb_1d", "limb_pairs", "swath_3d", "swath_2dp1", "swath_2d", "sonde_bands" (band-detrended radiosondes) or "zink01" (wavelet packets in radiosondes). |
 | `var` | `None` | Detrended variable; None: "temperature". |
 | `engine` | `'ndst'` | "ndst" or "juwavelet" (optional package; "limb_1d" and "limb_pairs" only). |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour; False uses the clean option set. |
@@ -275,7 +275,7 @@ Private arguments (leading underscore) are omitted.
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `obs` | required | Native or gridded observations (limb profiles, nadir swaths) or a plan. |
+| `obs` | required | Limb profiles (native or gridded), native nadir swaths, or a plan. |
 | `model` | required | A `Field` (`GriddedField`, `synthetic_field`) or a Dataset with position, pressure, time, temperature. |
 | `characterisation` | required | Characterisation: mapping, path or name (None allowed with a plan). |
 | `method` | `'auto'` | "direct", "factored", "column", "table" or "auto". |

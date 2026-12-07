@@ -49,7 +49,7 @@ Qualifications:
   `tests/test_sonde_bands.py`); `"zink01"` detrend and packets (synthetic
   packets, both hemispheres and vertical directions:
   `tests/test_sonde_packets.py`; the ndst voice equals an analytic Morlet to
-  2e-7, `reports/` wavelet sizing note). The older presets keep their MATLAB
+  2e-7). The older presets keep their MATLAB
   comparisons above: the same calculations run under the new options.
 - `analyse_waves(engine="juwavelet")`: compared with ndst only, on synthetic
   waves at the same wavelengths (0.1 % in amplitude, 0.003 rad, away from the
@@ -203,7 +203,7 @@ approximate. Not pass/fail.
 | Hindley et al. (2019, ACP 19, 15377) | AIRS 3-D, 2010 | lambda_h 376 km (Andes; paper 300-400), 215 km (South Georgia; 150-250); June zonal MF -0.74 against -0.96 mPa | noise 1.03 K day, 1.66 K night against 0.8, 1.2 K (ours measured, theirs modelled) |
 | Wright et al. (2017, ACP 17, 8553; 2021, AMT 14, 5873) | AIRS 3-D cases | peak MF 58 and 235 against 50 and 230 mPa (unboosted); `swath_2dp1` lambda_z continuous, lambda_h as `swath_3d` | |
 | Banyard et al. (2021, GRL 48) | Aeolus (baseline 2B16; paper B10), AIRS, 26 July 2019 | wave position, tilt; lambda_h 960-1040 km against about 900, lambda_z 9-10 against about 8 km | profile amplitude (phase r 0.68) |
-| Fetzer & Gille (1994, JAS 51, 2461) | LIMS V6, 1978-79 | seasonal pattern in all three latitude bands | variance 10-15 dB low (paper V4, waves 0-6 removed; ours savgol 18 km) |
+| Fetzer & Gille (1994, JAS 51, 2461) | LIMS V6, 1978-79 | seasonal pattern in all three latitude bands | variance 10-15 dB low, probably the data version: V6 retrieves from up/down-averaged radiances (Users Guide; `iud` = 0 in our files; perhaps 3-4 dB) about 150 km apart, the paper's V4 kept small vertical scales, 72 km apart; also waves 0-6 removed, ours savgol 18 km |
 | Mossad et al. (2025, ACP 25, 14839) | ALOMAR, 2 cases | rms T' at 35-60 km 5.8 and 2.3 K against 5.9 and 2.1 K | |
 | Berkes et al. (2017, ACP 17, 12495) | IAGOS, North Atlantic 2008-2012 (flights on the 3rd, 13th, 23rd), against ERA5 | mean absolute difference 0.58 K, R^2 0.98, all 297 flights (paper 0.81 K, 0.97, against ERA-Interim) | found failed MOZAIC package temperatures loading as good (now screened; before: 1.07 K, R^2 0.36) |
 
