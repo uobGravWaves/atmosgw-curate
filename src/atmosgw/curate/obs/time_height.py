@@ -71,7 +71,7 @@ _FAR = datenum(9999, 999, 999)  # "still running"
 # instruments: dates with data, reader, site, product, and the format's
 # variables that the files do not have
 INSTRUMENTS = {
-    "ALOMAR": {"time_range": (datenum(2003, 1, 1), _FAR), "reader": _th_alomar,
+    "ALOMAR": {"time_range": (datenum(2003, 1, 2), _FAR), "reader": _th_alomar,
                "site_name": "ALOMAR, Andoya, Norway",
                "latitude": _limb_alomar.SITE_LAT, "longitude": _limb_alomar.SITE_LON,
                "product": "temperature",

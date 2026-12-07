@@ -176,7 +176,8 @@ _READER_QUALIFIED = {"APrioriDominated": "a_priori_dominated",
 
 # instruments, with the dates and heights they have data for, and their reader
 # (None: not ported; every instrument has a reader now). Heights are for
-# information only, as in MATLAB.
+# information only, as in MATLAB. Start dates checked 2026-12-07: SABER the
+# first CDAWeb Level 2A day; GNSS and ALOMAR the first day in the local files.
 INSTRUMENTS = {
     "ACE": {"time_range": (datenum(2004, 1, 35), _FAR), "height_range": (18, 125),
             "reader": _limb_ace_gnss},
@@ -189,9 +190,9 @@ INSTRUMENTS = {
                    "Aeolus winds lie mostly below 18 km, the bottom of the default "
                    "height_scale (18 to 60 km): pass height_scale (e.g. "
                    "np.arange(0, 25.5, 0.5)), or use the native levels.")},
-    "ALOMAR": {"time_range": (datenum(2003, 1, 1), _FAR), "height_range": (0, 80),
+    "ALOMAR": {"time_range": (datenum(2003, 1, 2), _FAR), "height_range": (0, 80),
                "reader": _limb_alomar},
-    "GNSS": {"time_range": (datenum(2000, 1, 1), _FAR), "height_range": (0, 40),
+    "GNSS": {"time_range": (datenum(2001, 5, 19), _FAR), "height_range": (0, 40),
              "reader": _limb_ace_gnss,
              # (the files are not the provider's raw data)
              "preprocessing": "files pre-interpolated to a fixed height grid by C. "
@@ -207,7 +208,7 @@ INSTRUMENTS = {
             "reader": _limb_mls},
     "ROMEX": {"time_range": (datenum(2022, 9, 1), datenum(2022, 11, 30)),
               "height_range": (10, 60), "reader": _limb_romex},
-    "SABER": {"time_range": (datenum(2002, 1, 1), _FAR), "height_range": (0, 120),
+    "SABER": {"time_range": (datenum(2002, 1, 25), _FAR), "height_range": (0, 120),
               "reader": _limb_saber,
               # (saber_los: one value per profile, repeated over its levels here
               # and over the grid's levels by grid_limb_sounders)

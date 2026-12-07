@@ -97,7 +97,9 @@ _AIRCRAFT_TEXT = {
 
 # instruments: dates with data, reader, product, the main variables the
 # reader gives (reader names, see _OUTPUTS), the format's variables the files
-# do not have, per-flight text and times, and the options only they take
+# do not have, per-flight text and times, and the options only they take.
+# Start dates checked 2026-12-07: DWD the first local file; UKMO the CEDA
+# catalogue begin date; FAAM CEDA's "in operation since March 2004".
 INSTRUMENTS = {
     "DWDsondes": {"time_range": (datenum(1990, 1, 1), _FAR),
                   "reader": _traj_dwd_sondes, "product": "sounding",
@@ -107,7 +109,7 @@ INSTRUMENTS = {
                   "flight_times": {"reference_time": "nominal (synoptic) reference "
                                                      "time of the ascent"},
                   "options": ("stations",)},
-    "UKMOsondes": {"time_range": (datenum(1990, 1, 1), _FAR),
+    "UKMOsondes": {"time_range": (datenum(1990, 3, 1), _FAR),
                    "reader": _traj_ukmo_sondes, "product": "sounding",
                    "variables": ("Pres", "Temp", "U", "V"),
                    "not_in_files": (), "not_measured": ("upward_wind",),
@@ -130,8 +132,7 @@ INSTRUMENTS = {
                                                    "temperature",
                              "altitude_source": "file variable used for altitude"},
               "flight_times": {}, "options": ()},
-    # FAAM start: UNVERIFIED (BAe-146 era); data on CEDA
-    "FAAM": {"time_range": (datenum(2004, 1, 1), _FAR),
+    "FAAM": {"time_range": (datenum(2004, 3, 1), _FAR),
              "reader": _traj_faam, "product": "flight",
              "variables": ("Pres", "Temp", "U", "V", "W"),
              "not_in_files": (),

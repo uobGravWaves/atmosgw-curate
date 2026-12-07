@@ -44,7 +44,7 @@ open-ended.
 | LIMS `"LIMS"` | 1978-10-25 to 1979-05-28 | V6 revised Level 2 ASCII | `LIMS_2_yyyymmdd_V6.ASCII` |
 | MIPAS `"MIPAS"` | 2002-07-02 to 2012-04-08 | Oxford retrieval v1.40, nominal mode (CEDA) | `*_yyyymmdd_nom*` |
 | MLS `"MLS"` | 2004-10-01 on | NASA L2GP Temperature v5/v6, and L2GP-GPH v06 for heights, HDF-EOS5 | `*L2GP-Temperature*_yyyydddd*`, `*L2GP-GPH*_yyyydddd*` |
-| SABER `"SABER"` | 2002-01-01 (UNVERIFIED) on | GATS Level 2A Temp_O3_H2O monthly v2.0 (02.07, 02.08) | `*<Month><yyyy>*` (any case), e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc` |
+| SABER `"SABER"` | 2002-01-25 on | GATS Level 2A Temp_O3_H2O monthly v2.0 (02.07, 02.08) | `*<Month><yyyy>*` (any case), e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc` |
 | SABER per-orbit `"SABER", saber_files="orbit"` | as SABER | GATS Level 2A v2.0 orbit files | `SABER_L2A_<yyyyddd>_<orbit>_<version>.nc` |
 | SOFIE `"SOFIE"` | 2007-05-15 on | GATS Level 2 v1.3 | `*Level2_yyyyddd*` |
 
@@ -52,7 +52,7 @@ open-ended.
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| GNSS RO `"GNSS"` | 2000-01-01 (UNVERIFIED) on | merged JPL, UCAR, ROM SAF daily MAT-files | `merged_ro_yyyy_ddd.mat` |
+| GNSS RO `"GNSS"` | 2001-05-19 on | merged JPL, UCAR, ROM SAF daily MAT-files | `merged_ro_yyyy_ddd.mat` |
 | ROMEX `"ROMEX"` | 2022-09-01 to 2022-11-30 | GNSS RO per mission, v1a, 2022-09-01 to 11-30 | `romex_<mission>rmx*_100m_v1a*.nc` |
 
 ### Nadir sounders (swaths) (`load_nadir_sounders`)
@@ -68,22 +68,22 @@ open-ended.
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| DWD `"DWDsondes"` | 1990-01-01 (UNVERIFIED) on | DWD CDC high-resolution text files | `produkt_sec_aero_yyyymmdd_yyyymmdd_<station>.txt` |
-| Met Office `"UKMOsondes"` | 1990-01-01 (UNVERIFIED) on | CEDA `badc/ukmo-rad-hires` | `metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>` `.edt`, `.spf`, `_autosonde-launch.tsv` |
+| DWD `"DWDsondes"` | 1990-01-01 on | DWD CDC high-resolution text files | `produkt_sec_aero_yyyymmdd_yyyymmdd_<station>.txt` |
+| Met Office `"UKMOsondes"` | 1990-03-01 on | CEDA `badc/ukmo-rad-hires` | `metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>` `.edt`, `.spf`, `_autosonde-launch.tsv` |
 | US `"USsondes"` | 2005-08-01 on | NOAA NCEI 1 s "B-BUFR", from August 2005 | `<WBAN station>_<yyyymmddHH>[.gz]` |
 
 ### Aircraft (`load_trajectories`)
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| FAAM `"FAAM"` | 2004-01-01 (UNVERIFIED) on | core data v005 | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
+| FAAM `"FAAM"` | 2004-03-01 on | core data v005 | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
 | IAGOS `"IAGOS"` | 1994-08-01 on | L2 time series (incl. MOZAIC), zipped or not | `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` |
 
 ### Ground-based lidar (`load_time_height` or `load_limb_sounders`)
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| ALOMAR `"ALOMAR"` | 2003-01-01 (UNVERIFIED) on | yearly HDF5, V2026-07-27 | `yyyy_V2026-07-27_file4juli.h5` |
+| ALOMAR `"ALOMAR"` | 2003-01-02 on | yearly HDF5, V2026-07-27 | `yyyy_V2026-07-27_file4juli.h5` |
 
 ### Derived and your own files (`load_limb_sounders`)
 
