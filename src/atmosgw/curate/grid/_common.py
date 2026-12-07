@@ -254,6 +254,17 @@ def average_groups(data, flags, group, size, nearest=(), rank=None):
         if name in nearest:
             means[name] = _first_in_groups(value, group, size, rank)
             continue
+        base = name[:-len("_uncertainty")] if name.endswith("_uncertainty") else None
+        if base in data:
+            # uncertainty of the mean of independent errors: sqrt(sum s^2) / n
+            # over the values averaged (NaN if one of them has no uncertainty)
+            present = np.isfinite(data[base])
+            total, count = np.zeros(shape), np.zeros(shape)
+            np.add.at(total, group, np.where(present, np.asarray(value) ** 2, 0.0))
+            np.add.at(count, group, present)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                means[name] = np.where(count > 0, np.sqrt(total) / count, np.nan)
+            continue
         present = np.isfinite(value)
         total, count = np.zeros(shape), np.zeros(shape)
         np.add.at(total, group, np.where(present, value, 0.0))
@@ -328,9 +339,12 @@ def interpolate(values, plan):
 
 
 def interpolation_kind(name, nearest):
-    """"log" for pressure, "nearest" for names in nearest, else "linear"."""
+    """"log" for pressure, "nearest" for names in nearest, "uncertainty" for
+    <var>_uncertainty, else "linear"."""
     if name == "pressure":
         return "log"
+    if name.endswith("_uncertainty") and name not in nearest:
+        return "uncertainty"
     return "nearest" if name in nearest else "linear"
 
 
@@ -342,11 +356,30 @@ def interpolate_values(values, plan, kind):
     if kind == "nearest":
         return interpolate(values, (lower, upper, np.where(weight < 0.5, 0.0, 1.0),
                                     inside))
+    if kind == "uncertainty":  # (independent errors: weights squared)
+        return _interpolate_uncertainty(values, plan)
     if kind == "log":
         with np.errstate(invalid="ignore", divide="ignore"):
             logs = np.log(np.where(np.asarray(values) > 0, values, np.nan))
         return np.exp(interpolate(logs, plan))
     return interpolate(values, plan)
+
+
+def _interpolate_uncertainty(values, plan):
+    """sqrt((1-w)^2 a^2 + w^2 b^2), as interpolate (NaN outside, no bridging)."""
+    lower, upper, weight, inside = plan
+    values = np.asarray(values, dtype=np.float64)
+    shape = weight.shape + values.shape[1:]
+    if values.shape[0] == 0:
+        return np.full(shape, np.nan)
+    w = weight.reshape(weight.shape + (1,) * (values.ndim - 1))
+    a, b = values[lower], values[upper]
+    with np.errstate(invalid="ignore"):
+        out = np.where(w == 0, a, np.where(w == 1, b,
+                                           np.sqrt((1 - w) ** 2 * a ** 2
+                                                   + w ** 2 * b ** 2)))
+    out[~np.broadcast_to(inside.reshape(w.shape), shape)] = np.nan
+    return out
 
 
 def carry_flags(flags, plan):

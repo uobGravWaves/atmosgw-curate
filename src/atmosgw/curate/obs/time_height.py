@@ -205,6 +205,8 @@ def _to_dataset(rows, file_list, settings, call):
         "temperature_uncertainty": (tl, unc, {
             "units": "K", "long_name": "temperature uncertainty",
             "source_variable": rec["source_variables"]["TempUnc"],
+            "uncertainty_kind": "unknown",
+            "uncertainty_source": rec["source_variables"]["TempUnc"],
             "comment": _UNCERTAINTY_COMMENT}),
         "session": (("time",), rows["session"][order].astype(np.int32), {
             "long_name": "measurement session (HDF5 group) in this output, "

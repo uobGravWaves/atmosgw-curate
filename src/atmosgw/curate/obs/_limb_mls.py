@@ -110,6 +110,10 @@ def load(settings, inst_info, var_names):
                     _append_note(notes, "Temp", text)
             elif name == "Temp":
                 store["Temp"] = working["L2gpValue"]
+            elif name == "TempErr":
+                # (1-sigma precision; <= 0 means worse than 50 % of the a priori
+                # precision, "should not be used": NaN. v5.0x document, sect. 1.5)
+                store["TempErr"] = _precision(working)
             elif name == "Lat":
                 store["Lat"] = working["Latitude"]
             elif name == "Lon":
@@ -200,6 +204,17 @@ def load(settings, inst_info, var_names):
                          "with mls_height 'gph' or 'hydrostatic', points with no "
                          "usable height are also instrument_flag")
     return data, files
+
+
+def _precision(working):
+    """L2gpPrecision as float64 [profile x level], NaN where <= 0 or absent."""
+    value = np.asarray(working["L2gpValue"], dtype=float)
+    precision = working.get("L2gpPrecision")
+    if precision is None or np.size(precision) == 0:
+        return np.full(value.shape, np.nan)
+    precision = np.asarray(precision, dtype=float)
+    with np.errstate(invalid="ignore"):
+        return np.where(precision > 0, precision, np.nan)
 
 
 def _get_mls(path, swath=_SWATH):

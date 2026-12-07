@@ -95,6 +95,11 @@ def load(settings, inst_info, var_names):
                                         "section I.2) are kept, as a_priori_dominated")
             elif name == "Temp":
                 store["Temp"] = get("Temperature")
+            elif name == "TempErr":
+                # (negative: mostly a priori, as APrioriDominated; NaN here)
+                with np.errstate(invalid="ignore"):
+                    precision = get("TemperaturePrecision")
+                    store[name] = np.where(precision > 0, precision, np.nan)
             elif name == "Lat":
                 store["Lat"] = get("Latitude")
             elif name == "Lon":

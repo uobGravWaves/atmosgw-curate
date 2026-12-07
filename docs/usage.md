@@ -243,7 +243,9 @@ it again).
 ## Detrending
 
 `detrend` adds `<var>_perturbation` and `<var>_background` (float32, with
-flags) to a gridded Dataset; native data are refused.
+flags) to a gridded Dataset; native data are refused. If the Dataset has
+`<var>_uncertainty` (MLS, HIRDLS, ALOMAR, Aeolus), their 1-sigma uncertainties
+are added too, propagated exactly.
 
 Every preset except `"hindley23"` is the same operation: a least-squares
 polynomial fit along one dimension. A `"highpass"` step subtracts the fit

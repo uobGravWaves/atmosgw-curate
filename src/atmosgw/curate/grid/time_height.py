@@ -29,8 +29,9 @@ per-row variables (``session``, ``source_*``) are dropped and listed
 geolocation hash.
 
 Time: each grid value is the mean, level by level (NaN ignored), of the rows
-in [t - step/2, t + step/2); empty bins are NaN. Uncertainties are averaged as
-values (errors assumed fully correlated). Whole-number extras and datetime64
+in [t - step/2, t + step/2); empty bins are NaN. Uncertainties assume
+independent errors: sqrt(sum of squares) / n in a bin, squared weights in
+height. Whole-number extras and datetime64
 variables take the row nearest the bin centre (ties: earlier). Heights:
 kept, or linear in height (pressure in log pressure [C-R3]), not across a
 gap, no extrapolation. States: each value has the states of the values

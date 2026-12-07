@@ -74,6 +74,7 @@ from atmosgw.curate.obs.limb import INSTRUMENTS
 from atmosgw.curate.profiles import (
     OUTPUT_NAMES,
     interpolate_profiles,
+    interpolate_uncertainty,
     interpolation_plan,
     mask_points,
     state_flags,
@@ -83,6 +84,9 @@ _NAME = "grid_limb_sounders"
 _GEOLOCATION = ("latitude", "longitude", "time", "altitude")  # hashed, for like=
 _PIECEWISE = ("linear", "nearest", "next", "previous")  # (the others: pchip ...)
 _ANGLES = ("LOSAz",)  # azimuths in degrees, interpolated on the circle
+_UNCERTAINTY_GRIDDING = ("independent errors: sqrt((1-t)^2 s0^2 + t^2 s1^2) with the "
+                         "linear interpolation weight t (exact for interp_type "
+                         "'linear'; the same weights for the other methods)")
 # native states given to the grid points a point contributes to: those of
 # points removed as bad, and the qualified ones (derived: by the origin)
 _SPREAD = tuple(s.name for s in states.STATES if s.group == "removed as bad"
@@ -277,6 +281,9 @@ def _interpolate(name, value, alt, settings, extrap, plan, nearest=False):
     # (extras, by their names in the files, and MLS altitude_source)
     extra = name == "AltSource" or (name not in OUTPUT_NAMES
                                     and name != "PresEstimated")
+    if (OUTPUT_NAMES.get(name, "").endswith("_uncertainty") and not nearest
+            and method.lower() not in ("nearest", "next", "previous")):
+        return interpolate_uncertainty(alt, value, height_scale, extrap, plan)
     if name in SAMPLER_SMALLER and not nearest:
         return _smaller_of_neighbours(value, alt, height_scale, extrap, plan)
     if nearest or name in SAMPLER_NEAREST or (extra and is_whole_numbers(value)):
@@ -414,6 +421,7 @@ def _to_dataset(ds, data, masks, settings, native):
         attrs["origin"] = origin
         if f"{name}_uncertainty" in variables:  # (NaN wherever the value is)
             u_dims, u_value, u_attrs = variables[f"{name}_uncertainty"]
+            u_attrs = dict(u_attrs, gridding=_UNCERTAINTY_GRIDDING)
             variables[f"{name}_uncertainty"] = (
                 u_dims, np.where(np.isnan(value), np.nan, u_value), u_attrs)
         variables[f"{name}_flag"] = (dims, flag, states.flag_attrs())

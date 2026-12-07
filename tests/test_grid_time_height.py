@@ -89,7 +89,10 @@ def test_bins_known_answers_empty_bin_and_the_record():
     np.testing.assert_array_equal(out.temperature.values, want)
     assert has(out, "no_observation")[2].all()  # (the empty bin: a whole row)
     assert not has(out, "no_observation")[[0, 1, 3]].any()
-    np.testing.assert_array_equal(out.temperature_uncertainty.values[[0, 1, 3]], 2.0)
+    # (independent errors: two rows averaged give 2 / sqrt(2))
+    np.testing.assert_allclose(out.temperature_uncertainty.values[[0, 1]],
+                               2.0 / np.sqrt(2))
+    np.testing.assert_array_equal(out.temperature_uncertainty.values[3], 2.0)
     record = json.loads(out.attrs["gridding"])
     assert record["gridder"] == "grid_time_height" and record["version"] == 1
     assert record["settings"] == {"time_step": 60.0, "height_scale": None,
@@ -133,8 +136,8 @@ def test_repeated_times_in_one_bin_states_ored():
     # (the removed-as-bad state explains the NaN: missing, a coverage state,
     # is not carried; flags_on_grid sets one only where nothing explains it)
     assert has(out, "outside_physical_range")[1, 3] and not has(out, "missing")[1, 3]
-    np.testing.assert_array_equal(out.temperature_uncertainty.values[1],
-                                  [2.0, 2.0, 2.0, np.nan])
+    np.testing.assert_allclose(out.temperature_uncertainty.values[1],
+                               [2.0, np.sqrt(2), np.sqrt(2), np.nan])
     validate(out, "time_height")
 
 

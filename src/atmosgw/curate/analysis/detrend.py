@@ -20,6 +20,7 @@ import warnings
 import numpy as np
 import scipy.linalg
 
+from atmosgw.curate.analysis import _detrend_uncertainty
 from atmosgw.curate.analysis.smooth import smooth_array
 from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import swath_main_variable
@@ -242,7 +243,10 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     xarray.Dataset
         New Dataset (input unchanged) with float32 ``<var>_perturbation`` and
         ``<var>_background`` (dims and units of ``var``), their flags, and the
-        ``detrending`` attribute (the chain as JSON, with frames used).
+        ``detrending`` attribute (the chain as JSON, with frames used). If
+        the input has ``<var>_uncertainty``: ``<var>_perturbation_uncertainty``
+        and ``<var>_background_uncertainty``, propagated exactly for
+        independent input errors (not for chains along different dimensions).
 
     Differences from MATLAB (not elsewhere documented): Hindley23 with
     ``outlier_removal=False`` gives NaN where every mode is NaN (MATLAB 0);
@@ -308,6 +312,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     if first_is_pw:
         (base, current, flag, attrs, dims, background,
          pw_info) = _planetary_wave_start(ds, var, chain[0][1])
+        source = "temperature_residual"
     else:
         base = var or _default_variable(ds)
         if base not in ds:
@@ -319,6 +324,8 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         current = np.array(ds[base].values, dtype=np.float64)
         flag = _input_flag(ds, base, current)
         background = np.zeros_like(current)
+        source = base
+    start_values = current.copy()  # (their NaN fix the uncertainty operator)
     names = (f"{base}_perturbation", f"{base}_background")
     present = [n for n in names if n in ds]
     if present and not overwrite:
@@ -422,13 +429,33 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
                               "perturbation_end_nan_left": end_left})
         _warn_filled(fill_info, int(np.count_nonzero(np.isfinite(current))))
 
+    # the input's per-point uncertainty, propagated exactly (independent errors)
+    sds, uncertainty_note = {}, None
+    given = f"{source}_uncertainty"
+    if given in ds and ds[given].dims == tuple(dims):
+        say("--> Propagating " + given)
+        sd_p, sd_b, uncertainty_note = _detrend_uncertainty.propagate(
+            ds, tuple(dims), chain, start_values,
+            np.asarray(ds[given].values, dtype=np.float64), skip_nan)
+        if sd_p is not None:
+            for name, values, sd in ((names[0], current, sd_p),
+                                     (names[1], background, sd_b)):
+                keep = np.isfinite(values) & ~was_filled.get(
+                    name, np.zeros(values.shape, dtype=bool))
+                sds[name] = np.where(keep, sd, np.nan)
+            uncertainty_note = (f"propagated from {given} (independent errors, "
+                                "exact for the linear steps)")
+
     # assemble the output
     out = ds.copy()
     if overwrite:
         out = out.drop_vars([n for n in out.variables
-                             if n in names or n in [f"{m}_flag" for m in names]])
+                             if n in names or n in [f"{m}_{s}" for m in names
+                                                    for s in ("flag", "uncertainty")]])
     detrending = {"variable": base, "steps": record, "skip_nan": bool(skip_nan),
                   "tropopause_kink_mask": mask_note}
+    if uncertainty_note is not None:  # (absent without an input uncertainty)
+        detrending["uncertainty"] = uncertainty_note
     if fill_info is not None:  # (absent when off: the record as before)
         detrending["fill_nan"] = fill_info
     detrending = json.dumps(detrending)
@@ -491,8 +518,22 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
                            "before any tropopause kink mask"})
     for name, (var_dims, values, var_attrs) in extra.items():
         out[name] = (var_dims, values, var_attrs)
+    given_attrs = ds[given].attrs if given in ds else {}
+    for name, sd in sds.items():
+        what = "perturbation" if name == names[0] else "background"
+        out[f"{name}_uncertainty"] = (dims, sd.astype(np.float32), {
+            "units": attrs.get("units", ""),
+            "long_name": f"uncertainty of {name.replace('_', ' ')}",
+            "uncertainty_kind": given_attrs.get("uncertainty_kind", "unknown"),
+            "uncertainty_source": given,
+            "comment": (f"1-sigma uncertainty of the {what}: {given} propagated "
+                        "exactly through the detrending steps, input errors "
+                        "assumed independent (output errors are correlated "
+                        "along the fit dimension); NaN at filled values")})
+        out[name].attrs["ancillary_variables"] += f" {name}_uncertainty"
     listed = states.parse_availability(out.attrs.get("availability", ""))
-    listed.update({f"{n}_uncertainty": "not_provided" for n in names})
+    listed.update({f"{n}_uncertainty": "not_provided" for n in names
+                   if n not in sds})
     out.attrs["availability"] = states.format_availability(listed)
     counts = [part.strip() for part in str(out.attrs.get("state_counts", "")).split(";")
               if part.strip() and part.split(":")[0].strip() not in names]

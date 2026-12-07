@@ -237,8 +237,11 @@ _ATTRS = {
                   "sign_convention": _limb_aeolus.SIGN_CONVENTION},
     "hlos_wind_uncertainty": {
         "units": "m s-1", "long_name": "uncertainty of hlos_wind",
+        "uncertainty_kind": "unknown", "uncertainty_source": "HLOSErr",
         "comment": "the provider's HLOS error estimate, as distributed (the kind "
                    "of uncertainty is not stated in the files)"},
+    "temperature_uncertainty": {"units": "K",
+                                "long_name": "uncertainty of temperature"},
     "line_of_sight_azimuth": {"units": "degree",
                               "long_name": "azimuth of the line of sight, as in "
                                            "the files"},
@@ -336,6 +339,9 @@ def _load_limb_arrays(time_range, instrument, **options):
         var_names = var_names + ["InstrumentBad"]
     if settings["instrument_qc"] and reader in (_limb_hirdls, _limb_mls):
         var_names = var_names + ["APrioriDominated"]
+    # the providers' per-point precision, as temperature_uncertainty
+    if reader in (_limb_hirdls, _limb_mls) and not settings["hindley_pws"]:
+        var_names = var_names + ["TempErr"]
     if settings["instrument_qc"] and reader is _limb_mls:
         var_names = var_names + ["QcIncomplete"]
     # MLS heights from the GPH product or the temperature: where each came from
@@ -658,9 +664,29 @@ def _bad_geolocation(data):
         return (np.abs(lat) > 90) | (lon < -180) | (lon > 360)
 
 
+# temperature_uncertainty by instrument (docs/formats.md, "Uncertainties")
+_TEMPERATURE_UNCERTAINTY = {
+    "MLS": {"uncertainty_kind": "random_1sigma",
+            "uncertainty_source": "L2gpPrecision",
+            "comment": "the file's precision, 1-sigma, from radiance noise (MLS "
+                       "v5.0x data quality document, sect. 1.5); values <= 0 "
+                       "(worse than 50 % of the a priori precision: not to be "
+                       "used) are NaN"},
+    "HIRDLS": {"uncertainty_kind": "total_1sigma",
+               "uncertainty_source": "TemperaturePrecision",
+               "comment": "the file's predicted retrieval error, 1-sigma: "
+                          "measurement noise plus forward-model, model-parameter "
+                          "and smoothing errors (Khosravi et al. 2009, JGR 114, "
+                          "D20304, sect. 5), so larger than the random part; "
+                          "negative values (mostly a priori) are NaN"},
+}
+
+
 def _variable_attrs(name, out, settings):
     """Standard attributes of one output variable, plus where it came from."""
     attrs = dict(_ATTRS.get(out, {}))
+    if out == "temperature_uncertainty":
+        attrs.update(_TEMPERATURE_UNCERTAINTY.get(settings["instrument_name"], {}))
     if out == "line_of_sight_azimuth" and settings["instrument_name"] == "SABER":
         return dict(_saber_los.ATTRS)  # (derived by saber_los, not in the files)
     if out == "yaw_mode":

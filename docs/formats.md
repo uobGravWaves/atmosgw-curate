@@ -48,7 +48,7 @@ Dimensions `profile` (may be length 0), `level`; optional `mode`, `file`.
 | `source_profile`, `source_file`; `original_files` | (profile, level); (file) | - | tracked |
 | `dx` | (profile, level) | km | tracked; gridded with `dx=True` |
 
-Optional extras: `hlos_wind_uncertainty` (Aeolus); `altitude_source` (MLS: 1
+Optional extras: `temperature_uncertainty` (MLS, HIRDLS); `hlos_wind_uncertainty` (Aeolus); `altitude_source` (MLS: 1
 GPH product, 2 hydrostatic, 3 product value at a point failing MLS screening,
 4 hydrostatic through such a point); `line_of_sight_azimuth` and `yaw_mode`
 (SABER with `line_of_sight=True`; `yaw_mode` 1 north-viewing, -1 south, 0
@@ -128,6 +128,7 @@ For a data variable `<var>` (default `temperature`; `brightness_temperature` for
 |---|---|
 | `<var>_perturbation`, `<var>_background` | what the chain left; the sum of backgrounds removed (band presets: NaN outside the bands fitted) |
 | `<var>_perturbation_flag`, `<var>_background_flag` | input states plus `derived`; `not_computed` where none could be computed; `filled` with `fill_nan` |
+| `<var>_perturbation_uncertainty`, `<var>_background_uncertainty` | when the input has `<var>_uncertainty`: propagated exactly through the steps (independent input errors; NaN at filled values). Not made for chains whose steps work along different dimensions (`detrending` says why) |
 | `<var>_perturbation_step<k>` | with `keep_steps`: after step k |
 | `tropopause_kink_altitude` (km), `tropopause_kink_strength` (K km-1) | with the tropopause kink mask; dimensions of `<var>` without `level` |
 
@@ -183,9 +184,19 @@ With `keep_outliers`, bits 8-64 are still set but the values are kept.
 
 Each data variable has `origin`: `measured`, `retrieved`, `derived` (with a
 `comment` saying how) or `mixed` (the `derived` state marks the points).
-Per-point uncertainties, where the files have them, are `<var>_uncertainty`
-with a `comment` saying what kind; otherwise `availability` says
-`not_provided`.
+### Uncertainties: `<var>_uncertainty`
+
+Per-point uncertainties, where the files have them, are `<var>_uncertainty`:
+1-sigma, in the units of `<var>`, converted by the loader from whatever the
+provider gives. Attributes: `comment` (required: what the provider says),
+`uncertainty_kind` (`random_1sigma`, `total_1sigma` (random plus systematic,
+e.g. HIRDLS) or `unknown` (ALOMAR, Aeolus)) and `uncertainty_source` (the file
+field). Provider sentinels (MLS precision <= 0, HIRDLS < 0: mostly a priori)
+are NaN. Otherwise `availability` says `not_provided`; modelled noise for
+instruments without per-point values (AIRS, GNSS, SABER, sondes) is not put
+here. Gridders assume independent errors (squared interpolation weights; a bin
+mean has sqrt(sum s^2)/n). Reserved: a `member` dimension for ensembles of
+perturbed inputs (not used yet).
 
 ## Required attributes (all formats)
 

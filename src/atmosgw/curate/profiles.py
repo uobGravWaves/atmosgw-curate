@@ -24,6 +24,7 @@ OUTPUT_NAMES = {
     "Temp_PW": "temperature_pw", "SourceProf": "source_profile",
     "SourceFile": "source_file", "OriginalFiles": "original_files", "dx": "dx",
     "HLOS": "hlos_wind", "HLOSErr": "hlos_wind_uncertainty",
+    "TempErr": "temperature_uncertainty",
     "LOSAz": "line_of_sight_azimuth", "YawMode": "yaw_mode",
     "AltSource": "altitude_source",
 }
@@ -103,6 +104,23 @@ def interpolate_profiles(alt, values, new_alt, method="linear", extrap=None,
     else:
         out = _interpolate_each(alt, as_3d, new_alt, method, extrap)
     return out.reshape((values.shape[0], new_alt.size) + values.shape[2:])
+
+
+def interpolate_uncertainty(alt, sigma, new_alt, extrap=None, plan=None):
+    """1-sigma uncertainties [profiles x levels] on new_alt for independent errors
+    of linearly interpolated values: sqrt((1-t)^2 s0^2 + t^2 s1^2) (exact for
+    linear interpolation; the same weights are used for the other methods)."""
+    alt = np.asarray(alt, dtype=float)
+    sigma = np.asarray(sigma, dtype=float)
+    new_alt = np.asarray(new_alt, dtype=float).ravel()
+    as_3d = sigma.reshape(sigma.shape[0], sigma.shape[1], -1)
+    levels = as_3d[:, : alt.shape[1]]
+    out = np.full((sigma.shape[0], new_alt.size, as_3d.shape[2]), np.nan)
+    if plan is None:
+        plan = interpolation_plan(alt, new_alt)
+    for part, chunk in plan:
+        out[part] = _apply_rows(chunk, levels[part], "uncertainty", bool(extrap))
+    return out.reshape((sigma.shape[0], new_alt.size) + sigma.shape[2:])
 
 
 def clip_to_height_range(data, alt, height_range, skip=(), copy=True):
@@ -321,6 +339,11 @@ def _apply_rows(plan, values, method, extrapolate):
                 t = (qq - x0) / (x1 - x0)
                 r = (1 - t) * v0 + t * v1
                 r = np.where(v0 == v1, v0, r)
+                r = np.where(qq == x0, v0, np.where(qq == x1, v1, r))
+            elif method == "uncertainty":
+                # (independent errors: sigma^2 = (1-t)^2 s0^2 + t^2 s1^2)
+                t = (qq - x0) / (x1 - x0)
+                r = np.sqrt((1 - t) ** 2 * v0 ** 2 + t ** 2 * v1 ** 2)
                 r = np.where(qq == x0, v0, np.where(qq == x1, v1, r))
             elif method == "nearest":
                 r = np.where(qq - x0 < x1 - qq, v0, v1)
