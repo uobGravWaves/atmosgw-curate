@@ -173,6 +173,16 @@ Negative results and qualifications:
   `matlab_compat` option sets choose the same voice at >= 99.97 % of limb points but
   the same horizontal wavevector at only 5-7 % of `swath_3d` points (height
   scaling) and 41-56 % of `swath_2dp1` points.
+- Sonde parameters against Wang et al. (2005, JAS 62, 125) Fig. 6 (US sondes,
+  2011-2015, every third day, 104,526 flights, 89 stations; Wang used
+  1998-2002, so this is a climatology comparison): tropospheric omega/f and
+  upward fraction within 4 %, stratospheric upward fraction within 15 %.
+  lambda_z is 0.52-0.62 of Wang's because we average wavenumber, as his text
+  says; averaging wavelength comes within 17 %. Stratospheric omega/f is
+  0.62-0.81 of Wang's. Adding line-of-sight radio-theodolite angle noise of
+  the size his 6 s Micro-ART winds had (0.05-0.1 degree, UNVERIFIED) closes
+  this gap, mostly in winter, and leaves the troposphere unchanged, so his
+  values are probably biased high. lambda_h inherits both differences.
 
 ## Sampler
 
