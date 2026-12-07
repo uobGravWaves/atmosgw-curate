@@ -11,9 +11,9 @@ time_range : one time (that day) or two (start, end), as for
     ``load_limb_sounders``; a flight is selected by its start time.
 instrument : "DWDsondes", "UKMOsondes", "USsondes", "GLOBALsondes",
     "BASsondes", "NYAsondes", "IAGOS" or "FAAM" (any case).
-stations : sondes only; station ids or names (e.g. 1757, "01757",
-    "Greifswald"; 3808, "camborne"; 72489, "KREV"), or a list; None: all.
-    Missing ones are listed in ``files_not_found``.
+stations : sondes only (not NYAsondes, one station); station ids or names
+    (e.g. 1757, "01757", "Greifswald"; 3808, "camborne"; 72489, "KREV"), or a
+    list; None: all. Missing ones are listed in ``files_not_found``.
 sample_rate : FAAM only; "1hz" (default; mean of each second's unflagged
     32 Hz samples) or "full". ``stations``/``sample_rate`` for another
     instrument is a TypeError.

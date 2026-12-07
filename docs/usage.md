@@ -245,9 +245,14 @@ it again).
 `detrend` adds `<var>_perturbation` and `<var>_background` (float32, with
 flags) to a gridded Dataset; native data are refused. If the Dataset has
 `<var>_uncertainty` (MLS, HIRDLS, ALOMAR, Aeolus), their 1-sigma uncertainties
-are added too, propagated exactly.
+are added too, treating errors as independent between grid levels. Data
+interpolated to a finer grid break this: on one day tested, the background's
+uncertainty was about 2x too small for MLS (HIRDLS 1.4x) and the
+perturbation's about 18 % too large (HIRDLS 5 %). It is slow for ALOMAR
+(minutes per day with `skip_nan=True`); to skip it, detrend
+`obs_g.drop_vars("temperature_uncertainty")`.
 
-Every preset except `"hindley23"` is the same operation: a least-squares
+Every preset except `"hindley23"` and `"zink01"` is the same operation: a least-squares
 polynomial fit along one dimension. A `"highpass"` step subtracts the fit
 (it is the background); a `"lowpass"` step keeps it (smoothing). Five options
 describe any of them:

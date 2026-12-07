@@ -50,7 +50,7 @@ the job, no new layers, tooling or process unless agreed.
   commit that could change numbers. State the tolerance in numerical tests.
 - Commit straight to `main` in small commits. CI (Linux and Windows) runs on
   every push. No releases or tags unless agreed; users install from the
-  latest tag (now `v0.13.0`, in the README), developers from `main`.
+  latest tag (now `v0.14.0`, in the README), developers from `main`.
   Don't commit data, large reference outputs or environments.
 
 ## Argument reference

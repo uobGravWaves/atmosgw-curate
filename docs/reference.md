@@ -79,7 +79,7 @@ Private arguments (leading underscore) are omitted.
 |---|---|---|
 | `time_range` | required | One time (that day) or (start, end), as `load_limb_sounders`; flights selected by start time. |
 | `instrument` | required | "DWDsondes", "UKMOsondes", "USsondes", "GLOBALsondes", "BASsondes", "NYAsondes", "IAGOS" or "FAAM". |
-| `stations` | `None` | Sondes only: station id(s) or name(s), e.g. 1757, "01757", "Greifswald", "camborne", "KREV"; None: all. |
+| `stations` | `None` | Sondes only (not NYAsondes, one station): station id(s) or name(s), e.g. 1757, "01757", "Greifswald", "camborne", "KREV"; None: all. |
 | `sample_rate` | `'1hz'` | FAAM only: "1hz" (mean of each second's unflagged 32 Hz samples) or "full". |
 | `time_handling` | `'fuzzy'` | "fuzzy", "strict" or "generous", as `load_limb_sounders`. |
 | `keep_outliers` | `False` | Keep values removed as bad (states still set; `bad_geolocation` positions stay NaN). |

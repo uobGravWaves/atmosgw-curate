@@ -128,7 +128,7 @@ For a data variable `<var>` (default `temperature`; `brightness_temperature` for
 |---|---|
 | `<var>_perturbation`, `<var>_background` | what the chain left; the sum of backgrounds removed (band presets: NaN outside the bands fitted) |
 | `<var>_perturbation_flag`, `<var>_background_flag` | input states plus `derived`; `not_computed` where none could be computed; `filled` with `fill_nan` |
-| `<var>_perturbation_uncertainty`, `<var>_background_uncertainty` | when the input has `<var>_uncertainty`: propagated exactly through the steps (independent input errors; NaN at filled values). Not made for chains whose steps work along different dimensions (`detrending` says why) |
+| `<var>_perturbation_uncertainty`, `<var>_background_uncertainty` | when the input has `<var>_uncertainty`: propagated through the steps, input errors taken as independent between grid levels (not so for interpolated data: usage.md, "Detrending"); NaN at filled values. Not made for chains whose steps work along different dimensions (`detrending` says why) |
 | `<var>_perturbation_step<k>` | with `keep_steps`: after step k |
 | `tropopause_kink_altitude` (km), `tropopause_kink_strength` (K km-1) | with the tropopause kink mask; dimensions of `<var>` without `level` |
 

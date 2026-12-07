@@ -109,8 +109,9 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     ``ds`` must be gridded (have the ``gridding`` attribute of a gridder or
     ``to_profiles``); native data are a ValueError naming the gridder.
 
-    Every preset except ``"hindley23"`` is a least-squares polynomial fit along
-    one dimension; they differ in the window (docs/usage.md, "Detrending").
+    Every preset except ``"hindley23"`` and ``"zink01"`` is a least-squares
+    polynomial fit along one dimension; they differ in the window
+    (docs/usage.md, "Detrending").
 
     preset : str or None
         A preset name (table); None chooses by the data:
@@ -245,8 +246,10 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         ``<var>_background`` (dims and units of ``var``), their flags, and the
         ``detrending`` attribute (the chain as JSON, with frames used). If
         the input has ``<var>_uncertainty``: ``<var>_perturbation_uncertainty``
-        and ``<var>_background_uncertainty``, propagated exactly for
-        independent input errors (not for chains along different dimensions).
+        and ``<var>_background_uncertainty`` (not for chains along different
+        dimensions). Input errors are taken as independent between grid levels;
+        for data interpolated to a finer grid (e.g. MLS) the background's is
+        too small, by about 2x for MLS (docs/usage.md, "Detrending").
 
     Differences from MATLAB (not elsewhere documented): Hindley23 with
     ``outlier_removal=False`` gives NaN where every mode is NaN (MATLAB 0);
@@ -527,8 +530,8 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
             "uncertainty_kind": given_attrs.get("uncertainty_kind", "unknown"),
             "uncertainty_source": given,
             "comment": (f"1-sigma uncertainty of the {what}: {given} propagated "
-                        "exactly through the detrending steps, input errors "
-                        "assumed independent (output errors are correlated "
+                        "through the detrending steps, input errors assumed "
+                        "independent between grid levels (output errors are correlated "
                         "along the fit dimension); NaN at filled values")})
         out[name].attrs["ancillary_variables"] += f" {name}_uncertainty"
     listed = states.parse_availability(out.attrs.get("availability", ""))

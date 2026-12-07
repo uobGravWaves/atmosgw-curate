@@ -29,14 +29,13 @@ Without `uv` (it is not on PyPI; pip fetches it and `ndst` from GitHub, so
 ```bash
 python -m venv atmosgw-env
 source atmosgw-env/bin/activate      # Windows: atmosgw-env\Scripts\activate
-pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.13.0"
+pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.14.0"
 ```
 
 With conda, make the environment with `conda create -n atmosgw python=3.12 pip git`
 and `conda activate atmosgw`, then run the same `pip install`. Extras use pip's
-usual syntax, `"atmosgw-curate[juwavelet] @ git+..."`; `[juwavelet]` arrives
-in the next release (v0.14.0, due shortly). Use Python 3.11-3.13: the
-`mat-io` dependency has no ready-made 3.14 builds.
+usual syntax, `"atmosgw-curate[juwavelet] @ git+..."`. Use Python 3.11-3.13:
+the `mat-io` dependency has no ready-made 3.14 builds.
 
 ## Data root
 
@@ -74,8 +73,9 @@ flowchart TD
     W -.-> NF["make_noise_floor /<br/>apply_noise_floor"]
 ```
 
-All functions are `gw.<name>` after `import atmosgw as gw`. Any Dataset can
-be saved and reloaded with `gw.to_netcdf` / `gw.load_netcdf`.
+All functions are `gw.<name>` after `import atmosgw as gw`. Loaded, gridded
+and detrended Datasets can be saved and reloaded with `gw.to_netcdf` /
+`gw.load_netcdf`; for `wave_parameters` output use xarray's `ds.to_netcdf`.
 
 The model is sampled where the instrument measured, then gridded with the
 observations' own settings. Worked examples: [docs/usage.md](docs/usage.md).
