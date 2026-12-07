@@ -22,8 +22,8 @@ name       what                 nominal cm-1
 15mu_high  15 micron, high      666.7
 ========== ==================== ===========
 
-Wavenumbers are nominal (10^4 / wavelength), not the channels averaged:
-UNVERIFIED.
+Wavenumbers are nominal (10^4 / wavelength): the producer (Hoffmann 2025,
+doi:10.26165/JUELICH-DATA/JSCAKL) does not publish the channels averaged.
 
 Native grid in the index layout: across 3 x FOR + column, along 3 x scan +
 row, FOV k (1-based) at row (k - 1) // 3, column (k - 1) % 3. The FOV

@@ -107,25 +107,29 @@ Instrument: Fiedler and Baumgarten (2024), AMT 17, 5841.
 **AIRS 3-D.** Daily files store times as float32 (8-32 s off) and temperatures
 rounded to whole kelvin (`data` "preprocessed"). SWANS model output sampled as
 AIRS (AIRS 3-D granule layout) loads with `file_path` and `sampled_from`.
+Retrieval: Hoffmann and Alexander (2009), JGR 114, D07105; files and retrieval
+diagnostics: Hoffmann (2021), doi:10.26165/JUELICH-DATA/LQAAJA.
 
 **AIRS 2-D.** Granule files are preferred; a granule without one is taken from
 the day's published file, used only if its mean time is within 3 minutes of
-the granule's nominal middle.
+the granule's nominal middle. Files: Hoffmann (2021), doi:10.26165/JUELICH-DATA/LQAAJA
+(brightness temperatures: Hoffmann et al. 2013, JGR 118, 416); channel-group
+wavenumbers are the means from its `kernel_clim.zip` (8mu nominal).
 
 **IASI.** Only files whose name has the day's date are used for that day; the
 whole tree is walked only when a requested day still has no file. Values of
 exactly 100 K (the retrieval forward model's lower limit) are removed as
 `outside_physical_range` as failed retrievals (inferred; removing them is
 right either way). Files: Hoffmann (2025), doi:10.26165/JUELICH-DATA/H2GLJ4.
-The loader's start date, 2007-05-29 (the group's first file), is
-also UNVERIFIED.
+The loader's start date, 2007-05-29, is the archive's first day (`iasi_2007_149`).
 
 **CrIS.** Choose the satellite with `satellite="SNPP"` (default) or `"NOAA-20"`.
 The outermost fields of regard (1 and 30) are NaN in every file checked, so the
 regridded swath spans 2-29. The native output is in index layout (across: 3 x
 FOR + column; along: 3 x scan + row); `grid_nadir_sounders` regrids each
 footprint from its own position. Granules are 6-minute slots (as AIRS), so a
-file with a gap gives partial or missing granules.
+file with a gap gives partial or missing granules. Files: Hoffmann (2025),
+doi:10.26165/JUELICH-DATA/JSCAKL; wavenumbers are nominal (channels not published).
 
 **DWD radiosondes.** Unzip as from the DWD CDC, keeping the `Metadaten_*`
 files beside each product file. Field meanings are inferred from the files (no
@@ -159,7 +163,7 @@ gives no preference); flagged samples, including in-cloud ones, are removed.
 
 **Provenance not yet documented** (who made the files, from what, how to
 obtain them): ACE MAT-files, merged GNSS files, ALOMAR, planetary-wave files,
-AIRS 3-D (and the AIRS 2-D granule files), CrIS, ROMEX, and where the FAAM
+ROMEX, and where the FAAM
 copies were downloaded from.
 
 ## Sampler characterisations

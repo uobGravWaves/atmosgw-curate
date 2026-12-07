@@ -150,8 +150,7 @@ Negative results and qualifications:
   400 km: 0.997, 0.990) is one geometry and orientation, not a correction
   factor. The 12 s split threshold also splits at a 12.3 s timing irregularity
   (SNPP 2016-01-17) where no scan is missing. AIRS minus CrIS brightness
-  temperature medians -1.2 to +0.9 K by channel (UNVERIFIED which averages the
-  channels are).
+  temperature medians -1.2 to +0.9 K by channel (CrIS channel sets not published).
 - IASI default screen (rolling, 5 x IQR) was chosen from four dates
   (`help(atmosgw.curate.obs._screen)`); a pooled screen on a single granule
   removed wave crests (up to 13.5 % rms at 54 km). The study is not in the

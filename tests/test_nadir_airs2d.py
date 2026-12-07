@@ -58,7 +58,7 @@ def test_channels_derived_variables_and_format(tmp_path):
     validate(ds, "swath")
     assert list(ds.channel_name.values) == list(GROUPS)
     np.testing.assert_allclose(ds.channel_wavenumber.values,
-                               [1e4 / 4.3, 1e4 / 8.1, 1e4 / 15, 1e4 / 15])
+                               [2343.94, 1e4 / 8.1, 668.533, 667.909])
     for k in range(4):  # constant fields stay exactly constant through regridding
         assert np.all(ds.brightness_temperature.values[..., k] == np.float32(230 + k))
     pt = ds.brightness_temperature_perturbation.values

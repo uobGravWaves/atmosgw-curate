@@ -3,11 +3,13 @@ Nadir-sounder reader for AIRS 2-D brightness temperatures (L. Hoffmann's
 granule or daily perturbation files; which files: docs/instruments.md).
 
 Channel groups (``channels`` option; default all, in this order): ``4mu``
-(4.3 micron, 2325.6 cm-1), ``8mu`` (8.1 micron, 1234.6 cm-1, no
+(4.3 micron, 2343.94 cm-1), ``8mu`` (8.1 micron, nominal 1234.6 cm-1, no
 perturbation), ``15mu_low`` and ``15mu_high`` (15 micron, low and high
-altitudes, 666.7 cm-1), from file variables ``bt_<group>`` (K), with
-``bt_<group>_pt`` (K) and ``bt_<group>_var`` (K^2). Wavenumbers are nominal
-(10^4 / wavelength), not the channels the producer averaged: UNVERIFIED.
+altitudes, 668.53 and 667.91 cm-1), from file variables ``bt_<group>`` (K),
+with ``bt_<group>_pt`` (K) and ``bt_<group>_var`` (K^2). Wavenumbers are the
+means of the averaged channels from the producer's kernel files
+(``kernel_clim.zip``, Hoffmann 2021, doi:10.26165/JUELICH-DATA/LQAAJA); 8mu is
+nominal (10^4 / wavelength; no kernel published).
 Perturbation and variance are returned as
 ``brightness_temperature_perturbation`` / ``_variance``, ``origin``
 "derived" (NaN for 8mu). Granules are chosen as for 3-D AIRS.
@@ -36,12 +38,13 @@ from atmosgw.curate.obs._nadir_airs import (
 )
 from atmosgw.curate.readers import read_netcdf_present
 
-# name: (file variable, nominal wavenumber cm-1, description)
+# name: (file variable, wavenumber cm-1, description); mean of the averaged
+# channels from kernel_clim.zip (doi:10.26165/JUELICH-DATA/LQAAJA), 8mu nominal
 CHANNELS = {
-    "4mu": ("bt_4mu", 1e4 / 4.3, "4.3 micron"),
+    "4mu": ("bt_4mu", 2343.94, "4.3 micron"),
     "8mu": ("bt_8mu", 1e4 / 8.1, "8.1 micron"),
-    "15mu_low": ("bt_15mu_low", 1e4 / 15, "15 micron, low altitudes"),
-    "15mu_high": ("bt_15mu_high", 1e4 / 15, "15 micron, high altitudes"),
+    "15mu_low": ("bt_15mu_low", 668.533, "15 micron, low altitudes"),
+    "15mu_high": ("bt_15mu_high", 667.909, "15 micron, high altitudes"),
 }
 
 DERIVED = {
