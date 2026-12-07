@@ -29,19 +29,20 @@ keep_outliers : bool, False. Keep values removed as bad (states still set;
     ``bad_geolocation`` positions stay NaN). IAGOS validity flags 3 and 7
     and FAAM non-zero flags give ``instrument_flag``.
 additional_vars : extra per-sample file variables, as read (e.g. DWD
-    ``AE_RF``, ``AE_TD``; UKMO and US ``RH``; IAGOS ``O3_P1``; FAAM ``TAT_ND_R``).
+    ``AE_RF``, ``AE_TD``; UKMO and US ``RH``; IAGOS ``O3_P1``; FAAM ``TAT_ND_R``; none
+    for ALLsondes).
 file_source : bool, False. Also return ``source_file``, ``original_files``.
 file_path : folder to read from (default: data root).
 verbose, date_warning : as for ``load_limb_sounders``.
 
 Output: float64 ``latitude``, ``longitude``, ``time`` (datetime64[us]),
-``altitude`` (km; sondes geopotential, IAGOS/FAAM GPS, IAGOS barometric where
-no GPS), ``pressure``, ``temperature``, winds (``upward_wind`` FAAM only)
-with flags; per flight ``flight_id``, ``platform_id``, ``platform_name``,
-``platform_type``, ``start_time`` (DWD ``reference_time``; IAGOS airports,
-``temperature_source``, ``altitude_source``). ``product`` is "sounding"
-(sondes) or "flight". DWD file-field meanings are inferred (see
-``obs/_traj_dwd_sondes.py``).
+``altitude`` (km; sondes geopotential, for Ny-Alesund not stated; IAGOS/FAAM
+GPS, IAGOS barometric where no GPS), ``pressure``, ``temperature``, winds
+(``upward_wind`` FAAM only) with flags; per flight ``flight_id``,
+``platform_id``, ``platform_name``, ``platform_type``, ``start_time`` (DWD
+``reference_time``; IAGOS airports, ``temperature_source``, ``altitude_source``;
+ALLsondes ``source_set``). ``product`` is "sounding" (sondes) or "flight". DWD
+file-field meanings are inferred (see ``obs/_traj_dwd_sondes.py``).
 
 >>> ds = load_trajectories("2020-01-07", "DWDsondes",  # doctest: +SKIP
 ...                        stations="Greifswald")
@@ -256,7 +257,8 @@ def list_stations(instrument="DWDsondes", file_path=None):
     Returns a pandas DataFrame, one row per station in the data folder (or
     ``file_path``): ``station_id`` (5 digits), ``name``, ``latitude``,
     ``longitude`` (latest known station position) and ``first_day``,
-    ``last_day`` (DWD: the span of its product files, not of actual ascents).
+    ``last_day`` (DWD: the span of its product files, not of actual ascents;
+    global: only the first day of each month is read, and that is slow).
     Either column ``station_id`` or ``name`` can be passed as
     ``load_trajectories(..., stations=...)``.
 

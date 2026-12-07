@@ -143,6 +143,16 @@ footprint from its own position. Granules are 6-minute slots (as AIRS), so a
 file with a gap gives partial or missing granules. Files: Hoffmann (2025),
 doi:10.26165/JUELICH-DATA/JSCAKL; wavenumbers are nominal (channels not published).
 
+**All radiosondes** (`ALLsondes`). Reads every sonde set whose folder exists. A
+launch within 20 minutes and 10 km of one from another set is taken as the same and
+kept once: the US, Met Office, DWD or BAS copy, else the global one, else
+Ny-Ålesund's. `source_set` gives the set. `stations` are matched by each set's own
+numbers (DWD's are not WMO numbers), so prefer `lat_range` and `lon_range`.
+`additional_vars` are not available. With `file_path`, the sets are its sub-folders.
+
+**BAS radiosondes** (`BASsondes`). Folders `<yyyy>/<station>/`. The Met Office `.edt`
+format, read by the same code.
+
 **DWD radiosondes.** Unzip as from the DWD CDC, keeping the `Metadaten_*`
 files beside each product file. Field meanings are inferred from the files (no
 description is published); times are UTC (ERA5 check). Of several copies of a
@@ -154,8 +164,8 @@ gives no preference); flagged samples, including in-cloud ones, are removed.
 
 **Global radiosondes** (`GLOBALsondes`). Folders `<yyyy>/<mm>/`. Only reports of 300
 levels or more are read, one per ascent. Stations are WMO numbers (ships: call
-signs); there are no names. Includes UK, German and US launches, so combining it
-with those sets duplicates ascents. Wrong launch positions, reversed drift and winds
+signs); there are no names. Includes UK, German and US launches: to combine it with
+those sets, use `ALLsondes`. Wrong launch positions, reversed drift and winds
 in knots are detected in each ascent and corrected (counted in the comments).
 
 **IAGOS.** Point at the folder holding `TimeSeries/iagos_<yyyy>/` or
@@ -180,7 +190,8 @@ layout also works, more slowly). 2 s samples; temperature to 0.1 K (0.01 K in th
 2017-2020 `.tsv` files), positions to 0.01 degrees. Some 1990s ascents measured
 only pressure and wind, so have no temperature and sometimes no height. Station
 positions with the wrong sign (e.g. some Mount Pleasant files, 2007-2012) are
-corrected, and stations filed under a number are given place names. Aberporth `.dat` files are not read (246 ascents have no other file).
+corrected, and stations filed under a number are given place names. Aberporth
+`.dat` files are not read (246 ascents have no other file).
 
 **MLS.** The temperature file is chosen by product name, so other MLS products may
 share the folder. Heights (`mls_height="gph"`, the default) come from the day's
@@ -192,8 +203,9 @@ beyond the heights its sources cover; checked here to within a few metres
 ([`theory.md`](theory.md), [C-R4]). HIRDLS and MLS times ignore leap seconds (a few seconds).
 
 **Ny-Ålesund radiosondes** (`NYAsondes`). Already interpolated by the producers to
-50 m up to 10 km and 100 m above. A temperature of 0.0 without humidity or wind is a
-fill value.
+50 m up to 10 km and 100 m above. Whether heights are geometric or geopotential is
+not stated (about 15 m apart at 20 km there). A temperature of 0.0 without humidity
+or wind is a fill value.
 
 **ROMEX.** `altitude` is geometric height; the files do not say so (inferred
 from hypsometric and ERA5 checks, [`validation.md`](validation.md)). About 0.1 %
@@ -212,11 +224,18 @@ or WBAN numbers. The weather service's processed data are read: smoothed and
 screened, with gaps filled by interpolation flagged and removed
 (`keep_outliers=True` keeps them). Sondes of WMO type 154 (from 2021) store winds in
 knots although the file says m/s: converted, found from each sonde's drift.
-Descents are dropped.
+Descents are dropped. In about 1 % of ascents the winds stop early.
 
 **Provenance.** Merged GNSS files: made by C. Wright from the profiles at
 https://gnss-ro-data.s3.amazonaws.com/. Planetary-wave files: made by C. Wright.
 FAAM: CEDA, https://catalogue.ceda.ac.uk/uuid/affe775e8d8890a4556aec5bc4e0b45c/.
+Radiosondes: DWD,
+https://opendata.dwd.de/climate_environment/CDC/observations_germany/radiosondes/high_resolution/historical/;
+Met Office, https://data.ceda.ac.uk/badc/ukmo-rad-hires; BAS,
+https://data.ceda.ac.uk/badc/bas; US,
+https://www.ncei.noaa.gov/data/us-radiosonde-bufr/archive/ (the `BBUFR` files); global,
+https://www.ncei.noaa.gov/data/ecmwf-global-upper-air-bufr/archive/; Ny-Ålesund,
+https://doi.org/10.1594/PANGAEA.845373 and the later sets linked there.
 Not yet documented: ROMEX (who made them, how to obtain them).
 
 ## Sampler characterisations

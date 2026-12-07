@@ -90,8 +90,8 @@ ds = gw.load_trajectories("2025-07-09", "FAAM", sample_rate="full")   # 32 Hz
   set. `instrument_qc=False` (limb only) switches off the providers' own
   screening (MLS, SOFIE, ROMEX, Aeolus).
 - `lat_range`, `lon_range` select on native positions: limb keeps profiles
-  with any level in the box, nadir keeps along-track rows with any pixel in
-  it.
+  with any level in the box, nadir along-track rows with any pixel in it,
+  trajectories whole sonde ascents launched in it or aircraft flights that enter it.
 - MLS heights default to `mls_height="gph"` (the ML2GPH product); this
   changes temperatures at fixed heights by an rms of 1-6 K between 20 and
   60 km compared with the standard-atmosphere heights,
@@ -116,7 +116,8 @@ ds = gw.load_trajectories("2025-07-09", "FAAM", sample_rate="full")   # 32 Hz
 - Radiosonde `stations` (`DWDsondes`, `UKMOsondes`, `USsondes`,
   `GLOBALsondes`, `BASsondes`) are names or 5-digit ids (global: ids only;
   default: all). `gw.list_stations("DWDsondes")` lists those in your data folder,
-  with positions and the dates their files cover.
+  with positions and the dates their files cover (global: from the first day of
+  each month only, and slow).
 - `ds.attrs` record the load: `options`, `files_read`,
   `source_versions`, `multiple_matches`, the package version.
 

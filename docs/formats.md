@@ -114,7 +114,7 @@ flight, samples in path order, padded with NaN/NaT to the longest flight.
 | `platform_name`, `platform_type`, `source_file`; `original_files` | (flight); (file) | - | tracked |
 
 Loaders may add per-flight variables (e.g. IAGOS `departure_airport`,
-`temperature_source`; DWD `reference_time`). Gridded: `sample` becomes a
+`temperature_source`; DWD `reference_time`; `ALLsondes` `source_set`). Gridded: `sample` becomes a
 regular axis (altitude, distance along the flight or time). A trajectory
 variable is removed only where its own sensor is bad; a bad position removes
 all.
