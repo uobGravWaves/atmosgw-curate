@@ -45,7 +45,7 @@ dependencies = [
 [project.optional-dependencies]
 # ruff pinned to a minor version: new minors add lint rules that fail CI
 dev = ["pytest", "ruff>=0.17,<0.18"]
-# analyse_waves(engine="juwavelet"): not on PyPI, (A)GPL; it imports numba, tqdm
+# analyse_waves(engine="juwavelet"): not on PyPI, AGPL-3.0-or-later; imports numba, tqdm
 # and scipy without listing them all
 juwavelet = [
     "juwavelet @ git+https://jugit.fz-juelich.de/j.ungermann/juwavelet@28fa506dd0649845144765253dd4f8df8fa18288",
