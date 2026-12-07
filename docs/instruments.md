@@ -76,7 +76,7 @@ open-ended.
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| FAAM `"FAAM"` | 2025-07-01 (UNVERIFIED) on | core data v005 | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
+| FAAM `"FAAM"` | 2004-01-01 (UNVERIFIED) on | core data v005 | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
 | IAGOS `"IAGOS"` | 1994-08-01 on | L2 time series (incl. MOZAIC), zipped or not | `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` |
 
 ### Ground-based lidar (`load_time_height` or `load_limb_sounders`)

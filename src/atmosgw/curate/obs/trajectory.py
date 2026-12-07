@@ -130,7 +130,8 @@ INSTRUMENTS = {
                                                    "temperature",
                              "altitude_source": "file variable used for altitude"},
               "flight_times": {}, "options": ()},
-    "FAAM": {"time_range": (datenum(2025, 7, 1), _FAR),
+    # FAAM start: UNVERIFIED (BAe-146 era); data on CEDA
+    "FAAM": {"time_range": (datenum(2004, 1, 1), _FAR),
              "reader": _traj_faam, "product": "flight",
              "variables": ("Pres", "Temp", "U", "V", "W"),
              "not_in_files": (),
