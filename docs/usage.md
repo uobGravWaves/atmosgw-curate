@@ -350,6 +350,13 @@ pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, pe
   pressure and density, each replaceable by a number or array. `swath_2d`
   gets no potential energy or momentum flux (no vertical wavenumber), with a
   warning.
+- `engine="juwavelet"` (`limb_1d`, `limb_pairs`) uses J. Ungermann's JuWavelet
+  (Morlet wavelets, mode `scaled`) instead of ndst, as an independent check: at
+  the same wavelengths the two agree to 0.1 %. Its default wavelengths are
+  log-spaced (`dj=1/8` octave), so a wave between two of them reads up to 4 %
+  low. Swaths are refused: with 12 angles (and 6 elevations), synthetic plane
+  waves read up to 26 % (2-D) and 66 % (3-D) low. JuWavelet is a separate package under its own (A)GPL
+  licence: install the extra `atmosgw-curate[juwavelet]`.
 - `matlab_compat=True` reproduces the group's MATLAB analyses
   (`gwanalyse_limb`, `gwanalyse_airs_3d`); `matlab_compat=False` is the clean
   set. In `wave_parameters`, `matlab_compat=True` also restores MATLAB's single

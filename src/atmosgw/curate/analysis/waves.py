@@ -23,6 +23,7 @@ from ndst import guided_fourier_scales, ndst
 from scipy.interpolate import interp1d
 
 from atmosgw.curate import __version__
+from atmosgw.curate.analysis import juwavelet_engine
 from atmosgw.curate.analysis.detrend import (
     REGULAR_GRID_TOLERANCE,
     _heights,
@@ -81,8 +82,8 @@ FWHM_PER_SIGMA = 2.355
 VERBOSE_LEVELS_MAX_SEGMENTS = 5  # verbose: progress over levels up to this many
 
 
-def analyse_waves(ds, preset, var=None, *, matlab_compat=False, verbose=False,
-                  **options):
+def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
+                  verbose=False, **options):
     """Dominant waves in detrended limb profiles or nadir swaths (PRELIMINARY).
 
     Returns a new Dataset; the input is not altered.
@@ -138,6 +139,15 @@ def analyse_waves(ds, preset, var=None, *, matlab_compat=False, verbose=False,
         and outputs are in Dataset order (along_track, cross_track, level).
     var : str, optional
         Detrended variable (default ``"temperature"``).
+    engine : str, default "ndst"
+        ``"juwavelet"`` (``limb_1d``, ``limb_pairs``; not ``matlab_compat``):
+        the Morlet wavelet transform of the optional JuWavelet package instead
+        of ndst; same outputs and conventions, equal to ndst with ``c=1`` at the
+        same wavelengths. Wavelengths step by ``dj`` octaves (1/8) from
+        ``min_wavelength_km`` (None: 2 x spacing) to ``max_wavelength_km`` (None:
+        profile length), UNVERIFIED defaults; for a wave between two of them the
+        amplitude reads up to 4 % low and the wavenumber is up to 4 % off.
+        ``c`` and ``scales`` are refused.
     verbose : bool, default False
         Print progress (about every 10 %, elapsed seconds); not recorded.
     matlab_compat : bool, default False
@@ -295,12 +305,21 @@ def analyse_waves(ds, preset, var=None, *, matlab_compat=False, verbose=False,
         raise TypeError("options= was replaced by matlab_compat=True/False.")
     if not isinstance(matlab_compat, (bool, np.bool_)):
         raise TypeError("matlab_compat must be True or False.")
+    if engine not in ("ndst", "juwavelet"):
+        raise ValueError(f"engine is {engine!r}; use 'ndst' or 'juwavelet'.")
+    juwavelet = engine == "juwavelet"
+    if juwavelet:
+        juwavelet_engine.check(preset, matlab_compat, options)
+        dj = float(options.pop("dj", juwavelet_engine.DJ))
     if preset == "sonde_bands":
         return analyse_sonde_bands(ds, var, bool(matlab_compat), say, options)
     if preset == "zink01":
         return analyse_sonde_packets(ds, var, bool(matlab_compat), say, options)
     set_name = "legacy" if matlab_compat else "default"
     opt = _resolve_options(preset, set_name, options)
+    if juwavelet:
+        opt = {k: v for k, v in opt.items() if k not in juwavelet_engine.NDST_ONLY}
+        opt.update(engine=engine, dj=dj)
     # the legacy set takes wavenumbers, phases and peaks from the boosted voice, as
     # MATLAB; otherwise from the unboosted one (the same voice either way)
     faithful = set_name == "legacy" and bool(opt["boost"])
@@ -316,7 +335,11 @@ def analyse_waves(ds, preset, var=None, *, matlab_compat=False, verbose=False,
     _taper(data, opt, set_name)
 
     # 2a choose voices: the same scales for every profile (over the tapered length)
-    scales = _choose_voices(opt, data["tp"].shape[1])
+    if juwavelet:  # (wavelengths, km)
+        scales = juwavelet_engine.wavelengths(np.nanmean(data["dz"]),
+                                              data["tp"].shape[1], opt)
+    else:
+        scales = _choose_voices(opt, data["tp"].shape[1])
     say(f"--> Analysing waves: {preset} on {var}, {n_prof} profiles x {n_lev} "
         f"levels, option set {set_name}, {scales.size} scales, boost {opt['boost']}")
 
@@ -329,6 +352,8 @@ def analyse_waves(ds, preset, var=None, *, matlab_compat=False, verbose=False,
         coords = ("profile", "level")
 
     result = _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, coords)
+    if juwavelet:
+        result = juwavelet_engine.label(result, scales)
     say(f"--> Wave analysis done in {perf_counter() - start:.1f} s")
     return result
 
@@ -563,6 +588,11 @@ def _transform(tp, dz, scales, opt, boost, core=None, count=None):
     n_valid = np.count_nonzero(np.abs(tp[count or slice(None)]) > 0)
     if not np.isfinite(dz) or n_valid < opt["min_valid_levels"]:
         return None
+    if opt.get("engine") == "juwavelet":
+        st = juwavelet_engine.transform(np.pad(tp, pad), dz, scales, opt["dj"],
+                                        boost)
+        cut = slice(pad + core.start, pad + core.stop)
+        return {k: v if k == "freqs" else v[..., cut] for k, v in st.items()}
     args = [np.pad(tp, pad), scales, [dz], [opt["c"]]]
     if not boost:
         args.append("noboost")

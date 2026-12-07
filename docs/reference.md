@@ -207,9 +207,10 @@ Private arguments (leading underscore) are omitted.
 | `ds` | required | Output of `detrend` with `<var>_perturbation` (NaN-free: use `fill_nan="zero", fill_ends=True`). |
 | `preset` | required | "limb_1d", "limb_pairs", "swath_3d", "swath_2dp1", "swath_2d" "sonde_bands" (band-detrended radiosondes) or "zink01" (wavelet packets in radiosondes). |
 | `var` | `None` | Detrended variable; None: "temperature". |
+| `engine` | `'ndst'` | "ndst" or "juwavelet" (optional package; "limb_1d" and "limb_pairs" only). |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour; False uses the clean option set. |
 | `verbose` | `False` | Print progress (about every 10 %, elapsed seconds). |
-| `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`; "zink01": `power_threshold`, `boundary_fraction`, `wavelengths_km`. |
+| `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`; engine "juwavelet": `dj` (wavelength step, octaves); "zink01": `power_threshold`, `boundary_fraction`, `wavelengths_km`. |
 
 ### `wave_parameters`
 

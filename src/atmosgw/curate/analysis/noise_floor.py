@@ -38,7 +38,7 @@ YEAR_DAYS = 365.25
 # options that change the spectrum or the picked peaks
 SPECTRUM_OPTIONS = ("c", "pad", "scales", "taper", "taper_length_km",
                     "min_wavelength_km", "max_wavelength_km", "n_waves",
-                    "peak_rule", "drop_first_scale")
+                    "peak_rule", "drop_first_scale", "engine", "dj")
 # float variables of the waves that are not wave quantities (never masked)
 NOT_MASKED = ("latitude", "longitude", "altitude", "time", "separation",
               "time_difference", "profile_a", "profile_b", "wave_flag",
