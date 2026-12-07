@@ -81,11 +81,7 @@ def _profile_file(path, **extra):
                    "Time": np.full_like(alt, datenum(2007, 1, 1) + 0.5), **extra})
 
 
-def test_version_from_file_name_and_none(tmp_path):
-    (tmp_path / "2007").mkdir()
-    _profile_file(tmp_path / "2007" / "ace_v52_2007d001.mat")
-    ds = load_limb_sounders("2007-01-01", "ACE", file_path=tmp_path)
-    assert ds.attrs["source_versions"] == "v52 (file name) (1 file)"
+def test_version_none(tmp_path):
     _profile_file(tmp_path / "mine_2007d001.mat")
     ds = load_limb_sounders("2007-01-01", "Misc", misc_path=tmp_path,
                             misc_identifier="mine")

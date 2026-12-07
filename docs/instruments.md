@@ -38,7 +38,7 @@ open-ended.
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| ACE-FTS `"ACE"` | 2004-02-04 on | v5.2 daily MAT-files | `ace_v52_yyyydddd.mat` |
+| ACE-FTS `"ACE"` | 2004-02-04 on | v5.3 geolocated (GLC) netCDF, one file for the mission | `ACEFTS_L2_v5p3_GLC.nc` |
 | Aeolus (wind lidar) `"Aeolus"` | 2018-09-01 to 2023-05-02 | ESA L2B HLOS winds via VirES, monthly netCDF | `Aeolus_L2B_monthly_yyyy_mm.nc` |
 | HIRDLS `"HIRDLS"` | 2005-01-29 to 2008-03-17 | NASA L2 V7, HDF-EOS5 | `*_yyyydddd*` (e.g. `HIRDLS-Aura_L2_v07-00-20-c01_2007d001.he5`) |
 | LIMS `"LIMS"` | 1978-10-25 to 1979-05-28 | V6 revised Level 2 ASCII | `LIMS_2_yyyymmdd_V6.ASCII` |
@@ -92,15 +92,19 @@ open-ended.
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| Misc `"Misc"` | any | your own MAT-files in the ACE format | `*<identifier>*yyyydddd*` below `misc_path` |
+| Misc `"Misc"` | any | your own MAT-files (`Lat`, `Lon`, `Alt`, `Time`, `Temp`, optionally `Pres`) | `*<identifier>*yyyydddd*` below `misc_path` |
 | PW-filtered `"<instrument>", hindley_pws=True` | as instrument | "Hindley23" MAT-files | `<INSTRUMENT>_PWs_yyyydddd.mat` |
 | Sampler `"Sampler"` | any | Wright and Hindley (2018) sampler output | `sampled_<datenum>.mat`, else `*yyyydddd.nc` |
 
 ## Per-instrument notes
 
-**ACE-FTS, GNSS.** Pressures are converted to hPa (ACE: from atmospheres; GNSS:
-from Pa). GNSS files were pre-interpolated by their producer (`data`
-"preprocessed"). JPL profiles have no per-level positions and hour-rounded
+**ACE-FTS.** Download "complete netCDF set" under "FTS Geolocation (GLC) Data" at
+https://databace.scisat.ca/level2/ (free registration; not for redistribution) into
+the ACE folder. Temperatures are retrieved at about 18-125 km and a priori outside
+(`additional_vars=["temperature_fit"]`: 1 where retrieved).
+
+**GNSS.** Pressures are converted from Pa to hPa. The files were pre-interpolated by
+their producer (`data` "preprocessed"). JPL profiles have no per-level positions and hour-rounded
 times: the profile position and the occultation id's time are used.
 
 **Aeolus.** A "monthly" file runs past its month, so the previous month's file
@@ -212,7 +216,7 @@ Descents are dropped.
 **Provenance.** Merged GNSS files: made by C. Wright from the profiles at
 https://gnss-ro-data.s3.amazonaws.com/. Planetary-wave files: made by C. Wright.
 FAAM: CEDA, https://catalogue.ceda.ac.uk/uuid/affe775e8d8890a4556aec5bc4e0b45c/.
-Not yet documented: ACE MAT-files and ROMEX (who made them, how to obtain them).
+Not yet documented: ROMEX (who made them, how to obtain them).
 
 ## Sampler characterisations
 

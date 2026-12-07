@@ -1,16 +1,18 @@
-"""Limb-sounder reader for ACE-FTS, GNSS radio occultation and "Misc" MATLAB day files
-(port of ``module_load_ACE_GNSS.m``).
+"""Limb-sounder reader for ACE-FTS (``load_ace``), and for GNSS radio occultation and
+"Misc" MATLAB day files (port of ``module_load_ACE_GNSS.m``).
 
-One .mat file per day of [profile x level] arrays (``Lat``, ``Lon``,
-``Temp``; ACE and Misc ``Alt``, ``Time``; GNSS ``MSL_alt`` and a
+ACE is the provider's netCDF file of the whole mission
+(``ACEFTS_L2_v5p3_GLC.nc``; newest version below the dataset folder).
+
+GNSS and Misc: one .mat file per day of [profile x level] arrays (``Lat``, ``Lon``,
+``Temp``; Misc ``Alt``, ``Time``; GNSS ``MSL_alt`` and a
 ``MetaData`` table). Without ``Pres``, pressure is from ``Alt``
 (``height_to_pressure``). Files not at their usual path are searched for by
 name below the dataset folder; Misc: first match of
 ``*<identifier>*<yyyy>d<ddd>*.mat`` below ``misc_path``.
 
-Corrections not in MATLAB (Q9-Q11, docs/matlab_differences.md): ACE pressure
-(atm) and GNSS pressure (Pa) to hPa (Misc as read); GNSS fixes in
-``gnss_fixes``.
+Corrections not in MATLAB (Q9-Q11, docs/matlab_differences.md): GNSS pressure
+(Pa) to hPa (Misc as read); GNSS fixes in ``gnss_fixes``.
 """
 
 import os
@@ -19,7 +21,7 @@ import re
 import numpy as np
 
 from atmosgw.curate.atmosphere import height_to_pressure
-from atmosgw.curate.matlab_time import datetime_to_datenum
+from atmosgw.curate.matlab_time import datenum, datetime_to_datenum
 from atmosgw.curate.obs._common import (
     choose_file,
     day_label,
@@ -31,13 +33,22 @@ from atmosgw.curate.obs._common import (
     record,
     year_and_day,
 )
-from atmosgw.curate.obs._limb_tools import conform_vars, loop_days, note_estimated_pres
-from atmosgw.curate.readers import read_mat
+from atmosgw.curate.obs._limb_tools import (
+    VERSION_IN_NAME,
+    conform_vars,
+    loop_days,
+    newest_version,
+    note_estimated_pres,
+)
+from atmosgw.curate.profiles import concat_profiles
+from atmosgw.curate.readers import read_mat, read_netcdf
 
 
 def load(settings, inst_info, var_names):
     """Read all days; returns (data, file_list). Arguments: see limb.py."""
     instrument = settings["instrument"]
+    if instrument == "ACE":
+        return load_ace(settings, inst_info, var_names)
     sources = {name: name for name in ("Lat", "Lon", "Temp", "Pres", "Alt", "Time")}
     if instrument == "GNSS":
         sources.update(Alt="MSL_alt", Time="MetaData.time")
@@ -46,9 +57,8 @@ def load(settings, inst_info, var_names):
     def find_file(day):
         year, doy = year_and_day(day)
         # (the usual yyyy/ folder, else anywhere below the dataset folder)
-        if instrument in ("GNSS", "ACE"):
-            name = (f"merged_ro_{year:04d}_{doy:03d}.mat" if instrument == "GNSS"
-                    else f"ace_v52_{year:04d}d{doy:03d}.mat")
+        if instrument == "GNSS":
+            name = f"merged_ro_{year:04d}_{doy:03d}.mat"
             return locate(inst_info, os.path.join(inst_info["path"], f"{year:04d}",
                                                   name), name, day_label(day))
         found = find_in(
@@ -63,7 +73,7 @@ def load(settings, inst_info, var_names):
         if instrument == "GNSS":
             rows = gnss_fixes(inst_data, inst_info,
                               settings.get("keep_duplicate_occultations", False))
-        note_version(inst_info, path, file_version(instrument, path, inst_data))
+        note_version(inst_info, path, file_version(instrument, inst_data))
         needed = (("Lat", "Lon", "Temp", "MSL_alt", "MetaData")
                   if instrument == "GNSS" else ("Lat", "Lon", "Temp", "Alt", "Time"))
         for name in needed:
@@ -124,9 +134,68 @@ def load(settings, inst_info, var_names):
     return out
 
 
-# pressure in the files -> hPa (see the module docstring)
+# output names -> names in the ACE netCDF file
+ACE_NAMES = {"Lat": "GLC_latitude", "Lon": "GLC_longitude", "Temp": "temperature",
+             "Pres": "pressure", "Alt": "altitude"}
+
+
+def load_ace(settings, inst_info, var_names):
+    """ACE profiles of the days asked for, in time order, from the provider's file of
+    the whole mission [profile x 150 levels]; returns (data, file_list).
+
+    Positions are per level (GLC); pressure Pa to hPa; time is that of the 30 km
+    tangent point, at every level. ``SourceProf`` is the 1-based row in the file.
+    Levels outside the retrieval (about 18-125 km) are a priori, and kept:
+    additional variable ``temperature_fit`` is 1 where retrieved.
+    """
+    path = choose_file(find_in(inst_info, "ACEFTS_L2_v*p*_GLC.nc$"), inst_info,
+                       "all days", newest_version(VERSION_IN_NAME["ACE"]))
+    if path is None:
+        record(inst_info)["files_not_found"].append("ACEFTS_L2_v*p*_GLC.nc")
+        return concat_profiles([], var_names), []
+    note_sources(inst_info, {**ACE_NAMES, "Time": "year, month, day, hour"})
+    note(inst_info, "Pres", "file pressure in Pa / 100 (hPa)")
+    note(inst_info, "Time", "time of the 30 km tangent point, used for the whole "
+                            "profile")
+    found = VERSION_IN_NAME["ACE"].search(os.path.basename(path))
+    note_version(inst_info, path, f"v{found.group(1)}.{found.group(2)} (file name)")
+
+    # rows on the days asked for, in time order (the file is not quite)
+    date = read_netcdf(path, ["year", "month", "day", "hour"])
+    time = datenum(date["year"], date["month"], date["day"]) + date["hour"] / 24
+    first, last = (np.floor(t) for t in settings["time_range"])
+    rows = np.flatnonzero((time >= first) & (time < last + 1))
+    rows = rows[np.argsort(time[rows], kind="stable")]
+
+    alt = read_netcdf(path, ["altitude"])["altitude"]
+    store = {}
+    for name in var_names:
+        if name == "Time":
+            value = time[rows]
+        elif name == "SourceProf":
+            value = rows + 1.0
+        elif name == "SourceFile":
+            value = np.ones(rows.size)
+        elif name == "PresEstimated":
+            value = np.zeros(rows.size)
+        elif name in ("Alt", "altitude"):
+            value = np.tile(alt, (rows.size, 1))
+        else:
+            file_name = ACE_NAMES.get(name, name)
+            try:
+                value = read_netcdf(path, [file_name])[file_name][rows]
+            except KeyError as error:
+                raise KeyError(f"Variable {name} not found in {path}") from error
+            if name == "Pres":
+                value = value / 100
+        if value.ndim == 1:  # (one value per profile)
+            value = np.tile(value[:, None], (1, alt.size))
+        store[name] = value
+    return conform_vars(store, settings), [os.path.basename(path)]
+
+
+# pressure in the MAT files -> hPa (see the module docstring)
 PRES_TO_HPA = {
-    "ACE": (1013.25, "file Pres in atmospheres x 1013.25 (hPa)"),
     "GNSS": (0.01, "file Pres in Pa / 100 (hPa)"),
 }
 
@@ -282,13 +351,9 @@ def note_gnss_counts(inst_info):
 _RETRIEVAL = re.compile(r"atmosphericRetrieval_[^_]+_([A-Za-z]+)_([^_]+)_")
 
 
-def file_version(instrument, path, inst_data):
-    """Data version stated: ACE from its name; GNSS a list of centre retrieval versions
-    (and merge version); Misc none."""
-    name = os.path.basename(str(path))
-    if instrument == "ACE":
-        found = re.search(r"ace_(v\d+)_", name)
-        return f"{found.group(1)} (file name)" if found else ""
+def file_version(instrument, inst_data):
+    """Data version stated: GNSS a list of centre retrieval versions (and merge
+    version); Misc none."""
     if instrument != "GNSS" or "MetaData" not in inst_data:
         return ""
     meta = inst_data["MetaData"]

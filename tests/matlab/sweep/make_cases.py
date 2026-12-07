@@ -23,14 +23,13 @@ from atmosgw.curate.paths import dataset_dir
 
 SEED = 20261125
 BATCH_SIZE = 30
-RAW_PER_YEAR = {"ACE": 4, "GNSS": 4, "HIRDLS": 12, "MIPAS": 4, "MLS": 4, "SABER": 4,
+RAW_PER_YEAR = {"GNSS": 4, "HIRDLS": 12, "MIPAS": 4, "MLS": 4, "SABER": 4,
                 "SOFIE": 4, "ALOMAR": 4}
 PWS = ("HIRDLS", "SABER", "MLS", "GNSS")
 MONTHS = ("January February March April May June July August September October "
           "November December").split()
 # file-name patterns giving the date of each file (raw data)
-PATTERNS = {"ACE": r"ace_v52_(\d{4})d(\d{3})\.mat$",
-            "GNSS": r"merged_ro_(\d{4})_(\d{3})\.mat$",
+PATTERNS = {"GNSS": r"merged_ro_(\d{4})_(\d{3})\.mat$",
             "HIRDLS": r"_(\d{4})d(\d{3})", "MLS": r"_(\d{4})d(\d{3})\.he5$",
             "SOFIE": r"Level2_(\d{4})(\d{3})", "MIPAS": r"_(\d{4})(\d{2})(\d{2})_nom",
             "SABER": r"_(" + "|".join(MONTHS) + r")(\d{4})_"}

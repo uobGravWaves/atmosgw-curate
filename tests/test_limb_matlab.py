@@ -58,7 +58,8 @@ boxed case are reduced to those (_q12_rows) before the comparison.
 Deliberate differences from MATLAB since 0.5.1 (docs/matlab_differences.md; the last
 release that reproduces MATLAB is 0.5.1): the MATLAB output of the affected
 cases is changed as documented before the comparison (_python_changes):
-ACE pressure x 1013.25 (Q9); GNSS pressure / 100 (Q9), positions from
+ACE pressure x 1013.25 (Q9), and tolerances for the float32 file read now;
+GNSS pressure / 100 (Q9), positions from
 MetaData for profiles with none (Q10; then 1e-12 degrees, as the longitude
 goes through unwrap and wrap), times from the occultation id where the file's
 is hour-rounded (Q10), and only the rows Python keeps (Q11: one copy per
@@ -442,9 +443,16 @@ def _python_changes(dataset, args, options, want, tol):
     want = {k: (np.array(v, dtype=float) if k not in ("OriginalFiles",) else v)
             for k, v in want.items()}
     if dataset == "ACE":
+        # (the reference was made from MAT day files of the same data, in double
+        # precision, times to the second; now the provider's float32 file)
         got = _load(args, options)
         want["Pres"] = want["Pres"] * 1013.25
-        return got, want, {**tol, "Pres": tol.get("Pres", ("rtol", PRESSURE_RTOL))}
+        for name in ("SourceProf", "OriginalFiles"):
+            got.pop(name)
+            want.pop(name)
+        return got, want, {"Lat": ("atol", 2e-5), "Lon": ("atol", 2e-5),
+                           "Temp": ("atol", 1e-4), "Pres": ("rtol", 1e-6),
+                           "Time": ("atol", 1.01 / 86400)}
 
     # GNSS: which file row each profile is (Python: from its SourceProf)
     got = _load(args, {**options, "file_source": True})

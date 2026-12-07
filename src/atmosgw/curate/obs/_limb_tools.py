@@ -125,6 +125,7 @@ def newest_mls_version(files):
 
 # data versions in file names (Q19), for newest_version
 VERSION_IN_NAME = {
+    "ACE": re.compile(r"_v(\d+)p(\d+)_GLC"),  # _v5p3_GLC.nc
     "HIRDLS": re.compile(r"_v(\d+)-(\d+)-(\d+)-c(\d+)_"),  # _v07-00-20-c01_
     "SABER": re.compile(r"_v(\d+)\.(\d+)\.nc$"),  # _v2.0.nc
     "MIPAS": re.compile(r"_v(\d+)\.(\d+)\.nc$"),  # _v1.40.nc

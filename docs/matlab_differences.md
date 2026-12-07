@@ -16,7 +16,7 @@ Row labels are cited in code comments. "Revert" names a supported option; "histo
 | Q6 | Pressure is interpolated to the height grid in log(pressure) [C-R3] (except `nearest`, `next`, `previous`), not linearly. Both. | Largest overestimate removed: MIPAS 11 % (median 1.2 %), MLS 1.9 %; others below 0.5 %. | historical |
 | Q7 | ALOMAR: each day's own `z_lidar` heights are used, not the first day's of the yearly file. Both. | 2007-06-01: median 0.39 K, up to 15.6 K (one level, 0.15 km). | historical |
 | Q8 | MLS: of several files for a day, the newest version is used (listed in `multiple_matches`). Both. | 2026 days with v05-04 and v06: median 0.9 K at 40 km. | historical |
-| Q9 | ACE pressure (atm) and GNSS pressure (Pa) are converted to hPa. | Factor 1013 (ACE), 100 (GNSS); pressure only. | historical |
+| Q9 | GNSS pressure (Pa) is converted to hPa. ACE pressure is in hPa (MATLAB: atm until 2026-12-07; both now). | Factor 100 (GNSS), 1013 (ACE); pressure only. | historical |
 | Q10 | GNSS: profiles without per-level positions take the `MetaData` position; JPL hour-rounded times take the occultation id's time; fill value 9.97e36 is NaN (other variables kept; MATLAB blanks all). | Times off by up to an hour; 2007-01-01, 30 S-30 N: 2,727 profiles, now 1,100. | historical |
 | Q11 | GNSS: one copy per occultation (finest original resolution, `PTRes`; in practice UCAR, then ROM SAF, then JPL). | 2007-01-01: 4,700 profiles, now 3,199; copies differ by a median 0.8 K. | `keep_duplicate_occultations=True` |
 | Q12 | Box selection: a profile needs one level with both coordinates inside; `lon_range=(170, -170)` crosses the dateline. | SABER, longitude -1 to 1: 1 of 13 profiles was from the dateline. | historical |

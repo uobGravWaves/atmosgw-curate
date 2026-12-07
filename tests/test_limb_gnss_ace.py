@@ -1,7 +1,7 @@
 """ACE and GNSS: pressure units and the GNSS corrections (Q9-Q11 in
 docs/matlab_differences.md; obs/_limb_ace_gnss.py).
 
-Synthetic: an ACE file written with scipy (pressure in atm); GNSS files as
+Synthetic: an ACE file in the provider's layout (pressure in Pa); GNSS files as
 read_mat would return them (the MATLAB table MetaData cannot be written from
 Python), given to the reader by replacing read_mat. Known answers: the
 conversion factors, MetaData positions at every level, the occultation id's
@@ -15,10 +15,10 @@ which fails for a unit error of 100 (Pa) or 1013 (atm).
 import os
 import warnings
 
+import netCDF4
 import numpy as np
 import pandas as pd
 import pytest
-from scipy.io import savemat
 
 from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.data import validate
@@ -28,27 +28,6 @@ from atmosgw.curate.paths import DataDirNotSetError, dataset_dir
 
 D1 = "2007-01-01"
 T0 = datenum(2007, 1, 1)
-
-
-def _ace(tmp_path):
-    folder = tmp_path / "2007"
-    folder.mkdir()
-    alt = np.tile(np.arange(10.0, 41.0, 2.0), (2, 1))
-    pres_atm = height_to_pressure(alt) / 1013.25
-    savemat(folder / "ace_v52_2007d001.mat", {
-        "Alt": alt, "Lat": np.full_like(alt, 30.0), "Lon": np.full_like(alt, 10.0),
-        "Time": np.full_like(alt, T0 + 0.5), "Temp": np.full_like(alt, 230.0),
-        "Pres": pres_atm})
-    return pres_atm
-
-
-def test_ace_pressure_converted_from_atmospheres(tmp_path):
-    pres_atm = _ace(tmp_path)
-    ds = load_limb_sounders(D1, "ACE", file_path=tmp_path)
-    np.testing.assert_allclose(ds.pressure.values, pres_atm * 1013.25, rtol=1e-15)
-    assert ds.pressure.attrs["units"] == "hPa"
-    assert "atmospheres" in ds.pressure.attrs["comment"]
-    validate(ds, "profile")
 
 
 # GNSS: six profiles of 4 levels; the occultation ids and centres are
@@ -225,3 +204,49 @@ def test_real_pressure_near_standard_atmosphere(instrument, day):
     band = (z > 12) & (z < 40) & np.isfinite(p)
     ratio = np.median(p[band] / height_to_pressure(z[band]))
     assert 1 / 3 < ratio < 3, f"{instrument}: pressure / standard atmosphere {ratio}"
+
+
+def _ace_netcdf(path, hours):
+    """The provider's layout: one profile on 2006-12-31, two on 2007-01-01; pressure
+    in Pa."""
+    days = (31, 1, 1)
+    alt = np.arange(0.5, 150)
+    n = len(hours)
+    with netCDF4.Dataset(path, "w", format="NETCDF3_CLASSIC") as f:
+        f.createDimension("altitude", alt.size)
+        f.createDimension("index", n)
+        f.createVariable("altitude", "f8", ("altitude",))[:] = alt
+        for name, value in {"year": (2006, 2007, 2007), "month": (12, 1, 1),
+                            "day": days, "hour": hours, "orbit": (7, 9, 8)}.items():
+            f.createVariable(name, "f8", ("index",))[:] = value
+        for name, value in {
+                "GLC_latitude": np.full(alt.size, 30.0),
+                "GLC_longitude": 179.0 + alt / 100,
+                "temperature": np.full(alt.size, 230.0),
+                "temperature_fit": ((alt > 18) & (alt < 125)).astype(float),
+                "pressure": height_to_pressure(alt) * 100}.items():
+            f.createVariable(name, "f4", ("index", "altitude"))[:] = (
+                np.tile(value, (n, 1)) + (np.arange(n)[:, None]
+                                          if name == "GLC_latitude" else 0))
+
+
+def test_ace_provider_netcdf(tmp_path):
+    """The day's rows in time order; Pa to hPa."""
+    _ace_netcdf(tmp_path / "ACEFTS_L2_v5p3_GLC.nc", hours=(23.5, 12.0, 1.0))
+    ds = load_limb_sounders(D1, "ACE", file_path=tmp_path, file_source=True,
+                            additional_vars=["orbit", "temperature_fit"])
+    assert ds.sizes["profile"] == 2
+    assert ds.source_profile.values[:, 0].tolist() == [3, 2]
+    assert ds.orbit.values[:, 0].tolist() == [8, 9]
+    assert ds.latitude.values[:, 0].tolist() == [32, 31]
+    hours = (ds.time.values[:, 0] - np.datetime64(D1)) / np.timedelta64(1, "h")
+    np.testing.assert_allclose(hours, [1, 12], atol=1e-6)
+    np.testing.assert_allclose(ds.pressure.values[0], height_to_pressure(
+        np.arange(0.5, 150)), rtol=1e-6)  # (float32 file)
+    assert ds.temperature_fit.values[0].sum() == 107  # 18.5 to 124.5 km
+    assert np.nanmax(ds.longitude.values) <= 180
+    assert ds.attrs["source_versions"] == "v5.3 (file name) (1 file)"
+    validate(ds, "profile")
+    with pytest.warns(UserWarning, match="hold no profiles"):
+        assert load_limb_sounders("2007-03-01", "ACE",
+                                  file_path=tmp_path).sizes["profile"] == 0
