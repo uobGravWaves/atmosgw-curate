@@ -530,7 +530,8 @@ def assert_same_as_matlab(got, want, tol=None):
     """Field-by-field comparison with a MATLAB output struct (as a dict).
     tol: {field: ("rtol" or "atol", value)}; other fields must be bit-identical."""
     tol = tol or {}
-    assert sorted(got) == sorted(want), "different fields"
+    # (TempErr, the providers' precision as temperature_uncertainty, is not in MATLAB)
+    assert sorted(set(got) - {"TempErr"}) == sorted(want), "different fields"
     for name in want:
         if name == "OriginalFiles":
             want_files = [str(np.asarray(f).squeeze())
