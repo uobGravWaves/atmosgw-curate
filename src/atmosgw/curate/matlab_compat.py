@@ -29,7 +29,7 @@ def interp1(x, v, xq, method="linear", extrapolate=None):
     returns it) for the piecewise methods, and are dropped for pchip, spline and
     makima. Nearest midpoint ties take the upper sample. Linear is
     (1 - t) v0 + t v1, exactly v0 between equal values (bit-identical to MATLAB;
-    the equal-value rule under extrapolation is UNVERIFIED). Not supported:
+    the equal-value rule under extrapolation is not checked). Not supported:
     "cubic", "v5cubic", repeated or NaN sample points, matrices.
 
     >>> import numpy as np

@@ -201,7 +201,7 @@ Where the pressure of level k depends on column c (hybrid levels, p[k, c] = a[k]
 then T(lon, lat, p) = sum_c b_c T_c(p). A point has a value only if EVERY column with b_c > 0 supports p (p[0, c] <= p <= p[last, c]) and the values used are finite. A measurement whose centre point lacks vertical support has no value. Nodes outside the horizontal grid or the nominal `pressure_range` (default: all) are off the grid; unsupported nodes show as `valid_weight_fraction` below `on_grid_fraction`.
 
 - Assumptions: level pressures increase with level index in each column (checked at run time); T linear in ln p between levels. Horizontal-first interpolation on model levels is a different operator when level pressures differ within a stencil; not used.
-- Source: derived here (a definition); UNVERIFIED against any published convention.
+- Source: derived here (a definition).
 
 ### S-R8 The factored form on levels that vary between columns
 

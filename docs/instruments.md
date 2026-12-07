@@ -95,7 +95,8 @@ is also searched. Profiles are rebuilt from the observations (the files have no
 profile identifier). The HLOS sign (attribute `sign_convention`) was found from
 ERA5, not ESA documentation. The files have no data from 2022-10-05 to 11-26.
 
-**ALOMAR lidar.** The files carry no documentation. UNVERIFIED: what kind of
+**ALOMAR lidar.** Files from Robin Wing (personal communication); they carry
+no documentation. UNVERIFIED: what kind of
 uncertainty `temperature_uncertainty` is (probably 1-sigma photon-count
 statistics, Schöch et al. 2008); whether a time stamp marks the start or the
 centre of an integration (up to an hour apart); whether heights are above sea
@@ -161,10 +162,10 @@ used).
 Temperature is the de-iced sensor's (`TAT_DI_R`, a choice: FAAM documentation
 gives no preference); flagged samples, including in-cloud ones, are removed.
 
-**Provenance not yet documented** (who made the files, from what, how to
-obtain them): ACE MAT-files, merged GNSS files, ALOMAR, planetary-wave files,
-ROMEX, and where the FAAM
-copies were downloaded from.
+**Provenance.** Merged GNSS files: made by C. Wright from the profiles at
+https://gnss-ro-data.s3.amazonaws.com/. Planetary-wave files: made by C. Wright.
+FAAM: CEDA, https://catalogue.ceda.ac.uk/uuid/affe775e8d8890a4556aec5bc4e0b45c/.
+Not yet documented: ACE MAT-files and ROMEX (who made them, how to obtain them).
 
 ## Sampler characterisations
 

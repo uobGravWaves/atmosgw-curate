@@ -27,7 +27,7 @@ Classes follow MATLAB (``_compat``): the class passed in is the class used,
 so read track files with classes intact. A single with a double in
 ``+ - * /`` is computed in double and rounded once to single; comparisons
 are exact. ``placement_class="double"`` is a diagnostic, not MATLAB's.
-UNVERIFIED: a full run on a single-class track (verified function by
+Not bit-checked: a full run on a single-class track (verified function by
 function only); the order of MATLAB's single ``sum`` (``combine`` may differ
 in the last bits); the last element of a colon whose count is within
 rounding of an integer; single ``exp``/``sin``/``cos``/``atan2``/``log10``

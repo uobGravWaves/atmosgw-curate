@@ -211,7 +211,7 @@ Negative results and qualifications:
   were up to three times the subsample's. Blobs losing nodes to missing values
   or the model edge are excluded from the estimate.
 - MLS non-convergence in the default-versus-MATLAB check (0.026 K at 61
-  vertical nodes) is probably blobs cut by the model top; UNVERIFIED.
+  vertical nodes) is probably blobs cut by the model top.
 - Matching mode not covered by either fixture: a full single-precision run,
   NaN-input measurements, `IncludeNaNs` false, a level dropped by the pressure
   filter, dateline or pole profiles end to end, `ViewAngleZ` other than 0.

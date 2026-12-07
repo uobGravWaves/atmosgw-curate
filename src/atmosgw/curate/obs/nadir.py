@@ -114,7 +114,7 @@ from atmosgw.curate.solar import day_retrieval
 
 _FAR = datenum(9999, 999, 999)
 
-# instruments: dates covered (IASI's start date UNVERIFIED), reader, products and
+# instruments: dates covered (IASI from the archive's first day), reader, products and
 # what the files hold (the swath geometry, shared with the gridder:
 # obs._nadir_common.GEOMETRY)
 INSTRUMENTS = {

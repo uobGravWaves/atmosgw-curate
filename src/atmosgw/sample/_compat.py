@@ -72,7 +72,7 @@ def colon(start, step, stop, dtype=None):
     |a + (n + 1) d - b| <= tol, -1 if a + n d passes b by more than tol; the
     last element is b if within tol; elements before the middle are a + k d,
     later ones count back from the last, an odd middle is a + (last - a) / 2;
-    rounded to the class. UNVERIFIED: values at counts within rounding of an
+    rounded to the class. Not bit-checked: values at counts within rounding of an
     integer (up to 2 spacings off in 26 of 1,134 fixture cases), and the class
     for double ends with a single step (assumed single).
     """
