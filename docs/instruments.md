@@ -30,102 +30,92 @@ variables read are listed in each loader's docstring.
 ## Products
 
 `yyyy` year, `ddd` day of year, `mm` month, `dd` day of month. "Checked" is the
-version tested; others may work.
+version tested; others may work. Instrument: the name string in backticks
+(any case). Dates: the code warns outside them but does not refuse; "on" is
+open-ended.
 
 ### Satellite limb sounders and Aeolus (`load_limb_sounders`)
 
-| Instrument | Product / version checked | File name pattern |
-|---|---|---|
-| ACE-FTS | v5.2 daily MAT-files | `ace_v52_yyyydddd.mat` |
-| Aeolus (wind lidar) | ESA L2B HLOS winds via VirES, monthly netCDF | `Aeolus_L2B_monthly_yyyy_mm.nc` |
-| HIRDLS | NASA L2 V7, HDF-EOS5 | `*_yyyydddd*` (e.g. `HIRDLS-Aura_L2_v07-00-20-c01_2007d001.he5`) |
-| LIMS | V6 revised Level 2 ASCII | `LIMS_2_yyyymmdd_V6.ASCII` |
-| MIPAS | Oxford retrieval v1.40, nominal mode (CEDA) | `*_yyyymmdd_nom*` |
-| MLS | NASA L2GP Temperature v5/v6, and L2GP-GPH v06 for heights, HDF-EOS5 | `*L2GP-Temperature*_yyyydddd*`, `*L2GP-GPH*_yyyydddd*` |
-| SABER | GATS Level 2A Temp_O3_H2O monthly v2.0 (02.07, 02.08) | `*<Month><yyyy>*` (any case), e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc` |
-| SABER per-orbit | GATS Level 2A v2.0 orbit files | `SABER_L2A_<yyyyddd>_<orbit>_<version>.nc` |
-| SOFIE | GATS Level 2 v1.3 | `*Level2_yyyyddd*` |
+| Instrument | Dates | Product / version checked | File name pattern |
+|---|---|---|---|
+| ACE-FTS `"ACE"` | 2004-02-04 on | v5.2 daily MAT-files | `ace_v52_yyyydddd.mat` |
+| Aeolus (wind lidar) `"Aeolus"` | 2018-09-01 to 2023-05-02 | ESA L2B HLOS winds via VirES, monthly netCDF | `Aeolus_L2B_monthly_yyyy_mm.nc` |
+| HIRDLS `"HIRDLS"` | 2005-01-29 to 2008-03-17 | NASA L2 V7, HDF-EOS5 | `*_yyyydddd*` (e.g. `HIRDLS-Aura_L2_v07-00-20-c01_2007d001.he5`) |
+| LIMS `"LIMS"` | 1978-10-25 to 1979-05-28 | V6 revised Level 2 ASCII | `LIMS_2_yyyymmdd_V6.ASCII` |
+| MIPAS `"MIPAS"` | 2002-07-02 to 2012-04-08 | Oxford retrieval v1.40, nominal mode (CEDA) | `*_yyyymmdd_nom*` |
+| MLS `"MLS"` | 2004-10-01 on | NASA L2GP Temperature v5/v6, and L2GP-GPH v06 for heights, HDF-EOS5 | `*L2GP-Temperature*_yyyydddd*`, `*L2GP-GPH*_yyyydddd*` |
+| SABER `"SABER"` | 2002-01-01 (UNVERIFIED) on | GATS Level 2A Temp_O3_H2O monthly v2.0 (02.07, 02.08) | `*<Month><yyyy>*` (any case), e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc` |
+| SABER per-orbit `"SABER", saber_files="orbit"` | as SABER | GATS Level 2A v2.0 orbit files | `SABER_L2A_<yyyyddd>_<orbit>_<version>.nc` |
+| SOFIE `"SOFIE"` | 2007-05-15 on | GATS Level 2 v1.3 | `*Level2_yyyyddd*` |
 
 ### GNSS radio occultation (`load_limb_sounders`)
 
-| Instrument | Product / version checked | File name pattern |
-|---|---|---|
-| GNSS RO | merged JPL, UCAR, ROM SAF daily MAT-files | `merged_ro_yyyy_ddd.mat` |
-| ROMEX | GNSS RO per mission, v1a, 2022-09-01 to 11-30 | `romex_<mission>rmx*_100m_v1a*.nc` |
+| Instrument | Dates | Product / version checked | File name pattern |
+|---|---|---|---|
+| GNSS RO `"GNSS"` | 2000-01-01 (UNVERIFIED) on | merged JPL, UCAR, ROM SAF daily MAT-files | `merged_ro_yyyy_ddd.mat` |
+| ROMEX `"ROMEX"` | 2022-09-01 to 2022-11-30 | GNSS RO per mission, v1a, 2022-09-01 to 11-30 | `romex_<mission>rmx*_100m_v1a*.nc` |
 
 ### Nadir sounders (swaths) (`load_nadir_sounders`)
 
-| Instrument | Product / version checked | File name pattern |
-|---|---|---|
-| AIRS 2-D | L. Hoffmann's BT perturbation files | `airs_yyyy_ddd_ggg.nc`, else `pert_airs_l1_yyyy_ddd.nc` |
-| AIRS 3-D | L. Hoffmann's retrieval | `airs_yyyydddd.nc` (daily), else `airs_yyyy_ddd_ggg.nc` |
-| CrIS 2-D | L. Hoffmann's BT perturbation files (SNPP, NOAA-20) | `pert_cris_<snpp\|j1>_yyyy_ddd.nc` |
-| IASI 3-D | L. Hoffmann's retrieval, orbit dumps | `iasi_yyyymmddhhmmss.nc` |
+| Instrument | Dates | Product / version checked | File name pattern |
+|---|---|---|---|
+| AIRS 2-D `"AIRS", product="2d"` | 2002-08-30 on | L. Hoffmann's BT perturbation files | `airs_yyyy_ddd_ggg.nc`, else `pert_airs_l1_yyyy_ddd.nc` |
+| AIRS 3-D `"AIRS"` | 2002-08-30 on | L. Hoffmann's retrieval | `airs_yyyydddd.nc` (daily), else `airs_yyyy_ddd_ggg.nc` |
+| CrIS 2-D `"CrIS"` | 2012-01-20 on | L. Hoffmann's BT perturbation files (SNPP, NOAA-20) | `pert_cris_<snpp\|j1>_yyyy_ddd.nc` |
+| IASI 3-D `"IASI"` | 2007-05-29 on | L. Hoffmann's retrieval, orbit dumps | `iasi_yyyymmddhhmmss.nc` |
 
 ### Radiosondes (`load_trajectories`)
 
-| Instrument | Product / version checked | File name pattern |
-|---|---|---|
-| DWD | DWD CDC high-resolution text files | `produkt_sec_aero_yyyymmdd_yyyymmdd_<station>.txt` |
-| Met Office | CEDA `badc/ukmo-rad-hires` | `metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>` `.edt`, `.spf`, `_autosonde-launch.tsv` |
-| US | NOAA NCEI 1 s "B-BUFR", from August 2005 | `<WBAN station>_<yyyymmddHH>[.gz]` |
+| Instrument | Dates | Product / version checked | File name pattern |
+|---|---|---|---|
+| DWD `"DWDsondes"` | 1990-01-01 (UNVERIFIED) on | DWD CDC high-resolution text files | `produkt_sec_aero_yyyymmdd_yyyymmdd_<station>.txt` |
+| Met Office `"UKMOsondes"` | 1990-01-01 (UNVERIFIED) on | CEDA `badc/ukmo-rad-hires` | `metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>` `.edt`, `.spf`, `_autosonde-launch.tsv` |
+| US `"USsondes"` | 2005-08-01 on | NOAA NCEI 1 s "B-BUFR", from August 2005 | `<WBAN station>_<yyyymmddHH>[.gz]` |
 
 ### Aircraft (`load_trajectories`)
 
-| Instrument | Product / version checked | File name pattern |
-|---|---|---|
-| FAAM | core data v005 | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
-| IAGOS | L2 time series (incl. MOZAIC), zipped or not | `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` |
+| Instrument | Dates | Product / version checked | File name pattern |
+|---|---|---|---|
+| FAAM `"FAAM"` | 2025-07-01 (UNVERIFIED) on | core data v005 | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
+| IAGOS `"IAGOS"` | 1994-08-01 on | L2 time series (incl. MOZAIC), zipped or not | `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` |
 
 ### Ground-based lidar (`load_time_height` or `load_limb_sounders`)
 
-| Instrument | Product / version checked | File name pattern |
-|---|---|---|
-| ALOMAR | yearly HDF5, V2026-07-27 | `yyyy_V2026-07-27_file4juli.h5` |
+| Instrument | Dates | Product / version checked | File name pattern |
+|---|---|---|---|
+| ALOMAR `"ALOMAR"` | 2003-01-01 (UNVERIFIED) on | yearly HDF5, V2026-07-27 | `yyyy_V2026-07-27_file4juli.h5` |
 
 ### Derived and your own files (`load_limb_sounders`)
 
-| Instrument | Product / version checked | File name pattern |
-|---|---|---|
-| Misc | your own MAT-files in the ACE format | `*<identifier>*yyyydddd*` below `misc_path` |
-| PW-filtered (`hindley_pws`) | "Hindley23" MAT-files | `<INSTRUMENT>_PWs_yyyydddd.mat` |
-| Sampler | Wright and Hindley (2018) sampler output | `sampled_<datenum>.mat`, else `*yyyydddd.nc` |
+| Instrument | Dates | Product / version checked | File name pattern |
+|---|---|---|---|
+| Misc `"Misc"` | any | your own MAT-files in the ACE format | `*<identifier>*yyyydddd*` below `misc_path` |
+| PW-filtered `"<instrument>", hindley_pws=True` | as instrument | "Hindley23" MAT-files | `<INSTRUMENT>_PWs_yyyydddd.mat` |
+| Sampler `"Sampler"` | any | Wright and Hindley (2018) sampler output | `sampled_<datenum>.mat`, else `*yyyydddd.nc` |
 
 ## Per-instrument notes
-
-**MLS.** The temperature file is chosen by product name, so other MLS products may
-share the folder. Heights (`mls_height="gph"`, the default) come from the day's
-L2GP-GPH file, anywhere below the MLS folder; it must have the same version
-(e.g. v06-01) as the temperature file, else the day gets hydrostatic heights,
-with a warning. Its geolocation must match the temperature file row for row: a
-mismatch is an error naming the day. The conversion is used up to 100 km,
-beyond the heights its sources cover; checked here to within a few metres
-([`theory.md`](theory.md), [C-R4]). HIRDLS and MLS times ignore leap seconds (a few seconds).
-
-**SABER.** Per-orbit files (`saber_files="orbit"`): point at a folder of
-`SABER_L2A_<yyyyddd>_<orbit>_<version>.nc` files as downloaded from GATS, any
-nesting. Orbits crossing midnight are handled. If two versions of an orbit are
-present, the newest is used. Extra variables via `additional_vars`; see the
-docstring.
-
-**SOFIE.** `Time_UT` is in hours of the day although the files say "msec".
 
 **ACE-FTS, GNSS.** Pressures are converted to hPa (ACE: from atmospheres; GNSS:
 from Pa). GNSS files were pre-interpolated by their producer (`data`
 "preprocessed"). JPL profiles have no per-level positions and hour-rounded
 times: the profile position and the occultation id's time are used.
 
-**LIMS.** Files hold complete orbits and run into the next day (two start the
-day before), so the neighbouring days' files are read too.
-
-**ROMEX.** `altitude` is geometric height; the files do not say so (inferred
-from hypsometric and ERA5 checks, [`validation.md`](validation.md)). About 0.1 %
-of profiles not marked `is_bad` exceed 330 K above 30 km; left as distributed.
-
 **Aeolus.** A "monthly" file runs past its month, so the previous month's file
 is also searched. Profiles are rebuilt from the observations (the files have no
 profile identifier). The HLOS sign (attribute `sign_convention`) was found from
 ERA5, not ESA documentation. The files have no data from 2022-10-05 to 11-26.
+
+**AIRS 2-D.** Granule files are preferred; a granule without one is taken from
+the day's published file, used only if its mean time is within 3 minutes of
+the granule's nominal middle. Files: Hoffmann (2021), doi:10.26165/JUELICH-DATA/LQAAJA
+(brightness temperatures: Hoffmann et al. 2013, JGR 118, 416); channel-group
+wavenumbers are the means from its `kernel_clim.zip` (8mu nominal).
+
+**AIRS 3-D.** Daily files store times as float32 (8-32 s off) and temperatures
+rounded to whole kelvin (`data` "preprocessed"). SWANS model output sampled as
+AIRS (AIRS 3-D granule layout) loads with `file_path` and `sampled_from`.
+Retrieval: Hoffmann and Alexander (2009), JGR 114, D07105; files and retrieval
+diagnostics: Hoffmann (2021), doi:10.26165/JUELICH-DATA/LQAAJA.
 
 **ALOMAR lidar.** Files from Robin Wing (personal communication); they carry
 no documentation. UNVERIFIED: what kind of
@@ -136,25 +126,6 @@ level or above the lidar (378 m); why about 29 % of rows repeat a time stamp
 (probably the two tilted beams; kept as separate rows). `grid_time_height`
 averages the two streams, so its mean steps where the second begins.
 Instrument: Fiedler and Baumgarten (2024), AMT 17, 5841.
-
-**AIRS 3-D.** Daily files store times as float32 (8-32 s off) and temperatures
-rounded to whole kelvin (`data` "preprocessed"). SWANS model output sampled as
-AIRS (AIRS 3-D granule layout) loads with `file_path` and `sampled_from`.
-Retrieval: Hoffmann and Alexander (2009), JGR 114, D07105; files and retrieval
-diagnostics: Hoffmann (2021), doi:10.26165/JUELICH-DATA/LQAAJA.
-
-**AIRS 2-D.** Granule files are preferred; a granule without one is taken from
-the day's published file, used only if its mean time is within 3 minutes of
-the granule's nominal middle. Files: Hoffmann (2021), doi:10.26165/JUELICH-DATA/LQAAJA
-(brightness temperatures: Hoffmann et al. 2013, JGR 118, 416); channel-group
-wavenumbers are the means from its `kernel_clim.zip` (8mu nominal).
-
-**IASI.** Only files whose name has the day's date are used for that day; the
-whole tree is walked only when a requested day still has no file. Values of
-exactly 100 K (the retrieval forward model's lower limit) are removed as
-`outside_physical_range` as failed retrievals (inferred; removing them is
-right either way). Files: Hoffmann (2025), doi:10.26165/JUELICH-DATA/H2GLJ4.
-The loader's start date, 2007-05-29, is the archive's first day (`iasi_2007_149`).
 
 **CrIS.** Choose the satellite with `satellite="SNPP"` (default) or `"NOAA-20"`.
 The outermost fields of regard (1 and 30) are NaN in every file checked, so the
@@ -169,19 +140,9 @@ files beside each product file. Field meanings are inferred from the files (no
 description is published); times are UTC (ERA5 check). Of several copies of a
 file, the one in its own year's folder is used, else the largest.
 
-**Met Office radiosondes** (`UKMOsondes`). Folders `<yyyy>/<station>/` (CEDA's own
-layout also works, more slowly). 2 s samples; temperature to 0.1 K (0.01 K in the
-2017-2020 `.tsv` files), positions to 0.01 degrees. Some 1990s ascents measured
-only pressure and wind, so have no temperature and sometimes no height. Station
-positions with the wrong sign (e.g. some Mount Pleasant files, 2007-2012) are
-corrected, and stations filed under a number are given place names. Aberporth `.dat` files are not read (246 ascents have no other file).
-
-**US radiosondes** (`USsondes`). Folders `<yyyy>/<mm>/`. Stations are ICAO names, WMO
-or WBAN numbers. The weather service's processed data are read: smoothed and
-screened, with gaps filled by interpolation flagged and removed
-(`keep_outliers=True` keeps them). Sondes of WMO type 154 (from 2021) store winds in
-knots although the file says m/s: converted, found from each sonde's drift.
-Descents are dropped.
+**FAAM.** Of several copies, the highest core version, then revision.
+Temperature is the de-iced sensor's (`TAT_DI_R`, a choice: FAAM documentation
+gives no preference); flagged samples, including in-cloud ones, are removed.
 
 **IAGOS.** Point at the folder holding `TimeSeries/iagos_<yyyy>/` or
 `iagos.zip`. Copies of a flight: newest L2 version in the name, then latest
@@ -190,9 +151,50 @@ temperature is entirely flagged bad (about 2 % of L2 3.1 flights),
 `air_temp_AC` is used. MOZAIC-era files have no GPS altitude (barometric is
 used).
 
-**FAAM.** Of several copies, the highest core version, then revision.
-Temperature is the de-iced sensor's (`TAT_DI_R`, a choice: FAAM documentation
-gives no preference); flagged samples, including in-cloud ones, are removed.
+**IASI.** Only files whose name has the day's date are used for that day; the
+whole tree is walked only when a requested day still has no file. Values of
+exactly 100 K (the retrieval forward model's lower limit) are removed as
+`outside_physical_range` as failed retrievals (inferred; removing them is
+right either way). Files: Hoffmann (2025), doi:10.26165/JUELICH-DATA/H2GLJ4.
+The loader's start date, 2007-05-29, is the archive's first day (`iasi_2007_149`).
+
+**LIMS.** Files hold complete orbits and run into the next day (two start the
+day before), so the neighbouring days' files are read too.
+
+**Met Office radiosondes** (`UKMOsondes`). Folders `<yyyy>/<station>/` (CEDA's own
+layout also works, more slowly). 2 s samples; temperature to 0.1 K (0.01 K in the
+2017-2020 `.tsv` files), positions to 0.01 degrees. Some 1990s ascents measured
+only pressure and wind, so have no temperature and sometimes no height. Station
+positions with the wrong sign (e.g. some Mount Pleasant files, 2007-2012) are
+corrected, and stations filed under a number are given place names. Aberporth `.dat` files are not read (246 ascents have no other file).
+
+**MLS.** The temperature file is chosen by product name, so other MLS products may
+share the folder. Heights (`mls_height="gph"`, the default) come from the day's
+L2GP-GPH file, anywhere below the MLS folder; it must have the same version
+(e.g. v06-01) as the temperature file, else the day gets hydrostatic heights,
+with a warning. Its geolocation must match the temperature file row for row: a
+mismatch is an error naming the day. The conversion is used up to 100 km,
+beyond the heights its sources cover; checked here to within a few metres
+([`theory.md`](theory.md), [C-R4]). HIRDLS and MLS times ignore leap seconds (a few seconds).
+
+**ROMEX.** `altitude` is geometric height; the files do not say so (inferred
+from hypsometric and ERA5 checks, [`validation.md`](validation.md)). About 0.1 %
+of profiles not marked `is_bad` exceed 330 K above 30 km; left as distributed.
+
+**SABER.** Per-orbit files (`saber_files="orbit"`): point at a folder of
+`SABER_L2A_<yyyyddd>_<orbit>_<version>.nc` files as downloaded from GATS, any
+nesting. Orbits crossing midnight are handled. If two versions of an orbit are
+present, the newest is used. Extra variables via `additional_vars`; see the
+docstring.
+
+**SOFIE.** `Time_UT` is in hours of the day although the files say "msec".
+
+**US radiosondes** (`USsondes`). Folders `<yyyy>/<mm>/`. Stations are ICAO names, WMO
+or WBAN numbers. The weather service's processed data are read: smoothed and
+screened, with gaps filled by interpolation flagged and removed
+(`keep_outliers=True` keeps them). Sondes of WMO type 154 (from 2021) store winds in
+knots although the file says m/s: converted, found from each sonde's drift.
+Descents are dropped.
 
 **Provenance.** Merged GNSS files: made by C. Wright from the profiles at
 https://gnss-ro-data.s3.amazonaws.com/. Planetary-wave files: made by C. Wright.
