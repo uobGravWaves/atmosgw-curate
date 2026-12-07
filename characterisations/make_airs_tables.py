@@ -73,8 +73,9 @@ table = xr.Dataset(
                          {"units": "km"})},
     attrs={"title": "AIRS 2-D (brightness temperature) channel-group kernels",
            "source": "airs2d_resolution.mat (group file, 2025-12-09), as read by "
-                     "airs_resolution.m formats 2 and 4; kernels from L. Hoffmann, "
-                     "personal communication",
+                     "airs_resolution.m formats 2 and 4; kernels identical to "
+                     "L. Hoffmann's published kernel_clim.zip (doi:10.26165/"
+                     "JUELICH-DATA/LQAAJA)",
            "history": f"converted unchanged by {SCRIPT}"})
 table.to_netcdf(HERE / "airs-2d-kernels.nc")
 print("written", HERE / "airs-3d-resolution.nc", HERE / "airs-2d-kernels.nc")

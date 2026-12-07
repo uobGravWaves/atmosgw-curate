@@ -186,7 +186,7 @@ are FWHM (Gaussian sigma = FWHM / 2.3548). When a value changes, update its
 | MLS | `MLS-TEMPERATURE-gaussian/2` | 165 / 6 below 12 km, 12 above 16 km | table, 3.5-13 | file `LineOfSightAngle` | MLS v5.0x Data Quality Document, Sect. 3.22 and Table 3.22.1 (pressure rows placed at US Standard Atmosphere heights) |
 | GNSS RO | `GNSS-TEMPERATURE-gaussian/1` | 250 / 1.2 | 1.2 | file `Azim` | MATLAB `oif_mergedlimb.m`; close to Kursinski et al. (1997) |
 | AIRS 3-D | `AIRS-3D-gaussian/1` | 13.5 / 13.5 at nadir, growing with slant range (22.3 x 40.9 at the edge) | table by latitude, day of year, day/night, 15-63 km | across track, away from the satellite | MATLAB `oif_airs.m`; vertical table from L. Hoffmann (ISSI Team 567), used as FWHM as Hindley et al. (2019) |
-| AIRS 2-D | `AIRS-2D-tabulated/1` | as AIRS 3-D | tabulated weighting functions, 4 regions x 3 channel groups, 10-80 km | as AIRS 3-D | MATLAB `oif_airs_2d.m`; kernels from L. Hoffmann (personal communication) |
+| AIRS 2-D | `AIRS-2D-tabulated/1` | as AIRS 3-D | tabulated weighting functions, 4 regions x 3 channel groups, 10-80 km | as AIRS 3-D | MATLAB `oif_airs_2d.m`; kernels identical to L. Hoffmann's published `kernel_clim.zip` (doi:10.26165/JUELICH-DATA/LQAAJA) |
 
 Caveats:
 
@@ -206,5 +206,8 @@ Caveats:
 - AIRS 3-D: below 20 km the table's widths exceed 20 km, so those levels
   average most of the column (MATLAB samples only 20-60 km).
 - AIRS tables (`airs-3d-resolution.nc`, `airs-2d-kernels.nc`) are the group's
-  `.mat` files converted unchanged by `characterisations/make_airs_tables.py`;
-  where the originals are published, if anywhere, is UNVERIFIED.
+  `.mat` files converted unchanged by `characterisations/make_airs_tables.py`.
+  Both are published with doi:10.26165/JUELICH-DATA/LQAAJA: the 3-D table is
+  column 5 of `retrieval_era5.zip`'s `avk_stats_*_nadir.tab`, the 2-D kernels
+  equal `kernel_clim.zip` (zero difference; the 3-D table was checked against
+  local copies of the `.tab` files, not the download).
