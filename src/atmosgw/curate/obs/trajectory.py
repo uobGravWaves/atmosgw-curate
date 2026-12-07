@@ -10,7 +10,13 @@ docs/instruments.md.
 time_range : one time (that day) or two (start, end), as for
     ``load_limb_sounders``; a flight is selected by its start time.
 instrument : "DWDsondes", "UKMOsondes", "USsondes", "GLOBALsondes",
-    "BASsondes", "NYAsondes", "IAGOS" or "FAAM" (any case).
+    "BASsondes", "NYAsondes", "IAGOS" or "FAAM" (any case); or "ALLsondes", every
+    sonde set with each launch once (``source_set``: where from; the national
+    sets are preferred, see ``obs/_traj_all_sondes.py``).
+lat_range, lon_range : (min, max), (west, east) degrees, as for
+    ``load_limb_sounders``, default the whole globe. Whole flights are kept:
+    sondes launched inside the box (not those that drift into it), aircraft
+    flights with any sample inside.
 stations : sondes only (not NYAsondes, one station); station ids or names
     (e.g. 1757, "01757", "Greifswald"; 3808, "camborne"; 72489, "KREV"), or a
     list; None: all. Missing ones are listed in ``files_not_found``.
@@ -51,6 +57,7 @@ from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import FORMATS
 from atmosgw.curate.matlab_time import datenum, datenum_to_datetime
 from atmosgw.curate.obs import (
+    _traj_all_sondes,
     _traj_dwd_sondes,
     _traj_faam,
     _traj_global_sondes,
@@ -63,6 +70,7 @@ from atmosgw.curate.obs._common import (
     COORD_ATTRS,
     check_additional_vars,
     check_flags,
+    check_lon_range,
     check_time_handling,
     expand_time_range,
     file_versions,
@@ -80,7 +88,7 @@ from atmosgw.curate.obs._common import (
     wrap_file_longitudes,
 )
 from atmosgw.curate.paths import dataset_dir
-from atmosgw.curate.profiles import state_flags
+from atmosgw.curate.profiles import in_box, state_flags
 
 _FAR = datenum(9999, 999, 999)  # "still running"
 
@@ -103,6 +111,13 @@ _AIRCRAFT_TEXT = {
 # Start dates checked 2026-12-07: DWD the first local file; UKMO the CEDA
 # catalogue begin date; FAAM CEDA's "in operation since March 2004".
 INSTRUMENTS = {
+    "ALLsondes": {"time_range": (datenum(1990, 1, 1), _FAR),
+                  "reader": _traj_all_sondes, "product": "sounding",
+                  "variables": ("Pres", "Temp", "U", "V"),
+                  "not_in_files": (), "not_measured": ("upward_wind",),
+                  "per_flight": {**_SONDE_TEXT,
+                                 "source_set": "radiosonde set the flight is from"},
+                  "flight_times": {}, "options": ("stations",)},
     "DWDsondes": {"time_range": (datenum(1990, 1, 1), _FAR),
                   "reader": _traj_dwd_sondes, "product": "sounding",
                   "variables": ("Pres", "Temp", "U", "V"),
@@ -175,6 +190,8 @@ def load_trajectories(
     time_range,
     instrument,
     *,
+    lat_range=(-90, 90),
+    lon_range=(-180, 180),
     stations=None,
     sample_rate="1hz",
     time_handling="fuzzy",
@@ -191,6 +208,7 @@ def load_trajectories(
     call = {"time_range": time_range, "instrument": instrument, **options}
     settings, inst_info, reader = _prepare(time_range, instrument, options)
     flights, file_list = reader.load(settings, inst_info)
+    flights = _in_region(flights, settings)
     settings["record"] = record(inst_info)
     settings["files_read"] = list(file_list)
     warn_missing_files(settings, stacklevel=2)
@@ -210,6 +228,25 @@ def load_trajectories(
 
 
 # supporting functions
+
+
+def _in_region(flights, settings):
+    """The flights in lat_range, lon_range: sondes by their first position, aircraft
+    by any.
+    """
+    if settings["lat_range"] == (-90, 90) and settings["lon_range"] == (-180, 180):
+        return flights
+    sondes = INSTRUMENTS[settings["instrument"]]["product"] == "sounding"
+    out = []
+    for flight in flights:
+        lat = np.asarray(flight["Lat"], dtype=float)
+        lon = wrap_file_longitudes(np.asarray(flight["Lon"], dtype=float))
+        good = np.flatnonzero(np.isfinite(lat) & np.isfinite(lon))
+        good = good[:1] if sondes else good
+        if np.any(in_box(lat[good], lon[good], settings["lat_range"],
+                         settings["lon_range"])):
+            out.append(flight)
+    return out
 
 
 def list_stations(instrument="DWDsondes", file_path=None):
@@ -263,13 +300,18 @@ def _prepare(time_range, instrument, options):
             raise TypeError(f"{option} applies to {', '.join(users)} only, not {name}.")
     if str(options["sample_rate"]).lower() not in ("1hz", "full"):
         raise ValueError("sample_rate must be '1hz' or 'full'.")
+    lat_range = tuple(sorted(float(x) for x in options["lat_range"]))
+    if len(lat_range) != 2 or not all(-90 <= x <= 90 for x in lat_range):
+        raise ValueError("lat_range must be two latitudes within [-90, 90].")
     raw = to_datenums(time_range)
     if options["date_warning"]:
         warn_if_no_data(raw, name, info["time_range"], stacklevel=3)
     expanded, scalar = expand_time_range(raw, options["time_handling"])
     settings = dict(options, instrument=name, time_range=expanded,
                     scalar_time=scalar, sample_rate=str(options["sample_rate"]).lower(),
-                    additional_vars=list(options["additional_vars"]))
+                    additional_vars=list(options["additional_vars"]),
+                    lat_range=lat_range,
+                    lon_range=check_lon_range(options["lon_range"]))
     inst_info = {"path": "", "inst": name}
     if options["file_path"] is not None:
         inst_info["path"] = str(options["file_path"])
@@ -341,7 +383,8 @@ def _to_dataset(flights, file_list, settings, call):
 
     for key, long_name in info["per_flight"].items():
         variables[key] = (("flight",), np.array([str(f.get(key, "")) for f in flights],
-                                                dtype=str), {"long_name": long_name})
+                                                dtype=str),
+                          {"long_name": long_name, **record_attrs(key, rec)})
     for key, long_name in info["flight_times"].items():
         variables[key] = (("flight",), datenum_to_datetime(
             np.array([f[key] for f in flights], dtype=float), "ms"),

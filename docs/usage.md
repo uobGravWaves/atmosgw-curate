@@ -107,9 +107,16 @@ ds = gw.load_trajectories("2025-07-09", "FAAM", sample_rate="full")   # 32 Hz
 - Model output in an instrument's layout (e.g. SWANS) loads with
   `load_limb_sounders(..., "Sampler", sample_path=..., sampled_from=...)` or
   `load_nadir_sounders(..., "AIRS", file_path=..., sampled_from=...)`.
+- Sondes in a region: `gw.load_trajectories(day, "GLOBALsondes", lat_range=(35, 60),
+  lon_range=(-10, 30))`. The launch position decides, and the whole ascent is kept.
+- `"ALLsondes"` loads every sonde set with each launch once (`source_set` says from
+  which; national sets are preferred to the global one). The network grows and
+  precision differs between sets, so fix the stations for trends. A day can be 800
+  ascents of 10,000 samples: load long periods in pieces.
 - Radiosonde `stations` (`DWDsondes`, `UKMOsondes`, `USsondes`,
-  `GLOBALsondes`, `BASsondes`) are names or 5-digit ids (global: ids only; default: all). `gw.list_stations("DWDsondes")` lists those in
-  your data folder, with positions and the dates their files cover.
+  `GLOBALsondes`, `BASsondes`) are names or 5-digit ids (global: ids only;
+  default: all). `gw.list_stations("DWDsondes")` lists those in your data folder,
+  with positions and the dates their files cover.
 - `ds.attrs` record the load: `options`, `files_read`,
   `source_versions`, `multiple_matches`, the package version.
 

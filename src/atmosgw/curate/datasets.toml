@@ -25,6 +25,10 @@ pws = "ACE/pws"
 [datasets.Aeolus]
 raw = "Aeolus/netCDF/Aeolus_L2B_monthly_flat_nc"
 
+# (its sub-folders are the sets below)
+[datasets.ALLsondes]
+raw = "sondes"
+
 [datasets.ALOMAR]
 raw = "lidar/ALOMAR"
 

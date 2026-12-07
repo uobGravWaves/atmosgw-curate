@@ -226,6 +226,20 @@ def note(inst_info, name, text):
     record(inst_info)["notes"].setdefault(name, text)
 
 
+def maybe_in_region(settings, lat, lon):
+    """Whether a launch at (lat, lon) may be in lat_range, lon_range (0.5 degrees
+    wider, True if not known): readers skip the rest of the file if not.
+    """
+    from atmosgw.curate.profiles import in_box
+    (south, north), (west, east) = (settings.get("lat_range", (-90, 90)),
+                                    settings.get("lon_range", (-180, 180)))
+    if not np.isfinite(lat + lon) or (west, east) == (-180, 180):
+        return not (lat < south - 0.5 or lat > north + 0.5)
+    return any(bool(in_box(lat, (lon + shift + 180) % 360 - 180,
+                           (south - 0.5, north + 0.5), (west, east)))
+               for shift in (-0.5, 0, 0.5))
+
+
 def find_in(inst_info, pattern, root=None):
     """readers.find_files below inst_info["path"] (or root), listing once per load."""
     from atmosgw.curate.readers import find_files, list_tree

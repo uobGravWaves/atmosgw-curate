@@ -35,7 +35,13 @@ import numpy as np
 import pandas as pd
 
 from atmosgw.curate.matlab_time import datenum, datenum_to_datetime
-from atmosgw.curate.obs._common import find_in, note, note_sources, record
+from atmosgw.curate.obs._common import (
+    find_in,
+    maybe_in_region,
+    note,
+    note_sources,
+    record,
+)
 from atmosgw.curate.obs._traj_dwd_sondes import _station_filter
 
 KNOT = 1852 / 3600  # m s-1
@@ -74,9 +80,19 @@ def load(settings, inst_info):
              if start - 25 / 24 <= hour <= end + 3 / 24]
     flights, file_list, matched = [], [], set()
     knots = filled = 0
+
+
+    def accept(site):  # (the time to a minute: the exact check is below)
+        names = {site["id"], site["name"].lower(), site["wban"]}
+        if wanted is not None and not names & wanted:
+            return False
+        matched.update(names)
+        return (start - 1 / 1440 <= site["launch"] <= end + 1 / 1440
+                and maybe_in_region(settings, *site["position"]))
+
     for _, wban, path in sorted(files):
         try:
-            found = read_launch(path)
+            found = read_launch(path, accept)
         except (ValueError, IndexError, EOFError):  # (truncated file)
             found = None
         if found is None:
@@ -84,11 +100,7 @@ def load(settings, inst_info):
                 os.path.basename(path))
             continue
         head, col = found
-        names = {wban, head["id"], head["name"].lower()}
-        if wanted is not None and not names & wanted:
-            continue
-        matched |= names
-        if not start <= head["launch"] <= end:
+        if col is None or not start <= head["launch"] <= end:
             continue
         if settings["verbose"]:
             print(f"----> Loading US radiosondes: {os.path.basename(path)}")
@@ -127,22 +139,36 @@ def load(settings, inst_info):
     return flights, file_list
 
 
-def read_launch(path):
+def read_launch(path, accept=None):
     """(head, columns) of one file up to its highest level, or None if it lacks
-    the messages needed. head: ``id`` (WMO, 5 digits), ``name`` (ICAO),
+    the messages needed. head: ``id`` (WMO, 5 digits), ``name`` (ICAO), ``wban``,
     ``position``, ``launch`` (datenum), ``sonde``, ``knots`` (winds converted);
-    columns: 1 s samples in file units, NaN missing, and ``<name>Bad`` masks.
+    columns: 1 s samples in file units, NaN missing, and ``<name>Bad`` masks, or None
+    if accept(head) is false for the registration message, read first.
     """
     with (gzip.open if str(path).endswith(".gz") else open)(path, "rb") as handle:
-        messages = read_bufr(handle.read(), (19, 23, 24))
-    if any(kind not in messages for kind in (19, 23)):
+        data = handle.read()
+    first = read_bufr(data, (19,)).get(19)
+    if first is None:
+        return None
+    # (ICLX is given twice, for the parent office and the launch site: the last)
+    info, names = dict(first), [name for name, _ in first]
+    site = {"id": f"{int(info['WMOB'][0]):02d}{int(info['WMOS'][0]):03d}",
+            "name": info["ICLX"].decode("latin-1").strip("\0 ").upper(),
+            "wban": os.path.basename(str(path))[:5]}
+    time, _ = _times(first, names.index("HOUR") - 3)  # (the launch's)
+    if accept is not None and time.size and not accept(dict(
+            site, launch=time[0], position=tuple(
+                first[names.index(name)][1][0] for name in ("CLATH", "CLONH")))):
+        return site, None
+    messages = read_bufr(data, (23, 24))
+    if 23 not in messages:
         return None
     for kind, names in _EXPECTED.items():
         if kind in messages and any(messages[kind][k][0] != name
                                     for k, name in names.items()):
             raise NotImplementedError(f"{path}: unexpected layout of message {kind}.")
-    # (ICLX is given twice, for the parent office and the launch site: the last)
-    ptu, info = messages[23], dict(messages[19])
+    ptu = messages[23]
     time, order = _times(ptu, _PTU["time"])
     col = {"time": time}
     for name, k in _PTU.items():
@@ -179,9 +205,7 @@ def read_launch(path):
     if knots:
         col["U"], col["V"] = col["U"] * KNOT, col["V"] * KNOT
     launch = _times(ptu, 5)[0]
-    return {"id": f"{int(info['WMOB'][0]):02d}{int(info['WMOS'][0]):03d}",
-            "name": info["ICLX"].decode("latin-1").strip("\0 ").upper(),
-            "position": (ptu[11][1][0], ptu[12][1][0]), "launch": launch[0],
+    return {**site, "position": (ptu[11][1][0], ptu[12][1][0]), "launch": launch[0],
             "sonde": f"WMO radiosonde type {sonde}", "knots": bool(knots)}, col
 
 

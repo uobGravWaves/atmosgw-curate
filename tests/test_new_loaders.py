@@ -1202,7 +1202,10 @@ def write_us_sonde(path, wind=10.0, sonde=87, n=400):
                    28: height, 31: wind * ones, 34: 0 * ones}}
     body, sequences = b"", {}
     head = [("ICLX", b"KXYZ"), ("ICLX", b"KABC"),
-            ("WMOB", ones[:1] * 72), ("WMOS", ones[:1] * 5)]
+            ("WMOB", ones[:1] * 72), ("WMOS", ones[:1] * 5),
+            *zip(("YEAR", "MNTH", "DAYS", "HOUR", "MINU", "SECO"),
+                 (x[:1] for x in launch), strict=True),
+            ("CLATH", 40 * ones[:1]), ("CLONH", -100 * ones[:1])]
     messages = [(19, 1, head)]
     for kind, size in ((23, 47), (24, 37)):
         columns = []
@@ -1373,6 +1376,58 @@ def test_global_sondes(tmp_path):
     one = load_trajectories("2020-01-02", "GLOBALsondes", file_path=tmp_path,
                             stations=4360)
     assert list(one.platform_id.values) == ["04360"]
+
+
+def test_sondes_in_a_region(tmp_path):
+    eleven = (2020, 1, 2, 11, 5, 30)
+    places = {10393: (50.0, 10.0), 10410: (50.0, 9.95), 91765: (-14.0, -170.7),
+              91680: (-18.0, 177.4)}
+    (tmp_path / "BTEF00012020010212.DC1.DAT").write_bytes(b"".join(
+        global_report(i, eleven, position=p, listed=p) for i, p in places.items()))
+
+    def ids(**region):
+        ds = load_trajectories("2020-01-02", "GLOBALsondes", file_path=tmp_path,
+                               date_warning=False, **region)
+        return sorted(ds.platform_id.values)
+    assert len(ids()) == 4
+    # 10410 drifts into this box, 10393 out of it: the launch decides
+    assert ids(lat_range=(45, 55), lon_range=(9.98, 10.05)) == ["10393"]
+    assert ids(lat_range=(-30, 0), lon_range=(170, -170)) == ["91680", "91765"]
+    assert ids(lon_range=(180, 360)) == ["91765"]
+    with pytest.raises(ValueError):
+        ids(lat_range=(-100, 0))
+
+
+def test_us_sondes_in_a_region(tmp_path):
+    write_us_sonde(tmp_path / "01234_2020020100.gz")
+    for lon_range, n in (((-101, -99), 1), ((-99.9, -90), 0), ((0, 90), 0)):
+        ds = load_trajectories("2020-01-31", "USsondes", file_path=tmp_path,
+                               lon_range=lon_range, date_warning=False)
+        assert ds.sizes["flight"] == n
+
+
+def test_all_sondes_once_each(tmp_path):
+    # launched at 23:15:30 at 40 N, 100 W
+    write_us_sonde(tmp_path / "USsondes" / "01234_2020020100.gz")
+    place, day = (40.0, -100.0), (2020, 1, 31)
+    (tmp_path / "GLOBALsondes").mkdir()
+    (tmp_path / "GLOBALsondes" / "BTEF00012020020100.DC1.DAT").write_bytes(b"".join([
+        # the same launch, an earlier one, and one elsewhere
+        global_report(72005, (*day, 23, 16, 0), position=place, listed=place),
+        global_report(72005, (*day, 22, 15, 0), position=place, listed=place),
+        global_report(72006, (*day, 23, 16, 0), position=(40.0, -99.0),
+                      listed=(40.0, -99.0))]))
+    ds = load_trajectories("2020-01-31", "ALLsondes", file_path=tmp_path,
+                           date_warning=False)
+    validate(ds, "trajectory")
+    assert list(ds.source_set.values) == ["GLOBALsondes", "USsondes", "GLOBALsondes"]
+    assert list(ds.platform_id.values) == ["72005", "72005", "72006"]
+    assert ds.source_set.attrs["comment"].endswith("1 GLOBALsondes")
+    # copies either side of the end of the period are still one launch
+    cut = load_trajectories(("2020-01-31T23:15:45", "2020-02-01T01:00"), "ALLsondes",
+                            file_path=tmp_path, date_warning=False)
+    assert list(cut.platform_id.values) == ["72006"]
+    assert "DWDsondes (no folder)" in ds.attrs["files_not_found"]
 
 
 def test_line_of_sight_option(tmp_path):
