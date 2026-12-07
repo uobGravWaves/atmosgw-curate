@@ -32,32 +32,64 @@ variables read are listed in each loader's docstring.
 `yyyy` year, `ddd` day of year, `mm` month, `dd` day of month. "Checked" is the
 version tested; others may work.
 
-| Instrument | Loader | Product / version checked | File name pattern |
-|---|---|---|---|
-| HIRDLS | limb | NASA L2 V7, HDF-EOS5 | `*_yyyydddd*` (e.g. `HIRDLS-Aura_L2_v07-00-20-c01_2007d001.he5`) |
-| MLS | limb | NASA L2GP Temperature v5/v6, and L2GP-GPH v06 for heights, HDF-EOS5 | `*L2GP-Temperature*_yyyydddd*`, `*L2GP-GPH*_yyyydddd*` |
-| SABER | limb | GATS Level 2A Temp_O3_H2O monthly v2.0 (02.07, 02.08) | `*<Month><yyyy>*` (any case), e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc` |
-| SABER per-orbit | limb | GATS Level 2A v2.0 orbit files | `SABER_L2A_<yyyyddd>_<orbit>_<version>.nc` |
-| SOFIE | limb | GATS Level 2 v1.3 | `*Level2_yyyyddd*` |
-| MIPAS | limb | Oxford retrieval v1.40, nominal mode (CEDA) | `*_yyyymmdd_nom*` |
-| ACE-FTS | limb | v5.2 daily MAT-files | `ace_v52_yyyydddd.mat` |
-| GNSS RO | limb | merged JPL, UCAR, ROM SAF daily MAT-files | `merged_ro_yyyy_ddd.mat` |
-| LIMS | limb | V6 revised Level 2 ASCII | `LIMS_2_yyyymmdd_V6.ASCII` |
-| ROMEX | limb | GNSS RO per mission, v1a, 2022-09-01 to 11-30 | `romex_<mission>rmx*_100m_v1a*.nc` |
-| Aeolus | limb | ESA L2B HLOS winds via VirES, monthly netCDF | `Aeolus_L2B_monthly_yyyy_mm.nc` |
-| ALOMAR lidar | limb, time-height | yearly HDF5, V2026-07-27 | `yyyy_V2026-07-27_file4juli.h5` |
-| PW-filtered | limb (`hindley_pws`) | "Hindley23" MAT-files | `<INSTRUMENT>_PWs_yyyydddd.mat` |
-| Sampler | limb | Wright and Hindley (2018) sampler output | `sampled_<datenum>.mat`, else `*yyyydddd.nc` |
-| Misc | limb | your own MAT-files in the ACE format | `*<identifier>*yyyydddd*` below `misc_path` |
-| AIRS 3-D | nadir | L. Hoffmann's retrieval | `airs_yyyydddd.nc` (daily), else `airs_yyyy_ddd_ggg.nc` |
-| AIRS 2-D | nadir | L. Hoffmann's BT perturbation files | `airs_yyyy_ddd_ggg.nc`, else `pert_airs_l1_yyyy_ddd.nc` |
-| IASI 3-D | nadir | L. Hoffmann's retrieval, orbit dumps | `iasi_yyyymmddhhmmss.nc` |
-| CrIS 2-D | nadir | L. Hoffmann's BT perturbation files (SNPP, NOAA-20) | `pert_cris_<snpp\|j1>_yyyy_ddd.nc` |
-| DWD radiosondes | trajectory | DWD CDC high-resolution text files | `produkt_sec_aero_yyyymmdd_yyyymmdd_<station>.txt` |
-| Met Office radiosondes | trajectory | CEDA `badc/ukmo-rad-hires` | `metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>` `.edt`, `.spf`, `_autosonde-launch.tsv` |
-| US radiosondes | trajectory | NOAA NCEI 1 s "B-BUFR", from August 2005 | `<WBAN station>_<yyyymmddHH>[.gz]` |
-| IAGOS | trajectory | L2 time series (incl. MOZAIC), zipped or not | `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` |
-| FAAM | trajectory | core data v005 | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
+### Satellite limb sounders and Aeolus (`load_limb_sounders`)
+
+| Instrument | Product / version checked | File name pattern |
+|---|---|---|
+| ACE-FTS | v5.2 daily MAT-files | `ace_v52_yyyydddd.mat` |
+| Aeolus (wind lidar) | ESA L2B HLOS winds via VirES, monthly netCDF | `Aeolus_L2B_monthly_yyyy_mm.nc` |
+| HIRDLS | NASA L2 V7, HDF-EOS5 | `*_yyyydddd*` (e.g. `HIRDLS-Aura_L2_v07-00-20-c01_2007d001.he5`) |
+| LIMS | V6 revised Level 2 ASCII | `LIMS_2_yyyymmdd_V6.ASCII` |
+| MIPAS | Oxford retrieval v1.40, nominal mode (CEDA) | `*_yyyymmdd_nom*` |
+| MLS | NASA L2GP Temperature v5/v6, and L2GP-GPH v06 for heights, HDF-EOS5 | `*L2GP-Temperature*_yyyydddd*`, `*L2GP-GPH*_yyyydddd*` |
+| SABER | GATS Level 2A Temp_O3_H2O monthly v2.0 (02.07, 02.08) | `*<Month><yyyy>*` (any case), e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc` |
+| SABER per-orbit | GATS Level 2A v2.0 orbit files | `SABER_L2A_<yyyyddd>_<orbit>_<version>.nc` |
+| SOFIE | GATS Level 2 v1.3 | `*Level2_yyyyddd*` |
+
+### GNSS radio occultation (`load_limb_sounders`)
+
+| Instrument | Product / version checked | File name pattern |
+|---|---|---|
+| GNSS RO | merged JPL, UCAR, ROM SAF daily MAT-files | `merged_ro_yyyy_ddd.mat` |
+| ROMEX | GNSS RO per mission, v1a, 2022-09-01 to 11-30 | `romex_<mission>rmx*_100m_v1a*.nc` |
+
+### Nadir sounders (swaths) (`load_nadir_sounders`)
+
+| Instrument | Product / version checked | File name pattern |
+|---|---|---|
+| AIRS 2-D | L. Hoffmann's BT perturbation files | `airs_yyyy_ddd_ggg.nc`, else `pert_airs_l1_yyyy_ddd.nc` |
+| AIRS 3-D | L. Hoffmann's retrieval | `airs_yyyydddd.nc` (daily), else `airs_yyyy_ddd_ggg.nc` |
+| CrIS 2-D | L. Hoffmann's BT perturbation files (SNPP, NOAA-20) | `pert_cris_<snpp\|j1>_yyyy_ddd.nc` |
+| IASI 3-D | L. Hoffmann's retrieval, orbit dumps | `iasi_yyyymmddhhmmss.nc` |
+
+### Radiosondes (`load_trajectories`)
+
+| Instrument | Product / version checked | File name pattern |
+|---|---|---|
+| DWD | DWD CDC high-resolution text files | `produkt_sec_aero_yyyymmdd_yyyymmdd_<station>.txt` |
+| Met Office | CEDA `badc/ukmo-rad-hires` | `metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>` `.edt`, `.spf`, `_autosonde-launch.tsv` |
+| US | NOAA NCEI 1 s "B-BUFR", from August 2005 | `<WBAN station>_<yyyymmddHH>[.gz]` |
+
+### Aircraft (`load_trajectories`)
+
+| Instrument | Product / version checked | File name pattern |
+|---|---|---|
+| FAAM | core data v005 | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
+| IAGOS | L2 time series (incl. MOZAIC), zipped or not | `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` |
+
+### Ground-based lidar (`load_time_height` or `load_limb_sounders`)
+
+| Instrument | Product / version checked | File name pattern |
+|---|---|---|
+| ALOMAR | yearly HDF5, V2026-07-27 | `yyyy_V2026-07-27_file4juli.h5` |
+
+### Derived and your own files (`load_limb_sounders`)
+
+| Instrument | Product / version checked | File name pattern |
+|---|---|---|
+| Misc | your own MAT-files in the ACE format | `*<identifier>*yyyydddd*` below `misc_path` |
+| PW-filtered (`hindley_pws`) | "Hindley23" MAT-files | `<INSTRUMENT>_PWs_yyyydddd.mat` |
+| Sampler | Wright and Hindley (2018) sampler output | `sampled_<datenum>.mat`, else `*yyyydddd.nc` |
 
 ## Per-instrument notes
 
