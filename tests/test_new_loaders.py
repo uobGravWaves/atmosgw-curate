@@ -1250,6 +1250,121 @@ def test_us_sonde_winds_in_knots(tmp_path):
                              file_path=tmp_path).sizes["flight"] == 1
 
 
+def global_report(station, launch, n=400, position=(50.0, 10.0), listed=(50.0, 10.0),
+                  speed=10.0, direction=270, sign=1, offset=(0.0, 0.0),
+                  template="309052"):
+    """A synthetic BUFR radiosonde report (2 s levels, 10 m apart, wind from the
+    west at 10 m/s) with the station list's position added at the end."""
+    from atmosgw.curate.obs._traj_global_sondes import _layout
+    keys = [template, "005001", "006001", "007001"]
+    second = 2.0 * np.arange(n)
+    level = {"004086": second, "007004": 90000 - 100 * np.arange(n),
+             "010009": 100 + 10 * np.arange(n), "012101": 280 - 0.05 * second,
+             "012103": 0 * second + 270, "011001": 0 * second + direction,
+             "011002": 0 * second + speed, "008042": 0 * second,
+             "005015": 0 * second + offset[0],
+             "006015": offset[1] + sign * second * 10 / 71475}
+    level["012101"][5] = np.nan
+    level["005015"][1] = 60  # (a wrong displacement)
+    single = {"001001": station // 1000, "001002": station % 1000, "002011": 141,
+              **dict(zip(("004001", "004002", "004003", "004004", "004005", "004006"),
+                         launch, strict=True))}
+    places = {"005001": [position[0], listed[0]], "006001": [position[1], listed[1]]}
+    bits, levels_done = "", False
+
+    def code(value, scale, reference, width):
+        raw = (2**width - 1 if value is None or np.isnan(value)
+               else round(value * 10**scale) - reference)
+        return f"{raw:0{width}b}"
+
+    for step in _layout(tuple(keys)):
+        if isinstance(step[0], str):
+            key, kind, scale, reference, width = step
+            value = places[key].pop(0) if key in places else single.get(key)
+            bits += ("0" * width if kind == "text" else
+                     code(value, scale, reference, width))
+            continue
+        width, body = step
+        count = 0 if levels_done else n
+        bits += f"{count:0{width}b}"
+        for k in range(count):
+            bits += "".join(code(level[e[0]][k], *e[2:]) for e in body)
+        levels_done = True
+    bits += "0" * (-len(bits) % 16)
+    codes = b"".join(((int(k[0]) << 14) + (int(k[1:3]) << 8) + int(k[3:]))
+                     .to_bytes(2, "big") for k in keys)
+    data = int(bits, 2).to_bytes(len(bits) // 8, "big")
+    rest = (bytes([0, 0, 18] + [0] * 15) + (8 + len(codes)).to_bytes(3, "big")
+            + bytes([0, 0, 1, 128]) + codes + b"\0" + (len(data) + 4).to_bytes(3, "big")
+            + b"\0" + data + b"7777")
+    return b"BUFR" + (len(rest) + 8).to_bytes(3, "big") + b"\3" + rest
+
+
+def test_nya_sondes(tmp_path):
+    head = ("Date/Time\tID\tAltitude [m]\tLatitude\tLongitude\tPPPP [hPa]\tTTT [°C]\t"
+            "RH [%]\tff [m/s]\tdd [deg]\n")
+    rows = ["2018-01-02T23:57:22\tN1\t50\t78.92\t11.92\t990.0\t-9.6\t51\t6.0\t270",
+            "2018-01-02T23:57:31\tN1\t100\t\t\t985.0\t0.0\t\t\t",  # (fill)
+            "2018-01-03T10:57:00\tN2\t50\t78.92\t11.92\t990.0\t0.0\t51\t6.0\t180"]
+    (tmp_path / "NyAlesund_2018_PANGAEA.961206.tab").write_text(
+        "/* DATA DESCRIPTION:\nCitation: ... Spitsbergen in 2018\n*/\n" + head
+        + "\n".join(rows) + "\n", encoding="utf-8")
+    ds = load_trajectories("2018-01-02", "NYAsondes", file_path=tmp_path)
+    validate(ds, "trajectory")
+    assert ds.sizes == {"flight": 1, "sample": 2}
+    assert str(ds.time.values[0, 1])[:19] == "2018-01-02T23:57:31"
+    np.testing.assert_allclose(ds.temperature.values[0], [263.55, np.nan])
+    np.testing.assert_allclose(ds.eastward_wind.values[0, 0], 6)
+    later = load_trajectories("2018-01-03", "NYAsondes", file_path=tmp_path)
+    assert later.temperature.values[0, 0] == 273.15
+    np.testing.assert_allclose(later.northward_wind.values[0, 0], 6)
+
+
+def test_global_sondes(tmp_path):
+    folder = tmp_path / "2020" / "01"
+    folder.mkdir(parents=True)
+    eleven = (2020, 1, 2, 11, 5, 30)
+    (folder / "BTEF00012020010212.DC1.DAT").write_bytes(b"".join([
+        global_report(10393, eleven, n=350), global_report(10393, eleven),  # one ascent
+        global_report(10410, eleven, n=100),                        # low resolution
+        global_report(4360, eleven, speed=19.44),                   # knots
+        global_report(47104, eleven, sign=-1),                      # reversed drift
+        # wrong signs, with displacements that undo them; minutes as decimals
+        global_report(89055, eleven, position=(-50, -10), offset=(80, 20),
+                      listed=(30, 10)),
+        # displacements that are whole positions
+        global_report(6610, eleven, offset=(50, 10)),
+        global_report(67083, eleven, position=(49.5, 10), template="309057")]))
+    ds = load_trajectories("2020-01-02", "GLOBALsondes", file_path=tmp_path)
+    validate(ds, "trajectory")
+    assert sorted(ds.platform_id.values) == ["04360", "06610", "10393", "47104",
+                                               "67083", "89055"]
+    assert ds.sizes["sample"] == 400
+    assert str(ds.time.values[0, 3])[:19] == "2020-01-02T11:05:36"
+    np.testing.assert_allclose(ds.altitude.values[:, 100], 1.1)
+    np.testing.assert_allclose(ds.pressure.values[:, 100], 800)
+    np.testing.assert_allclose(ds.temperature.values[:, 100], 270)
+    assert np.isnan(ds.temperature.values[0, 5])
+    np.testing.assert_allclose(ds.eastward_wind.values, 10, atol=0.03)
+    np.testing.assert_allclose(ds.northward_wind.values, 0, atol=1e-9)
+    assert np.all(np.isnan(ds.latitude.values[:, 1]))
+    np.testing.assert_allclose(ds.latitude.values[:5, 2:], 50, atol=0.01)
+    np.testing.assert_allclose(ds.latitude.values[5, 2:], 30, atol=0.01)
+    np.testing.assert_allclose(ds.longitude.values[:, 0], 10, atol=0.01)
+    np.testing.assert_allclose(ds.longitude.values[:5, -1], 10.11, atol=0.01)
+    assert "4 of 6 flights" in ds.latitude.attrs["comment"]
+    assert "1 of 6 flights" in ds.eastward_wind.attrs["comment"]
+    # direction 0 throughout: no wind, and nothing "corrected"
+    (folder / "BTEF00012020010312.DC1.DAT").write_bytes(
+        global_report(6011, (2020, 1, 3, 11, 5, 30), direction=0))
+    none = load_trajectories("2020-01-03", "GLOBALsondes", file_path=tmp_path)
+    assert np.all(np.isnan(none.northward_wind.values))
+    assert "0 of 1 flights" in none.latitude.attrs["comment"]
+    one = load_trajectories("2020-01-02", "GLOBALsondes", file_path=tmp_path,
+                            stations=4360)
+    assert list(one.platform_id.values) == ["04360"]
+
+
 def test_line_of_sight_option(tmp_path):
     import inspect
 

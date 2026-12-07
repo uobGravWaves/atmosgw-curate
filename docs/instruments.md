@@ -69,7 +69,9 @@ open-ended.
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
 | DWD `"DWDsondes"` | 1990-01-01 on | DWD CDC high-resolution text files | `produkt_sec_aero_yyyymmdd_yyyymmdd_<station>.txt` |
+| Global `"GLOBALsondes"` | 2014-10-01 on | ECMWF's BUFR archive at NOAA NCEI | `BTE?0001<yyyymmddHH>.*` |
 | Met Office `"UKMOsondes"` | 1990-03-01 on | CEDA `badc/ukmo-rad-hires` | `metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>` `.edt`, `.spf`, `_autosonde-launch.tsv` |
+| Ny-Ålesund `"NYAsondes"` | 1993-01-01 on | homogenized record on PANGAEA, 1993-2025 | `*PANGAEA.<number>.tab` |
 | US `"USsondes"` | 2005-08-01 on | NOAA NCEI 1 s "B-BUFR", from August 2005 | `<WBAN station>_<yyyymmddHH>[.gz]` |
 
 ### Aircraft (`load_trajectories`)
@@ -144,6 +146,12 @@ file, the one in its own year's folder is used, else the largest.
 Temperature is the de-iced sensor's (`TAT_DI_R`, a choice: FAAM documentation
 gives no preference); flagged samples, including in-cloud ones, are removed.
 
+**Global radiosondes** (`GLOBALsondes`). Folders `<yyyy>/<mm>/`. Only reports of 300
+levels or more are read, one per ascent. Stations are WMO numbers (ships: call
+signs); there are no names. Includes UK, German and US launches, so combining it
+with those sets duplicates ascents. Wrong launch positions, reversed drift and winds
+in knots are detected in each ascent and corrected (counted in the comments).
+
 **IAGOS.** Point at the folder holding `TimeSeries/iagos_<yyyy>/` or
 `iagos.zip`. Copies of a flight: newest L2 version in the name, then latest
 `date_modified` in the file, then unzipped before zipped. Where the package
@@ -176,6 +184,10 @@ with a warning. Its geolocation must match the temperature file row for row: a
 mismatch is an error naming the day. The conversion is used up to 100 km,
 beyond the heights its sources cover; checked here to within a few metres
 ([`theory.md`](theory.md), [C-R4]). HIRDLS and MLS times ignore leap seconds (a few seconds).
+
+**Ny-Ålesund radiosondes** (`NYAsondes`). Already interpolated by the producers to
+50 m up to 10 km and 100 m above. A temperature of 0.0 without humidity or wind is a
+fill value.
 
 **ROMEX.** `altitude` is geometric height; the files do not say so (inferred
 from hypsometric and ERA5 checks, [`validation.md`](validation.md)). About 0.1 %

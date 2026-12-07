@@ -34,6 +34,9 @@ raw = "CRIS/hoffmanns"
 [datasets.DWDsondes]
 raw = "sondes/DWDsondes"
 
+[datasets.NYAsondes]
+raw = "sondes/NYAsondes"
+
 [datasets.UKMOsondes]
 raw = "sondes/UKMOsondes"
 
@@ -42,6 +45,9 @@ raw = "sondes/USsondes"
 
 [datasets.FAAM]
 raw = "FAAM"
+
+[datasets.GLOBALsondes]
+raw = "sondes/GLOBALsondes"
 
 [datasets.GNSS]
 raw = "GNSS/raw"
