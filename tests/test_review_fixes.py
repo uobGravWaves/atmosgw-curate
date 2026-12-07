@@ -388,3 +388,39 @@ def test_nadir_2d_extras_refused_clearly(tmp_path):
     with pytest.raises(TypeError, match="additional_vars"):
         load_nadir_sounders(None, "CrIS", product="2d", file_path=tmp_path,
                             granules=[("2019-01-01", 1)], additional_vars=["bt_4mu"])
+
+
+def test_iagos_mozaic_package_screened_against_aircraft(tmp_path):
+    # MOZAIC files have no validity flags: a failed package temperature
+    # (D-AIGI from 2009-09-17 read 163-374 K) loaded as good
+    from test_new_loaders import iagos_file
+    old = tmp_path / "IAGOS_timeseries_2019031816400001.nc"
+    iagos_file(old, new=False)
+    with netCDF4.Dataset(old, "a") as f:
+        f["air_temp_PM"][10:12] = [300.0, 163.0]  # 80 and 57 K off (2 of 50)
+    ds = load_trajectories("2019-03-18", "IAGOS", file_path=tmp_path)
+    temp = ds.temperature.values[0]
+    assert ds.temperature_source.values[0] == "air_temp_PM"
+    assert np.all(np.isnan(temp[10:12])) and temp[12] == pytest.approx(221.0)
+    kept = load_trajectories("2019-03-18", "IAGOS", file_path=tmp_path,
+                             keep_outliers=True)
+    assert kept.temperature.values[0, 10] == pytest.approx(300.0)
+    # over 5 % of samples off, or a median offset over 3 K: the flight uses
+    # the aircraft's sensor
+    for values in ([300.0] * 3, [224.5] * 3):
+        with netCDF4.Dataset(old, "a") as f:
+            f["air_temp_PM"][:] = 224.5 if values[0] == 224.5 else 221.0
+            f["air_temp_PM"][10:13] = values
+        ds = load_trajectories("2019-03-18", "IAGOS", file_path=tmp_path)
+        assert ds.temperature_source.values[0] == "air_temp_AC"
+        assert np.nanmax(np.abs(ds.temperature.values[0] - 220.0)) == 0
+
+
+def test_iagos_flagged_package_not_screened(tmp_path):
+    # files with validity flags keep them as the only screen
+    from test_new_loaders import iagos_file
+    iagos_file(tmp_path / IAGOS_NEW)
+    with netCDF4.Dataset(tmp_path / IAGOS_NEW, "a") as f:
+        f["air_temp_P1"][10] = 300.0
+    ds = load_trajectories("2019-03-18", "IAGOS", file_path=tmp_path)
+    assert ds.temperature.values[0, 10] == pytest.approx(300.0)

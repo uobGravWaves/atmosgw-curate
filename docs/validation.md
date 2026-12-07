@@ -188,6 +188,28 @@ Negative results and qualifications:
   this gap, mostly in winter, and leaves the troposphere unchanged, so his
   values are probably biased high. lambda_h inherits both differences.
 
+## Against published results
+
+v0.14.0, `matlab_compat=False`, Hindley23 planetary-wave files where the paper
+removed planetary waves. Paper values are read from figures, so agreement is
+approximate. Not pass/fail.
+
+| Paper | Data | Agrees | Differs (untested explanation) |
+|---|---|---|---|
+| Wright et al. (2016, AMT 9, 877) | HIRDLS, SABER, MLS, GNSS, Mt Pleasant sondes, 2002-2013 | annual and semi-annual cycles; r(Ep, wind) at 25 km within 0.04 (HIRDLS, SABER, GNSS); HIRDLS Ep within 15 % at 25-70 km with the paper's 80 km top and 18 km wavelength cap | MLS Ep 0.5-0.7x (paper v3.3) and r 0.86 against 0.91; GNSS at 40 km (PW files end there); SABER above 40 km; sonde r 0.13 against -0.28 |
+| Ern et al. (2018, ESSD 10, 857), GRACILE | HIRDLS, SABER, 4 months of 2007 | latitude structure, r 0.85-0.99 up to 40 km; HIRDLS variance 2-24 % above | HIRDLS MF 0.3-1.0x, falling with height; unboosted and boosted amplitudes bracket it |
+| Wright, Osprey & Gille (2013, JGR 118) | HIRDLS 2007, 25 km | flux carried by top 10 % (66 % against 61 %) and top 1 % (29 % against 21 %); Gini on the paper's scale 0.371 against 0.360 | absolute MF 3-5x (dominant wave only; the paper keeps every significant wave) |
+| Ern et al. (2022, ACP 22, 15093) | HIRDLS, SABER noise, Jan 2007 | | white-noise floor at 30 km 0.33 K (HIRDLS), 0.24 K (SABER) against about 0.13 K (different definitions); propagated HIRDLS sigma 0.51 K |
+| Hindley et al. (2019, ACP 19, 15377) | AIRS 3-D, 2010 | lambda_h 376 km (Andes; paper 300-400), 215 km (South Georgia; 150-250); June zonal MF -0.74 against -0.96 mPa | noise 1.03 K day, 1.66 K night against 0.8, 1.2 K (ours measured, theirs modelled) |
+| Wright et al. (2017, ACP 17, 8553; 2021, AMT 14, 5873) | AIRS 3-D cases | peak MF 58 and 235 against 50 and 230 mPa (unboosted); `swath_2dp1` lambda_z continuous, lambda_h as `swath_3d` | |
+| Banyard et al. (2021, GRL 48) | Aeolus (baseline 2B16; paper B10), AIRS, 26 July 2019 | wave position, tilt; lambda_h 960-1040 km against about 900, lambda_z 9-10 against about 8 km | profile amplitude (phase r 0.68) |
+| Fetzer & Gille (1994, JAS 51, 2461) | LIMS V6, 1978-79 | seasonal pattern in all three latitude bands | variance 10-15 dB low (paper V4, waves 0-6 removed; ours savgol 18 km) |
+| Mossad et al. (2025, ACP 25, 14839) | ALOMAR, 2 cases | rms T' at 35-60 km 5.8 and 2.3 K against 5.9 and 2.1 K | |
+| Berkes et al. (2017, ACP 17, 12495) | IAGOS, North Atlantic 2008-2012 (flights on the 3rd, 13th, 23rd), against ERA5 | mean absolute difference 0.58 K, R^2 0.98, all 297 flights (paper 0.81 K, 0.97, against ERA-Interim) | found failed MOZAIC package temperatures loading as good (now screened; before: 1.07 K, R^2 0.36) |
+
+Also found: Hindley23 SABER files have backgrounds of 112-367 K at the edges
+of SABER's latitude coverage (January 2007), which `detrend` does not flag.
+
 ## Sampler
 
 Evidence: `tests/sample/`, `validation/*.py`; [sampler record][HS].

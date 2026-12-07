@@ -10,7 +10,11 @@ New files (``.nc4``, L2 3.1.x): ``<var>_validity_flag`` (0 good, 2 limited,
 ``air_temp_P1``, aircraft in ``platform``. Fill: -9999 (new files' time: 0).
 
 Output: ``Temp`` = package temperature where the flight has values not
-flagged 3 or 7, else ``air_temp_AC`` (per flight, ``temperature_source``);
+flagged 3 or 7, else ``air_temp_AC`` (per flight, ``temperature_source``).
+Package temperatures without a validity flag (MOZAIC files) are screened
+against ``air_temp_AC``: samples more than ``PACKAGE_MAX_DIFF`` apart are
+flagged; a flight more than 3 K off in the median, or with over 5 % of
+samples flagged, uses ``air_temp_AC``;
 ``Alt`` = GPS altitude likewise, else barometric (``altitude_source``), NaN
 where flagged 3 or 7 even with ``keep_outliers`` (a coordinate has no flag;
 no per-sample fallback, which would change the datum); ``Pres`` =
@@ -37,6 +41,17 @@ _ISO = re.compile(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)")
 REMOVED_FLAGS = (3, 7)  # erroneous, missing_values (new files)
 FILL = -9999.0
 PACKAGE_TEMPS = ("air_temp_P1", "air_temp_PM")
+# Unflagged (MOZAIC) package temperatures against air_temp_AC: a sample more
+# than PACKAGE_MAX_DIFF (K) off is flagged; a flight whose median difference
+# exceeds FLIGHT_MAX_MEDIAN (K), or with more than FLIGHT_MAX_FRACTION of its
+# samples flagged, uses air_temp_AC. Checked on all 1,530 package flights of
+# 2009 and 194 of 1995-2012: good flights differ by a median 0.3 K (99.9th
+# percentile 3-4 K); failed packages (126 flights in 2009, also 2002 and 2011,
+# e.g. D-AIGI from 2009-09-17 at 163-374 K) run 3 K to over 100 K off. The
+# flight rule switches no good flight there.
+PACKAGE_MAX_DIFF = 10.0
+FLIGHT_MAX_MEDIAN = 3.0
+FLIGHT_MAX_FRACTION = 0.05
 
 
 def load(settings, inst_info):
@@ -51,7 +66,12 @@ def load(settings, inst_info):
     note(inst_info, "Temp", "IAGOS package temperature (air_temp_P1 or air_temp_PM) "
                             "where the flight has values not flagged 3 or 7, else "
                             "the aircraft's (air_temp_AC); per flight in "
-                            "temperature_source")
+                            "temperature_source. Package values with no validity "
+                            f"flag (MOZAIC) more than {PACKAGE_MAX_DIFF:g} K from "
+                            "air_temp_AC are flagged; a flight more than "
+                            f"{FLIGHT_MAX_MEDIAN:g} K off in the median, or with "
+                            f"over {FLIGHT_MAX_FRACTION:.0%} flagged, uses "
+                            "air_temp_AC")
     note(inst_info, "Alt", "GPS altitude (geometric, gps_alt_AC) where the flight "
                            "has values not flagged 3 or 7, else barometric "
                            "altitude (baro_alt_AC, pressure altitude); per "
@@ -168,6 +188,19 @@ def read_flight(handle, settings):
         return present[0] if present else "none"
 
     temp_source = choose(PACKAGE_TEMPS, "air_temp_AC")
+    # (MOZAIC files have no validity flags, so a failed package loads as good:
+    # screen it against the aircraft's own sensor)
+    temp_screened = np.zeros(n, dtype=bool)
+    if (temp_source in PACKAGE_TEMPS and f"{temp_source}_validity_flag" not in names
+            and "air_temp_AC" in names):
+        with np.errstate(invalid="ignore"):
+            diff = np.abs(get(temp_source) - get("air_temp_AC"))
+        compared = np.isfinite(diff)
+        temp_screened = compared & (diff > PACKAGE_MAX_DIFF)
+        if compared.any() and (
+                np.median(diff[compared]) > FLIGHT_MAX_MEDIAN
+                or temp_screened.sum() > FLIGHT_MAX_FRACTION * compared.sum()):
+            temp_source, temp_screened = "air_temp_AC", np.zeros(n, dtype=bool)
     alt_source = choose(("gps_alt_AC",), "baro_alt_AC")
 
     def get_or_nan(name):
@@ -189,7 +222,7 @@ def read_flight(handle, settings):
         "Pres": pressure,
         "Temp": get_or_nan(temp_source),
         "U": get_or_nan("zon_wind_AC"), "V": get_or_nan("mer_wind_AC"),
-        "PresBad": bad("air_press_AC"), "TempBad": bad(temp_source),
+        "PresBad": bad("air_press_AC"), "TempBad": bad(temp_source) | temp_screened,
         "UBad": bad("zon_wind_AC"), "VBad": bad("mer_wind_AC"),
     }
     for extra in settings["additional_vars"]:

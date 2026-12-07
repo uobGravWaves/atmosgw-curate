@@ -173,7 +173,10 @@ in knots are detected in each ascent and corrected (counted in the comments).
 `date_modified` in the file, then unzipped before zipped. Where the package
 temperature is entirely flagged bad (about 2 % of L2 3.1 flights),
 `air_temp_AC` is used. MOZAIC-era files have no GPS altitude (barometric is
-used).
+used) and no validity flags: their package temperatures more than 10 K from
+`air_temp_AC` are flagged, and a flight more than 3 K off in the median, or
+with over 5 % flagged, uses `air_temp_AC` (failed packages: 126 of 1,530
+flights in 2009, also 2002 and 2011; 268 of 8,112 flights 2008-2012 switch).
 
 **IASI.** Only files whose name has the day's date are used for that day; the
 whole tree is walked only when a requested day still has no file. Values of
