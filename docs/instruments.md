@@ -185,8 +185,10 @@ are FWHM (Gaussian sigma = FWHM / 2.3548). When a value changes, update its
 
 Caveats:
 
-- HIRDLS: the line-of-sight variable's convention is UNVERIFIED (data quality
-  document not obtained). The along width (200 km) is from J. Gille, personal
+- HIRDLS: `ViewDirectionAtNominalAltitude` is the bearing from the satellite to
+  the tangent point, clockwise from north (checked on 2007-01-01: within 0.5
+  degrees of the satellite-to-tangent bearing; track - 133 degrees, as the L2
+  README and Smith and Gille 2014). The along width (200 km) is from J. Gille, personal
   communication.
 - MLS: `LineOfSightAngle` is the forward orbit direction, clockwise from
   north (checked against the track on 2007-01-01: within 0.6 degrees once Earth's

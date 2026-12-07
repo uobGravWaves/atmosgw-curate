@@ -65,8 +65,8 @@ def make_plan(obs, characterisation, *, line_of_sight=None, matlab_compat=False)
     ``saber_los`` (load with ``line_of_sight=True``), ``track_offset`` (as
     ``oif_mergedlimb.m``: wrapTo180(bearing between consecutive profiles -
     offset_degrees)), ``across_track`` (swaths: away from the satellite).
-    UNVERIFIED: that each loader's azimuth is the bearing the instrument looks
-    along.
+    The HIRDLS and MLS file azimuths were checked against the orbit geometry
+    (docs/instruments.md).
     """
     if not isinstance(matlab_compat, (bool, np.bool_)):
         raise TypeError("matlab_compat must be True or False.")

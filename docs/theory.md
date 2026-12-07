@@ -170,7 +170,7 @@ X is along the horizontal line of sight, Y across it (left of +X), z vertical; t
 
 (for A = 0, +X is north and +Y is west), i.e. the matrix [cos(90-A) -sin(90-A); sin(90-A) cos(90-A)] applied to [X; Y]. A node lies at great-circle distance hypot(east, north) and bearing atan2(east, north) from the measurement. A node at vertical offset dz has the pressure of altitude z_c + dz, z_c being the altitude of the measurement pressure.
 
-- Assumptions: spherical Earth; standard-atmosphere kilometres (as MATLAB's `p2h`); each loader's azimuth is the bearing of +X (UNVERIFIED per instrument: [`instruments.md`](instruments.md)).
+- Assumptions: spherical Earth; standard-atmosphere kilometres (as MATLAB's `p2h`); each loader's azimuth is the bearing of +X (HIRDLS and MLS checked against the orbit geometry; SABER computed; GNSS symmetric: [`instruments.md`](instruments.md)).
 - Source: rotation derived here; matrix form from MATLAB (`sampling_core_v3.m`).
 
 ### S-R5 The factored identity
