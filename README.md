@@ -23,9 +23,20 @@ cd atmosgw-curate
 uv sync --extra dev        # exact versions from uv.lock
 ```
 
-From another project (not on PyPI):
-`pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.13.0"`.
-Use Python 3.11-3.13: the `mat-io` dependency has no ready-made 3.14 builds.
+Without `uv` (it is not on PyPI; pip fetches it and `ndst` from GitHub, so
+`git` must be installed):
+
+```bash
+python -m venv atmosgw-env
+source atmosgw-env/bin/activate      # Windows: atmosgw-env\Scripts\activate
+pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.13.0"
+```
+
+With conda, make the environment with `conda create -n atmosgw python=3.12 pip git`
+and `conda activate atmosgw`, then run the same `pip install`. Extras use pip's
+usual syntax, `"atmosgw-curate[juwavelet] @ git+..."`; `[juwavelet]` arrives
+in the next release (v0.14.0, due shortly). Use Python 3.11-3.13: the
+`mat-io` dependency has no ready-made 3.14 builds.
 
 ## Data root
 
