@@ -51,6 +51,9 @@ Qualifications:
   `tests/test_sonde_packets.py`; the ndst voice equals an analytic Morlet to
   2e-7, `reports/` wavelet sizing note). The older presets keep their MATLAB
   comparisons above: the same calculations run under the new options.
+- `analyse_waves(engine="juwavelet")`: compared with ndst only, on synthetic
+  waves at the same wavelengths (0.1 % in amplitude, 0.003 rad, away from the
+  ends; `tests/test_juwavelet_engine.py`, skipped without JuWavelet).
 - `wave_parameters` default rotation against MATLAB before its fix: 8.9
   degrees median, up to 75.5 degrees in direction at the swath edges, under 1 %
   in flux magnitude; the pinned reference predates the MATLAB fix, which

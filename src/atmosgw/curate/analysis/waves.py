@@ -1,5 +1,6 @@
 """Measure waves in detrended limb profiles and nadir swaths with the Stockwell
-transform (``ndst``). Signal processing only: wavenumbers as measured
+transform (``ndst``; limb also JuWavelet, ``engine``). Signal processing only:
+wavenumbers as measured
 (1/wavelength, km^-1); wavelengths, directions and fluxes are
 ``atmosgw.curate.parameters.wave_parameters``. Options, outputs and MATLAB
 differences: ``help(analyse_waves)``. Equations and sources: docs/theory.md;

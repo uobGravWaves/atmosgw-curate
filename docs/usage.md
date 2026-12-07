@@ -355,8 +355,8 @@ pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, pe
   100x slower and less accurate at practical settings. At the same wavelengths
   the two agree to 0.1 % in amplitude. The speed comes mostly from its coarser
   default wavelengths (`dj=1/8` octave), so a wave between two of them can be up
-  to 4 % off in amplitude and wavenumber. Separate (A)GPL install:
-  `atmosgw-curate[juwavelet]`.
+  to 4 % off in amplitude and wavenumber. Separate (A)GPL install,
+  in the clone: `uv sync --extra dev --extra juwavelet`.
 - `matlab_compat=True` reproduces the group's MATLAB analyses
   (`gwanalyse_limb`, `gwanalyse_airs_3d`); `matlab_compat=False` is the clean
   set. In `wave_parameters`, `matlab_compat=True` also restores MATLAB's single

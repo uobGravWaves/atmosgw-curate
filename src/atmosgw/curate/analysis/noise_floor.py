@@ -451,8 +451,8 @@ def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
     waves : ``limb_pairs`` output of ``analyse_waves`` or ``wave_parameters``.
     floor : output of ``make_noise_floor``. The options affecting spectrum or
         peaks (``c``, ``pad``, ``scales``, ``taper``, ``taper_length_km``,
-        wavelength limits, ``n_waves``, ``peak_rule``, ``drop_first_scale``)
-        must agree, else ValueError.
+        wavelength limits, ``n_waves``, ``peak_rule``, ``drop_first_scale``,
+        ``engine``, ``dj``) must agree, else ValueError.
     null : "values" (default) or "peaks".
     floor_percentile : float, 99.0.
     mask : None/False: flag only. True (``floor_percentile``) or a percentile:
