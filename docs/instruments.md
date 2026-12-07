@@ -188,7 +188,9 @@ Caveats:
 - HIRDLS: the line-of-sight variable's convention is UNVERIFIED (data quality
   document not obtained). The along width (200 km) is from J. Gille, personal
   communication.
-- MLS: the definition and sign of `LineOfSightAngle` were not obtained; the
+- MLS: `LineOfSightAngle` is the forward orbit direction, clockwise from
+  north (checked against the track on 2007-01-01: within 0.6 degrees once Earth's
+  rotation is removed; not found in MLS documentation); the
   along width's growth above about 65 km is not represented.
 - GNSS: how the merged files filled `Azim` for ROM SAF profiles is UNVERIFIED
   (harmless for a symmetric Gaussian). JPL profiles have no `Azim` and are not

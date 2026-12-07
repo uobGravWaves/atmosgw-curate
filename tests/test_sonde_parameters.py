@@ -17,17 +17,19 @@ N = 0.02
 OMEGA = 7.292115e-5
 
 
-def _wave(azimuth, ratio=3.0, lat=50.0, upward=True, shear=(0.0, 0.0), eps=0.01):
+def _wave(azimuth, ratio=3.0, lat=50.0, upward=True, shear=(0.0, 0.0), eps=0.01,
+          shear_term=0.0):
     """One sonde with a wave propagating towards azimuth (degrees clockwise
     from north), omega-hat/|f| = ratio. Upward energy has m < 0. With phase
     mz: u_par = cos, v_left = (f/omega) sin, and from b = i N^2 k u / (m omega)
     T'/T = eps sin for m < 0, -eps sin for m > 0. The wind turns clockwise with
-    height for upward energy in the north."""
+    height for upward energy in the north. shear_term s distorts the wave as
+    Hines (1989) eq. 9: v_left = (f/omega + s) sin."""
     m = -2 * np.pi / LZ if upward else 2 * np.pi / LZ
     phase = m * ZS
     sign_f = np.sign(lat)
     u_par = 6.0 * np.cos(phase)
-    v_left = sign_f * 6.0 / ratio * np.sin(phase)
+    v_left = (sign_f / ratio + shear_term) * 6.0 * np.sin(phase)
     psi = np.radians(90.0 - azimuth)  # anticlockwise from east
     u = u_par * np.cos(psi) - v_left * np.sin(psi) + 10 + shear[0] * ZS * 1e3
     v = u_par * np.sin(psi) + v_left * np.cos(psi) + shear[1] * ZS * 1e3
@@ -87,19 +89,21 @@ def test_frequency_wavelength_energy_and_upward_fraction(lat):
     assert "momentum_flux" not in out
 
 
-def test_shear_term_and_correction():
+@pytest.mark.parametrize("lat", [50.0, -40.0])
+def test_shear_term_and_correction(lat):
+    """A wave distorted by a transverse shear as Hines (1989) eq. 9: the
+    correction recovers omega-hat/|f| = 3 in both hemispheres [C-R11]."""
     shear = (3e-3, -1e-3)  # s^-1
-    rec, det = _wave(60.0, shear=shear)
-    plain = _run(rec, det)
     psi = np.radians(30.0)  # 60 degrees from north = 30 anticlockwise from east
-    expected = (-np.sin(psi) * shear[0] + np.cos(psi) * shear[1]) / N
+    expected = (-np.sin(psi) * shear[0] + np.cos(psi) * shear[1]) / N  # -0.118
+    rec, det = _wave(60.0, lat=lat, shear=shear, shear_term=expected)
+    plain = _run(rec, det)
     # (direction within a few degrees and wave leakage into the fit: ~5 %)
     np.testing.assert_allclose(plain["shear_term"], expected, rtol=0.06)
+    assert np.all(np.abs(plain["intrinsic_frequency_ratio"].values - 3.0) > 0.7)
     corrected = _run(rec, det, shear_correction=True)
-    np.testing.assert_allclose(corrected["intrinsic_frequency_ratio"],
-                               plain["intrinsic_frequency_ratio"]
-                               + plain["shear_term"],
-                               rtol=1e-5)
+    np.testing.assert_allclose(corrected["intrinsic_frequency_ratio"], 3.0,
+                               rtol=0.06)
     assert json.loads(corrected.attrs["parameters"])["shear_correction"] is True
 
 

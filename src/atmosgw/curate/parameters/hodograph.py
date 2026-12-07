@@ -41,18 +41,24 @@ def hodograph_parameters(records, state, *, shear_correction, max_frequency_rati
     else:
         shear = xr.full_like(axis, np.nan)
     out["shear_term"] = (shear, "1", "(1/N) dV_T/dz, V_T the background wind 90 "
-                         "degrees anticlockwise of the direction (Wang et al. eq. 3; "
-                         "Hines 1989 eq. 9 has another form, [C-R11])")
+                         "degrees anticlockwise of the direction (Hines 1989; "
+                         "[C-R11])")
 
-    # intrinsic frequency from the axial ratio (Wang et al. eq. 3)
+    # intrinsic frequency from the axial ratio. With shear_correction, Hines
+    # (1989) eq. 9: v/u = i (f/omega + s), so the signed minor/major r (+ when
+    # the wind turns clockwise with height) is f/omega + s, and
+    # omega/|f| = sign(f) / (r - s); a negative value has no upward solution
     ratio = records["axial_ratio"].astype(float)
     if shear_correction:
-        ratio = ratio + shear
+        sense = xr.where(records["rotary_clockwise"] >= records["rotary_anticlockwise"],
+                         1.0, -1.0)
+        ratio = np.sign(f) / (sense / ratio - shear)
     ratio = ratio.where(ratio >= 1)
     omega = ratio * np.abs(f)
     out["intrinsic_frequency_ratio"] = (
         ratio, "1", "omega-hat / |f| from the axial ratio" +
-        (" plus shear_term" if shear_correction else " (no shear correction)") +
+        (" corrected for shear_term (Hines 1989 eq. 9)" if shear_correction
+         else " (no shear correction)") +
         f"; flagged above {max_frequency_ratio:g} [C-R11]")
     out["intrinsic_frequency"] = (omega, "s-1", None)
     out["coriolis_parameter"] = (f, "s-1", None)

@@ -72,9 +72,9 @@ def wave_parameters(records, background=None, *, var="temperature",
         first's). Bands: means over the band's levels (pressure geometric);
         packets ("zink01"): over packet_bottom to packet_top.
     shear_correction : bool, default False
-        Hodograph records: add ``shear_term`` to the axial ratio to get
-        omega-hat/f (Wang et al. 2005 eq. 3). Off until the sign convention is
-        checked against Hines (1989) [C-R11].
+        Hodograph records: correct omega-hat/|f| for the transverse shear
+        ``shear_term`` as Hines (1989) eq. 9, using the hodograph's sense of
+        rotation [C-R11].
     max_frequency_ratio : float, default 10
         Hodograph records: omega-hat/|f| above this sets wave_flag bit 256
         (values kept). Wang et al. exclude them from means.

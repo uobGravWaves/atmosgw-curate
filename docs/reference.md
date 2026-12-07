@@ -226,7 +226,7 @@ Private arguments (leading underscore) are omitted.
 | `temperature` | `None` | Background temperature (K); None: `<var>_background` of `background`. |
 | `pressure` | `None` | Pressure (hPa); None: `background.pressure`, else from altitude. |
 | `density` | `None` | Density (kg m^-3); None: ideal gas from temperature and pressure. |
-| `shear_correction` | `False` | Hodograph records: add `shear_term` to the axial ratio for omega-hat/f (Wang et al. 2005 eq. 3; Hines 1989 eq. 9 has another form, see theory C-R11). |
+| `shear_correction` | `False` | Hodograph records: correct omega-hat/f for `shear_term` as Hines (1989) eq. 9 (theory C-R11). |
 | `max_frequency_ratio` | `10.0` | Hodograph records: omega-hat/f above this sets wave_flag bit 256; values kept. |
 
 ### `make_noise_floor`
