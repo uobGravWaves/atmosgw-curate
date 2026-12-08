@@ -10,7 +10,7 @@ Output formats: [`formats.md`](formats.md). Differences from MATLAB:
 - **Dataset folders**: relative to the root, in `src/atmosgw/curate/datasets.toml`;
   override any entry in your settings file under `[datasets.<NAME>]`, or pass
   `file_path=` to a loader. Besides `raw`, some datasets have `pws`
-  (planetary-wave-filtered files, `hindley_pws=True`), AIRS has `2d` and SABER
+  (planetary-wave fits, `hindley_pws="saved"`), AIRS has `2d` and SABER
   `orbit` (`saber_files="orbit"`); keep these apart from the instrument's own files.
 - **Layout**: any. File names are searched for anywhere below the folder (flat,
   year folders or deeper nesting), except ALOMAR (the folder itself) and Sampler
@@ -94,7 +94,8 @@ open-ended.
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
 | Misc `"Misc"` | any | your own MAT-files (`Lat`, `Lon`, `Alt`, `Time`, `Temp`, optionally `Pres`) | `*<identifier>*yyyydddd*` below `misc_path` |
-| PW-filtered `"<instrument>", hindley_pws=True` | as instrument | "Hindley23" MAT-files | `<INSTRUMENT>_PWs_yyyydddd.mat` |
+| Planetary-wave fits `"<instrument>", hindley_pws="saved"` | as instrument | made by `save_planetary_waves` | `<INSTRUMENT>_PWfits_yyyydddd.nc` in `pws/yyyy` |
+| MATLAB planetary-wave files `"Misc", hindley_pws="saved"` | any | "Hindley23" MAT-files | `*<identifier>*yyyydddd*` below `misc_path` |
 | Sampler `"Sampler"` | any | Wright and Hindley (2018) sampler output | `sampled_<datenum>.mat`, else `*yyyydddd.nc` |
 
 ## Per-instrument notes

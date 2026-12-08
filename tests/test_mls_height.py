@@ -518,19 +518,12 @@ def test_hindley_pws_rule():
 
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
-        settings, _, _ = _prepare(kw["time_range"], "MLS",
-                                  options(hindley_pws=True, file_path=folder))
-        assert settings["mls_height"] == "pressure"
         settings, _, _ = _prepare(kw["time_range"], "MLS", options(file_path=folder))
         assert settings["mls_height"] == "gph"
         settings, _, _ = _prepare(kw["time_range"], "MLS",
-                                  options(hindley_pws=True, mls_height="pressure",
+                                  options(hindley_pws="live", mls_height="pressure",
                                           file_path=folder))
         assert settings["mls_height"] == "pressure"
-        for bad in ("gph", "hydrostatic"):
-            with pytest.raises(ValueError, match="hindley_pws"):
-                _prepare(kw["time_range"], "MLS",
-                         options(hindley_pws=True, mls_height=bad, file_path=folder))
         with pytest.raises(ValueError, match="mls_height must be one of"):
             _prepare(kw["time_range"], "MLS", options(mls_height="nope",
                                                        file_path=folder))

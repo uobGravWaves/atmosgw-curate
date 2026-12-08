@@ -1450,5 +1450,4 @@ def test_line_of_sight_option(tmp_path):
     assert prepare("GNSS", line_of_sight=True)["additional_vars"] == ["Azim"]
     with pytest.raises(ValueError, match="line_of_sight"):
         prepare("ACE", line_of_sight=True)
-    with pytest.raises(ValueError, match="hindley_pws"):
-        prepare("SABER", line_of_sight=True, hindley_pws=True)
+    assert prepare("SABER", line_of_sight=True, hindley_pws="live")["saber_los"]

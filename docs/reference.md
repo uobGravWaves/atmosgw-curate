@@ -19,7 +19,8 @@ Private arguments (leading underscore) are omitted.
 | `verbose` | `False` | Print progress. |
 | `additional_vars` | `()` | Extra variables to load, by their names in the files. |
 | `date_warning` | `True` | Warn about dates with no data, missing or empty files, or no profiles in range. |
-| `hindley_pws` | `False` | Load planetary-wave-filtered data (`temperature_residual`, `temperature_pw`). |
+| `hindley_pws` | `False` | "live" (fit now) or "saved" (from `save_planetary_waves`): add planetary waves (`temperature_residual`, `temperature_pw`). |
+| `pw_options` | `None` | For `hindley_pws`: dict of `fwhm` (degrees latitude, km, days) and `interval_hours`. |
 | `ignore_non_modal` | `False` | Pass through `additional_vars` not per point, profile or level, unprocessed. |
 | `file_source` | `False` | Also return `source_profile`, `source_file` and `original_files`. |
 | `misc_path` | `None` | Misc only: folder of the files. |
@@ -29,10 +30,22 @@ Private arguments (leading underscore) are omitted.
 | `keep_duplicate_occultations` | `False` | GNSS: keep every centre's copy of an occultation instead of one. |
 | `instrument_qc` | `True` | Apply provider screening (MLS, SOFIE, ROMEX, Aeolus); failures flagged `instrument_flag`. |
 | `aeolus_channel` | `'rayleigh'` | Aeolus only: "rayleigh" (Rayleigh-clear) or "mie" (Mie-cloudy). |
-| `saber_files` | `'monthly'` | SABER only: "monthly" or "orbit" (per-orbit Level 2A files); not with `hindley_pws`. |
+| `saber_files` | `'monthly'` | SABER only: "monthly" or "orbit" (per-orbit Level 2A files). |
 | `line_of_sight` | `False` | Load what `sample_model` needs for the line of sight (HIRDLS, MLS, GNSS, SABER). |
 | `sampled_from` | `None` | Name of the model the data were sampled from (marks data "sampled"). |
 | `mls_height` | `None` | MLS only: level heights from "gph" (default), "hydrostatic" or "pressure". |
+
+### `save_planetary_waves`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `time_range` | required | One day or (first, last); the day after is also written. |
+| `instrument` | required | "GNSS", "HIRDLS", "MLS" or "SABER". |
+| `pw_options` | `None` | As `load_limb_sounders`. |
+| `mls_height` | `None` | As `load_limb_sounders`. |
+| `file_path` | `None` | Read the instrument's files from this folder instead of the data root. |
+| `overwrite` | `False` | Refit days already saved (otherwise skipped, or an error if their settings differ). |
+| `verbose` | `True` | Print progress. |
 
 ### `load_nadir_sounders`
 

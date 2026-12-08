@@ -5,10 +5,11 @@
 aircraft). Files per instrument: docs/instruments.md; formats: docs/formats.md.
 """
 
+from atmosgw.curate.obs._limb_pwfit import save_planetary_waves
 from atmosgw.curate.obs.limb import load_limb_sounders
 from atmosgw.curate.obs.nadir import load_nadir_sounders
 from atmosgw.curate.obs.time_height import load_time_height
 from atmosgw.curate.obs.trajectory import list_stations, load_trajectories
 
 __all__ = ["load_limb_sounders", "load_nadir_sounders", "load_time_height",
-           "load_trajectories", "list_stations"]
+           "load_trajectories", "list_stations", "save_planetary_waves"]

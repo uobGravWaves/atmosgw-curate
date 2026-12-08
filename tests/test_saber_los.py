@@ -202,9 +202,6 @@ def test_loader_on_synthetic_orbit(tmp_path):
 def test_option_checks(tmp_path):
     with pytest.raises(ValueError, match="not ACE"):
         load_limb_sounders("2007-01-01", "ACE", line_of_sight=True, file_path=tmp_path)
-    with pytest.raises(ValueError, match="hindley_pws"):
-        load_limb_sounders("2007-01-01", "SABER", line_of_sight=True, hindley_pws=True,
-                           file_path=tmp_path)
     with pytest.raises(TypeError, match="line_of_sight"):
         load_limb_sounders("2007-01-01", "SABER", line_of_sight="yes",
                            file_path=tmp_path)

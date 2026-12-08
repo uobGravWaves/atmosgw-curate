@@ -40,8 +40,16 @@ Options (type, default):
 - ``date_warning`` (bool, True): warn about dates with no data, files not
   found or empty, and no profiles in the times asked for (the attributes
   record them either way).
-- ``hindley_pws`` (bool, False): load the planetary-wave-filtered data
-  (``temperature_residual``, ``temperature_pw`` with dimension ``mode``).
+- ``hindley_pws`` (False, "live" or "saved"): also fit planetary waves (zonal waves
+  1-9 and the mean, "Hindley23") and add ``temperature_pw`` (dimension ``mode``) and
+  ``temperature_residual``. GNSS, HIRDLS, MLS and SABER. "live": fitted now, also
+  reading the data needed just outside ``time_range``. "saved": from files made by
+  ``save_planetary_waves``; an error if a day is missing or was fitted with other
+  settings. The fit always uses all latitudes and longitudes and the default
+  screening. Points whose fit is badly constrained are NaN (``not_computed``).
+  Misc, "saved" only: read MATLAB-made MAT-files that hold these variables.
+- ``pw_options`` (dict, None): for ``hindley_pws``: ``fwhm`` ((4, 2, 1): degrees
+  latitude, km, days), ``interval_hours`` (24: time between fits; must divide 24).
 - ``ignore_non_modal`` (bool, False): pass through ``additional_vars`` that are
   not per point, profile or level, unprocessed (dimensions ``<name>_dim0``...).
 - ``file_source`` (bool, False): also return ``source_profile`` and
@@ -67,7 +75,6 @@ Options (type, default):
 - ``saber_files`` (str, "monthly"): SABER only: "monthly" or "orbit" (per-orbit
   Level 2A files: same profiles and values, plus levels at 155-158 km without
   temperature and more ``additional_vars``; ``*_top`` variables are refused).
-  Not with ``hindley_pws``.
 - ``line_of_sight`` (bool, False): load what ``sample_model`` needs for the
   line of sight. HIRDLS, MLS, GNSS: adds the file variable
   (``ViewDirectionAtNominalAltitude``, ``LineOfSightAngle``, ``Azim``). SABER:
@@ -83,9 +90,8 @@ Options (type, default):
   "hydrostatic", with a warning. "hydrostatic": integrated from the
   temperature profile from a monthly, latitude-dependent 100 hPa anchor
   (absolute heights uncertain by about 0.2 km). "pressure": standard-atmosphere
-  heights of the pressure levels, the same for every profile; the only choice
-  (and the default) with ``hindley_pws``. "gph" changes MLS values at fixed
-  heights by up to about 6 K rms at 40 km; "pressure" reproduces earlier
+  heights of the pressure levels, the same for every profile. "gph" changes MLS
+  values at fixed heights by up to about 6 K rms at 40 km; "pressure" reproduces earlier
   results (Q23). With "gph" or "hydrostatic", ``altitude_source`` records each
   point's source (1 product, 2 hydrostatic, 3 product at a point failing the
   MLS screening, 4 hydrostatic through such a point) and a temperature with
@@ -128,6 +134,7 @@ from atmosgw.curate.obs import (
     _limb_mls,
     _limb_mls_height,
     _limb_pwdata,
+    _limb_pwfit,
     _limb_romex,
     _limb_saber,
     _limb_saber_orbit,
@@ -271,6 +278,7 @@ def load_limb_sounders(
     additional_vars=(),
     date_warning=True,
     hindley_pws=False,
+    pw_options=None,
     ignore_non_modal=False,
     file_source=False,
     misc_path=None,
@@ -298,7 +306,12 @@ def load_limb_sounders(
             UserWarning, stacklevel=2,
         )
     data, settings = _load_limb_arrays(time_range, instrument, **options)
-    return _to_dataset(data, settings, call)
+    ds = _to_dataset(data, settings, call)
+    if settings["pw_mode"] is not None:
+        source = {k: options[k] for k in ("file_path", "saber_files", "mls_height")}
+        ds = _limb_pwfit.add_waves(ds, settings["pw_mode"], options["pw_options"],
+                                   source, load_limb_sounders)
+    return ds
 
 
 def _load_limb_arrays(time_range, instrument, **options):
@@ -341,7 +354,7 @@ def _load_limb_arrays(time_range, instrument, **options):
     if settings["instrument_qc"] and reader in (_limb_hirdls, _limb_mls):
         var_names = var_names + ["APrioriDominated"]
     # the providers' per-point precision, as temperature_uncertainty
-    if reader in (_limb_hirdls, _limb_mls) and not settings["hindley_pws"]:
+    if reader in (_limb_hirdls, _limb_mls):
         var_names = var_names + ["TempErr"]
     if settings["instrument_qc"] and reader is _limb_mls:
         var_names = var_names + ["QcIncomplete"]
@@ -498,7 +511,7 @@ LINE_OF_SIGHT_VARS = {"HIRDLS": "ViewDirectionAtNominalAltitude",
 
 def _prepare(time_range, instrument, options):
     """Check the arguments; return (settings, inst_info, reader)."""
-    check_flags(options, ("keep_outliers", "verbose", "date_warning", "hindley_pws",
+    check_flags(options, ("keep_outliers", "verbose", "date_warning",
                           "ignore_non_modal", "file_source",
                           "keep_duplicate_occultations", "instrument_qc",
                           "line_of_sight"))
@@ -514,6 +527,8 @@ def _prepare(time_range, instrument, options):
     name = find_instrument(instrument, INSTRUMENTS,
                            " (for AIRS and IASI use load_nadir_sounders)")
     info = INSTRUMENTS[name]
+    pw_mode = _check_hindley_pws(options, name)
+    pw_files = name == "Misc" and pw_mode is not None  # (MATLAB-made MAT-files)
     channel = str(options.get("aeolus_channel") or "rayleigh").lower()
     if channel not in _limb_aeolus.CHANNELS:
         raise ValueError(f"aeolus_channel must be one of "
@@ -526,20 +541,12 @@ def _prepare(time_range, instrument, options):
         if name != "SABER":
             raise ValueError("saber_files='orbit' is for SABER only, not "
                              f"{name}.")
-        if options["hindley_pws"]:
-            raise ValueError("saber_files='orbit' cannot be combined with "
-                             "hindley_pws=True (the planetary-wave files are "
-                             "monthly).")
         _limb_saber_orbit.check_additional_vars(additional)
     if options["line_of_sight"]:
         if name != "SABER" and name not in LINE_OF_SIGHT_VARS:
             raise ValueError(f"line_of_sight=True is for "
                              f"{', '.join(['SABER', *LINE_OF_SIGHT_VARS])} only, "
                              f"not {name}.")
-        if options["hindley_pws"]:
-            raise ValueError("line_of_sight=True cannot be combined with "
-                             "hindley_pws=True (the planetary-wave files hold no "
-                             "line-of-sight information).")
         if name in LINE_OF_SIGHT_VARS and LINE_OF_SIGHT_VARS[name] not in additional:
             additional = [*additional, LINE_OF_SIGHT_VARS[name]]
     sampled_from = options.get("sampled_from")
@@ -555,13 +562,7 @@ def _prepare(time_range, instrument, options):
         mls_height = mls_height.lower()
         if name != "MLS":
             raise ValueError(f"mls_height is for MLS only, not {name}.")
-    if options["hindley_pws"]:
-        if mls_height in ("gph", "hydrostatic"):
-            raise ValueError(f"mls_height={mls_height!r} cannot be combined with "
-                             "hindley_pws=True (the planetary-wave files were made "
-                             "with heights from pressure: use 'pressure').")
-        mls_height = "pressure"
-    elif mls_height is None:
+    if mls_height is None:
         mls_height = "gph"
 
     if options["height_range"] is None:  # (default: every native level kept)
@@ -587,6 +588,7 @@ def _prepare(time_range, instrument, options):
     expanded, scalar = expand_time_range(raw, options["time_handling"])
 
     settings = dict(options, instrument=name, instrument_name=name,
+                    hindley_pws=pw_files, pw_mode=None if pw_files else pw_mode,
                     aeolus_channel=channel, saber_files=files_kind,
                     sampled_from=sampled_from, mls_height=mls_height,
                     time_range=expanded, scalar_time=scalar, height_range=height_range,
@@ -599,15 +601,14 @@ def _prepare(time_range, instrument, options):
     reader = info["reader"]
     # (with file_path given, the data root is not needed, so is not looked up)
     if name not in ("Misc", "Sampler") and options["file_path"] is None:
-        kind = ("pws" if options["hindley_pws"]
-                else "orbit" if files_kind == "orbit" else "raw")
+        kind = "orbit" if files_kind == "orbit" else "raw"
         try:
             inst_info["path"] = str(dataset_dir(name, kind, must_exist=False))
         except KeyError as error:
             raise ValueError(f"No {kind} data are defined for {name}.") from error
     if files_kind == "orbit":
         reader = _limb_saber_orbit
-    if options["hindley_pws"]:
+    if pw_files:
         settings["instrument"] = "HindleyPWs"
         reader = _limb_pwdata
     if name == "Misc":
@@ -628,6 +629,31 @@ def _prepare(time_range, instrument, options):
                                 f"exist (from {given}; see atmosgw.curate.paths).")
     settings["data_path"] = inst_info["path"]
     return settings, inst_info, reader
+
+
+def _check_hindley_pws(options, name):
+    """None, "live" or "saved" from the hindley_pws option."""
+    mode = options["hindley_pws"]
+    if mode is None or mode is False:
+        if options.get("pw_options"):
+            raise ValueError("pw_options needs hindley_pws='live' or 'saved'.")
+        return None
+    if not isinstance(mode, str) or mode.lower() not in ("live", "saved"):
+        raise ValueError(
+            f"hindley_pws must be False, 'live' or 'saved', not {mode!r}: 'live' fits "
+            "the planetary waves now, 'saved' uses fits made by save_planetary_waves. "
+            "(True used to read the MATLAB-made files.)")
+    mode = mode.lower()
+    if name == "Misc":
+        if mode == "live":
+            raise ValueError("hindley_pws='live' is not available for Misc; 'saved' "
+                             "reads MATLAB-made planetary-wave files.")
+        return mode
+    if name not in _limb_pwfit.HEIGHTS:
+        raise ValueError(f"hindley_pws is for {', '.join(_limb_pwfit.HEIGHTS)} (and "
+                         f"Misc files), not {name}.")
+    _limb_pwfit.check_options(options.get("pw_options"))
+    return mode
 
 
 def _drop_padding_reports(inst_info, settings, reader):
@@ -811,7 +837,7 @@ def _to_dataset(data, settings, call=None):
         attrs["aeolus_channel"] = settings["aeolus_channel"]
     if instrument == "SABER":
         attrs["saber_files"] = settings["saber_files"]
-    if instrument == "MLS" and not settings["hindley_pws"]:
+    if instrument == "MLS":
         attrs.update(_limb_mls_height.height_attrs(settings["record"],
                                                     settings["mls_height"]))
     return xr.Dataset(variables, coords=coords, attrs=attrs)

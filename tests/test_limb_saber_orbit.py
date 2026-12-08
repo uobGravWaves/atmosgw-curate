@@ -162,9 +162,6 @@ def test_option_checks(orbits):
     with pytest.raises(ValueError, match="SABER only"):
         load_limb_sounders("2007-01-01", "HIRDLS", saber_files="orbit",
                            file_path=orbits)
-    with pytest.raises(ValueError, match="hindley_pws"):
-        load_limb_sounders("2007-01-01", "SABER", saber_files="orbit",
-                           hindley_pws=True, file_path=orbits)
     ds = load_limb_sounders("2007-01-01", "SABER", saber_files="ORBIT",
                             file_path=orbits, **KW)  # (any case)
     assert ds.attrs["saber_files"] == "orbit"

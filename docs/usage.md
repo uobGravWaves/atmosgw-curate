@@ -63,7 +63,13 @@ ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", height_range=(20, 80))
 ds = gw.load_limb_sounders("2007-01-01", "SABER", lat_range=(-30, 30), file_source=True)
 #   file_source=True: adds source_file and source_profile, the file and the
 #   profile within it that each profile came from
-ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", hindley_pws=True)  # planetary-wave filtered
+
+# planetary waves fitted and removed: temperature_residual and temperature_pw
+ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", hindley_pws="live")   # fitted now
+gw.save_planetary_waves(("2007-01-01", "2007-01-31"), "HIRDLS")          # or once, to files
+ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", hindley_pws="saved")
+#   pw_options={"fwhm": (4, 2, 1), "interval_hours": 24}: window (degrees latitude, km,
+#   days) and time between fits; the same for saving and loading
 
 # nadir: native pixels; AIRS and IASI 3-D keep 20-60 km by default
 ds = gw.load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T02:00"], "AIRS")
@@ -284,7 +290,7 @@ Presets set these; any can be overridden.
 | `"wang05"` | highpass | 2 | bands 2-8.9 and 18-24.9 km | radiosondes, Wang et al. (2005) |
 | `"allen95"` | highpass | 2 | bands 2-9 and 17-24 km | radiosondes, Allen & Vincent (1995) |
 | `"zink01"` | Butterworth band-pass, order 5 | | 0.45-11 km wavelengths, from 12 km up | radiosondes, Zink & Vincent (2001); for `analyse_waves(..., "zink01")` |
-| `"hindley23"` | (stored planetary waves) | | | planetary-wave files (default) |
+| `"hindley23"` | (fitted planetary waves) | | | data loaded with `hindley_pws` (default) |
 
 ```python
 out = gw.detrend(obs_g)                                # the default for the data
