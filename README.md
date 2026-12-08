@@ -77,6 +77,11 @@ All functions are `gw.<name>` after `import atmosgw as gw`. Loaded, gridded
 and detrended Datasets can be saved and reloaded with `gw.to_netcdf` /
 `gw.load_netcdf`; for `wave_parameters` output use xarray's `ds.to_netcdf`.
 
+From MATLAB (R2024b or later): add `matlab/` to the path and see
+`help gw_call` for the one-off `pyenv` line. `gw_call` runs any function above
+and returns the Python object; `gw_struct` turns a Dataset into a struct.
+Tested on R2024b (Linux) only.
+
 The model is sampled where the instrument measured, then gridded with the
 observations' own settings. Worked examples: [docs/usage.md](docs/usage.md).
 
