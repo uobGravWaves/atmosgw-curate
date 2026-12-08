@@ -400,7 +400,7 @@ def file_version(instrument, inst_data):
     meta = inst_data["MetaData"]
     pairs = set()
     if "AtmSource" in meta:
-        for source in meta["AtmSource"].astype(str):
+        for source in meta["AtmSource"].dropna().astype(str):
             found = _RETRIEVAL.search(source.replace("\\", "/").rsplit("/", 1)[-1])
             if found:
                 pairs.add(f"{found.group(1)} {found.group(2)}")
