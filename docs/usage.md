@@ -392,8 +392,17 @@ pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, pe
   100x slower and less accurate at practical settings. At the same wavelengths
   the two agree to 0.1 % in amplitude. The speed comes mostly from its coarser
   default wavelengths (`dj=1/8` octave), so a wave between two of them can be up
-  to 4 % off in amplitude and wavenumber. Separate install (AGPL-3.0-or-later, as its Zenodo record),
+  to 4 % off in amplitude and wavenumber. Separate install (AGPL-3.0-or-later),
   in the clone: `uv sync --extra dev --extra juwavelet`.
+  <a id="juwavelet"></a>If you use it, cite:
+  - Paper: Ungermann, J. and Reichert, R.: JuWavelet - continuous wavelet
+    transform and S transform for wave analysis, Geosci. Model Dev., 18,
+    8613-8626, 2025, <https://doi.org/10.5194/gmd-18-8613-2025>.
+  - Code: Ungermann, J.: JuWavelet (v01.03.00), Zenodo, 2025,
+    <https://doi.org/10.5281/zenodo.16962346>; repository
+    <https://jugit.fz-juelich.de/j.ungermann/juwavelet> (FZ Jülich GitLab; no
+    official GitHub mirror found). curate pins commit `28fa506`, newer than
+    v01.03.00, so give that commit too.
 - `matlab_compat=True` reproduces the group's MATLAB analyses
   (`gwanalyse_limb`, `gwanalyse_airs_3d`); `matlab_compat=False` is the clean
   set. In `wave_parameters`, `matlab_compat=True` also restores MATLAB's single

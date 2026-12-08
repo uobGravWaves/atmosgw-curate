@@ -100,7 +100,10 @@ BSD-3-Clause; copyright Corwin Wright and the University of Bath
 ([LICENSE](LICENSE)). Cite the package with [CITATION.cff](CITATION.cff)
 (no DOI yet), and the source of any physical relation a result depends on
 ([docs/theory.md](docs/theory.md)); for sampled models also Wright and
-Hindley (2018), <https://doi.org/10.5194/acp-18-13703-2018>.
+Hindley (2018), <https://doi.org/10.5194/acp-18-13703-2018>. With
+`engine="juwavelet"` also cite JuWavelet: Ungermann and Reichert (2025),
+<https://doi.org/10.5194/gmd-18-8613-2025>, and its code (see
+[docs/usage.md](docs/usage.md#juwavelet)).
 
 Questions and bug reports: GitHub issues, or Corwin Wright, University of
 Bath. Please paste the output's `ds.attrs` (options, version, files read):
