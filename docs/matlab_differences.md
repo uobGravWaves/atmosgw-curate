@@ -22,6 +22,13 @@ Changed in MATLAB too, so no longer differences (sizes in the [history](history.
 | Q23 | Default `mls_height="gph"` (MLS geopotential height [C-R4]) changes temperatures at fixed heights by up to about 6 K rms at 40 km; `altitude_source` records the source per point. Both (MATLAB `MLSHeight`). | Heights: median -0.5 km at 0.1 hPa. | `mls_height="pressure"` reproduces earlier results |
 | Q24 | `wave_parameters`: swath wavenumbers rotated to east/north with grid directions at each point [C-R7], not one bearing per row. MATLAB fixed from 3d00f4d. | High-latitude AIRS: directions median 8.9 degrees, up to 75; flux within 1 %. | `matlab_compat=True` |
 | Q25 | Planetary waves are fitted here (`pw_fit="hindley23"`, `pw_mode="live"` or `"saved"`), not read from MATLAB-made files: fixed 0.5 km heights, coefficients at the window centres, badly constrained fits NaN, MLS on geopotential heights. | Same inputs and fit heights: within 0.002 K of `pw_hindley_v2`. The GNSS files of 2001-2023 have longitudes 180 degrees wrong on many levels. | MATLAB files: `"Misc"`, `pw_fit="hindley23", pw_mode="saved"` |
+| Q26 | `pw_fit="pwgrid"` is a corrected `PWgrid` filter, not a port. (a) Background not moved 10 degrees west and 2.5 degrees south (and half a level down, for data not on a regular height grid). | Wave 3 was 30 degrees out of phase. | none |
+| | (b) Waves averaged over each bin's own points and evaluated at each longitude, not interpolated across 20 degrees. | Wave 3: 5 % weaker in the bin means, up to 13 % more between bins. | none |
+| | (c) Mean and waves fitted together, not in turn with a constant each; waves never skipped. | 1.3 K rms with empty bins; MATLAB skipped waves in 18 % of fits. | none |
+| | (d) No usable fit: NaN, not background 0. | 15 % of MATLAB perturbations were whole temperatures. | none |
+| | (e) Perturbation + background = temperature. | MATLAB: 25 K rms out, mostly from (d). | none |
+| | (f) `min_filled` % of bins is enough (MATLAB: more than), not counting the empty bin at 180 degrees. | 12 of 18 bins, was 13. | `pw_options` |
+| | (g) Windows centred on 12:00 UTC with all their data, not on 00:00 and half empty at the ends. Sizes (a)-(g): SABER, 2007-01-01, 18-60 km. | One day: two half-day fits became one. | none |
 
 Other analysis differences (`limb_pairs` background, R_d = 286.9 [C-R8], flags instead of NaN, phase sign, padding): listed in the `analyse_waves` and `wave_parameters` docstrings; `matlab_compat=True` reverts those marked there.
 

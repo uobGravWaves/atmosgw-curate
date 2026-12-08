@@ -135,7 +135,7 @@ free bit; never renumber existing ones.
 **Other per-instrument tables**, only if you want the feature:
 
 - `pw_fit`: add the fit's height range (km) to `HEIGHTS` in
-  `obs/_limb_pwfit.py` (used by both `"hindley23"` and `"ern18"`). `"ern18"`
+  `obs/_limb_pwfit.py` (used by every fit). `"ern18"`
   fits tides per ascending and descending orbit leg, so occultation
   instruments need `pw_options={"tides": False}`.
 - `line_of_sight=True`: the file variable holding the azimuth, in

@@ -182,7 +182,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
           uses (default: half the frame, row or band, at least order + 2).
         - ``outlier_removal`` (``"pw"`` only, True, MATLAB
           ``H23_OutRem``): NaN where the background is < 100 K, or > 400 K
-          below 100 km. ``"pw"`` needs ``pw_fit`` at load (either fit) and
+          below 100 km. ``"pw"`` needs ``pw_fit`` at load (any fit) and
           must be the first step.
 
         Order-0 sliding windows use the smoothing code (edges repeat the end
@@ -718,7 +718,7 @@ def _planetary_wave_start(ds, var, options):
     if "temperature_residual" not in ds or "temperature_pw" not in ds:
         raise ValueError(
             "'pw' needs temperature_residual and temperature_pw: load the "
-            "data with pw_fit='hindley23' or 'ern18'.")
+            "data with pw_fit='hindley23', 'ern18' or 'pwgrid'.")
     current = np.array(ds["temperature_residual"].values, dtype=np.float64)
     waves = np.asarray(ds["temperature_pw"].values, dtype=np.float64)
     some = np.any(np.isfinite(waves), axis=-1)

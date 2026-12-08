@@ -19,9 +19,9 @@ Private arguments (leading underscore) are omitted.
 | `verbose` | `False` | Print progress. |
 | `additional_vars` | `()` | Extra variables to load, by their names in the files. |
 | `date_warning` | `True` | Warn about dates with no data, missing or empty files, or no profiles in range. |
-| `pw_fit` | `None` | "hindley23" or "ern18": add a planetary-wave background (`temperature_residual`, `temperature_pw`). |
+| `pw_fit` | `None` | "hindley23", "ern18" or "pwgrid": add a planetary-wave background (`temperature_residual`, `temperature_pw`). |
 | `pw_mode` | `"live"` | "live" (fit now) or "saved" (from `save_planetary_waves`; "hindley23" only). |
-| `pw_options` | `None` | "hindley23": dict of `fwhm` (degrees latitude, km, days) and `interval_hours`; "ern18": `_limb_ernfit.DEFAULTS`. |
+| `pw_options` | `None` | "hindley23": dict of `fwhm` (degrees latitude, km, days) and `interval_hours`; "ern18": `_limb_ernfit.DEFAULTS`; "pwgrid": `_limb_gridfit.DEFAULTS`. |
 | `ignore_non_modal` | `False` | Pass through `additional_vars` not per point, profile or level, unprocessed. |
 | `file_source` | `False` | Also return `source_profile`, `source_file` and `original_files`. |
 | `misc_path` | `None` | Misc only: folder of the files (MAT or netCDF, by extension). |

@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
+from atmosgw.curate.obs import _limb_gridfit as grid
 from atmosgw.curate.obs import _limb_pwfit as pw
 from atmosgw.curate.obs.limb import load_limb_sounders
 
@@ -112,15 +113,74 @@ def test_saved_fits_round_trip_and_checks(tmp_path, monkeypatch):
 
 def test_option_checks(tmp_path):
     for options, match in (
-            ({"pw_fit": True}, "'hindley23' or 'ern18'"),
+            ({"pw_fit": True}, "'ern18' or 'pwgrid'"),
             ({"pw_fit": "hindley23", "pw_mode": "stored"}, "'live' or 'saved'"),
             ({"pw_options": {"interval_hours": 6}}, "needs pw_fit"),
             ({"pw_fit": "hindley23", "pw_options": {"interval_hours": 7}}, "divide 24"),
             ({"pw_fit": "hindley23", "pw_options": {"fwhm": (4, 2)}}, "three"),
             ({"pw_fit": "hindley23", "pw_options": {"window": 1}}, "Unknown"),
             ({"pw_fit": "ern18", "pw_mode": "saved"}, "live only"),
-            ({"pw_fit": "ern18", "pw_options": {"window": 1}}, "Unknown")):
+            ({"pw_fit": "ern18", "pw_options": {"window": 1}}, "Unknown"),
+            ({"pw_fit": "pwgrid", "pw_mode": "saved"}, "live only"),
+            ({"pw_fit": "pwgrid", "pw_options": {"lon_bin": 50}}, "divide 360"),
+            ({"pw_fit": "pwgrid", "pw_options": {"max_wave": 6}}, "too few")):
         with pytest.raises(ValueError, match=match):
             load_limb_sounders("2007-01-10", "SABER", file_path=tmp_path, **options)
     with pytest.raises(ValueError, match="not ACE"):
         load_limb_sounders("2007-01-10", "ACE", file_path=tmp_path, pw_fit="hindley23")
+
+
+def three_waves(lat, lon, alt, days):
+    return (220 + 0.5 * lat + 2 * alt + 8 * np.cos(lon - 0.5) + 3 * np.sin(2 * lon)
+            + 2 * np.cos(3 * lon + 1))
+
+
+def test_pwgrid_recovers_waves_with_empty_bins():
+    # (no latitude gradient: bands average over the latitudes sampled)
+    ds = profiles(temperature=lambda lat, *x: three_waves(0 * lat, *x),
+                  lon_range=(-180, 100))  # 14 of 18 bins
+    heights = np.arange(20.0, 30.5, 0.5)
+    modes = grid.fit_and_evaluate(ds, ds, grid.check_options({}), heights)
+    ok = np.isfinite(modes).all(-1)
+    inside = ((ds.latitude.values > 0) & (ds.latitude.values < 20)
+              & (ds.altitude.values > 21) & (ds.altitude.values < 29))
+    assert ok[inside].all()
+    lon = np.deg2rad(ds.longitude.values)
+    want = np.stack([220 + 2 * ds.altitude.values, 8 * np.cos(lon - 0.5),
+                     3 * np.sin(2 * lon), 2 * np.cos(3 * lon + 1)], -1)
+    np.testing.assert_allclose(modes[ok], want[ok], atol=1e-8)
+
+
+def test_pwgrid_bands_are_centred():
+    ds = profiles(n=40000, temperature=three_waves)
+    modes = grid.fit_and_evaluate(ds, ds, grid.check_options({}),
+                                  np.arange(20.0, 30.5, 0.5))
+    inside = (ds.latitude.values > 5) & (ds.latitude.values < 15)
+    left = (ds.temperature.values - modes.sum(-1))[inside]
+    assert abs(np.nanmean(left)) < 0.02  # (MATLAB's bin edges: 1.25 K)
+    assert np.nanstd(left) < 0.1
+
+
+def test_pwgrid_too_few_bins_is_nan():
+    ds = profiles(temperature=three_waves, lon_range=(-180, 40))  # 11 of 18 bins
+    modes = grid.fit_and_evaluate(ds, ds, grid.check_options({}),
+                                  np.arange(20.0, 30.5, 0.5))
+    assert np.isnan(modes).all()
+
+
+def test_pwgrid_windows():
+    h = np.timedelta64(1, "h")
+    np.testing.assert_array_equal(
+        grid.window_centres(DAY, DAY + 24 * h, 24), DAY + np.array([12, 36]) * h)
+    np.testing.assert_array_equal(
+        grid.window_centres(DAY + 7 * h, DAY + 13 * h, 6), DAY + np.array([9, 15]) * h)
+
+
+def test_pwgrid_edge_of_coverage_uses_own_band():
+    ds = profiles(temperature=lambda lat, *x: three_waves(0 * lat, *x))
+    ds["latitude"] = ds.latitude * 0.85  # 0-17 N: no fit at 20 N or 5 S
+    modes = grid.fit_and_evaluate(ds, ds, grid.check_options({}),
+                                  np.arange(19.0, 31.5, 0.5))
+    inside = (ds.altitude.values > 21) & (ds.altitude.values < 29)
+    left = (ds.temperature.values - modes.sum(-1))[inside]
+    assert np.max(np.abs(left)) < 1e-8

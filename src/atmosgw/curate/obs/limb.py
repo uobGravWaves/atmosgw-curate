@@ -41,7 +41,7 @@ Options (type, default):
 - ``date_warning`` (bool, True): warn about dates with no data, files not
   found or empty, and no profiles in the times asked for (the attributes
   record them either way).
-- ``pw_fit`` (None, "hindley23" or "ern18"): also fit planetary waves and add
+- ``pw_fit`` (None, "hindley23", "ern18" or "pwgrid"): also fit planetary waves and add
   ``temperature_pw`` (dimension ``mode``) and ``temperature_residual``. GNSS, HIRDLS,
   MLS and SABER. "hindley23": zonal waves 1-9 and the mean, fitted daily (modes:
   waves 1-9, the last with the mean). "ern18": the Ern et al. (2018, ESSD 10, 857)
@@ -49,7 +49,9 @@ Options (type, default):
   stationary waves for ascending and descending orbits separately (tides), then
   the strongest oscillation with vertical wavelength >= 40 km in each profile
   (modes: planetary waves, tides, long vertical); live only; tides need
-  orbit nodes, so GNSS needs ``pw_options={"tides": False}``. The fit always
+  orbit nodes, so GNSS needs ``pw_options={"tides": False}``. "pwgrid": the zonal
+  mean and waves 1-3, fitted daily to 20-degree longitude bin means in 5-degree
+  latitude bands (modes: mean, waves 1-3); live only. The fit always
   uses all latitudes and longitudes and the default screening, also reading the
   data needed outside ``time_range``. Points whose fit is badly constrained are
   NaN (``not_computed``).
@@ -59,7 +61,8 @@ Options (type, default):
   "Hindley23" MAT-files that hold these variables.
 - ``pw_options`` (dict, None): "hindley23": ``fwhm`` ((4, 2, 1): degrees latitude,
   km, days), ``interval_hours`` (24: time between fits; must divide 24). "ern18":
-  see ``atmosgw.curate.obs._limb_ernfit.DEFAULTS``.
+  see ``atmosgw.curate.obs._limb_ernfit.DEFAULTS``; "pwgrid":
+  ``_limb_gridfit.DEFAULTS``.
 - ``ignore_non_modal`` (bool, False): pass through ``additional_vars`` that are
   not per point, profile or level, unprocessed (dimensions ``<name>_dim0``...).
 - ``file_source`` (bool, False): also return ``source_profile`` and
@@ -139,6 +142,7 @@ from atmosgw.curate.obs import (
     _limb_aeolus,
     _limb_alomar,
     _limb_ernfit,
+    _limb_gridfit,
     _limb_hirdls,
     _limb_lims,
     _limb_mipas,
@@ -321,7 +325,8 @@ def load_limb_sounders(
     ds = _to_dataset(data, settings, call)
     if settings["pw_mode"] is not None:
         source = {k: options[k] for k in ("file_path", "saber_files", "mls_height")}
-        fitter = _limb_ernfit if settings["pw_fit"] == "ern18" else _limb_pwfit
+        fitter = {"hindley23": _limb_pwfit, "ern18": _limb_ernfit,
+                  "pwgrid": _limb_gridfit}[settings["pw_fit"]]
         ds = fitter.add_waves(ds, settings["pw_mode"], options["pw_options"],
                               source, load_limb_sounders)
     return ds
@@ -643,15 +648,18 @@ def _prepare(time_range, instrument, options):
 
 
 def _check_pw_fit(options, name):
-    """(None or "hindley23" or "ern18", None or "live" or "saved") from the
+    """(None, "hindley23", "ern18" or "pwgrid"; None, "live" or "saved") from the
     pw_fit and pw_mode options."""
     fit, mode = options["pw_fit"], options["pw_mode"]
     if fit is None:
         if options.get("pw_options"):
-            raise ValueError("pw_options needs pw_fit ('hindley23' or 'ern18').")
+            raise ValueError("pw_options needs pw_fit ('hindley23', 'ern18' or "
+                             "'pwgrid').")
         return None, None
-    if not isinstance(fit, str) or fit.lower() not in ("hindley23", "ern18"):
-        raise ValueError(f"pw_fit must be None, 'hindley23' or 'ern18', not {fit!r}.")
+    if not isinstance(fit, str) or fit.lower() not in ("hindley23", "ern18",
+                                                       "pwgrid"):
+        raise ValueError("pw_fit must be None, 'hindley23', 'ern18' or 'pwgrid', "
+                         f"not {fit!r}.")
     if not isinstance(mode, str) or mode.lower() not in ("live", "saved"):
         raise ValueError(f"pw_mode must be 'live' or 'saved', not {mode!r}: 'live' "
                          "fits the planetary waves now, 'saved' uses fits made by "
@@ -665,10 +673,12 @@ def _check_pw_fit(options, name):
     if name not in _limb_pwfit.HEIGHTS:
         raise ValueError(f"pw_fit is for {', '.join(_limb_pwfit.HEIGHTS)} (and "
                          f"Misc files), not {name}.")
+    if fit != "hindley23" and mode != "live":
+        raise ValueError(f"pw_fit={fit!r} is live only (pw_mode='live').")
     if fit == "ern18":
-        if mode != "live":
-            raise ValueError("pw_fit='ern18' is live only (pw_mode='live').")
         _limb_ernfit.check_options(options.get("pw_options"), name)
+    elif fit == "pwgrid":
+        _limb_gridfit.check_options(options.get("pw_options"))
     else:
         _limb_pwfit.check_options(options.get("pw_options"))
     return fit, mode

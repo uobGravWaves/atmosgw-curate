@@ -93,6 +93,9 @@ ds = gw.load_limb_sounders("2007-01-01", "SABER", pw_fit="ern18")   # Ern et al.
 #   31-day longitude-time fit of zonal waves 0-6, tides by orbit leg, then the strongest
 #   >= 40 km vertical oscillation per profile; reads +-16 days, so slow (minutes a day).
 #   Live only. GNSS: pw_options={"tides": False}. Options: _limb_ernfit.DEFAULTS
+ds = gw.load_limb_sounders("2007-01-01", "SABER", pw_fit="pwgrid")
+#   mean and zonal waves 1-3 fitted daily to 20 x 5 degree bins (MATLAB PWgrid,
+#   corrected). Live only. Options: _limb_gridfit.DEFAULTS
 
 # nadir: native pixels; AIRS and IASI 3-D keep 20-60 km by default
 ds = gw.load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T02:00"], "AIRS")
@@ -389,7 +392,10 @@ pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, pe
   cross-spectrum of the two members, the amplitude they share. Planetary-wave
   fits: `"hindley23"` is the group's daily zonal-wave 1-9 fit (MATLAB
   `pw_hindley_v2`, after N. Hindley; unpublished), `"ern18"` the method of
-  Ern et al. (2018, ESSD 10, 857).
+  Ern et al. (2018, ESSD 10, 857), `"pwgrid"` a corrected version of the group's
+  binned wave 1-3 fit (MATLAB `PWgrid`). Every fit also removes some gravity-wave
+  signal: of random-phase 1 K waves on SABER sampling (2007-01-20, 25-60 km),
+  `"pwgrid"` keeps 0.91, `"hindley23"` 0.77, `"ern18"` 0.69.
 - `"sonde_bands"` (radiosondes) gives, per band, the normalised temperature
   variance (for Ep) and the energy-weighted mean vertical wavenumber; with
   winds also the Stokes parameters, degree of polarisation, hodograph axis
