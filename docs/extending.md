@@ -51,7 +51,6 @@ What could surprise you:
 - Only the files of the days in `time_range` are read, and profiles are then
   selected by their mean time: a profile stored in the wrong day's file is
   missed.
-- Dates before 1979 are refused.
 - If a day has both a `.mat` and a `.nc` file, the first found is used, with
   a warning (attribute `multiple_matches`).
 - `pw_fit` does not work on Misc files (`"Misc"` with `pw_fit="hindley23",

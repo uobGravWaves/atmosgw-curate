@@ -591,11 +591,8 @@ def _prepare(time_range, instrument, options):
 
     # times: datenums inside, so the MATLAB time rules apply exactly
     raw = to_datenums(time_range)
-    # (LIMS, from 1978-10-25, is the one instrument with data before 1979)
-    earliest = info["time_range"][0] if name == "LIMS" else datenum(1979, 1, 1)
-    if np.any(raw < earliest):
-        raise ValueError("time_range must be in the satellite era (1979 or later; "
-                         "LIMS from 1978-10-25).")
+    # (no earliest date, unlike MATLAB's 1979 check: Misc files may be older;
+    # dates outside an instrument's record only warn, below)
     if options["date_warning"]:
         warn_if_no_data(raw, name, info["time_range"], stacklevel=3)
     expanded, scalar = expand_time_range(raw, options["time_handling"])

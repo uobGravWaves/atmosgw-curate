@@ -473,8 +473,6 @@ def test_arguments_checked(syn):
         misc(syn, "synlin", additional_vars="Meta")
     with pytest.raises(ValueError, match="time_handling"):
         misc(syn, "synlin", time_handling=3)
-    with pytest.raises(ValueError, match="1979"):
-        misc(syn, "synlin", "1970-01-01")
     with pytest.raises(ValueError, match="misc_path"):
         load_limb_sounders(D1, "Misc")
 

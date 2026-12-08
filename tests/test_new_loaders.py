@@ -107,8 +107,8 @@ def test_lims_year_rollover(tmp_path):
     assert str(datenum_to_datetime(scans["time"][1]))[:16] == "1979-01-01T00:10"
 
 
-def test_lims_before_1979_allowed_only_for_lims(tmp_path):
-    with pytest.raises(ValueError, match="satellite era"):
+def test_before_1979_warns_not_refused(tmp_path):
+    with pytest.warns(UserWarning, match="only available"):
         load_limb_sounders("1978-11-08", "SABER", file_path=tmp_path)
 
 
