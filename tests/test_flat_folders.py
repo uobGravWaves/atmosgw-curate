@@ -64,7 +64,7 @@ def test_pw_flat(tmp_path):
     (tmp_path / "usual" / "2007").mkdir(parents=True)
     savemat(tmp_path / "usual" / "2007" / "SABER_PWs_2007d001.mat", content)
     flat = flatten(tmp_path / "usual", tmp_path / "flat")
-    kw = {"hindley_pws": "saved", "misc_identifier": "SABER_PWs_"}
+    kw = {"pw_fit": "hindley23", "pw_mode": "saved", "misc_identifier": "SABER_PWs_"}
     same(load_limb_sounders(D1, "Misc", misc_path=tmp_path / "usual", **kw),
          load_limb_sounders(D1, "Misc", misc_path=flat, **kw))
 

@@ -112,13 +112,15 @@ def test_saved_fits_round_trip_and_checks(tmp_path, monkeypatch):
 
 def test_option_checks(tmp_path):
     for options, match in (
-            ({"hindley_pws": True}, "'live' or 'saved'"),
-            ({"hindley_pws": "stored"}, "'live' or 'saved'"),
-            ({"pw_options": {"interval_hours": 6}}, "needs hindley_pws"),
-            ({"hindley_pws": "live", "pw_options": {"interval_hours": 7}}, "divide 24"),
-            ({"hindley_pws": "live", "pw_options": {"fwhm": (4, 2)}}, "three"),
-            ({"hindley_pws": "live", "pw_options": {"window": 1}}, "Unknown")):
+            ({"pw_fit": True}, "'hindley23' or 'ern18'"),
+            ({"pw_fit": "hindley23", "pw_mode": "stored"}, "'live' or 'saved'"),
+            ({"pw_options": {"interval_hours": 6}}, "needs pw_fit"),
+            ({"pw_fit": "hindley23", "pw_options": {"interval_hours": 7}}, "divide 24"),
+            ({"pw_fit": "hindley23", "pw_options": {"fwhm": (4, 2)}}, "three"),
+            ({"pw_fit": "hindley23", "pw_options": {"window": 1}}, "Unknown"),
+            ({"pw_fit": "ern18", "pw_mode": "saved"}, "live only"),
+            ({"pw_fit": "ern18", "pw_options": {"window": 1}}, "Unknown")):
         with pytest.raises(ValueError, match=match):
             load_limb_sounders("2007-01-10", "SABER", file_path=tmp_path, **options)
     with pytest.raises(ValueError, match="not ACE"):
-        load_limb_sounders("2007-01-10", "ACE", file_path=tmp_path, hindley_pws="live")
+        load_limb_sounders("2007-01-10", "ACE", file_path=tmp_path, pw_fit="hindley23")

@@ -1,4 +1,4 @@
-"""Planetary-wave ("Hindley23") fits for ``load_limb_sounders(hindley_pws=...)``.
+"""Planetary-wave ("Hindley23") fits for ``load_limb_sounders(pw_fit="hindley23")``.
 
 Method of the group's MATLAB ``pw_hindley_v2.m`` (C. Wright, after N. Hindley;
 unpublished): at each fit time, latitude and height, zonal waves 1-9 and the mean
@@ -251,6 +251,18 @@ def add_waves(ds, mode, pw_options, source, load):
         waves = evaluate_waves(fits, ds)
     else:
         waves = np.empty(ds.temperature.shape + (_N,))
+    return attach_background(
+        ds, waves, "planetary-wave temperature: zonal waves 1-9, the last with the "
+        "mean", planetary_wave_fit="hindley23", planetary_wave_fits=mode,
+        planetary_wave_fit_version=FIT_VERSION,
+        planetary_wave_fwhm=list(options["fwhm"]),  # degrees latitude, km, days
+        planetary_wave_interval_hours=options["interval_hours"])
+
+
+def attach_background(ds, waves, text, **attrs):
+    """ds with temperature_pw (waves: [profile x level x mode]) and
+    temperature_residual = temperature - sum of the modes; attrs added."""
+    instrument = ds.attrs["instrument"]
     temperature = np.asarray(ds.temperature.values, dtype=float)
     waves[np.isnan(temperature)] = np.nan
     residual = temperature - waves.sum(axis=-1)
@@ -261,22 +273,22 @@ def add_waves(ds, mode, pw_options, source, load):
             f"{100 * lost / np.count_nonzero(measured):.0f} % of the {instrument} "
             "temperatures have no planetary-wave background (NaN, not_computed): the "
             "fit before or after them has too little data, e.g. next to a day without "
-            "data or a SABER yaw manoeuvre.", stacklevel=3)
+            "data or a SABER yaw manoeuvre.", stacklevel=4)
     flag = (ds.temperature_flag.values
             & ~states.FLAG_DTYPE(states.state("derived").bit))
     states.set_state(flag, measured & np.isnan(residual), "not_computed")
     states.set_state(flag, np.isfinite(residual), "derived")
     ds = ds.copy()
     dims = ds.temperature.dims
-    for name, value, value_dims, text in (
+    for name, value, value_dims, long_name in (
             ("temperature_residual", residual, dims,
              "temperature minus planetary waves"),
-            ("temperature_pw", waves, dims + ("mode",),
-             "planetary-wave temperature: zonal waves 1-9, the last with the mean")):
+            ("temperature_pw", waves, dims + ("mode",), text)):
         ds[name] = (value_dims, value, {
-            "units": "K", "long_name": text, "origin": "derived",
+            "units": "K", "long_name": long_name, "origin": "derived",
             "ancillary_variables": f"{name}_flag"})
-        value_flag = flag if value.ndim == 2 else np.repeat(flag[..., None], _N, -1)
+        value_flag = (flag if value.ndim == 2
+                      else np.repeat(flag[..., None], value.shape[-1], -1))
         ds[f"{name}_flag"] = (value_dims, value_flag, states.flag_attrs())
     availability = states.parse_availability(ds.attrs["availability"])
     availability.update(temperature_residual_uncertainty="not_provided",
@@ -284,10 +296,7 @@ def add_waves(ds, mode, pw_options, source, load):
     ds.attrs.update(
         data="planetary-wave-filtered",
         availability=states.format_availability(availability),
-        planetary_wave_fits=mode,
-        planetary_wave_fit_version=FIT_VERSION,
-        planetary_wave_fwhm=list(options["fwhm"]),  # degrees latitude, km, days
-        planetary_wave_interval_hours=options["interval_hours"],
+        **attrs,
         state_counts=states.counts_text(
             {n[:-5]: ds[n].values for n in ds.data_vars if n.endswith("_flag")}))
     return ds
@@ -329,7 +338,7 @@ def _read_fits(instrument, times, options, source):
     wanted = _settings(instrument, options, source)
     days = np.unique(times.astype("datetime64[D]"))
     remake = (f"Make them with save_planetary_waves(..., {instrument!r}), or use "
-              "hindley_pws='live'.")
+              "pw_mode='live'.")
     missing = [d for d in days if not os.path.isfile(_path(instrument, d))]
     if missing:
         raise FileNotFoundError(
@@ -371,7 +380,8 @@ def _write_fits(fits, path, settings):
 
 def save_planetary_waves(time_range, instrument, *, pw_options=None, mls_height=None,
                          file_path=None, overwrite=False, verbose=True):
-    """Fit planetary waves and save them, for load_limb_sounders(hindley_pws="saved").
+    """Fit planetary waves and save them, for load_limb_sounders(pw_fit="hindley23",
+    pw_mode="saved").
 
     time_range: one day or (first, last), whole days. The day after the last is
     also written: the last day's data need its first fit. instrument: "GNSS",

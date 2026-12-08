@@ -535,7 +535,7 @@ def _pw_inputs():
 def test_hindley23():
     residual, waves = _pw_inputs()
     ds = example_pw_profile(residual, waves, Z)
-    assert record(detrend(ds))["steps"][0]["preset"] == "hindley23"  # the default
+    assert record(detrend(ds))["steps"][0]["preset"] == "pw"  # the default
     out = detrend(ds, outlier_removal=False)
     np.testing.assert_array_equal(out["temperature_perturbation"],
                                   residual.astype(np.float32))
@@ -597,13 +597,13 @@ def test_hindley23_rules():
     residual, waves = _pw_inputs()
     pw = example_pw_profile(residual, waves, Z)
     raw = example_profile(wave_profiles(), Z)
-    with pytest.raises(ValueError, match="hindley_pws"):
-        detrend(raw, preset="hindley23")
-    with pytest.raises(ValueError, match="hindley23"):
+    with pytest.raises(ValueError, match="pw_fit"):
+        detrend(raw, preset="pw")
+    with pytest.raises(ValueError, match="pw"):
         detrend(pw, preset="savgol")
     with pytest.raises(ValueError, match="first step"):
-        detrend(pw, steps=["savgol", "hindley23"])
-    out = detrend(pw, steps=[("hindley23", {"outlier_removal": False}), "savgol"],
+        detrend(pw, steps=["savgol", "pw"])
+    out = detrend(pw, steps=[("pw", {"outlier_removal": False}), "savgol"],
                   mask_tropopause_kink=False)
     # savgol on the residual; backgrounds add
     bg, _ = DT._savgol_step(np.broadcast_to(Z, residual.shape), residual, PL, SG,
@@ -1237,7 +1237,7 @@ def test_tropopause_kink_searched_in_the_residual():
     assert np.isnan(find_tropopause_kink(Z, total[0])[0]).all()
     ds = example_pw_profile(residual, waves, Z)
     with pytest.warns(TropopauseKinkWarning):
-        out = detrend_masked(ds, steps=["hindley23", "savgol"])
+        out = detrend_masked(ds, steps=["pw", "savgol"])
     np.testing.assert_array_equal(out["tropopause_kink_altitude"].values,
                                   [11.0, np.nan])
     np.testing.assert_array_equal(np.isnan(out["temperature_perturbation"][0]),

@@ -505,7 +505,7 @@ def test_fill_levels_without_screening_leave_no_temperature(tmp_path):
     assert np.isfinite(ds.temperature.values).sum() == 4 * 12 - 1
 
 
-def test_hindley_pws_rule():
+def test_pw_fit_rule():
     kw = dict(time_range="2007-01-01", instrument="MLS")
     import inspect
 
@@ -521,7 +521,7 @@ def test_hindley_pws_rule():
         settings, _, _ = _prepare(kw["time_range"], "MLS", options(file_path=folder))
         assert settings["mls_height"] == "gph"
         settings, _, _ = _prepare(kw["time_range"], "MLS",
-                                  options(hindley_pws="live", mls_height="pressure",
+                                  options(pw_fit="hindley23", mls_height="pressure",
                                           file_path=folder))
         assert settings["mls_height"] == "pressure"
         with pytest.raises(ValueError, match="mls_height must be one of"):

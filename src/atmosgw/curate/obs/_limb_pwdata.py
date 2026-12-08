@@ -1,5 +1,6 @@
 """Limb-sounder reader for planetary-wave-filtered ("Hindley23") MATLAB day files (port
-of ``module_load_pwdata.m``), as instrument Misc with hindley_pws="saved".
+of ``module_load_pwdata.m``), as instrument Misc with pw_fit="hindley23",
+pw_mode="saved".
 
 Files ``*<identifier>*<yyyy>d<ddd>*`` below ``misc_path`` with [profile x level]
 ``Lat``, ``Lon``, ``Time``, ``Alt``, ``Temp_Residual`` and [profile x level x mode]

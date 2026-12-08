@@ -16,7 +16,7 @@ for iCase = 1:numel(Cases)
   if isfield(O,'file_source') && O.file_source; Args = [Args,{'FileSource',true}];    end
   if isfield(O,'dx')          && O.dx;          Args = [Args,{'dx',true}];            end
   if isfield(O,'original_z')  && O.original_z;  Args = [Args,{'OriginalZ',true}];     end
-  if isfield(O,'hindley_pws') && O.hindley_pws; Args = [Args,{'GetHindleyPWs',true}]; end
+  if isfield(O,'pw_fit') && ~isempty(O.pw_fit); Args = [Args,{'GetHindleyPWs',true}]; end
   Err = ''; D = struct(); tic;
   try
     D = get_limbsounders(C.datenums(:)', C.inst, Args{:});

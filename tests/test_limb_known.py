@@ -189,7 +189,8 @@ def test_height_range_clips_native_levels(syn):
 
 
 def pw(syn, time_range=D1, **options):
-    return misc(syn, "synpw", time_range, hindley_pws="saved", **options)
+    return misc(syn, "synpw", time_range, pw_fit="hindley23", pw_mode="saved",
+                **options)
 
 
 def test_pw_outlier_in_all_modes(syn):

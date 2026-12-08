@@ -114,7 +114,8 @@ def make_case(inst, kind, config, first, n_days):
     else:
         options["original_z"] = True
     if kind == "pws":
-        options["hindley_pws"] = "saved"
+        options["pw_fit"] = "hindley23"
+        options["pw_mode"] = "saved"
     return {"id": f"{inst}_{kind}_{config}_{first.isoformat()}_{n_days}d",
             "inst": inst, "kind": kind, "config": config,
             "time_range": [d.isoformat() for d in dates],

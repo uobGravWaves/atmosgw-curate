@@ -19,8 +19,9 @@ Private arguments (leading underscore) are omitted.
 | `verbose` | `False` | Print progress. |
 | `additional_vars` | `()` | Extra variables to load, by their names in the files. |
 | `date_warning` | `True` | Warn about dates with no data, missing or empty files, or no profiles in range. |
-| `hindley_pws` | `False` | "live" (fit now) or "saved" (from `save_planetary_waves`): add planetary waves (`temperature_residual`, `temperature_pw`). |
-| `pw_options` | `None` | For `hindley_pws`: dict of `fwhm` (degrees latitude, km, days) and `interval_hours`. |
+| `pw_fit` | `None` | "hindley23" or "ern18": add a planetary-wave background (`temperature_residual`, `temperature_pw`). |
+| `pw_mode` | `"live"` | "live" (fit now) or "saved" (from `save_planetary_waves`; "hindley23" only). |
+| `pw_options` | `None` | "hindley23": dict of `fwhm` (degrees latitude, km, days) and `interval_hours`; "ern18": `_limb_ernfit.DEFAULTS`. |
 | `ignore_non_modal` | `False` | Pass through `additional_vars` not per point, profile or level, unprocessed. |
 | `file_source` | `False` | Also return `source_profile`, `source_file` and `original_files`. |
 | `misc_path` | `None` | Misc only: folder of the files. |
@@ -196,7 +197,7 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `ds` | required | Gridded Dataset (from a gridder or `to_profiles`). |
-| `preset` | `None` | "savgol", "polynomial", "smooth"/"boxcar"/"gaussian", "wang05", "allen95", "zink01" (Butterworth band-pass) or "hindley23"; None chooses by the data. |
+| `preset` | `None` | "savgol", "polynomial", "smooth"/"boxcar"/"gaussian", "wang05", "allen95", "zink01" (Butterworth band-pass) or "pw"; None chooses by the data. |
 | `var` | `None` | Variable to detrend; None: `temperature` (`brightness_temperature` for 2-D swaths). |
 | `steps` | `None` | Chain of presets instead of `preset`: names or (name, options) pairs. |
 | `skip_nan` | `False` | Fit with the values present (at least `min_points`); False: any NaN in a frame, row or band gives NaN. |
@@ -211,7 +212,7 @@ Private arguments (leading underscore) are omitted.
 | `fill_max_points` | `None` | Leave runs longer than this many NaN unfilled; None: no limit. |
 | `fill_ends` | `False` | With `fill_nan`: also set the perturbation to 0 beyond each row's first and last value. |
 | `verbose` | `False` | Print progress and timings. |
-| `**params` | — | Override the preset: `filter` ("highpass"/"lowpass"), `order`, `dim`, `window` ("all", sliding length, km bands, or dict by dimension), `kernel` ("box"/"gaussian"), `sigma` (Gaussian sd as a fraction of the half-width, 0.65), `min_points`; "hindley23": `outlier_removal`; "zink01": `order`, `wavelengths_km`, `bottom_km`, `min_levels` (40, UNVERIFIED: fewer levels above `bottom_km` are not filtered; `analyse_waves` "zink01" always needs 40). |
+| `**params` | — | Override the preset: `filter` ("highpass"/"lowpass"), `order`, `dim`, `window` ("all", sliding length, km bands, or dict by dimension), `kernel` ("box"/"gaussian"), `sigma` (Gaussian sd as a fraction of the half-width, 0.65), `min_points`; "pw": `outlier_removal`; "zink01": `order`, `wavelengths_km`, `bottom_km`, `min_levels` (40, UNVERIFIED: fewer levels above `bottom_km` are not filtered; `analyse_waves` "zink01" always needs 40). |
 
 ## Waves and parameters
 

@@ -65,11 +65,15 @@ ds = gw.load_limb_sounders("2007-01-01", "SABER", lat_range=(-30, 30), file_sour
 #   profile within it that each profile came from
 
 # planetary waves fitted and removed: temperature_residual and temperature_pw
-ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", hindley_pws="live")   # fitted now
+ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", pw_fit="hindley23")   # fitted now
 gw.save_planetary_waves(("2007-01-01", "2007-01-31"), "HIRDLS")          # or once, to files
-ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", hindley_pws="saved")
+ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", pw_fit="hindley23", pw_mode="saved")
 #   pw_options={"fwhm": (4, 2, 1), "interval_hours": 24}: window (degrees latitude, km,
 #   days) and time between fits; the same for saving and loading
+ds = gw.load_limb_sounders("2007-01-01", "SABER", pw_fit="ern18")   # Ern et al. 2018
+#   31-day longitude-time fit of zonal waves 0-6, tides by orbit leg, then the strongest
+#   >= 40 km vertical oscillation per profile; reads +-16 days, so slow (minutes a day).
+#   Live only. GNSS: pw_options={"tides": False}. Options: _limb_ernfit.DEFAULTS
 
 # nadir: native pixels; AIRS and IASI 3-D keep 20-60 km by default
 ds = gw.load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T02:00"], "AIRS")
@@ -267,7 +271,7 @@ perturbation's about 18 % too large (HIRDLS 5 %). It is slow for ALOMAR
 (minutes per day with `skip_nan=True`); to skip it, detrend
 `obs_g.drop_vars("temperature_uncertainty")`.
 
-Every preset except `"hindley23"` and `"zink01"` is the same operation: a least-squares
+Every preset except `"pw"` and `"zink01"` is the same operation: a least-squares
 polynomial fit along one dimension. A `"highpass"` step subtracts the fit
 (it is the background); a `"lowpass"` step keeps it (smoothing). Five options
 describe any of them:
@@ -290,7 +294,7 @@ Presets set these; any can be overridden.
 | `"wang05"` | highpass | 2 | bands 2-8.9 and 18-24.9 km | radiosondes, Wang et al. (2005) |
 | `"allen95"` | highpass | 2 | bands 2-9 and 17-24 km | radiosondes, Allen & Vincent (1995) |
 | `"zink01"` | Butterworth band-pass, order 5 | | 0.45-11 km wavelengths, from 12 km up | radiosondes, Zink & Vincent (2001); for `analyse_waves(..., "zink01")` |
-| `"hindley23"` | (fitted planetary waves) | | | data loaded with `hindley_pws` (default) |
+| `"pw"` | (fitted planetary waves) | | | data loaded with `pw_fit` (default) |
 
 ```python
 out = gw.detrend(obs_g)                                # the default for the data

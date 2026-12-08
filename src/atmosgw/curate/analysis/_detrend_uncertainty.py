@@ -32,7 +32,7 @@ def propagate(ds, dims, chain, current_start, sigma, skip_nan):
 
     operators = []
     for name, options in chain:
-        if name == "hindley23":  # (the start: a residual read from the files)
+        if name == "pw":  # (the start: a residual read from the files)
             continue
         op = _operator(d, ds, dims, name, options, skip_nan)
         if op is None:

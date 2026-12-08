@@ -142,7 +142,8 @@ def synthetic_cases(syn):
     """The MATLAB test's synthetic calls, as (name, args, options)."""
     ml = {"misc_path": syn, "misc_identifier": "synlin"}
     mb = {"misc_path": syn, "misc_identifier": "synbad"}
-    mp = {"hindley_pws": "saved", "misc_path": syn, "misc_identifier": "synpw"}
+    mp = {"pw_fit": "hindley23", "pw_mode": "saved", "misc_path": syn,
+          "misc_identifier": "synpw"}
     mx = {"misc_path": syn, "misc_identifier": "synext"}
     return {
         "Syn_lin": ([D1, "Misc"], ml),
@@ -210,7 +211,7 @@ REAL = {
                          HIRDLS_TOL),
     # (MATLAB-made files: read as Misc, see test_real_data_against_matlab)
     "HIRDLS_pws": ("HIRDLS", "pws", [[D1, D2], "Misc"],
-                   {"hindley_pws": "saved", "lat_range": (-20, 20),
+                   {"pw_fit": "hindley23", "pw_mode": "saved", "lat_range": (-20, 20),
                     "misc_identifier": "HIRDLS_PWs_"},
                    {"Pres": ("rtol", PRESSURE_RTOL)}),
     "HIRDLS_extras": ("HIRDLS", "raw", [D1, "HIRDLS"],

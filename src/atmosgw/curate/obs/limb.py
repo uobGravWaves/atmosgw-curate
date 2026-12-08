@@ -40,16 +40,25 @@ Options (type, default):
 - ``date_warning`` (bool, True): warn about dates with no data, files not
   found or empty, and no profiles in the times asked for (the attributes
   record them either way).
-- ``hindley_pws`` (False, "live" or "saved"): also fit planetary waves (zonal waves
-  1-9 and the mean, "Hindley23") and add ``temperature_pw`` (dimension ``mode``) and
-  ``temperature_residual``. GNSS, HIRDLS, MLS and SABER. "live": fitted now, also
-  reading the data needed just outside ``time_range``. "saved": from files made by
-  ``save_planetary_waves``; an error if a day is missing or was fitted with other
-  settings. The fit always uses all latitudes and longitudes and the default
-  screening. Points whose fit is badly constrained are NaN (``not_computed``).
-  Misc, "saved" only: read MATLAB-made MAT-files that hold these variables.
-- ``pw_options`` (dict, None): for ``hindley_pws``: ``fwhm`` ((4, 2, 1): degrees
-  latitude, km, days), ``interval_hours`` (24: time between fits; must divide 24).
+- ``pw_fit`` (None, "hindley23" or "ern18"): also fit planetary waves and add
+  ``temperature_pw`` (dimension ``mode``) and ``temperature_residual``. GNSS, HIRDLS,
+  MLS and SABER. "hindley23": zonal waves 1-9 and the mean, fitted daily (modes:
+  waves 1-9, the last with the mean). "ern18": the Ern et al. (2018, ESSD 10, 857)
+  method: zonal waves 0-6 fitted in longitude and time over a 31-day window, then
+  stationary waves for ascending and descending orbits separately (tides), then
+  the strongest oscillation with vertical wavelength >= 40 km in each profile
+  (modes: planetary waves, tides, long vertical); live only; tides need
+  orbit nodes, so GNSS needs ``pw_options={"tides": False}``. The fit always
+  uses all latitudes and longitudes and the default screening, also reading the
+  data needed outside ``time_range``. Points whose fit is badly constrained are
+  NaN (``not_computed``).
+- ``pw_mode`` ("live" or "saved"): "live" fits now; "saved" ("hindley23" only)
+  reads files made by ``save_planetary_waves`` (an error if a day is missing or
+  was fitted with other settings). Misc, "saved" only: read MATLAB-made
+  "Hindley23" MAT-files that hold these variables.
+- ``pw_options`` (dict, None): "hindley23": ``fwhm`` ((4, 2, 1): degrees latitude,
+  km, days), ``interval_hours`` (24: time between fits; must divide 24). "ern18":
+  see ``atmosgw.curate.obs._limb_ernfit.DEFAULTS``.
 - ``ignore_non_modal`` (bool, False): pass through ``additional_vars`` that are
   not per point, profile or level, unprocessed (dimensions ``<name>_dim0``...).
 - ``file_source`` (bool, False): also return ``source_profile`` and
@@ -128,6 +137,7 @@ from atmosgw.curate.obs import (
     _limb_ace_gnss,
     _limb_aeolus,
     _limb_alomar,
+    _limb_ernfit,
     _limb_hirdls,
     _limb_lims,
     _limb_mipas,
@@ -277,7 +287,8 @@ def load_limb_sounders(
     verbose=False,
     additional_vars=(),
     date_warning=True,
-    hindley_pws=False,
+    pw_fit=None,
+    pw_mode="live",
     pw_options=None,
     ignore_non_modal=False,
     file_source=False,
@@ -309,8 +320,9 @@ def load_limb_sounders(
     ds = _to_dataset(data, settings, call)
     if settings["pw_mode"] is not None:
         source = {k: options[k] for k in ("file_path", "saber_files", "mls_height")}
-        ds = _limb_pwfit.add_waves(ds, settings["pw_mode"], options["pw_options"],
-                                   source, load_limb_sounders)
+        fitter = _limb_ernfit if settings["pw_fit"] == "ern18" else _limb_pwfit
+        ds = fitter.add_waves(ds, settings["pw_mode"], options["pw_options"],
+                              source, load_limb_sounders)
     return ds
 
 
@@ -326,7 +338,7 @@ def _load_limb_arrays(time_range, instrument, **options):
     # loading: instrument-specific, see the reader modules
     if verbose:
         print("--> Loading data")
-    if settings["hindley_pws"]:
+    if settings["pw_files"]:
         var_names = ["Lat", "Lon", "Time", "Temp_Residual", "Temp_PW", "Pres", "Alt",
                      "SourceProf", "SourceFile"]
     else:
@@ -527,7 +539,7 @@ def _prepare(time_range, instrument, options):
     name = find_instrument(instrument, INSTRUMENTS,
                            " (for AIRS and IASI use load_nadir_sounders)")
     info = INSTRUMENTS[name]
-    pw_mode = _check_hindley_pws(options, name)
+    pw_fit, pw_mode = _check_pw_fit(options, name)
     pw_files = name == "Misc" and pw_mode is not None  # (MATLAB-made MAT-files)
     channel = str(options.get("aeolus_channel") or "rayleigh").lower()
     if channel not in _limb_aeolus.CHANNELS:
@@ -588,7 +600,8 @@ def _prepare(time_range, instrument, options):
     expanded, scalar = expand_time_range(raw, options["time_handling"])
 
     settings = dict(options, instrument=name, instrument_name=name,
-                    hindley_pws=pw_files, pw_mode=None if pw_files else pw_mode,
+                    pw_files=pw_files, pw_fit=pw_fit,
+                    pw_mode=None if pw_files else pw_mode,
                     aeolus_channel=channel, saber_files=files_kind,
                     sampled_from=sampled_from, mls_height=mls_height,
                     time_range=expanded, scalar_time=scalar, height_range=height_range,
@@ -631,29 +644,36 @@ def _prepare(time_range, instrument, options):
     return settings, inst_info, reader
 
 
-def _check_hindley_pws(options, name):
-    """None, "live" or "saved" from the hindley_pws option."""
-    mode = options["hindley_pws"]
-    if mode is None or mode is False:
+def _check_pw_fit(options, name):
+    """(None or "hindley23" or "ern18", None or "live" or "saved") from the
+    pw_fit and pw_mode options."""
+    fit, mode = options["pw_fit"], options["pw_mode"]
+    if fit is None:
         if options.get("pw_options"):
-            raise ValueError("pw_options needs hindley_pws='live' or 'saved'.")
-        return None
+            raise ValueError("pw_options needs pw_fit ('hindley23' or 'ern18').")
+        return None, None
+    if not isinstance(fit, str) or fit.lower() not in ("hindley23", "ern18"):
+        raise ValueError(f"pw_fit must be None, 'hindley23' or 'ern18', not {fit!r}.")
     if not isinstance(mode, str) or mode.lower() not in ("live", "saved"):
-        raise ValueError(
-            f"hindley_pws must be False, 'live' or 'saved', not {mode!r}: 'live' fits "
-            "the planetary waves now, 'saved' uses fits made by save_planetary_waves. "
-            "(True used to read the MATLAB-made files.)")
-    mode = mode.lower()
+        raise ValueError(f"pw_mode must be 'live' or 'saved', not {mode!r}: 'live' "
+                         "fits the planetary waves now, 'saved' uses fits made by "
+                         "save_planetary_waves.")
+    fit, mode = fit.lower(), mode.lower()
     if name == "Misc":
-        if mode == "live":
-            raise ValueError("hindley_pws='live' is not available for Misc; 'saved' "
-                             "reads MATLAB-made planetary-wave files.")
-        return mode
+        if fit != "hindley23" or mode != "saved":
+            raise ValueError("Misc takes pw_fit='hindley23' with pw_mode='saved' "
+                             "only: it reads MATLAB-made planetary-wave files.")
+        return fit, mode
     if name not in _limb_pwfit.HEIGHTS:
-        raise ValueError(f"hindley_pws is for {', '.join(_limb_pwfit.HEIGHTS)} (and "
+        raise ValueError(f"pw_fit is for {', '.join(_limb_pwfit.HEIGHTS)} (and "
                          f"Misc files), not {name}.")
-    _limb_pwfit.check_options(options.get("pw_options"))
-    return mode
+    if fit == "ern18":
+        if mode != "live":
+            raise ValueError("pw_fit='ern18' is live only (pw_mode='live').")
+        _limb_ernfit.check_options(options.get("pw_options"), name)
+    else:
+        _limb_pwfit.check_options(options.get("pw_options"))
+    return fit, mode
 
 
 def _drop_padding_reports(inst_info, settings, reader):
@@ -804,7 +824,7 @@ def _to_dataset(data, settings, call=None):
     # temperature not by Aeolus; the PW files hold no temperature itself
     for name in ("temperature",) + WIND_NAMES:
         if name in availability:
-            in_files = ((name == "temperature" and settings["hindley_pws"])
+            in_files = ((name == "temperature" and settings["pw_files"])
                         or (name in WIND_NAMES
                             and settings["instrument_name"] == "ALOMAR"))
             availability[name] = "not_in_files" if in_files else "not_measured"
@@ -815,14 +835,14 @@ def _to_dataset(data, settings, call=None):
     product = INSTRUMENTS[instrument].get("product", _PRODUCT)
     sampled = instrument == "Sampler" or bool(settings.get("sampled_from"))
     # (the PW files are a separate product: the raw files' text does not apply)
-    preprocessing = ("" if settings["hindley_pws"]
+    preprocessing = ("" if settings["pw_files"]
                      else INSTRUMENTS[instrument].get("preprocessing", ""))
     common = load_attrs(settings, call, "atmosgw.curate.obs.load_limb_sounders")
     attrs = {
         "format": "profile", "format_version": FORMATS["profile"]["version"],
         "instrument": instrument, "product": product,
         "characterisation": f"{instrument}-{product.upper()}-placeholder/0",
-        "data": ("planetary-wave-filtered" if settings["hindley_pws"]
+        "data": ("planetary-wave-filtered" if settings["pw_files"]
                  else "sampled" if sampled
                  else "preprocessed" if preprocessing else "raw"),
         "preprocessing": preprocessing,

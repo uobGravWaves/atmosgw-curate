@@ -2,7 +2,8 @@
 
 One family of least-squares polynomial fits (Savitzky-Golay in height, one
 fit across the scan, fits in height bands, box/Gaussian smoothing) as
-highpass or lowpass steps, plus the Hindley23 planetary-wave files; steps can
+highpass or lowpass steps, plus the planetary-wave background fitted at load
+(``pw_fit``, preset "pw"); steps can
 be chained. Options: see help(detrend). Output variables and
 flags: docs/formats.md.
 
@@ -25,7 +26,7 @@ from atmosgw.curate.analysis.smooth import smooth_array
 from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import swath_main_variable
 
-# presets: the options of the polynomial-fit family ("hindley23" stands apart).
+# presets: the options of the polynomial-fit family ("pw" stands apart).
 # filter: "highpass" subtracts the fit (the background), "lowpass" keeps it
 # (smoothing); window: "all" (one fit per row), a sliding length (km along level,
 # odd points along other dimensions), (low, high) km bands along level, or a dict
@@ -43,9 +44,9 @@ PRESETS = {
     "wang05": {**_FIT, "dim": "level", "window": ((2.0, 8.9), (18.0, 24.9))},
     # Allen & Vincent (1995, JGR 100, 1327), section 3
     "allen95": {**_FIT, "dim": "level", "window": ((2.0, 9.0), (17.0, 24.0))},
-    "hindley23": {"outlier_removal": True},
+    "pw": {"outlier_removal": True},
     # Zink & Vincent (2001, JGR 106, 10275), sect. 3.2: Butterworth band-pass
-    # in height from 12 km (stands apart, like "hindley23")
+    # in height from 12 km (stands apart, like "pw")
     # min_levels: fewer levels from bottom_km up are not filtered (filtfilt
     # edge effects dominate short profiles); 40 is our choice, not the
     # paper's: UNVERIFIED
@@ -112,7 +113,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     ``ds`` must be gridded (have the ``gridding`` attribute of a gridder or
     ``to_profiles``); native data are a ValueError naming the gridder.
 
-    Every preset except ``"hindley23"`` and ``"zink01"`` is a least-squares
+    Every preset except ``"pw"`` and ``"zink01"`` is a least-squares
     polynomial fit along one dimension; they differ in the window
     (docs/usage.md, "Detrending").
 
@@ -120,7 +121,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         A preset name (table); None chooses by the data:
 
         ============================  =====================================
-        profile, planetary-wave file  ``"hindley23"``
+        profile, planetary-wave file  ``"pw"``
         profile (limb, GNSS ...)      ``"savgol"``, 18 km
         profile from radiosondes      ``"savgol"``, 5 km (``SONDE_LENGTH_KM``)
         time_height                   ``"savgol"``, 18 km
@@ -179,9 +180,9 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
           (0.65, as MATLAB ``smoothn``; ``kernel="gaussian"`` only).
         - ``min_points``: with ``skip_nan``, the fewest values a gappy fit
           uses (default: half the frame, row or band, at least order + 2).
-        - ``outlier_removal`` (``"hindley23"`` only, True, MATLAB
+        - ``outlier_removal`` (``"pw"`` only, True, MATLAB
           ``H23_OutRem``): NaN where the background is < 100 K, or > 400 K
-          below 100 km. ``"hindley23"`` needs ``hindley_pws`` at load and
+          below 100 km. ``"pw"`` needs ``pw_fit`` at load (either fit) and
           must be the first step.
 
         Order-0 sliding windows use the smoothing code (edges repeat the end
@@ -308,13 +309,13 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
                          "tropopause kink mask: pass mask_tropopause_kink=True (or "
                          "leave it None with tropopause_kink_km).")
     chain = _chain(ds, preset, steps, params)
-    first_is_pw = chain[0][0] == "hindley23"
-    if any(name == "hindley23" for name, _ in chain[1:]):
-        raise ValueError("'hindley23' must be the first step of a chain.")
-    if not any(name in ("hindley23", "zink01") or o["filter"] == "highpass"
+    first_is_pw = chain[0][0] == "pw"
+    if any(name == "pw" for name, _ in chain[1:]):
+        raise ValueError("'pw' must be the first step of a chain.")
+    if not any(name in ("pw", "zink01") or o["filter"] == "highpass"
                for name, o in chain):
         raise ValueError("The chain removes no background: add a highpass step "
-                         "(e.g. 'savgol', 'polynomial') or 'hindley23' (smoothing "
+                         "(e.g. 'savgol', 'polynomial') or 'pw' (smoothing "
                          "alone: analysis.smooth.smooth_array).")
 
     # the values the chain starts from (float64 copies)
@@ -326,7 +327,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         base = var or _default_variable(ds)
         if base not in ds:
             hint = (" This Dataset holds planetary-wave-filtered data: use "
-                    "preset='hindley23' (or make it the first step)."
+                    "preset='pw' (or make it the first step)."
                     if "temperature_residual" in ds else "")
             raise ValueError(f"Variable {base!r} is not in the Dataset.{hint}")
         dims, attrs = ds[base].dims, ds[base].attrs
@@ -359,7 +360,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     record, kept, frames_km, filtered, outside = [], [], [], None, None
     for k, (name, options) in enumerate(chain, start=1):
         say(f"--> Step {k} of {len(chain)}: {name}")
-        if name == "hindley23":
+        if name == "pw":
             info = pw_info
         elif name == "zink01":
             fit, info, inside = _butterworth_step(_heights(ds, dims), current, dims,
@@ -620,7 +621,7 @@ def _chain(ds, preset, steps, params):
         if (name == "savgol" and "window" not in options
                 and ds.attrs.get("converted_from") == "trajectory"):
             filled["window"] = SONDE_LENGTH_KM
-        if name not in ("hindley23", "zink01"):
+        if name not in ("pw", "zink01"):
             _check_fit(name, filled)
         chain.append((name, filled))
     return chain
@@ -694,7 +695,7 @@ def _default_preset(ds):
         return "polynomial"
     if kind == "profile" and str(ds.attrs.get("data", "")).lower().startswith(
             "planetary"):
-        return "hindley23"
+        return "pw"
     return "savgol"
 
 
@@ -710,14 +711,14 @@ def _default_variable(ds):
 
 
 def _planetary_wave_start(ds, var, options):
-    """Hindley23: the stored residual as the perturbation so far, the sum of
-    the stored waves as the background (func_filter_hindley23.m)."""
+    """"pw": the stored residual as the perturbation so far, the sum of the
+    stored modes as the background (func_filter_hindley23.m)."""
     if var not in (None, "temperature"):
-        raise ValueError("'hindley23' applies to temperature only.")
+        raise ValueError("'pw' applies to temperature only.")
     if "temperature_residual" not in ds or "temperature_pw" not in ds:
         raise ValueError(
-            "'hindley23' needs temperature_residual and temperature_pw: load the "
-            "data with hindley_pws='live' or 'saved'.")
+            "'pw' needs temperature_residual and temperature_pw: load the "
+            "data with pw_fit='hindley23' or 'ern18'.")
     current = np.array(ds["temperature_residual"].values, dtype=np.float64)
     waves = np.asarray(ds["temperature_pw"].values, dtype=np.float64)
     some = np.any(np.isfinite(waves), axis=-1)
