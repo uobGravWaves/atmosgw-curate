@@ -29,6 +29,8 @@ variables read are listed in each loader's docstring.
 
 ## Products
 
+Links go to the original public source where there is one; files without a link (L. Hoffmann's IASI files, merged GNSS, Aeolus monthly files, ALOMAR, ROMEX, planetary-wave and sampler files) are processed or shared within the group: ask C. Wright.
+
 `yyyy` year, `ddd` day of year, `mm` month, `dd` day of month. "Checked" is the
 version tested; others may work. Instrument: the name string in backticks
 (any case). Dates: the code warns outside them but does not refuse; "on" is
@@ -38,15 +40,15 @@ open-ended.
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| ACE-FTS `"ACE"` | 2004-02-04 on | v5.3 geolocated (GLC) netCDF, one file for the mission | `ACEFTS_L2_v5p3_GLC.nc` |
+| ACE-FTS `"ACE"` | 2004-02-04 on | v5.3 geolocated (GLC) netCDF, one file for the mission ([ACE](https://databace.scisat.ca/level2/), free registration) | `ACEFTS_L2_v5p3_GLC.nc` |
 | Aeolus (wind lidar) `"Aeolus"` | 2018-09-01 to 2023-05-02 | ESA L2B HLOS winds via VirES, monthly netCDF | `Aeolus_L2B_monthly_yyyy_mm.nc` |
-| HIRDLS `"HIRDLS"` | 2005-01-29 to 2008-03-17 | NASA L2 V7, HDF-EOS5 | `*_yyyydddd*` (e.g. `HIRDLS-Aura_L2_v07-00-20-c01_2007d001.he5`) |
-| LIMS `"LIMS"` | 1978-10-25 to 1979-05-28 | V6 revised Level 2 ASCII | `LIMS_2_yyyymmdd_V6.ASCII` |
-| MIPAS `"MIPAS"` | 2002-07-02 to 2012-04-08 | Oxford retrieval v1.40, nominal mode (CEDA) | `*_yyyymmdd_nom*` |
-| MLS `"MLS"` | 2004-10-01 on | NASA L2GP Temperature v5/v6, and L2GP-GPH v06 for heights, HDF-EOS5 | `*L2GP-Temperature*_yyyydddd*`, `*L2GP-GPH*_yyyydddd*` |
-| SABER `"SABER"` | 2002-01-25 on | GATS Level 2A Temp_O3_H2O monthly v2.0 (02.07, 02.08) | `*<Month><yyyy>*` (any case), e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc` |
-| SABER per-orbit `"SABER", saber_files="orbit"` | as SABER | GATS Level 2A v2.0 orbit files | `SABER_L2A_<yyyyddd>_<orbit>_<version>.nc` |
-| SOFIE `"SOFIE"` | 2007-05-15 on | GATS Level 2 v1.3 | `*Level2_yyyyddd*` |
+| HIRDLS `"HIRDLS"` | 2005-01-29 to 2008-03-17 | [NASA L2 V7 (HIRDLS2)](https://www.earthdata.nasa.gov/data/catalog/ges-disc-hirdls2-007), HDF-EOS5 | `*_yyyydddd*` (e.g. `HIRDLS-Aura_L2_v07-00-20-c01_2007d001.he5`) |
+| LIMS `"LIMS"` | 1978-10-25 to 1979-05-28 | [V6 revised Level 2 (LIMSN7L2)](https://www.earthdata.nasa.gov/data/catalog/ges-disc-limsn7l2-006) ASCII | `LIMS_2_yyyymmdd_V6.ASCII` |
+| MIPAS `"MIPAS"` | 2002-07-02 to 2012-04-08 | Oxford retrieval v1.40, nominal mode ([CEDA](https://catalogue.ceda.ac.uk/uuid/0ce969a5aef0fb1a7b00d7136706b76c/)) | `*_yyyymmdd_nom*` |
+| MLS `"MLS"` | 2004-10-01 on | NASA L2GP Temperature v5/v6 ([ML2T](https://www.earthdata.nasa.gov/data/catalog/ges-disc-ml2t-005)), and L2GP-GPH v06 for heights ([ML2GPH](https://www.earthdata.nasa.gov/data/catalog/ges-disc-ml2gph-006)), HDF-EOS5 | `*L2GP-Temperature*_yyyydddd*`, `*L2GP-GPH*_yyyydddd*` |
+| SABER `"SABER"` | 2002-01-25 on | GATS Level 2A Temp_O3_H2O monthly v2.0 (02.07, 02.08) ([GATS](https://data.gats-inc.com/saber/custom/Temp_O3_H2O/v2.0/)) | `*<Month><yyyy>*` (any case), e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc` |
+| SABER per-orbit `"SABER", saber_files="orbit"` | as SABER | GATS Level 2A v2.0 orbit files ([NASA CDAWeb](https://cdaweb.gsfc.nasa.gov/sp_phys/data/timed/saber/level2a_netCDF/)) | `SABER_L2A_<yyyyddd>_<orbit>_<version>.nc` |
+| SOFIE `"SOFIE"` | 2007-05-15 on | GATS Level 2 v1.3 ([NASA CDAWeb](https://cdaweb.gsfc.nasa.gov/istp_public/data/aim/sofie_l2/)) | `*Level2_yyyyddd*` |
 
 ### GNSS radio occultation (`load_limb_sounders`)
 
@@ -59,9 +61,9 @@ open-ended.
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| AIRS 2-D `"AIRS", product="2d"` | 2002-08-30 on | L. Hoffmann's BT perturbation files | `airs_yyyy_ddd_ggg.nc`, else `pert_airs_l1_yyyy_ddd.nc` |
-| AIRS 3-D `"AIRS"` | 2002-08-30 on | L. Hoffmann's retrieval | `airs_yyyydddd.nc` (daily), else `airs_yyyy_ddd_ggg.nc` |
-| CrIS 2-D `"CrIS"` | 2012-01-20 on | L. Hoffmann's BT perturbation files (SNPP, NOAA-20) | `pert_cris_<snpp\|j1>_yyyy_ddd.nc` |
+| AIRS 2-D `"AIRS", product="2d"` | 2002-08-30 on | L. Hoffmann's BT perturbation files ([Jülich](https://datapub.fz-juelich.de/slcs/airs/gravity_waves/)) | `airs_yyyy_ddd_ggg.nc`, else `pert_airs_l1_yyyy_ddd.nc` |
+| AIRS 3-D `"AIRS"` | 2002-08-30 on | L. Hoffmann's retrieval ([Jülich](https://datapub.fz-juelich.de/slcs/airs/gravity_waves/)) | `airs_yyyydddd.nc` (daily), else `airs_yyyy_ddd_ggg.nc` |
+| CrIS 2-D `"CrIS"` | 2012-01-20 on | L. Hoffmann's BT perturbation files (SNPP, NOAA-20) ([Jülich DATA](https://doi.org/10.26165/JUELICH-DATA/JSCAKL)) | `pert_cris_<snpp\|j1>_yyyy_ddd.nc` |
 | IASI 3-D `"IASI"` | 2007-05-29 on | L. Hoffmann's retrieval, orbit dumps | `iasi_yyyymmddhhmmss.nc` |
 
 ### Radiosondes (`load_trajectories`)
@@ -69,19 +71,19 @@ open-ended.
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
 | All of these `"ALLsondes"` | 1990-01-01 on | every set below that is present, each launch once | as each set |
-| Antarctic (BAS) `"BASsondes"` | 2001-01-01 to 2018-01-31 | CEDA `badc/bas`: Halley, and Rothera 2008-2017 | `radiosonde_<station>_<yyyymmddHH>.edt` |
-| DWD `"DWDsondes"` | 1990-01-01 on | DWD CDC high-resolution text files | `produkt_sec_aero_yyyymmdd_yyyymmdd_<station>.txt` |
-| Global `"GLOBALsondes"` | 2014-10-01 on | ECMWF's BUFR archive at NOAA NCEI | `BTE?0001<yyyymmddHH>.*` |
-| Met Office `"UKMOsondes"` | 1990-03-01 on | CEDA `badc/ukmo-rad-hires` | `metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>` `.edt`, `.spf`, `_autosonde-launch.tsv` |
-| Ny-Ålesund `"NYAsondes"` | 1993-01-01 on | homogenized record on PANGAEA, 1993-2025 | `*PANGAEA.<number>.tab` |
-| US `"USsondes"` | 2005-08-01 on | NOAA NCEI 1 s "B-BUFR", from August 2005 | `<WBAN station>_<yyyymmddHH>[.gz]` |
+| Antarctic (BAS) `"BASsondes"` | 2001-01-01 to 2018-01-31 | [CEDA `badc/bas`](https://data.ceda.ac.uk/badc/bas): Halley, and Rothera 2008-2017 | `radiosonde_<station>_<yyyymmddHH>.edt` |
+| DWD `"DWDsondes"` | 1990-01-01 on | [DWD CDC high-resolution text files](https://opendata.dwd.de/climate_environment/CDC/observations_germany/radiosondes/high_resolution/historical/) | `produkt_sec_aero_yyyymmdd_yyyymmdd_<station>.txt` |
+| Global `"GLOBALsondes"` | 2014-10-01 on | [ECMWF's BUFR archive at NOAA NCEI](https://www.ncei.noaa.gov/data/ecmwf-global-upper-air-bufr/archive/) | `BTE?0001<yyyymmddHH>.*` |
+| Met Office `"UKMOsondes"` | 1990-03-01 on | [CEDA `badc/ukmo-rad-hires`](https://data.ceda.ac.uk/badc/ukmo-rad-hires) | `metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>` `.edt`, `.spf`, `_autosonde-launch.tsv` |
+| Ny-Ålesund `"NYAsondes"` | 1993-01-01 on | homogenized record on [PANGAEA](https://doi.org/10.1594/PANGAEA.845373), 1993-2025 | `*PANGAEA.<number>.tab` |
+| US `"USsondes"` | 2005-08-01 on | [NOAA NCEI](https://www.ncei.noaa.gov/data/us-radiosonde-bufr/archive/) 1 s "B-BUFR", from August 2005 | `<WBAN station>_<yyyymmddHH>[.gz]` |
 
 ### Aircraft (`load_trajectories`)
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| FAAM `"FAAM"` | 2004-03-01 on | core data v005 | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
-| IAGOS `"IAGOS"` | 1994-08-01 on | L2 time series (incl. MOZAIC), zipped or not | `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` |
+| FAAM `"FAAM"` | 2004-03-01 on | core data v005 ([CEDA](https://catalogue.ceda.ac.uk/uuid/affe775e8d8890a4556aec5bc4e0b45c/)) | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
+| IAGOS `"IAGOS"` | 1994-08-01 on | L2 time series (incl. MOZAIC), zipped or not ([IAGOS](https://www.iagos.org/iagos-data/)) | `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` |
 
 ### Ground-based lidar (`load_time_height` or `load_limb_sounders`)
 

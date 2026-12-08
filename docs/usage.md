@@ -6,6 +6,25 @@ states and attributes are in [formats.md](formats.md); the files each loader
 reads, and instrument caveats, in [instruments.md](instruments.md);
 differences from MATLAB in [matlab_differences.md](matlab_differences.md).
 
+## First try
+
+Nothing runs without data. The quickest public start is one month of SABER,
+with no registration: download e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc`
+(about 0.9 GB) from <https://data.gats-inc.com/saber/custom/Temp_O3_H2O/v2.0/>
+into `<your data folder>/SABER/raw/`, set the data folder (README, "Data
+root"), and run:
+
+```python
+import atmosgw as gw
+
+obs_g = gw.grid_limb_sounders(gw.load_limb_sounders("2020-01-20", "SABER"))
+d = gw.detrend(obs_g, fill_nan="zero", fill_ends=True)
+waves = gw.analyse_waves(d, "limb_1d")
+params = gw.wave_parameters(waves, d)
+```
+
+Where every other dataset comes from: [instruments.md](instruments.md).
+
 ## The pipeline
 
 ```python
@@ -294,7 +313,7 @@ Presets set these; any can be overridden.
 | `"wang05"` | highpass | 2 | bands 2-8.9 and 18-24.9 km | radiosondes, Wang et al. (2005) |
 | `"allen95"` | highpass | 2 | bands 2-9 and 17-24 km | radiosondes, Allen & Vincent (1995) |
 | `"zink01"` | Butterworth band-pass, order 5 | | 0.45-11 km wavelengths, from 12 km up | radiosondes, Zink & Vincent (2001); for `analyse_waves(..., "zink01")` |
-| `"pw"` | (fitted planetary waves) | | | data loaded with `pw_fit` (default) |
+| `"pw"` | (fitted planetary waves) | | | data loaded with `pw_fit` (the default for such data) |
 
 ```python
 out = gw.detrend(obs_g)                                # the default for the data
@@ -347,6 +366,7 @@ ds = gw.detrend(sondes, "wang05", skip_nan=True, fill_nan="linear", fill_max_poi
 for w in ("eastward_wind", "northward_wind"):
     ds = gw.detrend(ds, "wang05", var=w, skip_nan=True, fill_nan="linear", fill_max_points=10)
 ws = gw.analyse_waves(ds, "sonde_bands")              # one value per (profile, band)
+n = ...   # your buoyancy frequency (s^-1), a number or an array: see below
 ps = gw.wave_parameters(ws, ds, buoyancy_frequency=n)  # Ep, Ek, direction, omega/f, lambda_h, upward fraction
 dz = gw.detrend(sondes, "zink01", skip_nan=True)
 for w in ("eastward_wind", "northward_wind"):
@@ -355,6 +375,30 @@ wz = gw.analyse_waves(dz, "zink01")                   # wavelet packets, one per
 pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, per packet
 ```
 
+- The presets, in short:
+  - `"limb_1d"`: each profile on its own; at each level, the strongest wave in
+    the vertical.
+  - `"limb_pairs"`: each profile with the next one along the orbit (Alexander
+    et al. 2008); their common wave at each level, with the phase difference
+    between them, which gives a horizontal wavenumber along the line joining
+    them. Outputs are on a `pair` dimension, one shorter than `profile`.
+  - `"swath_3d"`: 3-D transform of a gridded swath; full 3-D wavevector at
+    every point.
+  - `"swath_2dp1"` ("2-D plus 1"): 2-D horizontal transform of each level,
+    with the vertical wavenumber from the phase difference between the levels
+    above and below (MATLAB `nph_2dst_plus1`); unambiguous only for vertical
+    wavelengths above 4 level spacings.
+  - `"swath_2d"`: each level alone; horizontal wavelengths only.
+  - `"sonde_bands"`, `"zink01"`: radiosondes, below.
+- Terms used in the outputs: a *voice* is one of the S-transform's
+  wavelengths (scales), and the chosen voice is the one with the largest
+  amplitude; *boosted* amplitudes are the same voice rescaled by ndst to
+  be nearer the amplitude of an isolated wave ("Two amplitudes" below);
+  `amplitude_covarying` (pairs, `swath_2dp1`) is the square root of the magnitude of the
+  cross-spectrum of the two members, the amplitude they share. Planetary-wave
+  fits: `"hindley23"` is the group's daily zonal-wave 1-9 fit (MATLAB
+  `pw_hindley_v2`, after N. Hindley; unpublished), `"ern18"` the method of
+  Ern et al. (2018, ESSD 10, 857).
 - `"sonde_bands"` (radiosondes) gives, per band, the normalised temperature
   variance (for Ep) and the energy-weighted mean vertical wavenumber; with
   winds also the Stokes parameters, degree of polarisation, hodograph axis
