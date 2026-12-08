@@ -17,7 +17,8 @@ such as "2022-01-34" are refused (use ``matlab_time.datenum_to_datetime`` or
 ``instrument`` (any case): "ACE", "GNSS", "HIRDLS", "MIPAS", "MLS", "SABER",
 "SOFIE", "ALOMAR", "LIMS", "ROMEX", "Aeolus" (``hlos_wind`` instead of
 ``temperature``, product "hlos_wind"), "Sampler" (output of the Wright and
-Hindley (2018) sampler) or "Misc" (your own MAT-files in the same format).
+Hindley (2018) sampler) or "Misc" (your own day files, MAT or netCDF:
+docs/extending.md).
 ALOMAR is better loaded with ``load_time_height`` (a UserWarning says so).
 
 Options (type, default):

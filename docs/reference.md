@@ -24,7 +24,7 @@ Private arguments (leading underscore) are omitted.
 | `pw_options` | `None` | "hindley23": dict of `fwhm` (degrees latitude, km, days) and `interval_hours`; "ern18": `_limb_ernfit.DEFAULTS`. |
 | `ignore_non_modal` | `False` | Pass through `additional_vars` not per point, profile or level, unprocessed. |
 | `file_source` | `False` | Also return `source_profile`, `source_file` and `original_files`. |
-| `misc_path` | `None` | Misc only: folder of the files. |
+| `misc_path` | `None` | Misc only: folder of the files (MAT or netCDF, by extension). |
 | `misc_identifier` | `''` | Misc only: text in the file names before the date. |
 | `file_path` | `None` | Read files from this folder instead of the data root. |
 | `sample_path` | `None` | Sampler only: folder of the sampler output. |

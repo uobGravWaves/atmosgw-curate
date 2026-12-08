@@ -92,6 +92,7 @@ observations' own settings. Worked examples: [docs/usage.md](docs/usage.md).
 | Differences from MATLAB, and known limitations | [docs/matlab_differences.md](docs/matlab_differences.md) |
 | Physical relations, equations and their sources | [docs/theory.md](docs/theory.md) |
 | What has been checked, and how | [docs/validation.md](docs/validation.md) |
+| Adding an instrument (later: models, climatologies) | [docs/extending.md](docs/extending.md) |
 | Code layout, style, tests | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
 ## Licence, citation and contact

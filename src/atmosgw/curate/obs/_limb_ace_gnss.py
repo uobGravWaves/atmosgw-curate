@@ -4,12 +4,13 @@
 ACE is the provider's netCDF file of the whole mission
 (``ACEFTS_L2_v5p3_GLC.nc``; newest version below the dataset folder).
 
-GNSS and Misc: one .mat file per day of [profile x level] arrays (``Lat``, ``Lon``,
+GNSS and Misc: one file per day of [profile x level] arrays (``Lat``, ``Lon``,
 ``Temp``; Misc ``Alt``, ``Time``; GNSS ``MSL_alt`` and a
 ``MetaData`` table). Without ``Pres``, pressure is from ``Alt``
 (``height_to_pressure``). Files not at their usual path are searched for by
 name below the dataset folder; Misc: first match of
-``*<identifier>*<yyyy>d<ddd>*.mat`` below ``misc_path``.
+``*<identifier>*<yyyy>d<ddd>*.mat`` or ``.nc`` below ``misc_path``, read by
+its extension (netCDF: ``read_misc_netcdf``).
 
 Corrections not in MATLAB (Q9-Q11, docs/matlab_differences.md): GNSS pressure
 (Pa) to hPa (Misc as read); GNSS fixes in ``gnss_fixes``.
@@ -61,14 +62,15 @@ def load(settings, inst_info, var_names):
             name = f"merged_ro_{year:04d}_{doy:03d}.mat"
             return locate(inst_info, os.path.join(inst_info["path"], f"{year:04d}",
                                                   name), name, day_label(day))
-        found = find_in(
-            inst_info,
-            f"*{inst_info['identifier']}*{year:04d}d{doy:03d}*.mat",
-        )
+        stem = f"*{inst_info['identifier']}*{year:04d}d{doy:03d}*"
+        found = find_in(inst_info, f"{stem}.mat{os.pathsep}{stem}.nc")
         return choose_file(found, inst_info, day_label(day))
 
     def read_file(path, file_count, day):
-        inst_data = read_mat(path)
+        if instrument == "Misc" and not path.lower().endswith(".mat"):
+            inst_data = read_misc_netcdf(path)
+        else:
+            inst_data = read_mat(path)
         rows = np.arange(np.shape(inst_data["Lat"])[0])  # file rows (0-based)
         if instrument == "GNSS":
             rows = gnss_fixes(inst_data, inst_info,
@@ -132,6 +134,40 @@ def load(settings, inst_info, var_names):
     out = loop_days(settings, var_names, find_file, read_file, instrument, inst_info)
     note_gnss_counts(inst_info)
     return out
+
+
+def read_misc_netcdf(path):
+    """A Misc netCDF day file as read_mat gives a MAT-file: every numeric
+    variable, file (C) order, so dimensions (profile, level). ``Time`` with CF
+    units ("... since ...") is converted to datenums; without units it is taken
+    as datenums already, as in the MAT-files."""
+    import netCDF4
+
+    with netCDF4.Dataset(path) as f:
+        names = [n for n, v in f.variables.items() if v.dtype.kind in "biuf"]
+        time_attrs = ({a: f["Time"].getncattr(a) for a in f["Time"].ncattrs()}
+                      if "Time" in f.variables else {})
+    data = read_netcdf(path, names)
+    for name in ("Alt", "Pres"):  # (per level: one row, as a MAT-file may give)
+        if name in data and data[name].ndim == 1:
+            data[name] = data[name][None, :]
+    units = str(time_attrs.get("units", ""))
+    if "Time" in data and "since" in units:
+        time = data["Time"]
+        out = np.full(time.shape, np.nan)
+        finite = np.isfinite(time)
+        dates = netCDF4.num2date(time[finite], units,
+                                 time_attrs.get("calendar", "standard"),
+                                 only_use_cftime_datetimes=False,
+                                 only_use_python_datetimes=True)
+        out[finite] = datetime_to_datenum(
+            np.array([np.datetime64(d, "us") for d in np.ravel(dates)]))
+        data["Time"] = out
+    elif "Time" in data and units:
+        raise ValueError(f"{path}: Time has units {units!r}; give CF units "
+                         "('seconds since 2000-01-01 00:00:00') or none (MATLAB "
+                         "datenums).")
+    return data
 
 
 # output names -> names in the ACE netCDF file
