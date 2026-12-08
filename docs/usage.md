@@ -121,18 +121,11 @@ ds = gw.load_trajectories("2025-07-09", "FAAM", sample_rate="full")   # 32 Hz
 - `lat_range`, `lon_range` select on native positions: limb keeps profiles
   with any level in the box, nadir along-track rows with any pixel in it,
   trajectories whole sonde ascents launched in it or aircraft flights that enter it.
-- MLS heights default to `mls_height="gph"` (the ML2GPH product); this
-  changes temperatures at fixed heights by an rms of 1-6 K between 20 and
-  60 km compared with the standard-atmosphere heights,
-  `mls_height="pressure"`.
 - Aeolus gives winds (`hlos_wind`), mostly below 18 km, so grid it with your
   own `height_scale`, e.g. `np.arange(0, 25.5, 0.5)`.
 - Nadir swaths are split into `segment`s at time gaps (AIRS 180 s; IASI and
   CrIS 12 s, so one missing scan splits); each segment is gridded on its own.
   IASI has an outlier screen on by default (`screen="rolling"`).
-- ALOMAR rows can share a time stamp (about 29 % of the archive), so
-  aligning on `time` with another Dataset fails; `grid_time_height` averages
-  them.
 - Model output in an instrument's layout (e.g. SWANS) loads with
   `load_limb_sounders(..., "Sampler", sample_path=..., sampled_from=...)` or
   `load_nadir_sounders(..., "AIRS", file_path=..., sampled_from=...)`.
@@ -162,10 +155,8 @@ sondes = gw.grid_trajectories(gw.load_trajectories("2010-01-15", "DWDsondes"))
 prof = gw.to_profiles(airs_g)        # gridded swath, time-height series or sondes -> profiles
 ```
 
-- Every gridder writes a `gridding` attribute (JSON): every setting resolved
-  to values, and a SHA-256 hash of the native positions and times. It makes
-  the gridding reproducible from the output alone, and it is what `like=`
-  reuses to grid a sampled model exactly as its observations.
+- Every gridder writes a `gridding` attribute ([formats.md](formats.md)):
+  the settings and a hash of the native positions, which `like=` reuses.
 - `like=gridded` reuses those settings exactly (no other gridding option
   may be given) and refuses input whose native hash differs. It guarantees
   the same grid and treatment; it does not guarantee the same valid data

@@ -133,7 +133,8 @@ uncertainty `temperature_uncertainty` is (probably 1-sigma photon-count
 statistics, Schöch et al. 2008); whether a time stamp marks the start or the
 centre of an integration (up to an hour apart); whether heights are above sea
 level or above the lidar (378 m); why about 29 % of rows repeat a time stamp
-(probably the two tilted beams; kept as separate rows). `grid_time_height`
+(probably the two tilted beams; kept as separate rows, so aligning on `time`
+with another Dataset fails). `grid_time_height`
 averages the two streams, so its mean steps where the second begins.
 Instrument: Fiedler and Baumgarten (2024), AMT 17, 5841.
 
@@ -177,8 +178,7 @@ temperature is entirely flagged bad (about 2 % of L2 3.1 flights),
 `air_temp_AC` is used. MOZAIC-era files have no GPS altitude (barometric is
 used) and no validity flags: their package temperatures more than 10 K from
 `air_temp_AC` are flagged, and a flight more than 3 K off in the median, or
-with over 5 % flagged, uses `air_temp_AC` (failed packages: 126 of 1,530
-flights in 2009, also 2002 and 2011; 268 of 8,112 flights 2008-2012 switch).
+with over 5 % flagged, uses `air_temp_AC` (about 3 % of flights in 2008-2012).
 
 **IASI.** Only files whose name has the day's date are used for that day; the
 whole tree is walked only when a requested day still has no file. Values of
@@ -202,7 +202,9 @@ corrected, and stations filed under a number are given place names. Aberporth
 share the folder. Heights (`mls_height="gph"`, the default) come from the day's
 L2GP-GPH file, anywhere below the MLS folder; it must have the same version
 (e.g. v06-01) as the temperature file, else the day gets hydrostatic heights,
-with a warning. Its geolocation must match the temperature file row for row: a
+with a warning. Compared with `mls_height="pressure"` (standard-atmosphere
+heights), the default changes temperatures at fixed heights by 1-6 K rms between
+20 and 60 km. Its geolocation must match the temperature file row for row: a
 mismatch is an error naming the day. The conversion is used up to 100 km,
 beyond the heights its sources cover; checked here to within a few metres
 ([`theory.md`](theory.md), [C-R4]). HIRDLS and MLS times ignore leap seconds (a few seconds).

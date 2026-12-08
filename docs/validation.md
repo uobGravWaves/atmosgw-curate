@@ -87,37 +87,22 @@ differs by whole scales. Equivalence with MATLAB is not claimed beyond this.
 
 Method: [theory](theory.md) C-R4, C-R5. Evidence: `tests/test_mls_height.py`,
 `tests/test_limb_matlab.py::test_mls_height_against_matlab` (11 cases, own
-reference file), `tests/tools/make_mls_gph_anchor_table.py`; [record][h-mls].
+reference file), `tests/tools/make_mls_gph_anchor_table.py`; per-level
+statistics in the [record][h-mls].
 
-| Check | Result |
-|---|---|
-| ML2GPH and temperature files paired, 3,703 days (2004-2014) | equal profiles, levels, times and screening fields; no failure |
-| Thickness above 100 hPa from temperature against the product | at most 3.75 m on every day (tolerance 10 m). At 0.001 and 0.00046 hPa the product's layers are thicker by a median 14 and 51 m (cause not identified); those levels are not used |
-| All-fill GPH rows | 2,011 rows on 35 days; 265 have temperatures and get "hydrostatic" heights, the rest have no temperature either |
-| "gph" conversion against an independent inversion | 1e-8 km; the series agrees with its source below 0.01 m up to 30 km |
-| 100 hPa anchor table (month x latitude, linear in time), error | rms 133 m (5-95 %: -203 to +234 m); latitude-only table 296 m, a constant 552 m; built on odd years, tested on even, 139 m. Largest step in time 16 m a day |
-| "pressure" against the earlier code | bit-identical with `instrument_qc=False`; with it on, only points with `L2gpPrecision` <= 0 change (kept as `a_priori_dominated`: 713 of 60.9 million) |
-| Python against MATLAB | product heights, positions, times, `AltSource` bit-identical; hydrostatic heights 1.7e-12 relative; same NaN handling in the gap cases |
-
-"hydrostatic" minus "gph" height (9 days 2004-2011, 30,019 profiles, km; the
-same at every level): median 0.010, 5-95 % -0.17 to +0.26, largest 0.67;
-polar median 0.047 (-0.16 to +0.34).
-
-"gph" minus "pressure" height, km, median (5-95 %; largest), same days:
-
-| Level | All | Tropics (abs(lat) < 20) | Polar (>= 60) |
-|---|---|---|---|
-| 100 hPa | 0.17 (-1.35 to 0.49; 2.05) | 0.45 (0.38 to 0.50; 0.63) | -0.65 (-1.68 to 0.26; 2.05) |
-| 10 hPa | -0.05 (-3.22 to 0.74; 4.42) | -0.01 (-0.31 to 0.11; 0.40) | -0.94 (-4.01 to 0.90; 4.42) |
-| 1 hPa | -0.12 (-5.18 to 1.75; 6.94) | -0.04 (-0.62 to 0.28; 0.82) | -0.65 (-6.07 to 1.98; 6.94) |
-| 0.1 hPa | -0.55 (-5.02 to 2.21; 6.91) | -0.49 (-0.89 to -0.14; 1.60) | -1.01 (-6.11 to 2.51; 6.91) |
-| 0.01 hPa | -1.20 (-3.81 to 0.54; 5.41) | -1.09 (-1.60 to -0.47; 2.32) | -0.95 (-4.33 to 0.90; 5.41) |
-
-Effect on the default 18-60 km grid (34 days 2004-2019, 10 million values):
-temperature("gph") minus temperature("pressure") has rms 4.3 K (by height
-1.3-5.4 K) and is up to 68.5 K, the largest (55-68 K) at 43-54 km, 54-68
-degrees S in southern winter, where a steep stratopause gradient is moved by up
-to 6 km. A sample, not the whole archive.
+- ML2GPH and temperature files pair on all 3,703 days checked (2004-2014).
+  Thickness above 100 hPa from temperature matches the product to 3.75 m;
+  at 0.001 and 0.00046 hPa the product's layers are a median 14 and 51 m
+  thicker (cause not identified; those levels are not used).
+- C-R4 up to 100 km: within 0.4 m of Cooper's eq. (2) with k3, and 2 m (60 km)
+  to 5 m (100 km) of a point-mass gravity with the centrifugal term.
+- Python against MATLAB: product heights bit-identical, hydrostatic heights
+  1.7e-12 relative. The 100 hPa anchor table errs by 133 m rms.
+- "hydrostatic" minus "gph" height: median 0.010 km, 5-95 % -0.17 to +0.26 km.
+- Effect on the default 18-60 km grid (34 days, 2004-2019): temperature("gph")
+  minus temperature("pressure") is 4.3 K rms (1.3-5.4 K by height), up to
+  68.5 K at 43-54 km, 54-68 degrees S in southern winter, where a steep
+  stratopause gradient moves by up to 6 km.
 
 ## Curate: code with no MATLAB counterpart
 
@@ -187,6 +172,11 @@ Negative results and qualifications:
   the size his 6 s Micro-ART winds had (0.05-0.1 degree, UNVERIFIED) closes
   this gap, mostly in winter, and leaves the troposphere unchanged, so his
   values are probably biased high. lambda_h inherits both differences.
+- `zink01` choices not stated in the papers (theory C-R12): the alternatives
+  change the mean energy per packet by -22 to +22 % and packets per flight by
+  -22 to +33 %, and the downward share by at most 3 points (Halley 2003-2013,
+  Mount Pleasant 2002-2010, 15-22 km); dropping maxima inside stronger packets
+  and the edge rule matter most.
 
 ## Against published results
 

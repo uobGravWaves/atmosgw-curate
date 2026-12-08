@@ -236,11 +236,8 @@ shape. `like=` reuses `settings` and refuses data with another hash
 
 ## Saving
 
-`to_netcdf(ds, path, pack=False, clobber=False)` validates, then writes
-netCDF-4 with zlib compression; `load_netcdf(path)` reads it back, validated,
-with times exact (stored as int64 microseconds). A failed write leaves no
-file; an existing file is replaced only with `clobber=True`. `pack=True`
-stores temperatures at 0.01 K, their uncertainties at 0.001 K, positions at
-1e-7 degree and altitude and `dx` at 1e-6 km as int16/int32 (never clipped;
-lossy, so off by default). Missing text values are stored as empty text.
+Use and options: [usage.md](usage.md), "Saving". On disk: netCDF-4 with zlib
+compression, times as int64 microseconds; `pack=True` stores temperatures at
+0.01 K, uncertainties at 0.001 K, positions at 1e-7 degree, altitude and `dx`
+at 1e-6 km as int16/int32. Missing text values are stored as empty text.
 Details: `help(atmosgw.curate.data.netcdf)`.

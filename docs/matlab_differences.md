@@ -4,18 +4,10 @@ Row labels are cited in code comments. "Revert" names a supported option; "histo
 
 ## Curate: loaders, gridding and analysis
 
-"Both": MATLAB was changed the same way (a change from earlier results, not a current difference).
+Changed in MATLAB too, so no longer differences (sizes in the [history](history.md) quirks record): Q1 `h2p`/`p2h` follow the U.S. Standard Atmosphere 1976 [C-R1]; Q2 heights from -5 km get a pressure; Q3 pressures up to 1777.6 hPa convert; Q4 `haversine` clips to [0, 1]; Q5 file search relative to each call's root; Q6 pressure interpolated in log(pressure) [C-R3]; Q7 ALOMAR uses each day's own heights; Q8 newest MLS file version used; Q16 ALOMAR reads the previous year's file near New Year; Q21 SABER event time from the orbit's start day; Q22 SOFIE event day from `Date`.
 
 | ID | What differs | Representative size | Revert |
 |---|---|---|---|
-| Q1 | `h2p`/`p2h` implement the U.S. Standard Atmosphere 1976 [C-R1], -5 to 149 km (were isothermal layers at the wrong heights). Both. | Pressure from height was off by 15 % at 60 km; MLS heights by 1.1 km at 60 km. | historical |
-| Q2 | Heights from -5 km get a pressure (were NaN below 0 km). Both. | Low-lying data only. | historical |
-| Q3 | Pressures up to 1777.6 hPa (-5 km) are converted; higher ones are NaN (earlier result depended on the previous array element). Both. | Pressures above 1013.25 hPa only. | historical |
-| Q4 | `haversine` clips its intermediate value to [0, 1]: nearly antipodal points give half a great circle, not NaN. Both. | Points within about 1e-7 degrees of antipodal; all others bit-identical. | none needed |
-| Q5 | File search matches the path relative to each call's root (MATLAB `regexpdir` kept a session's first root). MATLAB fixed. | Only if the root path matched the pattern. | none needed |
-| Q6 | Pressure is interpolated to the height grid in log(pressure) [C-R3] (except `nearest`, `next`, `previous`), not linearly. Both. | Largest overestimate removed: MIPAS 11 % (median 1.2 %), MLS 1.9 %; others below 0.5 %. | historical |
-| Q7 | ALOMAR: each day's own `z_lidar` heights are used, not the first day's of the yearly file. Both. | 2007-06-01: median 0.39 K, up to 15.6 K (one level, 0.15 km). | historical |
-| Q8 | MLS: of several files for a day, the newest version is used (listed in `multiple_matches`). Both. | 2026 days with v05-04 and v06: median 0.9 K at 40 km. | historical |
 | Q9 | GNSS pressure (Pa) is converted to hPa. ACE pressure is in hPa (MATLAB: atm until 2026-12-07; both now). | Factor 100 (GNSS), 1013 (ACE); pressure only. | historical |
 | Q10 | GNSS: profiles without per-level positions take the `MetaData` position; JPL hour-rounded times take the occultation id's time; fill value 9.97e36 is NaN (other variables kept; MATLAB blanks all). | Times off by up to an hour; 2007-01-01, 30 S-30 N: 2,727 profiles, now 1,100. | historical |
 | Q11 | GNSS: one copy per occultation (finest original resolution, `PTRes`; in practice UCAR, then ROM SAF, then JPL). | 2007-01-01: 4,700 profiles, now 3,199; copies differ by a median 0.8 K. | `keep_duplicate_occultations=True` |
@@ -23,13 +15,10 @@ Row labels are cited in code comments. "Revert" names a supported option; "histo
 | Q13 | Bad file points are found before interpolation, so they are not blended into plausible values; longitudes outside -180 to 360 are `bad_geolocation`. | One GNSS point in the real-data cases checked. | `keep_outliers=True` keeps values (states still set) |
 | Q14 | Regridded nadir swaths: values placed at their native pixels (attribute `geolocation`); cross-track axis from the median of all scans per segment; scans under 0.5 or over 1.5 times the nominal width are `bad_geolocation`; partial granules get proportional rows; a box starts a new `segment` where rows were left out. | AIRS positions moved by a median 19 km, up to 72 km; temperatures median 0.007 K, max 1.1 K. | historical |
 | Q15 | MLS screening of the data quality document: Status, Convergence, Quality, 261-0.00046 hPa fail → `instrument_flag`, removed; precision <= 0 alone → kept, `a_priori_dominated`. No cloud (ice water) screening. | 18-60 km: 0-0.17 % of points; about 22 % on native levels. | `instrument_qc=False` |
-| Q16 | ALOMAR limb reader also reads the previous year's file for a start within 9 days of New Year. | No real session crosses New Year. | none needed |
 | Q17 | HIRDLS negative-precision values kept, `a_priori_dominated`; SOFIE outside 15-88 km `instrument_flag`, removed. | HIRDLS: 0.3 % of points at 18-60 km marked; SOFIE none there. | `instrument_qc=False` |
 | Q18 | `interp_type` "pchip", "spline", "makima" give values only where "linear" does (no silent extrapolation or bridging of missing levels). | GNSS 2007-01-02 "pchip": 99,041 of 225,457 temperatures had been invented. | historical |
 | Q19 | HIRDLS, SABER, MIPAS, SOFIE: newest data version in the file name is used (as Q8); versions compare as integers (1.40 > 1.5); recorded in `multiple_matches`. | No day in the archive has two versions. | historical |
 | Q20 | With `dx_cross`, the cross-track axis is centred, with a point on the middle (MATLAB: steps from the first scan's edge). | AIRS, `dx_cross=10`: median 0.11 K, max 6.8 K. | private `_cross_axis="first_scan"` |
-| Q21 | SABER: event time from the orbit's start day plus `time` (which runs past 24 h after midnight). Both. | About 3.3 % of profiles (00:00 to about 01:35 UTC) were one day late. | historical |
-| Q22 | SOFIE: event day from the per-event `Date`, not the file name. Both. | 123 of 122,278 events move by +24 h. | historical |
 | Q23 | Default `mls_height="gph"` (MLS geopotential height [C-R4]) changes temperatures at fixed heights by up to about 6 K rms at 40 km; `altitude_source` records the source per point. Both (MATLAB `MLSHeight`). | Heights: median -0.5 km at 0.1 hPa. | `mls_height="pressure"` reproduces earlier results |
 | Q24 | `wave_parameters`: swath wavenumbers rotated to east/north with grid directions at each point [C-R7], not one bearing per row. MATLAB fixed from 3d00f4d. | High-latitude AIRS: directions median 8.9 degrees, up to 75; flux within 1 %. | `matlab_compat=True` |
 | Q25 | Planetary waves are fitted here (`pw_fit="hindley23"`, `pw_mode="live"` or `"saved"`), not read from MATLAB-made files: fixed 0.5 km heights, coefficients at the window centres, badly constrained fits NaN, MLS on geopotential heights. | Same inputs and fit heights: within 0.002 K of `pw_hindley_v2`. The GNSS files of 2001-2023 have longitudes 180 degrees wrong on many levels. | MATLAB files: `"Misc"`, `pw_fit="hindley23", pw_mode="saved"` |
