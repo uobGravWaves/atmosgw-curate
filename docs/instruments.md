@@ -29,7 +29,7 @@ variables read are listed in each loader's docstring.
 
 ## Products
 
-Links go to the original public source where there is one; files without a link (L. Hoffmann's IASI files, merged GNSS, Aeolus monthly files, ALOMAR, ROMEX, planetary-wave and sampler files) are processed or shared within the group: ask C. Wright.
+Links go to the original public source where there is one; files without a link (merged GNSS, Aeolus monthly files, ALOMAR, ROMEX, planetary-wave and sampler files) are processed or shared within the group: ask C. Wright.
 
 `yyyy` year, `ddd` day of year, `mm` month, `dd` day of month. "Checked" is the
 version tested; others may work. Instrument: the name string in backticks
@@ -64,7 +64,7 @@ open-ended.
 | AIRS 2-D `"AIRS", product="2d"` | 2002-08-30 on | L. Hoffmann's BT perturbation files ([Jülich](https://datapub.fz-juelich.de/slcs/airs/gravity_waves/)) | `airs_yyyy_ddd_ggg.nc`, else `pert_airs_l1_yyyy_ddd.nc` |
 | AIRS 3-D `"AIRS"` | 2002-08-30 on | L. Hoffmann's retrieval ([Jülich](https://datapub.fz-juelich.de/slcs/airs/gravity_waves/)) | `airs_yyyydddd.nc` (daily), else `airs_yyyy_ddd_ggg.nc` |
 | CrIS 2-D `"CrIS"` | 2012-01-20 on | L. Hoffmann's BT perturbation files (SNPP, NOAA-20) ([Jülich DATA](https://doi.org/10.26165/JUELICH-DATA/JSCAKL)) | `pert_cris_<snpp\|j1>_yyyy_ddd.nc` |
-| IASI 3-D `"IASI"` | 2007-05-29 on | L. Hoffmann's retrieval, orbit dumps | `iasi_yyyymmddhhmmss.nc` |
+| IASI 3-D `"IASI"` | 2007-05-29 on | L. Hoffmann's retrieval, orbit dumps ([Jülich DATA](https://doi.org/10.26165/JUELICH-DATA/H2GLJ4)) | `iasi_yyyymmddhhmmss.nc` |
 
 ### Radiosondes (`load_trajectories`)
 
@@ -102,9 +102,8 @@ open-ended.
 
 ## Per-instrument notes
 
-**ACE-FTS.** Download "complete netCDF set" under "FTS Geolocation (GLC) Data" at
-https://databace.scisat.ca/level2/ (free registration; not for redistribution) into
-the ACE folder. Temperatures are retrieved at about 18-125 km and a priori outside
+**ACE-FTS.** Download "complete netCDF set" under "FTS Geolocation (GLC) Data"
+(not for redistribution) into the ACE folder. Temperatures are retrieved at about 18-125 km and a priori outside
 (`additional_vars=["temperature_fit"]`: 1 where retrieved).
 
 **GNSS.** Pressures are converted from Pa to hPa. The files were pre-interpolated by
@@ -234,14 +233,8 @@ Descents are dropped. In about 1 % of ascents the winds stop early.
 
 **Provenance.** Merged GNSS files: made by C. Wright from the profiles at
 https://gnss-ro-data.s3.amazonaws.com/. Planetary-wave files: made by C. Wright.
-FAAM: CEDA, https://catalogue.ceda.ac.uk/uuid/affe775e8d8890a4556aec5bc4e0b45c/.
-Radiosondes: DWD,
-https://opendata.dwd.de/climate_environment/CDC/observations_germany/radiosondes/high_resolution/historical/;
-Met Office, https://data.ceda.ac.uk/badc/ukmo-rad-hires; BAS,
-https://data.ceda.ac.uk/badc/bas; US,
-https://www.ncei.noaa.gov/data/us-radiosonde-bufr/archive/ (the `BBUFR` files); global,
-https://www.ncei.noaa.gov/data/ecmwf-global-upper-air-bufr/archive/; Ny-Ålesund,
-https://doi.org/10.1594/PANGAEA.845373 and the later sets linked there.
+US radiosondes: the `BBUFR` files. Ny-Ålesund: also the later sets linked from the
+PANGAEA record.
 Not yet documented: ROMEX (who made them, how to obtain them).
 
 ## Sampler characterisations
