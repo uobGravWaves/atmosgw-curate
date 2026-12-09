@@ -2,31 +2,107 @@
   <img src="docs/images/atmosgw-curate-logo.png" alt="AtmosGW-Curate" width="600">
 </p>
 
-Python tools for atmospheric gravity-wave work. `atmosgw.curate` loads
-observations (satellite limb and nadir sounders, ground-based lidar,
-radiosondes, aircraft) into common documented formats, grids them, detrends
-them and measures the waves in them; every value records why it is missing
-or how it was obtained, and every Dataset how it was made. `atmosgw.sample`
-samples model fields as the instruments see them (after [Wright and Hindley,
-2018](https://doi.org/10.5194/acp-18-13703-2018)), in the observations' own format, so a model is analysed exactly as
-the observations are. Much of it is ported from the group's MATLAB code
-([`get_limbsounders`][get_limbsounders], [`prep_airs_3d`][prep_airs_3d],
-[Model-Sampling](https://github.com/corwin365/Model-Sampling)). Everything
-is imported as `import atmosgw as gw`.
+AtmosGW-Curate is a set of Python tools originally developed for atmospheric
+gravity-wave research, but with potentially broader utility in atmospheric
+science.
 
-Status: pre-alpha (0.x); the data formats, `analyse_waves`,
-`wave_parameters` and the noise floor are preliminary.
+`atmosgw.curate`:
+
+- Loads observations into four common, documented data formats:
+  - **Profiles (`profile`)**
+    - Satellite limb sounders: instruments including
+      HIRDLS, SABER, MLS, MIPAS, LIMS, ACE-FTS and SOFIE.
+    - GNSS radio occultation: merged JPL, UCAR and ROM SAF profiles, and ROMEX.
+    - Satellite wind lidar: Aeolus.
+    - User-supplied profile data.
+  - **Swaths (`swath`)**
+    - Three-dimensional temperature retrievals: AIRS and IASI.
+    - Two-dimensional brightness temperature observations: AIRS and CrIS.
+  - **Time-height series (`time_height`)**
+    - Ground-based lidar: ALOMAR.
+  - **Trajectories (`trajectory`)**
+    - Radiosondes: Met Office, DWD, BAS, NOAA, Ny-Ålesund and the global
+      ECMWF archive.
+    - Aircraft: FAAM and IAGOS (including MOZAIC).
+- Grids them.
+- Detrends them.
+- Detects and characterises atmospheric waves within them.
+
+Every value records why it is missing or how it was obtained, and every
+Dataset how it was made.
+
+`atmosgw.sample` samples model fields approximately as the instruments
+observe them, based on [Wright and Hindley (2018)](https://doi.org/10.5194/acp-18-13703-2018).
+It includes tools for reading ERA5, JAWARA, JRA-3Q and MERRA-2, and can also
+use other model fields supplied as xarray Datasets.
+
+Sampling can be performed at the native observational locations or,
+where supported, in the regridded frame. The resulting data are returned
+in the same formats as the observational data, with appropriate flags
+to distinguish the two. Model fields and observations can therefore be
+analysed using exactly the same scientific pipeline.
+
+The core of this functionality is ported from the group's MATLAB code
+([`get_limbsounders`][get_limbsounders], [`prep_airs_3d`][prep_airs_3d],
+[Model-Sampling](https://github.com/corwin365/Model-Sampling)).
+Both `atmosgw.curate` and `atmosgw.sample` are distributed together as
+AtmosGW-Curate, and all their main functions are accessible through:
+
+```python
+import atmosgw as gw
+```
+
+**Status:** Under active development (0.x). The established loading,
+gridding, sampling and detrending functionality is intended for research
+use, although interfaces and data formats may still change. Wave
+analysis, parameter retrieval and noise-floor estimation remain
+preliminary, as do some of the newer gridders.
+
+## Workflow
+
+```mermaid
+flowchart TD
+    L["load_*<br/>native observations"] --> S["sample_model<br/>(obs, model, instrument)"]
+    L --> GO["grid_*(obs)<br/>= obs_g"]
+    S --> GM["grid_*(model,<br/>like=obs_g)"]
+    GO --> D["detrend"]
+    GM --> D
+    D --> W["analyse_waves"]
+    W --> P["wave_parameters"]
+    GO -. alternative: profiles only .-> S2["sample_model<br/>(obs_g, ...)"]
+    S2 -.-> D
+    GO -.-> TP["to_profiles<br/>(swaths, ALOMAR,<br/>radiosondes)"]
+    GM -.-> TP
+    S2 -.-> TP
+    TP -.-> D
+    D -.-> NF["make_noise_floor"]
+    NF -.-> ANF["apply_noise_floor"]
+    W -.-> ANF
+    ANF -.-> P
+```
+
+Dashed lines indicate optional or alternative processing steps, where
+supported by the data format and analysis method.
+
+All functions are `gw.<name>` after `import atmosgw as gw`. Loaded, gridded
+and detrended Datasets can be saved and reloaded with `gw.to_netcdf` /
+`gw.load_netcdf`; for `wave_parameters` output use xarray's `ds.to_netcdf`.
+
+From MATLAB (R2024b or later): `gw_call` in `matlab/` runs any function above
+and `gw_struct` turns a Dataset into a struct. Setup, an example and the
+surprises: [docs/matlab.md](docs/matlab.md).
+
+For model-observation comparisons, the model is normally sampled where
+the instrument measured, then gridded with the observations' own
+settings. Worked examples: [docs/usage.md](docs/usage.md).
 
 ## Install
 
-```bash
-git clone https://github.com/uobGravWaves/atmosgw-curate.git
-cd atmosgw-curate
-uv sync --extra dev        # exact versions from uv.lock
-```
+Use Python 3.11–3.13: the `mat-io` dependency has no ready-made
+Python 3.14 builds.
 
-Without `uv` (it is not on PyPI; pip fetches it and `ndst` from GitHub, so
-`git` must be installed):
+The package is not currently on PyPI. To install the tagged release
+in a new Python environment:
 
 ```bash
 python -m venv atmosgw-env
@@ -34,10 +110,25 @@ source atmosgw-env/bin/activate      # Windows: atmosgw-env\Scripts\activate
 pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.16.0"
 ```
 
-With conda, make the environment with `conda create -n atmosgw python=3.12 pip git`
-and `conda activate atmosgw`, then run the same `pip install`. Extras use pip's
-usual syntax, `"atmosgw-curate[juwavelet] @ git+..."`. Use Python 3.11-3.13:
-the `mat-io` dependency has no ready-made 3.14 builds.
+`git` must be installed, as pip fetches both AtmosGW-Curate and
+its `ndst` dependency from GitHub.
+
+With conda, make the environment with
+`conda create -n atmosgw python=3.12 pip git`
+and `conda activate atmosgw`, then run the same `pip install`.
+
+Optional extras use pip's usual syntax,
+`"atmosgw-curate[juwavelet] @ git+..."`.
+
+Alternatively, to work directly from the repository using `uv`:
+
+```bash
+git clone https://github.com/uobGravWaves/atmosgw-curate.git
+cd atmosgw-curate
+uv sync                    # exact versions from uv.lock
+```
+
+For development and testing, use `uv sync --extra dev`.
 
 ## Data root
 
@@ -57,45 +148,16 @@ pws = "SABER_v2/pws"          # relative: under data_dir
 Which files each loader reads: [docs/instruments.md](docs/instruments.md).
 Lookup rules: `help(atmosgw.curate.paths)`.
 
-## Workflow
-
-```mermaid
-flowchart TD
-    L["load_*<br/>native observations"] --> S["sample_model<br/>(obs, model, 'saber')"]
-    L --> GO["grid_*(obs)<br/>= obs_g"]
-    S --> GM["grid_*(model,<br/>like=obs_g)"]
-    GO --> D["detrend"]
-    GM --> D
-    D --> W["analyse_waves"]
-    W --> P["wave_parameters"]
-    GO -. alternative .-> S2["sample_model<br/>(obs_g, ...)"]
-    S2 -.-> D
-    GO -.-> TP["to_profiles<br/>(swaths, ALOMAR,<br/>sondes)"]
-    TP -.-> D
-    W -.-> NF["make_noise_floor /<br/>apply_noise_floor"]
-```
-
-All functions are `gw.<name>` after `import atmosgw as gw`. Loaded, gridded
-and detrended Datasets can be saved and reloaded with `gw.to_netcdf` /
-`gw.load_netcdf`; for `wave_parameters` output use xarray's `ds.to_netcdf`.
-
-From MATLAB (R2024b or later): `gw_call` in `matlab/` runs any function above
-and `gw_struct` turns a Dataset into a struct. Setup, an example and the
-surprises: [docs/matlab.md](docs/matlab.md).
-
-The model is sampled where the instrument measured, then gridded with the
-observations' own settings. Worked examples: [docs/usage.md](docs/usage.md).
-
 ## Where to look
 
 | Need | Look in |
 |---|---|
 | How to run each step, and what may surprise you | [docs/usage.md](docs/usage.md) |
 | Every argument, one line each | [docs/reference.md](docs/reference.md) |
-| Every option, output variable and attribute in full | docstrings: `help(gw.load_limb_sounders)`, `help(gw.sample_model)` ... |
+| Every option, output variable and attribute in full | Docstrings: `help(gw.load_limb_sounders)`, `help(gw.sample_model)` ... |
 | Files each loader reads; instrument caveats; sampler characterisations | [docs/instruments.md](docs/instruments.md) |
 | Data formats, variables, units, data states, `like=`, saving | [docs/formats.md](docs/formats.md) |
-| Calling curate from MATLAB | [docs/matlab.md](docs/matlab.md) |
+| Calling AtmosGW-Curate from MATLAB | [docs/matlab.md](docs/matlab.md) |
 | Differences from MATLAB, and known limitations | [docs/matlab_differences.md](docs/matlab_differences.md) |
 | Which detrend suits which study, with measured trade-offs | [docs/choosing_a_detrend.md](docs/choosing_a_detrend.md) |
 | Physical relations, equations and their sources | [docs/theory.md](docs/theory.md) |
@@ -108,18 +170,16 @@ observations' own settings. Worked examples: [docs/usage.md](docs/usage.md).
 BSD-3-Clause; copyright Corwin Wright and the University of Bath
 ([LICENSE](LICENSE)). Cite the package with [CITATION.cff](CITATION.cff)
 (no DOI yet), and the source of any physical relation a result depends on
-([docs/theory.md](docs/theory.md)); for sampled models also [Wright and
-Hindley (2018)](https://doi.org/10.5194/acp-18-13703-2018). With
-`engine="juwavelet"` also cite JuWavelet: [Ungermann and Reichert
-(2025)](https://doi.org/10.5194/gmd-18-8613-2025), and its code (see
-[docs/usage.md](docs/usage.md#juwavelet)).
+([docs/theory.md](docs/theory.md)); for sampled models also cite
+[Wright and Hindley (2018)](https://doi.org/10.5194/acp-18-13703-2018).
+
+With `engine="juwavelet"` also cite JuWavelet:
+[Ungermann and Reichert (2025)](https://doi.org/10.5194/gmd-18-8613-2025),
+and its code (see [docs/usage.md](docs/usage.md#juwavelet)).
 
 Questions and bug reports: GitHub issues, or Corwin Wright, University of
 Bath. Please paste the output's `ds.attrs` (options, version, files read):
 with them most problems can be reproduced.
-
-MATLAB is a registered trademark of The MathWorks, Inc.; this package is
-independent of MathWorks.
 
 [get_limbsounders]: https://github.com/uobGravWaves/MultiInstrumentFunctions/blob/main/MultiInstrumentLoaders/get_limbsounders.m
 [prep_airs_3d]: https://github.com/corwin365/MatlabFunctions/blob/master/DatasetSpecific/AIRS/prep_airs_3d.m
