@@ -97,6 +97,7 @@ observations' own settings. Worked examples: [docs/usage.md](docs/usage.md).
 | Data formats, variables, units, data states, `like=`, saving | [docs/formats.md](docs/formats.md) |
 | Calling curate from MATLAB | [docs/matlab.md](docs/matlab.md) |
 | Differences from MATLAB, and known limitations | [docs/matlab_differences.md](docs/matlab_differences.md) |
+| Which detrend suits which study, with measured trade-offs | [docs/choosing_a_detrend.md](docs/choosing_a_detrend.md) |
 | Physical relations, equations and their sources | [docs/theory.md](docs/theory.md) |
 | What has been checked, and how | [docs/validation.md](docs/validation.md) |
 | Adding an instrument (later: models, climatologies) | [docs/extending.md](docs/extending.md) |

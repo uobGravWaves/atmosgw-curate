@@ -274,6 +274,8 @@ it again).
 
 ## Detrending
 
+Which method to choose, and what each loses or leaks: [choosing_a_detrend.md](choosing_a_detrend.md).
+
 `detrend` adds `<var>_perturbation` and `<var>_background` (float32, with
 flags) to a gridded Dataset; native data are refused. If the Dataset has
 `<var>_uncertainty` (MLS, HIRDLS, ALOMAR, Aeolus), their 1-sigma uncertainties
