@@ -21,15 +21,15 @@ science.
   - **Time-height series (`time_height`)**
     - Ground-based lidar: ALOMAR.
   - **Trajectories (`trajectory`)**
-    - Radiosondes: Met Office, DWD, BAS, NOAA, Ny-Ålesund and the global
-      ECMWF archive.
+    - Radiosondes: Met Office, DWD, BAS, US (NOAA NCEI), Ny-Ålesund and the
+      global ECMWF archive.
     - Aircraft: FAAM and IAGOS (including MOZAIC).
 - Grids them.
 - Detrends them.
 - Detects and characterises atmospheric waves within them.
 
-Every value records why it is missing or how it was obtained, and every
-Dataset how it was made.
+Every data value carries a flag recording why it is missing or how it was
+obtained, and every Dataset records how it was made.
 
 `atmosgw.sample` samples model fields approximately as the instruments
 observe them, based on [Wright and Hindley (2018)](https://doi.org/10.5194/acp-18-13703-2018).
@@ -55,17 +55,19 @@ import atmosgw as gw
 **Status:** Under active development (0.x). The established loading,
 gridding, sampling and detrending functionality is intended for research
 use, although interfaces and data formats may still change. Wave
-analysis, parameter retrieval and noise-floor estimation remain
-preliminary, as do some of the newer gridders.
+analysis and parameter retrieval have been validated against published
+studies ([docs/validation.md](docs/validation.md)); their interfaces may
+also change. Noise-floor estimation remains preliminary, as do some of
+the newer gridders.
 
 ## Workflow
 
 ```mermaid
 flowchart TD
-    L["load_*<br/>native observations"] --> S["sample_model<br/>(obs, model, instrument)"]
-    L --> GO["grid_*(obs)<br/>= obs_g"]
-    S --> GM["grid_*(model,<br/>like=obs_g)"]
+    L["load_*<br/>native observations"] --> GO["grid_*(obs)<br/>= obs_g"]
+    L --> S["sample_model<br/>(obs, model, instrument)"]
     GO --> D["detrend"]
+    S --> GM["grid_*(model,<br/>like=obs_g)"]
     GM --> D
     D --> W["analyse_waves"]
     W --> P["wave_parameters"]
@@ -99,7 +101,7 @@ settings. Worked examples: [docs/usage.md](docs/usage.md).
 ## Install
 
 Use Python 3.11–3.13: the `mat-io` dependency has no ready-made
-Python 3.14 builds.
+Python 3.14 builds, so pip refuses 3.14.
 
 The package is not currently on PyPI. To install the tagged release
 in a new Python environment:
@@ -107,7 +109,7 @@ in a new Python environment:
 ```bash
 python -m venv atmosgw-env
 source atmosgw-env/bin/activate      # Windows: atmosgw-env\Scripts\activate
-pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.16.0"
+pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.16.1"
 ```
 
 `git` must be installed, as pip fetches both AtmosGW-Curate and

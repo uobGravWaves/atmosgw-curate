@@ -4,13 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "atmosgw-curate"
-version = "0.16.0"
+version = "0.16.1"
 description = "AtmosGW Curate: loading, standardising and analysing atmospheric gravity-wave observations, and sampling models as instruments see them (atmosgw.sample)"
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 # 3.11: needed by mat-io (MATLAB file reader); Python 3.10 ended in October 2026
-requires-python = ">=3.11"
+# <3.14: mat-io 1.0.2 has wheels for 3.11-3.13 only (PyPI, 2026-12-09)
+requires-python = ">=3.11,<3.14"
 authors = [{ name = "Corwin J. Wright" }]
 keywords = ["atmospheric gravity waves", "remote sensing", "middle atmosphere", "satellite"]
 classifiers = [
