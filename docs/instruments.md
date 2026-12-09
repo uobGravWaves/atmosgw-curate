@@ -106,9 +106,13 @@ open-ended.
 (not for redistribution) into the ACE folder. Temperatures are retrieved at about 18-125 km and a priori outside
 (`additional_vars=["temperature_fit"]`: 1 where retrieved).
 
-**GNSS.** Pressures are converted from Pa to hPa. The files were pre-interpolated by
-their producer (`data` "preprocessed"). JPL profiles have no per-level positions and hour-rounded
-times: the profile position and the occultation id's time are used.
+**GNSS.** Daily files made by `scripts/make_gnss_ro.py` from the AWS open data
+(`data` "preprocessed"): every centre's profiles interpolated onto 0-40 km every
+0.2 km, one copy per occultation (finest native level spacing, `PTRes`),
+pressure in hPa, times from each file's `refTime`, longitude and azimuth
+interpolated as unit vectors, `Bend_ang` on impact height. Profiles without a
+refractivity file take the reference position at every level
+(`position_from_ref`). See the script's docstring for how to run it.
 
 **Aeolus.** A "monthly" file runs past its month, so the previous month's file
 is also searched. Profiles are rebuilt from the observations (the files have no
@@ -271,9 +275,9 @@ Caveats:
   north (checked against the track on 2007-01-01: within 0.6 degrees once Earth's
   rotation is removed; not found in MLS documentation); the
   along width's growth above about 65 km is not represented.
-- GNSS: how the merged files filled `Azim` for ROM SAF profiles is UNVERIFIED
-  (harmless for a symmetric Gaussian). JPL profiles have no `Azim` and are not
-  sampled (about 6 % of points on 2007-01-01).
+- GNSS: `Azim` is the files' `orientation` (ray direction, transmitter to
+  receiver, east of north). JPL files have none, so JPL profiles are not
+  sampled.
 - HIRDLS and SABER vertical widths do not grow in the mesosphere.
 - AIRS 3-D: below 20 km the table's widths exceed 20 km, so those levels
   average most of the column (MATLAB samples only 20-60 km).

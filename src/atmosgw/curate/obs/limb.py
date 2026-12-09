@@ -216,9 +216,9 @@ INSTRUMENTS = {
     "GNSS": {"time_range": (datenum(2001, 5, 19), _FAR), "height_range": (0, 40),
              "reader": _limb_ace_gnss,
              # (the files are not the provider's raw data)
-             "preprocessing": "files pre-interpolated to a fixed height grid by C. "
-                              "Wright, to reduce their size; positions are missing "
-                              "at some levels"},
+             "preprocessing": "AWS open-data profiles merged by "
+                              "scripts/make_gnss_ro.py: interpolated onto 0-40 km "
+                              "every 0.2 km, one copy per occultation"},
     "HIRDLS": {"time_range": (datenum(2005, 1, 29), datenum(2008, 1, 77)),
                "height_range": (0, 80), "reader": _limb_hirdls},
     "LIMS": {"time_range": (datenum(1978, 10, 25), datenum(1979, 5, 28)),
