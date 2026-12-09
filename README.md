@@ -15,15 +15,15 @@ science.
     - GNSS radio occultation: merged JPL, UCAR and ROM SAF profiles, and ROMEX.
     - Satellite wind lidar: Aeolus.
     - User-supplied profile data.
-  - **Swaths (`swath`)**
-    - Three-dimensional temperature retrievals: AIRS and IASI.
-    - Two-dimensional brightness temperature observations: AIRS and CrIS.
-  - **Time-height series (`time_height`)**
-    - Ground-based lidar: ALOMAR.
   - **Trajectories (`trajectory`)**
     - Radiosondes: Met Office, DWD, BAS, US (NOAA NCEI), Ny-Ålesund and the
       global ECMWF archive.
     - Aircraft: FAAM and IAGOS (including MOZAIC).
+  - **Time-height series (`time_height`)**
+    - Ground-based lidar: ALOMAR. 
+  - **Swaths (`swath`)**
+    - Three-dimensional temperature retrievals: AIRS and IASI.
+    - Two-dimensional brightness temperature observations: AIRS and CrIS.
   - **4-D grids (`grid_4d`, preliminary)**
     - Fields on a regular (time, x, y, height) grid: model output, or
       user-supplied gridded observations. 
