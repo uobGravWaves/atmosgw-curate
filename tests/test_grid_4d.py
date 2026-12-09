@@ -1,4 +1,5 @@
 """grid_4d format, grid.grid_4d, detrend on it and analyse_waves "grid_3dp1"."""
+# ruff: noqa: E741  (l is the standard y-wavenumber symbol)
 
 import numpy as np
 import pytest
