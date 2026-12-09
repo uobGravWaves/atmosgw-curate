@@ -1,5 +1,6 @@
 """
-Limb-sounder reader for Wright and Hindley (2018) sampler output. Port of
+Limb-sounder reader for Wright and Hindley (2018,
+https://doi.org/10.5194/acp-18-13703-2018) sampler output. Port of
 ``module_load_sampler.m``.
 
 ``<sample_path>/sampled_<datenum>.mat``: struct ``Sampled_Data`` of

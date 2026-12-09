@@ -117,7 +117,8 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
     preset : str
         ``"limb_1d"``: 1-D transform of each profile along ``level``; at each
         level the voice with the largest amplitude; outputs on (profile, level).
-        ``"limb_pairs"``: adjacent profiles (i, i+1), Alexander et al. (2008);
+        ``"limb_pairs"``: adjacent profiles (i, i+1), Alexander et al. (2008,
+        https://doi.org/10.1029/2007JD008807);
         the largest peak of the cospectrum ``S_a conj(S_b)`` at each level;
         outputs on (pair, level), ``pair`` of length ``profile - 1`` with the
         pair's midpoint (mean of unit vectors; longitude in (-180, 180]) and mean
@@ -140,7 +141,8 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         hodograph axis angle and axial ratio, rotary variances and the
         ambiguity covariance (``help(atmosgw.curate.analysis.sonde_bands)``).
         Bands with a NaN or under 8 levels are flagged ``not_analysed``.
-        ``"zink01"`` (radiosondes, Zink & Vincent 2001): Morlet wavelet packets
+        ``"zink01"`` (radiosondes, Zink & Vincent 2001,
+        https://doi.org/10.1029/2000JD900847): Morlet wavelet packets
         in u, v and T detrended with ``"zink01"``; one record per (profile,
         packet) with the ``"sonde_bands"`` quantities of each reconstructed
         packet, plus its height, extent and peak power. Options

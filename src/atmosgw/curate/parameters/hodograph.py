@@ -1,7 +1,8 @@
 """Wave properties from wind hodographs (records with ``axial_ratio``, e.g.
 ``analyse_waves(..., "sonde_bands")``): propagation direction, intrinsic
 frequency, horizontal wavelength and upward energy fraction [C-R11], after
-Wang, Geller & Alexander (2005, JAS 62, 125), Sect. 2b. New (no MATLAB
+Wang, Geller & Alexander (2005, JAS 62, 125,
+https://doi.org/10.1175/JAS-3364.1), Sect. 2b. New (no MATLAB
 version); PRELIMINARY.
 """
 

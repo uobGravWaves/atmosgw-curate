@@ -1,9 +1,12 @@
 """The ``"sonde_bands"`` preset of ``analyse_waves``: band-averaged wave
 measurements in detrended radiosonde profiles, after Allen & Vincent (1995,
-JGR 100, 1327) and Wang, Geller & Alexander (2005, JAS 62, 125), with the
-Stokes parameters of Eckermann & Vincent (1989) and the rotary decomposition
-of Vincent (1984). Signal processing only: intrinsic frequency, direction,
-upward fraction and energies are for ``wave_parameters`` ([C-R11]).
+JGR 100, 1327, https://doi.org/10.1029/94JD02688) and Wang, Geller & Alexander
+(2005, JAS 62, 125, https://doi.org/10.1175/JAS-3364.1), with the Stokes
+parameters of Eckermann & Vincent (1989, https://doi.org/10.1007/BF00874472) and
+the rotary decomposition of Vincent (1984,
+https://doi.org/10.1016/0021-9169(84)90137-5). Signal processing only:
+intrinsic frequency, direction, upward fraction and energies are for
+``wave_parameters`` ([C-R11]).
 Equations: docs/theory.md C-R9, C-R10. New (no MATLAB version); PRELIMINARY.
 """
 

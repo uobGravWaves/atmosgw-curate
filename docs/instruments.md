@@ -40,31 +40,31 @@ open-ended.
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| ACE-FTS `"ACE"` | 2004-02-04 on | v5.3 geolocated (GLC) netCDF, one file for the mission ([ACE](https://databace.scisat.ca/level2/), free registration) | `ACEFTS_L2_v5p3_GLC.nc` |
-| Aeolus (wind lidar) `"Aeolus"` | 2018-09-01 to 2023-05-02 | ESA L2B HLOS winds via VirES, monthly netCDF | `Aeolus_L2B_monthly_yyyy_mm.nc` |
-| HIRDLS `"HIRDLS"` | 2005-01-29 to 2008-03-17 | [NASA L2 V7 (HIRDLS2)](https://www.earthdata.nasa.gov/data/catalog/ges-disc-hirdls2-007), HDF-EOS5 | `*_yyyydddd*` (e.g. `HIRDLS-Aura_L2_v07-00-20-c01_2007d001.he5`) |
-| LIMS `"LIMS"` | 1978-10-25 to 1979-05-28 | [V6 revised Level 2 (LIMSN7L2)](https://www.earthdata.nasa.gov/data/catalog/ges-disc-limsn7l2-006) ASCII | `LIMS_2_yyyymmdd_V6.ASCII` |
-| MIPAS `"MIPAS"` | 2002-07-02 to 2012-04-08 | Oxford retrieval v1.40, nominal mode ([CEDA](https://catalogue.ceda.ac.uk/uuid/0ce969a5aef0fb1a7b00d7136706b76c/)) | `*_yyyymmdd_nom*` |
-| MLS `"MLS"` | 2004-10-01 on | NASA L2GP Temperature v5/v6 ([ML2T](https://www.earthdata.nasa.gov/data/catalog/ges-disc-ml2t-005)), and L2GP-GPH v06 for heights ([ML2GPH](https://www.earthdata.nasa.gov/data/catalog/ges-disc-ml2gph-006)), HDF-EOS5 | `*L2GP-Temperature*_yyyydddd*`, `*L2GP-GPH*_yyyydddd*` |
-| SABER `"SABER"` | 2002-01-25 on | GATS Level 2A Temp_O3_H2O monthly v2.0 (02.07, 02.08) ([GATS](https://data.gats-inc.com/saber/custom/Temp_O3_H2O/v2.0/)) | `*<Month><yyyy>*` (any case), e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc` |
+| ACE-FTS `"ACE"` ([Bernath et al. 2005](https://doi.org/10.1029/2005GL022386)) | 2004-02-04 on | v5.3 geolocated (GLC) netCDF, one file for the mission ([ACE](https://databace.scisat.ca/level2/), free registration) | `ACEFTS_L2_v5p3_GLC.nc` |
+| Aeolus (wind lidar) `"Aeolus"` ([Stoffelen et al. 2005](https://doi.org/10.1175/BAMS-86-1-73)) | 2018-09-01 to 2023-05-02 | ESA L2B HLOS winds via VirES, monthly netCDF | `Aeolus_L2B_monthly_yyyy_mm.nc` |
+| HIRDLS `"HIRDLS"` ([Gille et al. 2008](https://doi.org/10.1029/2007JD008824)) | 2005-01-29 to 2008-03-17 | [NASA L2 V7 (HIRDLS2)](https://www.earthdata.nasa.gov/data/catalog/ges-disc-hirdls2-007), HDF-EOS5 | `*_yyyydddd*` (e.g. `HIRDLS-Aura_L2_v07-00-20-c01_2007d001.he5`) |
+| LIMS `"LIMS"` ([Gille and Russell 1984](https://doi.org/10.1029/JD089iD04p05125)) | 1978-10-25 to 1979-05-28 | [V6 revised Level 2 (LIMSN7L2)](https://www.earthdata.nasa.gov/data/catalog/ges-disc-limsn7l2-006) ASCII | `LIMS_2_yyyymmdd_V6.ASCII` |
+| MIPAS `"MIPAS"` ([Fischer et al. 2008](https://doi.org/10.5194/acp-8-2151-2008)) | 2002-07-02 to 2012-04-08 | Oxford retrieval v1.40, nominal mode ([CEDA](https://catalogue.ceda.ac.uk/uuid/0ce969a5aef0fb1a7b00d7136706b76c/)) | `*_yyyymmdd_nom*` |
+| MLS `"MLS"` ([Waters et al. 2006](https://doi.org/10.1109/TGRS.2006.873771)) | 2004-10-01 on | NASA L2GP Temperature v5/v6 ([ML2T](https://www.earthdata.nasa.gov/data/catalog/ges-disc-ml2t-005)), and L2GP-GPH v06 for heights ([ML2GPH](https://www.earthdata.nasa.gov/data/catalog/ges-disc-ml2gph-006)), HDF-EOS5 | `*L2GP-Temperature*_yyyydddd*`, `*L2GP-GPH*_yyyydddd*` |
+| SABER `"SABER"` ([Russell et al. 1999](https://doi.org/10.1117/12.366382)) | 2002-01-25 on | GATS Level 2A Temp_O3_H2O monthly v2.0 (02.07, 02.08) ([GATS](https://data.gats-inc.com/saber/custom/Temp_O3_H2O/v2.0/)) | `*<Month><yyyy>*` (any case), e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc` |
 | SABER per-orbit `"SABER", saber_files="orbit"` | as SABER | GATS Level 2A v2.0 orbit files ([NASA CDAWeb](https://cdaweb.gsfc.nasa.gov/sp_phys/data/timed/saber/level2a_netCDF/)) | `SABER_L2A_<yyyyddd>_<orbit>_<version>.nc` |
-| SOFIE `"SOFIE"` | 2007-05-15 on | GATS Level 2 v1.3 ([NASA CDAWeb](https://cdaweb.gsfc.nasa.gov/istp_public/data/aim/sofie_l2/)) | `*Level2_yyyyddd*` |
+| SOFIE `"SOFIE"` ([Gordley et al. 2009](https://doi.org/10.1016/j.jastp.2008.07.012)) | 2007-05-15 on | GATS Level 2 v1.3 ([NASA CDAWeb](https://cdaweb.gsfc.nasa.gov/istp_public/data/aim/sofie_l2/)) | `*Level2_yyyyddd*` |
 
 ### GNSS radio occultation (`load_limb_sounders`)
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| GNSS RO `"GNSS"` | 2001-05-19 on | merged JPL, UCAR, ROM SAF daily MAT-files | `merged_ro_yyyy_ddd.mat` |
+| GNSS RO `"GNSS"` ([Kursinski et al. 1997](https://doi.org/10.1029/97JD01569)) | 2001-05-19 on | merged JPL, UCAR, ROM SAF daily MAT-files | `merged_ro_yyyy_ddd.mat` |
 | ROMEX `"ROMEX"` | 2022-09-01 to 2022-11-30 | GNSS RO per mission, v1a, 2022-09-01 to 11-30 | `romex_<mission>rmx*_100m_v1a*.nc` |
 
 ### Nadir sounders (swaths) (`load_nadir_sounders`)
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| AIRS 2-D `"AIRS", product="2d"` | 2002-08-30 on | L. Hoffmann's BT perturbation files ([Jülich](https://datapub.fz-juelich.de/slcs/airs/gravity_waves/)) | `airs_yyyy_ddd_ggg.nc`, else `pert_airs_l1_yyyy_ddd.nc` |
-| AIRS 3-D `"AIRS"` | 2002-08-30 on | L. Hoffmann's retrieval ([Jülich](https://datapub.fz-juelich.de/slcs/airs/gravity_waves/)) | `airs_yyyydddd.nc` (daily), else `airs_yyyy_ddd_ggg.nc` |
-| CrIS 2-D `"CrIS"` | 2012-01-20 on | L. Hoffmann's BT perturbation files (SNPP, NOAA-20) ([Jülich DATA](https://doi.org/10.26165/JUELICH-DATA/JSCAKL)) | `pert_cris_<snpp\|j1>_yyyy_ddd.nc` |
-| IASI 3-D `"IASI"` | 2007-05-29 on | L. Hoffmann's retrieval, orbit dumps ([Jülich DATA](https://doi.org/10.26165/JUELICH-DATA/H2GLJ4)) | `iasi_yyyymmddhhmmss.nc` |
+| AIRS 2-D `"AIRS", product="2d"` ([Aumann et al. 2003](https://doi.org/10.1109/TGRS.2002.808356); [Hoffmann et al. 2013](https://doi.org/10.1029/2012JD018658)) | 2002-08-30 on | L. Hoffmann's BT perturbation files ([Jülich](https://datapub.fz-juelich.de/slcs/airs/gravity_waves/)) | `airs_yyyy_ddd_ggg.nc`, else `pert_airs_l1_yyyy_ddd.nc` |
+| AIRS 3-D `"AIRS"` ([Aumann et al. 2003](https://doi.org/10.1109/TGRS.2002.808356); retrieval [Hoffmann and Alexander 2009](https://doi.org/10.1029/2008JD011241)) | 2002-08-30 on | L. Hoffmann's retrieval ([Jülich](https://datapub.fz-juelich.de/slcs/airs/gravity_waves/)) | `airs_yyyydddd.nc` (daily), else `airs_yyyy_ddd_ggg.nc` |
+| CrIS 2-D `"CrIS"` ([Han et al. 2013](https://doi.org/10.1002/2013JD020344)) | 2012-01-20 on | L. Hoffmann's BT perturbation files (SNPP, NOAA-20) ([Jülich DATA](https://doi.org/10.26165/JUELICH-DATA/JSCAKL)) | `pert_cris_<snpp\|j1>_yyyy_ddd.nc` |
+| IASI 3-D `"IASI"` ([Hilton et al. 2012](https://doi.org/10.1175/BAMS-D-11-00027.1)) | 2007-05-29 on | L. Hoffmann's retrieval, orbit dumps ([Jülich DATA](https://doi.org/10.26165/JUELICH-DATA/H2GLJ4)) | `iasi_yyyymmddhhmmss.nc` |
 
 ### Radiosondes (`load_trajectories`)
 
@@ -83,13 +83,13 @@ open-ended.
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
 | FAAM `"FAAM"` | 2004-03-01 on | core data v005 ([CEDA](https://catalogue.ceda.ac.uk/uuid/affe775e8d8890a4556aec5bc4e0b45c/)) | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
-| IAGOS `"IAGOS"` | 1994-08-01 on | L2 time series (incl. MOZAIC), zipped or not ([IAGOS](https://www.iagos.org/iagos-data/)) | `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` |
+| IAGOS `"IAGOS"` ([Petzold et al. 2015](https://doi.org/10.3402/tellusb.v67.28452)) | 1994-08-01 on | L2 time series (incl. MOZAIC), zipped or not ([IAGOS](https://www.iagos.org/iagos-data/)) | `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` |
 
 ### Ground-based lidar (`load_time_height` or `load_limb_sounders`)
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| ALOMAR `"ALOMAR"` | 2003-01-02 on | yearly HDF5, V2026-07-27 | `yyyy_V2026-07-27_file4juli.h5` |
+| ALOMAR `"ALOMAR"` ([Fiedler and Baumgarten 2024](https://doi.org/10.5194/amt-17-5841-2024)) | 2003-01-02 on | yearly HDF5, V2026-07-27 | `yyyy_V2026-07-27_file4juli.h5` |
 
 ### Derived and your own files (`load_limb_sounders`)
 
@@ -98,7 +98,7 @@ open-ended.
 | Misc `"Misc"` | any | your own MAT or netCDF day files (`Lat`, `Lon`, `Alt`, `Time`, `Temp`, optionally `Pres`; [extending.md](extending.md)) | `*<identifier>*yyyydddd*.mat` or `.nc` below `misc_path` |
 | Planetary-wave fits `"<instrument>", pw_fit="hindley23", pw_mode="saved"` | as instrument | made by `save_planetary_waves` | `<INSTRUMENT>_PWfits_yyyydddd.nc` in `pws/yyyy` |
 | MATLAB planetary-wave files `"Misc", pw_fit="hindley23", pw_mode="saved"` | any | "Hindley23" MAT-files | `*<identifier>*yyyydddd*` below `misc_path` |
-| Sampler `"Sampler"` | any | Wright and Hindley (2018) sampler output | `sampled_<datenum>.mat`, else `*yyyydddd.nc` |
+| Sampler `"Sampler"` | any | [Wright and Hindley (2018)](https://doi.org/10.5194/acp-18-13703-2018) sampler output | `sampled_<datenum>.mat`, else `*yyyydddd.nc` |
 
 ## Per-instrument notes
 
@@ -117,34 +117,34 @@ ERA5, not ESA documentation. The files have no data from 2022-10-05 to 11-26.
 
 **AIRS 2-D.** Granule files are preferred; a granule without one is taken from
 the day's published file, used only if its mean time is within 3 minutes of
-the granule's nominal middle. Files: Hoffmann (2021), doi:10.26165/JUELICH-DATA/LQAAJA
-(brightness temperatures: Hoffmann et al. 2013, JGR 118, 416); channel-group
+the granule's nominal middle. Files: [Hoffmann (2021)](https://doi.org/10.26165/JUELICH-DATA/LQAAJA)
+(brightness temperatures: [Hoffmann et al. 2013](https://doi.org/10.1029/2012JD018658), JGR 118, 416); channel-group
 wavenumbers are the means from its `kernel_clim.zip` (8mu nominal).
 
 **AIRS 3-D.** Daily files store times as float32 (8-32 s off) and temperatures
 rounded to whole kelvin (`data` "preprocessed"). SWANS model output sampled as
 AIRS (AIRS 3-D granule layout) loads with `file_path` and `sampled_from`.
-Retrieval: Hoffmann and Alexander (2009), JGR 114, D07105; files and retrieval
-diagnostics: Hoffmann (2021), doi:10.26165/JUELICH-DATA/LQAAJA.
+Retrieval: [Hoffmann and Alexander (2009)](https://doi.org/10.1029/2008JD011241), JGR 114, D07105; files and retrieval
+diagnostics: [Hoffmann (2021)](https://doi.org/10.26165/JUELICH-DATA/LQAAJA).
 
 **ALOMAR lidar.** Files from Robin Wing (personal communication); they carry
 no documentation. UNVERIFIED: what kind of
 uncertainty `temperature_uncertainty` is (probably 1-sigma photon-count
-statistics, Schöch et al. 2008); whether a time stamp marks the start or the
+statistics, [Schöch et al. 2008](https://doi.org/10.5194/angeo-26-1681-2008)); whether a time stamp marks the start or the
 centre of an integration (up to an hour apart); whether heights are above sea
 level or above the lidar (378 m); why about 29 % of rows repeat a time stamp
 (probably the two tilted beams; kept as separate rows, so aligning on `time`
 with another Dataset fails). `grid_time_height`
 averages the two streams, so its mean steps where the second begins.
-Instrument: Fiedler and Baumgarten (2024), AMT 17, 5841.
+Instrument: [Fiedler and Baumgarten (2024)](https://doi.org/10.5194/amt-17-5841-2024), AMT 17, 5841.
 
 **CrIS.** Choose the satellite with `satellite="SNPP"` (default) or `"NOAA-20"`.
 The outermost fields of regard (1 and 30) are NaN in every file checked, so the
 regridded swath spans 2-29. The native output is in index layout (across: 3 x
 FOR + column; along: 3 x scan + row); `grid_nadir_sounders` regrids each
 footprint from its own position. Granules are 6-minute slots (as AIRS), so a
-file with a gap gives partial or missing granules. Files: Hoffmann (2025),
-doi:10.26165/JUELICH-DATA/JSCAKL; wavenumbers are nominal (channels not published).
+file with a gap gives partial or missing granules. Files: [Hoffmann
+(2025)](https://doi.org/10.26165/JUELICH-DATA/JSCAKL); wavenumbers are nominal (channels not published).
 
 **All radiosondes** (`ALLsondes`). Reads every sonde set whose folder exists. A
 launch within 20 minutes and 10 km of one from another set is taken as the same and
@@ -184,7 +184,7 @@ with over 5 % flagged, uses `air_temp_AC` (about 3 % of flights in 2008-2012).
 whole tree is walked only when a requested day still has no file. Values of
 exactly 100 K (the retrieval forward model's lower limit) are removed as
 `outside_physical_range` as failed retrievals (inferred; removing them is
-right either way). Files: Hoffmann (2025), doi:10.26165/JUELICH-DATA/H2GLJ4.
+right either way). Files: [Hoffmann (2025)](https://doi.org/10.26165/JUELICH-DATA/H2GLJ4).
 The loader's start date, 2007-05-29, is the archive's first day (`iasi_2007_149`).
 
 **LIMS.** Files hold complete orbits and run into the next day (two start the
@@ -253,19 +253,19 @@ are FWHM (Gaussian sigma = FWHM / 2.3548). When a value changes, update its
 
 | Instrument | `id` | Along / across (km) | Vertical (km) | Line of sight | Source |
 |---|---|---|---|---|---|
-| HIRDLS | `HIRDLS-TEMPERATURE-gaussian/2` | 200 / 20 | 1 | file `ViewDirectionAtNominalAltitude` | Wright and Hindley (2018, ACP 18, 13703) Sect. 2.4; vertical an averaging-kernel FWHM (Khosravi et al. 2009); MATLAB used 150 km along |
-| SABER | `SABER-TEMPERATURE-gaussian/1` | 300 / 50 | 2 | computed (`line_of_sight=True`) | Wright and Hindley (2018) Sect. 2.5; vertical Russell et al. (1999) |
+| HIRDLS | `HIRDLS-TEMPERATURE-gaussian/2` | 200 / 20 | 1 | file `ViewDirectionAtNominalAltitude` | [Wright and Hindley (2018, ACP 18, 13703)](https://doi.org/10.5194/acp-18-13703-2018) Sect. 2.4; vertical an averaging-kernel FWHM ([Khosravi et al. 2009](https://doi.org/10.1029/2009JD011937)); MATLAB used 150 km along |
+| SABER | `SABER-TEMPERATURE-gaussian/1` | 300 / 50 | 2 | computed (`line_of_sight=True`) | [Wright and Hindley (2018)](https://doi.org/10.5194/acp-18-13703-2018) Sect. 2.5; vertical [Russell et al. (1999)](https://doi.org/10.1117/12.366382) |
 | MLS | `MLS-TEMPERATURE-gaussian/2` | 165 / 6 below 12 km, 12 above 16 km | table, 3.5-13 | file `LineOfSightAngle` | MLS v5.0x Data Quality Document, Sect. 3.22 and Table 3.22.1 (pressure rows placed at US Standard Atmosphere heights) |
-| GNSS RO | `GNSS-TEMPERATURE-gaussian/1` | 250 / 1.2 | 1.2 | file `Azim` | MATLAB `oif_mergedlimb.m`; close to Kursinski et al. (1997) |
-| AIRS 3-D | `AIRS-3D-gaussian/1` | 13.5 / 13.5 at nadir, growing with slant range (22.3 x 40.9 at the edge) | table by latitude, day of year, day/night, 15-63 km | across track, away from the satellite | MATLAB `oif_airs.m`; vertical table from L. Hoffmann (ISSI Team 567), used as FWHM as Hindley et al. (2019) |
-| AIRS 2-D | `AIRS-2D-tabulated/1` | as AIRS 3-D | tabulated weighting functions, 4 regions x 3 channel groups, 10-80 km | as AIRS 3-D | MATLAB `oif_airs_2d.m`; kernels identical to L. Hoffmann's published `kernel_clim.zip` (doi:10.26165/JUELICH-DATA/LQAAJA) |
+| GNSS RO | `GNSS-TEMPERATURE-gaussian/1` | 250 / 1.2 | 1.2 | file `Azim` | MATLAB `oif_mergedlimb.m`; close to [Kursinski et al. (1997)](https://doi.org/10.1029/97JD01569) |
+| AIRS 3-D | `AIRS-3D-gaussian/1` | 13.5 / 13.5 at nadir, growing with slant range (22.3 x 40.9 at the edge) | table by latitude, day of year, day/night, 15-63 km | across track, away from the satellite | MATLAB `oif_airs.m`; vertical table from L. Hoffmann (ISSI Team 567), used as FWHM as [Hindley et al. (2019)](https://doi.org/10.5194/acp-19-15377-2019) |
+| AIRS 2-D | `AIRS-2D-tabulated/1` | as AIRS 3-D | tabulated weighting functions, 4 regions x 3 channel groups, 10-80 km | as AIRS 3-D | MATLAB `oif_airs_2d.m`; kernels identical to L. Hoffmann's published `kernel_clim.zip` ([doi:10.26165/JUELICH-DATA/LQAAJA](https://doi.org/10.26165/JUELICH-DATA/LQAAJA)) |
 
 Caveats:
 
 - HIRDLS: `ViewDirectionAtNominalAltitude` is the bearing from the satellite to
   the tangent point, clockwise from north (checked on 2007-01-01: within 0.5
   degrees of the satellite-to-tangent bearing; track - 133 degrees, as the L2
-  README and Smith and Gille 2014). The along width (200 km) is from J. Gille, personal
+  README and Smith and Gille 2014, UNVERIFIED: source not identified). The along width (200 km) is from J. Gille, personal
   communication.
 - MLS: `LineOfSightAngle` is the forward orbit direction, clockwise from
   north (checked against the track on 2007-01-01: within 0.6 degrees once Earth's
@@ -279,7 +279,7 @@ Caveats:
   average most of the column (MATLAB samples only 20-60 km).
 - AIRS tables (`airs-3d-resolution.nc`, `airs-2d-kernels.nc`) are the group's
   `.mat` files converted unchanged by `characterisations/make_airs_tables.py`.
-  Both are published with doi:10.26165/JUELICH-DATA/LQAAJA: the 3-D table is
+  Both are published with [doi:10.26165/JUELICH-DATA/LQAAJA](https://doi.org/10.26165/JUELICH-DATA/LQAAJA): the 3-D table is
   column 5 of `retrieval_era5.zip`'s `avk_stats_*_nadir.tab`, the 2-D kernels
   equal `kernel_clim.zip` (zero difference; the 3-D table was checked against
   local copies of the `.tab` files, not the download).

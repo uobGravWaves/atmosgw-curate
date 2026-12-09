@@ -1,8 +1,9 @@
 """The ``"zink01"`` preset of ``analyse_waves``: gravity-wave packets in
 radiosonde profiles by Morlet wavelet analysis, after Zink & Vincent (2001,
-JGR 106, 10275; "ZV01"), Sects. 2-3. Signal processing only: direction,
-intrinsic frequency, wavelengths and energies come from ``wave_parameters``
-on the same record variables as ``"sonde_bands"`` ([C-R12], [C-R11]).
+JGR 106, 10275, https://doi.org/10.1029/2000JD900847; "ZV01"), Sects. 2-3.
+Signal processing only: direction, intrinsic frequency, wavelengths and
+energies come from ``wave_parameters`` on the same record variables as
+``"sonde_bands"`` ([C-R12], [C-R11]).
 
 The transform is ndst at c = 5.4 / (2 pi): ndst's 1-D voice is an analytic
 Morlet (G(am) = exp(-(am - 5.4)^2 / 2), ZV01 eq. 9 without its sqrt(2 pi)),

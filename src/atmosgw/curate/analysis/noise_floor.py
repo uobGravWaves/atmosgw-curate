@@ -1,7 +1,7 @@
 """Noise floor of ``limb_pairs`` covarying wave amplitudes from unrelated profile pairs
 (new and preliminary).
 
-After Wright and Gille (2013, GRL 40, doi:10.1002/grl.50378), Sect. 3.2:
+After Wright and Gille (2013, GRL 40, https://doi.org/10.1002/grl.50378), Sect. 3.2:
 real non-adjacent profile pairs give the distribution of
 ``sqrt(abs(S_a conj(S_b)))`` expected by chance, by height and vertical
 wavenumber, localised in space and season; a real wave is significant above

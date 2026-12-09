@@ -40,12 +40,15 @@ PRESETS = {
     "smooth": {**_FIT, "filter": "lowpass", "order": 0},
     "boxcar": {**_FIT, "filter": "lowpass", "order": 0},
     "gaussian": {**_FIT, "filter": "lowpass", "order": 0, "kernel": "gaussian"},
-    # Wang, Geller & Alexander (2005, JAS 62, 125), section 2b
+    # Wang, Geller & Alexander (2005, JAS 62, 125), section 2b,
+    # https://doi.org/10.1175/JAS-3364.1
     "wang05": {**_FIT, "dim": "level", "window": ((2.0, 8.9), (18.0, 24.9))},
-    # Allen & Vincent (1995, JGR 100, 1327), section 3
+    # Allen & Vincent (1995, JGR 100, 1327), section 3,
+    # https://doi.org/10.1029/94JD02688
     "allen95": {**_FIT, "dim": "level", "window": ((2.0, 9.0), (17.0, 24.0))},
     "pw": {"outlier_removal": True},
-    # Zink & Vincent (2001, JGR 106, 10275), sect. 3.2: Butterworth band-pass
+    # Zink & Vincent (2001, JGR 106, 10275, https://doi.org/10.1029/2000JD900847),
+    # sect. 3.2: Butterworth band-pass
     # in height from 12 km (stands apart, like "pw")
     # min_levels: fewer levels from bottom_km up are not filtered (filtfilt
     # edge effects dominate short profiles); 40 is our choice, not the
@@ -59,7 +62,8 @@ _RENAMED = {"length_km": "window (km along level)",
             "size": "window (odd points per dimension, km along level)",
             "abscissa": "nothing: fits use the index (the grids are regular)"}
 BAND_TOLERANCE_KM = 1e-6  # a level this close to a band end is inside it
-# Savitzky-Golay frame for radiosondes (as Wright et al. 2016, AMT 9, 877)
+# Savitzky-Golay frame for radiosondes (as Wright et al. 2016, AMT 9, 877,
+# https://doi.org/10.5194/amt-9-877-2016)
 SONDE_LENGTH_KM = 5.0
 REGULAR_GRID_TOLERANCE = 0.01  # spacing spread below which a grid is regular (MATLAB)
 TROPOPAUSE_KINK_DEFAULTS = {"min_strength": 3.0, "depth_km": 2.0,

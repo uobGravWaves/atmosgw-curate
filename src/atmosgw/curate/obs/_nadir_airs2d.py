@@ -8,7 +8,8 @@ perturbation), ``15mu_low`` and ``15mu_high`` (15 micron, low and high
 altitudes, 668.53 and 667.91 cm-1), from file variables ``bt_<group>`` (K),
 with ``bt_<group>_pt`` (K) and ``bt_<group>_var`` (K^2). Wavenumbers are the
 means of the averaged channels from the producer's kernel files
-(``kernel_clim.zip``, Hoffmann 2021, doi:10.26165/JUELICH-DATA/LQAAJA); 8mu is
+(``kernel_clim.zip``, Hoffmann 2021,
+https://doi.org/10.26165/JUELICH-DATA/LQAAJA); 8mu is
 nominal (10^4 / wavelength; no kernel published).
 Perturbation and variance are returned as
 ``brightness_temperature_perturbation`` / ``_variance``, ``origin``

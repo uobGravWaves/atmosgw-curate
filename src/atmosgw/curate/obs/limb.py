@@ -17,8 +17,8 @@ such as "2022-01-34" are refused (use ``matlab_time.datenum_to_datetime`` or
 ``instrument`` (any case): "ACE", "GNSS", "HIRDLS", "MIPAS", "MLS", "SABER",
 "SOFIE", "ALOMAR", "LIMS", "ROMEX", "Aeolus" (``hlos_wind`` instead of
 ``temperature``, product "hlos_wind"), "Sampler" (output of the Wright and
-Hindley (2018) sampler) or "Misc" (your own day files, MAT or netCDF:
-docs/extending.md).
+Hindley (2018, https://doi.org/10.5194/acp-18-13703-2018) sampler) or "Misc"
+(your own day files, MAT or netCDF: docs/extending.md).
 ALOMAR is better loaded with ``load_time_height`` (a UserWarning says so).
 
 Options (type, default):
@@ -44,8 +44,9 @@ Options (type, default):
 - ``pw_fit`` (None, "hindley23", "ern18" or "pwgrid"): also fit planetary waves and add
   ``temperature_pw`` (dimension ``mode``) and ``temperature_residual``. GNSS, HIRDLS,
   MLS and SABER. "hindley23": zonal waves 1-9 and the mean, fitted daily (modes:
-  waves 1-9, the last with the mean). "ern18": the Ern et al. (2018, ESSD 10, 857)
-  method: zonal waves 0-6 fitted in longitude and time over a 31-day window, then
+  waves 1-9, the last with the mean). "ern18": the Ern et al. (2018, ESSD 10, 857,
+  https://doi.org/10.5194/essd-10-857-2018) method: zonal waves 0-6 fitted in
+  longitude and time over a 31-day window, then
   stationary waves for ascending and descending orbits separately (tides), then
   the strongest oscillation with vertical wavelength >= 40 km in each profile
   (modes: planetary waves, tides, long vertical); live only; tides need

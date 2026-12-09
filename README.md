@@ -7,8 +7,8 @@ observations (satellite limb and nadir sounders, ground-based lidar,
 radiosondes, aircraft) into common documented formats, grids them, detrends
 them and measures the waves in them; every value records why it is missing
 or how it was obtained, and every Dataset how it was made. `atmosgw.sample`
-samples model fields as the instruments see them (after Wright and Hindley,
-2018), in the observations' own format, so a model is analysed exactly as
+samples model fields as the instruments see them (after [Wright and Hindley,
+2018](https://doi.org/10.5194/acp-18-13703-2018)), in the observations' own format, so a model is analysed exactly as
 the observations are. Much of it is ported from the group's MATLAB code
 ([`get_limbsounders`][get_limbsounders], [`prep_airs_3d`][prep_airs_3d],
 [Model-Sampling](https://github.com/corwin365/Model-Sampling)). Everything
@@ -108,10 +108,10 @@ observations' own settings. Worked examples: [docs/usage.md](docs/usage.md).
 BSD-3-Clause; copyright Corwin Wright and the University of Bath
 ([LICENSE](LICENSE)). Cite the package with [CITATION.cff](CITATION.cff)
 (no DOI yet), and the source of any physical relation a result depends on
-([docs/theory.md](docs/theory.md)); for sampled models also Wright and
-Hindley (2018), <https://doi.org/10.5194/acp-18-13703-2018>. With
-`engine="juwavelet"` also cite JuWavelet: Ungermann and Reichert (2025),
-<https://doi.org/10.5194/gmd-18-8613-2025>, and its code (see
+([docs/theory.md](docs/theory.md)); for sampled models also [Wright and
+Hindley (2018)](https://doi.org/10.5194/acp-18-13703-2018). With
+`engine="juwavelet"` also cite JuWavelet: [Ungermann and Reichert
+(2025)](https://doi.org/10.5194/gmd-18-8613-2025), and its code (see
 [docs/usage.md](docs/usage.md#juwavelet)).
 
 Questions and bug reports: GitHub issues, or Corwin Wright, University of

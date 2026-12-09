@@ -1,7 +1,8 @@
 """Ern-style planetary-wave and tide background for
 ``load_limb_sounders(pw_fit="ern18")``.
 
-After Ern et al. (2018, ESSD 10, 857, sect. 3.2; method of Ern et al. 2011): at
+After Ern et al. (2018, ESSD 10, 857, https://doi.org/10.5194/essd-10-857-2018,
+sect. 3.2; method of Ern et al. 2011, https://doi.org/10.1029/2011JD015821): at
 each latitude and height, zonal waves 0 to ``max_wave`` with periods of
 ``min_period_days`` or longer are fitted in longitude and time over a
 ``window_days`` window centred on each day (a 2-D longitude-time spectrum); then,
@@ -16,7 +17,8 @@ Ours, not from the paper (UNVERIFIED as Ern's choices):
 - all modes of a window are fitted together by weighted least squares, with the
   Hindley23 Gaussian weights in latitude and height (``fwhm``) and none in time;
   frequencies are multiples of 1 / ``window_days`` (Mathew et al. 2026, AMT 19,
-  949, fit all modes together on irregular sampling; GLOFI is this family);
+  949, https://doi.org/10.5194/amt-19-949-2026, fit all modes together on
+  irregular sampling; GLOFI is this family);
 - a small ridge (``RIDGE`` x mean diagonal) keeps fits with poor longitude-time
   coverage (e.g. SABER yaw) finite; fits with no data within half a day of the
   centre, or fewer than two points per unknown, are NaN;

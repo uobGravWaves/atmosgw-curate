@@ -303,12 +303,12 @@ Presets set these; any can be overridden.
 
 | Preset | filter | order | window | Use |
 |---|---|---|---|---|
-| `"savgol"` | highpass | 2 | 18 km sliding (5 km for radiosondes) | profiles, time-height (default) |
+| `"savgol"` ([Savitzky and Golay 1964](https://doi.org/10.1021/ac60214a047)) | highpass | 2 | 18 km sliding (5 km for radiosondes) | profiles, time-height (default) |
 | `"polynomial"` | highpass | 4 | `"all"`, across track | swaths (default) |
 | `"smooth"`, `"boxcar"`, `"gaussian"` | lowpass | 0 | give it | smoothing before a highpass step |
-| `"wang05"` | highpass | 2 | bands 2-8.9 and 18-24.9 km | radiosondes, Wang et al. (2005) |
-| `"allen95"` | highpass | 2 | bands 2-9 and 17-24 km | radiosondes, Allen & Vincent (1995) |
-| `"zink01"` | Butterworth band-pass, order 5 | | 0.45-11 km wavelengths, from 12 km up | radiosondes, Zink & Vincent (2001); for `analyse_waves(..., "zink01")` |
+| `"wang05"` | highpass | 2 | bands 2-8.9 and 18-24.9 km | radiosondes, [Wang et al. (2005)](https://doi.org/10.1175/JAS-3364.1) |
+| `"allen95"` | highpass | 2 | bands 2-9 and 17-24 km | radiosondes, [Allen & Vincent (1995)](https://doi.org/10.1029/94JD02688) |
+| `"zink01"` | Butterworth band-pass, order 5 | | 0.45-11 km wavelengths, from 12 km up | radiosondes, [Zink & Vincent (2001)](https://doi.org/10.1029/2000JD900847); for `analyse_waves(..., "zink01")` |
 | `"pw"` | (fitted planetary waves) | | | data loaded with `pw_fit` (the default for such data) |
 
 ```python
@@ -333,7 +333,8 @@ out = gw.detrend(obs_g, fill_nan="zero", fill_ends=True)  # as MATLAB before its
 - By default NaN spread as in MATLAB: one NaN removes half a Savitzky-Golay
   frame either side, and a row or band with any NaN is NaN. Values the
   input had but the output could not compute are `not_computed`.
-- The S-transform cannot take NaN: use `fill_nan` (`"zero"` or
+- The S-transform ([Stockwell et al. 1996](https://doi.org/10.1109/78.492555); in 2-D and 3-D
+  [Hindley et al. 2016](https://doi.org/10.5194/amt-9-2545-2016), [Wright et al. 2017](https://doi.org/10.5194/acp-17-8553-2017)) cannot take NaN: use `fill_nan` (`"zero"` or
   `"linear"`) before `analyse_waves`. Filled values are flagged `filled`;
   `analyse_waves` uses them in the transform (a remaining NaN enters as 0)
   and flags those points `input_missing_or_filled`. `"zero"` with
@@ -374,8 +375,8 @@ pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, pe
 - The presets, in short:
   - `"limb_1d"`: each profile on its own; at each level, the strongest wave in
     the vertical.
-  - `"limb_pairs"`: each profile with the next one along the orbit (Alexander
-    et al. 2008); their common wave at each level, with the phase difference
+  - `"limb_pairs"`: each profile with the next one along the orbit ([Alexander
+    et al. 2008](https://doi.org/10.1029/2007JD008807)); their common wave at each level, with the phase difference
     between them, which gives a horizontal wavenumber along the line joining
     them. Outputs are on a `pair` dimension, one shorter than `profile`.
   - `"swath_3d"`: 3-D transform of a gridded swath; full 3-D wavevector at
@@ -394,7 +395,7 @@ pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, pe
   cross-spectrum of the two members, the amplitude they share. Planetary-wave
   fits: `"hindley23"` is the group's daily zonal-wave 1-9 fit (MATLAB
   `pw_hindley_v2`, after N. Hindley; unpublished), `"ern18"` the method of
-  Ern et al. (2018, ESSD 10, 857), `"pwgrid"` a corrected version of the group's
+  [Ern et al. (2018, ESSD 10, 857)](https://doi.org/10.5194/essd-10-857-2018), `"pwgrid"` a corrected version of the group's
   binned wave 1-3 fit (MATLAB `PWgrid`). Every fit also removes some gravity-wave
   signal: of random-phase 1 K waves on SABER sampling (2007-01-20, 25-60 km),
   `"pwgrid"` keeps 0.91, `"hindley23"` 0.77, `"ern18"` 0.69.
@@ -403,13 +404,13 @@ pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, pe
   winds also the Stokes parameters, degree of polarisation, hodograph axis
   angle and axial ratio, rotary (clockwise/anticlockwise) variances, and the
   covariance that resolves the 180-degree ambiguity. `wave_parameters` turns
-  them into Wang et al. (2005) parameters. **Pass a real `buoyancy_frequency`:
+  them into [Wang et al. (2005)](https://doi.org/10.1175/JAS-3364.1) parameters. **Pass a real `buoyancy_frequency`:
   the 0.02 s^-1 default is about 2x too high in the troposphere (Ep ~4x low,
   lambda_h ~2x long there); it warns.** omega-hat/f above
   `max_frequency_ratio` (10) is flagged (bit 256), not removed. Sonde Ep is
   the variance form, half the amplitude form of limb and swath records for
   one sinusoid.
-- `"zink01"` (Zink & Vincent 2001) finds packets as maxima of Morlet wavelet
+- `"zink01"` ([Zink & Vincent 2001](https://doi.org/10.1029/2000JD900847)) finds packets as maxima of Morlet wavelet
   power in u and v above 12 km, reconstructs u, v and T over each packet,
   and gives the same quantities as `"sonde_bands"` per packet, plus its
   height, extent and peak power. Empty packet slots are flagged
@@ -438,11 +439,11 @@ pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, pe
   to 4 % off in amplitude and wavenumber. Separate install (AGPL-3.0-or-later),
   in the clone: `uv sync --extra dev --extra juwavelet`.
   <a id="juwavelet"></a>If you use it, cite:
-  - Paper: Ungermann, J. and Reichert, R.: JuWavelet - continuous wavelet
-    transform and S transform for wave analysis, Geosci. Model Dev., 18,
-    8613-8626, 2025, <https://doi.org/10.5194/gmd-18-8613-2025>.
-  - Code: Ungermann, J.: JuWavelet (v01.03.00), Zenodo, 2025,
-    <https://doi.org/10.5281/zenodo.16962346>; repository
+  - Paper: Ungermann, J. and Reichert, R.: [JuWavelet - continuous wavelet
+    transform and S transform for wave analysis](https://doi.org/10.5194/gmd-18-8613-2025),
+    Geosci. Model Dev., 18, 8613-8626, 2025.
+  - Code: Ungermann, J.: [JuWavelet (v01.03.00)](https://doi.org/10.5281/zenodo.16962346),
+    Zenodo, 2025; repository
     <https://jugit.fz-juelich.de/j.ungermann/juwavelet> (FZ Jülich GitLab; no
     official GitHub mirror found). curate pins commit `28fa506`, newer than
     v01.03.00, so give that commit too.
@@ -462,8 +463,8 @@ pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, pe
 
 ## Noise floor (preliminary)
 
-The amplitude unrelated profiles reach by chance, after Wright and Gille
-(2013), for `limb_pairs` waves:
+The amplitude unrelated profiles reach by chance, after [Wright and Gille
+(2013)](https://doi.org/10.1002/grl.50378), for `limb_pairs` waves:
 
 ```python
 floor = gw.make_noise_floor(d, n_waves=1)            # d: a month or more of detrended limb profiles

@@ -73,7 +73,9 @@ def wave_parameters(records, background=None, *, var="temperature",
         packets ("zink01"): over packet_bottom to packet_top.
     shear_correction : bool, default False
         Hodograph records: correct omega-hat/|f| for the transverse shear
-        ``shear_term`` as Hines (1989) eq. 9, using the hodograph's sense of
+        ``shear_term`` as Hines (1989,
+        https://doi.org/10.1175/1520-0469(1989)046%3C0476:TMWOAA%3E2.0.CO;2) eq. 9,
+        using the hodograph's sense of
         rotation [C-R11].
     max_frequency_ratio : float, default 10
         Hodograph records: omega-hat/|f| above this sets wave_flag bit 256

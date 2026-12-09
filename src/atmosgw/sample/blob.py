@@ -3,7 +3,8 @@ The blob (the weighting volume of one measurement): its fine grid of nodes,
 their Gaussian weights, and where they lie on the sphere.
 
 Weights are the product of three normalised 1-D Gaussians on evenly spaced
-nodes (counts, not spacings, as Wright and Hindley 2018, A3.1), summing to 1
+nodes (counts, not spacings, as Wright and Hindley 2018, A3.1,
+https://doi.org/10.5194/acp-18-13703-2018), summing to 1
 over the nodes kept (no pruning, no renormalisation for the truncation)
 [S-R2, S-R3]. Blob frame: x along the horizontal line of sight, y to its
 left, z up; nodes placed by great circle on a 6371 km sphere [S-R4].
