@@ -79,6 +79,8 @@ number of profiles in that fit.
   against 0.71 predicted (HIRDLS 0.56 against 0.91). So estimate the loss
   by simulation for your own sampling, not with the formula.
 
+![Predicted share kept (1 - p/N_eff) against simulated share kept, random-phase and coherent waves](images/detrend_overfitting.png)
+
 ## The methods
 
 How each was run in the pilot. Options in `pw_options` go to
@@ -154,7 +156,13 @@ to `detrend(g, preset, ...)` on gridded data.
 
 ## Results
 
+![Leakage of the ERA5 background against share of gravity waves kept, per method, for SABER, HIRDLS and GNSS-RO](images/detrend_tradeoff.png)
+
+
 ### Plane waves: response (vertical / horizontal wavelength, km)
+
+![Plane-wave response against vertical wavelength for vertical filters and zonal fits, SABER](images/detrend_response.png)
+
 
 SABER:
 
@@ -258,6 +266,9 @@ the vertical filters.
 | Along-track mean | 0.06 / 0.11 / 0.27 / 0.72 | 0.03 / 0.07 / 0.33 / 0.68 | - |
 
 ### Where the leakage comes from
+
+![Leakage by part of the harder synthetic background, per method, SABER](images/detrend_leakage_sources.png)
+
 
 Harder synthetic field, SABER, each part alone (RMS K; the vortex scored at
 50-80°N, the rest at |latitude| < 50°):
