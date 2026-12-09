@@ -29,7 +29,7 @@ Without `uv` (it is not on PyPI; pip fetches it and `ndst` from GitHub, so
 ```bash
 python -m venv atmosgw-env
 source atmosgw-env/bin/activate      # Windows: atmosgw-env\Scripts\activate
-pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.15.0"
+pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.16.0"
 ```
 
 With conda, make the environment with `conda create -n atmosgw python=3.12 pip git`
