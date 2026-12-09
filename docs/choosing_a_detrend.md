@@ -84,13 +84,16 @@ number of profiles in that fit.
   against 0.71 predicted (HIRDLS 0.56 against 0.91). So estimate the loss
   by simulation for your own sampling, not with the formula.
 
-![Predicted share kept (1 - p/N_eff) against simulated share kept, random-phase and coherent waves](images/detrend_overfitting.png)
+<img src="images/detrend_overfitting.png" width="450" alt="Predicted share kept (1 - p/N_eff) against simulated share kept, random-phase and coherent waves">
 
 ## The methods
 
 How each was run in the pilot. Options in `pw_options` go to
 `load_limb_sounders(..., pw_fit=..., pw_options={...})`; `detrend` options go
 to `detrend(g, preset, ...)` on gridded data.
+
+<details>
+<summary>Table: the methods and their curate options (15 rows)</summary>
 
 | Method | How to get it | What it does |
 |---|---|---|
@@ -108,7 +111,9 @@ to `detrend(g, preset, ...)` on gridded data.
 | PWGrid | `pw_fit="pwgrid"` | daily (window 1 day) mean and zonal waves 1-3, fitted to the means of 20° × 5° longitude-latitude bins at each height; bands with less than 66 % of bins filled have no fit |
 | PWGrid variants | `pw_options` `window_days` 3; `max_wave` 6 with `min_filled` 75; `max_wave` 7 with `min_filled` 85; `lon_bin` 10 | 6 and 7 waves need more filled bins than 66 % of 18 |
 | GLOFI-like settings | `pw_fit="ern18", pw_options={"max_wave": 7, "min_period_days": 1, "window_days": 28, "long_vertical_km": None}` | the wavenumber, period and window of GLOFI ([Mathew et al. 2026](https://doi.org/10.5194/amt-19-949-2026)), without GLOFI's smoothing of the fitted spectra |
-| Along-track mean | pilot scripts only | a 31-day mean in 5° × 20° bins, then a 1000 km running mean of the residual along the orbit track (needs at least 3 profiles; adapted from the abstract of Yan et al. 2010, details UNVERIFIED) |
+| Along-track mean | pilot scripts only | a 31-day mean in 5° × 20° bins, then a 1000 km running mean of the residual along the orbit track (needs at least 3 profiles; adapted from the abstract of Yan, Arnold and Remedios 2010, [JGR 115, D10113](https://doi.org/10.1029/2008JD011511); details UNVERIFIED) |
+
+</details>
 
 ## How the tests were done
 
@@ -161,15 +166,18 @@ to `detrend(g, preset, ...)` on gridded data.
 
 ## Results
 
-![Leakage of the ERA5 background against share of gravity waves kept, per method, for SABER, HIRDLS and GNSS-RO](images/detrend_tradeoff.png)
+<img src="images/detrend_tradeoff.png" width="900" alt="Leakage of the ERA5 background against share of gravity waves kept, per method, for SABER, HIRDLS and GNSS-RO">
 
 
 ### Plane waves: response (vertical / horizontal wavelength, km)
 
-![Plane-wave response against vertical wavelength for vertical filters and zonal fits, SABER](images/detrend_response.png)
+<img src="images/detrend_response.png" width="700" alt="Plane-wave response against vertical wavelength for vertical filters and zonal fits, SABER">
 
 
 SABER:
+
+<details>
+<summary>Table: plane-wave response, SABER (18 rows)</summary>
 
 | Method | 6 / 300 | 6 / 3000 | 12 / 300 | 12 / 3000 | 25 / 300 | 25 / 3000 |
 |---|---|---|---|---|---|---|
@@ -192,7 +200,12 @@ SABER:
 | GLOFI-like settings | 0.57 | 0.46 | 0.44 | 0.25 | 0.40 | 0.18 |
 | Along-track mean | 0.66 | 0.16 | 0.66 | 0.13 | 0.65 | 0.13 |
 
+</details>
+
 HIRDLS:
+
+<details>
+<summary>Table: plane-wave response, HIRDLS (16 rows)</summary>
 
 | Method | 6 / 300 | 6 / 3000 | 12 / 300 | 12 / 3000 | 25 / 300 | 25 / 3000 |
 |---|---|---|---|---|---|---|
@@ -213,6 +226,8 @@ HIRDLS:
 | GLOFI-like settings | 0.73 | 0.33 | 0.67 | 0.14 | 0.65 | 0.08 |
 | Along-track mean | 0.85 | 0.16 | 0.84 | 0.12 | 0.84 | 0.11 |
 
+</details>
+
 The vertical filters do not depend on the horizontal wavelength or the
 instrument. The 40 km step mostly affects vertical wavelengths near 40 km and
 longer (SABER: a 50 km wave keeps about 0.01-0.05 with it, against about
@@ -224,6 +239,9 @@ Random phase / coherent over L = 300 km / coherent over L = 1000 km (seed 1;
 "-" not run). Vertical filters keep the same share as for a plane wave of the
 same vertical wavelength (about 0.05-0.9 at 12 km, see above), whatever the
 horizontal structure.
+
+<details>
+<summary>Table: share kept, random / coherent 300 km / coherent 1000 km (16 rows)</summary>
 
 | Method | SABER | HIRDLS | GNSS-RO |
 |---|---|---|---|
@@ -244,12 +262,17 @@ horizontal structure.
 | GLOFI-like settings | 0.46 / 0.22 / 0.09 | 0.81 / 0.23 / 0.08 | 0.72 / 0.54 / 0.24 |
 | Along-track mean | 0.65 / 0.32 / 0.06 | 0.89 / 0.33 / 0.05 | - |
 
+</details>
+
 ### Leakage (RMS K)
 
 Smooth synthetic / harder synthetic / ERA5 waves 0-6 / ERA5 waves 0-6 at
 50-80°N ("-" not run). ERA5 at 25-45 km is 0.0-0.3 K lower than at 25-60 km
 for the zonal fits, and about the same or slightly higher (by up to 0.1 K) for
 the vertical filters.
+
+<details>
+<summary>Table: leakage by background, per instrument (16 rows)</summary>
 
 | Method | SABER | HIRDLS | GNSS-RO |
 |---|---|---|---|
@@ -270,13 +293,18 @@ the vertical filters.
 | GLOFI-like settings | 0.07 / 0.18 / 0.29 / 0.44 | 0.02 / 0.10 / 0.23 / 0.47 | 0.10 / 0.33 / 0.56 / 0.53 |
 | Along-track mean | 0.06 / 0.11 / 0.27 / 0.72 | 0.03 / 0.07 / 0.33 / 0.68 | - |
 
+</details>
+
 ### Where the leakage comes from
 
-![Leakage by part of the harder synthetic background, per method, SABER](images/detrend_leakage_sources.png)
+<img src="images/detrend_leakage_sources.png" width="650" alt="Leakage by part of the harder synthetic background, per method, SABER">
 
 
 Harder synthetic field, SABER, each part alone (RMS K; the vortex scored at
 50-80°N, the rest at |latitude| < 50°):
+
+<details>
+<summary>Table: leakage by part of the harder field, SABER (13 rows)</summary>
 
 | Method | sharp mean profile | vortex | 2-day wave (6 K) | Kelvin wave | other planetary waves and tides | all |
 |---|---|---|---|---|---|---|
@@ -293,6 +321,8 @@ Harder synthetic field, SABER, each part alone (RMS K; the vortex scored at
 | PWGrid | 0.15 | 0.59 | 1.73 | 0.10 | 0.72 | 1.95 |
 | GLOFI-like settings | 0.17 | 0.23 | 0.02 | 0.04 | 0.04 | 0.18 |
 | Along-track mean | 0.03 | 0.58 | 0.08 | 0.02 | 0.05 | 0.11 |
+
+</details>
 
 - **Vertical filters** leak mainly at sharp bends of the profile
   (tropopause, stratopause) and keep any wave with a short vertical
