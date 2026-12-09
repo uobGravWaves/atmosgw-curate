@@ -265,7 +265,7 @@ Caveats:
 - HIRDLS: `ViewDirectionAtNominalAltitude` is the bearing from the satellite to
   the tangent point, clockwise from north (checked on 2007-01-01: within 0.5
   degrees of the satellite-to-tangent bearing; track - 133 degrees, as the L2
-  README and Smith and Gille 2014, UNVERIFIED: source not identified). The along width (200 km) is from J. Gille, personal
+  README and [Smith and Gille 2014](https://doi.org/10.5194/amt-7-2775-2014), Sect. 2.1: line of sight 47 degrees on the anti-Sun side, looking backward). The along width (200 km) is from J. Gille, personal
   communication.
 - MLS: `LineOfSightAngle` is the forward orbit direction, clockwise from
   north (checked against the track on 2007-01-01: within 0.6 degrees once Earth's
