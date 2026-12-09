@@ -2,7 +2,7 @@
   <img src="docs/images/atmosgw-curate-logo.png" alt="AtmosGW-Curate" width="600">
 </p>
 
-AtmosGW-Curate is a set of Python tools originally developed for atmospheric
+AtmosGW-Curate is a set of Python tools primarily developed for atmospheric
 gravity-wave research, but with potentially broader utility in atmospheric
 science.
 
