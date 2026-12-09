@@ -8,7 +8,7 @@ science.
 
 `atmosgw.curate`:
 
-- Loads observations into four common, documented data formats:
+- Loads observations into five common, documented data formats:
   - **Profiles (`profile`)**
     - Satellite limb sounders: instruments including
       HIRDLS, SABER, MLS, MIPAS, LIMS, ACE-FTS and SOFIE.
@@ -24,6 +24,11 @@ science.
     - Radiosondes: Met Office, DWD, BAS, US (NOAA NCEI), Ny-Ålesund and the
       global ECMWF archive.
     - Aircraft: FAAM and IAGOS (including MOZAIC).
+  - **4-D grids (`grid_4d`, preliminary)**
+    - Fields on a regular (time, x, y, height) grid: model output, or
+      user-supplied gridded observations. Analysed in 3D+1: a 3-D
+      S-transform at each time step, with the wave frequency from the
+      phase change between steps.
 - Grids them.
 - Detrends them.
 - Detects and characterises atmospheric waves within them.
@@ -57,8 +62,8 @@ gridding, sampling and detrending functionality is intended for research
 use, although interfaces and data formats may still change. Wave
 analysis and parameter retrieval have been validated against published
 studies ([docs/validation.md](docs/validation.md)); their interfaces may
-also change. Noise-floor estimation remains preliminary, as do some of
-the newer gridders.
+also change. Noise-floor estimation and 4-D grid analysis remain preliminary, as do
+some of the newer gridders.
 
 ## Workflow
 
