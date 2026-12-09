@@ -189,3 +189,36 @@ def test_legs_from_the_full_load_for_a_boxed_load():
     legs = ern._legs_from(full, make(boxed), np.arange(boxed.size) * 2)
     assert np.all(legs >= 0)
     np.testing.assert_array_equal(legs, ern.orbit_legs(full)[boxed])
+
+
+def test_shared_day_sums_match_day_by_day_fits(monkeypatch):
+    # several output days (the sums of each day shared between windows, and in
+    # chunks) give the fits made day by day, to rounding; profiles at midnight
+    minutes = np.arange(0, 36 * 1440, 3.0)
+    phase = 2 * np.pi * minutes / 95.0
+    rng = np.random.default_rng(3)
+    lat = 60 * np.sin(phase)
+    lon = (-360 * minutes / 1436.0 + 30 * phase) % 360 - 180
+    alt = np.arange(20.0, 29.0, 1.0)
+    shape = (minutes.size, alt.size)
+    days = minutes / 1440
+    temp = (5 * np.cos(np.deg2rad(2 * lon) - 2 * np.pi * days / 6)[:, None]
+            + rng.normal(0, 1, shape))
+    time = np.datetime64("2007-01-01", "us") + (minutes * 60e6).astype("m8[us]")
+    dims = ("profile", "level")
+    ds = xr.Dataset({"latitude": (dims, np.repeat(lat[:, None], alt.size, 1)),
+                     "longitude": (dims, np.repeat(lon[:, None], alt.size, 1)),
+                     "altitude": (dims, np.broadcast_to(alt, shape).copy()),
+                     "temperature": (dims, temp),
+                     "time": (dims, np.repeat(time[:, None], alt.size, 1))})
+    target = ds.isel(profile=np.flatnonzero((days >= 16) & (days < 19)))
+    o = ern.check_options({"long_vertical_km": None})
+    heights = np.arange(18.0, 31.5, 0.5)
+    shared = ern.fit_and_evaluate(ds, target, o, heights)
+    monkeypatch.setattr(ern, "CHUNK_DAYS", 2)
+    chunked = ern.fit_and_evaluate(ds, target, o, heights)
+    monkeypatch.setattr(ern, "_shared_sums", lambda o: False)
+    by_day = ern.fit_and_evaluate(ds, target, o, heights)
+    assert np.isfinite(by_day).mean() > 0.5
+    np.testing.assert_allclose(shared, by_day, rtol=0, atol=1e-8)
+    np.testing.assert_allclose(chunked, by_day, rtol=0, atol=1e-8)

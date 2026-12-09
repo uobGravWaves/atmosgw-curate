@@ -38,6 +38,7 @@ DEFAULTS = {"window_days": 31.0, "max_wave": 6, "min_period_days": 2.0,
 RIDGE = 1e-6
 MAX_GAP_MINUTES = 10.0  # neighbouring profiles further apart do not set the leg
 LONG_STEPS = 33
+CHUNK_DAYS = 16  # days whose planetary fits are made together (memory ~1 GB)
 _DAY = _hindley._DAY
 _REACH = _hindley._REACH
 LATITUDES = _hindley.LATITUDES
@@ -121,14 +122,20 @@ class _Gram:
         e_lon: exp(i N lon) for N = 0..2 max_n; e_time: exp(-i w_K t) for K =
         -2 max_k..2 max_k (points x ...)."""
         pos = (e_lon * w[:, None]).T @ e_time  # N >= 0
+        k0 = 2 * self.max_k - self.max_k
+        right = (e_lon[:, :self.max_n + 1] * wy[:, None]).T @ e_time[
+            :, k0:k0 + 2 * self.max_k + 1]
+        return self.assemble(pos, right)
+
+    def assemble(self, pos, right):
+        """(gram, right side) from pos = sums of w exp(i (N lon - w_K t)), N =
+        0..2 max_n, K = -2 max_k..2 max_k, and right = sums of w y exp(...), N =
+        0..max_n, K = -max_k..max_k."""
         full = np.empty((4 * self.max_n + 1, pos.shape[1]), dtype=complex)
         full[2 * self.max_n:] = pos
         full[:2 * self.max_n] = np.conj(pos[:0:-1, ::-1])  # T(-N, -K) = conj T(N, K)
         table = np.concatenate([full.real.ravel(), full.imag.ravel()])
         gram = 0.5 * (table[self.a] + self.sign_b * table[self.b])
-        k0 = 2 * self.max_k - self.max_k
-        right = (e_lon[:, :self.max_n + 1] * wy[:, None]).T @ e_time[
-            :, k0:k0 + 2 * self.max_k + 1]
         n, k, s = self.rhs
         vector = np.where(s == 0, right[n, k].real, right[n, k].imag)
         return gram, vector
@@ -212,11 +219,12 @@ def _point_legs(ds, index):
     return orbit_legs(ds)[index // levels]
 
 
-def fit_day(ctx, centre, heights, o, legs=None):
+def fit_day(ctx, centre, heights, o, legs=None, planetary=None):
     """Fits centred on centre (datetime64) to the points ctx (from _points); legs:
-    each point's orbit leg (needed for tides). Returns (planetary [latitude x
-    height x unknowns], tides [latitude x height x 2 legs x unknowns] or None,
-    terms, tide terms)."""
+    each point's orbit leg (needed for tides); planetary: that day's planetary fit
+    if already made (_fit_planetary_days). Returns (planetary [latitude x height x
+    unknowns], tides [latitude x height x 2 legs x unknowns] or None, terms, tide
+    terms)."""
     lat, lon, alt, temp, time, index = ctx
     days = (time - centre) / _DAY
     max_k = int(np.floor(o["window_days"] / o["min_period_days"] + 1e-9))
@@ -225,12 +233,12 @@ def fit_day(ctx, centre, heights, o, legs=None):
     omega = 2 * np.pi / o["window_days"]
     std = np.asarray(o["fwhm"]) / 2.355
     reach = np.asarray(o["fwhm"]) * _REACH
-    gram = _Gram(terms)
     shape = (LATITUDES.size, heights.size)
-    planetary = np.full(shape + (len(terms),), np.nan)
-    inside = np.flatnonzero(np.abs(days) <= o["window_days"] / 2)
-    _fit_grid(gram, planetary, lat, lon, alt, temp, days, inside, heights, std,
-              reach, omega, current=np.abs(days) <= 0.5)
+    if planetary is None:
+        planetary = np.full(shape + (len(terms),), np.nan)
+        inside = np.flatnonzero(np.abs(days) <= o["window_days"] / 2)
+        _fit_grid(_Gram(terms), planetary, lat, lon, alt, temp, days, inside,
+                  heights, std, reach, omega, current=np.abs(days) <= 0.5)
     if not o["tides"]:
         return planetary, None, terms, tide_terms
     # tides: stationary waves on what the planetary waves leave, per leg
@@ -245,6 +253,106 @@ def fit_day(ctx, centre, heights, o, legs=None):
         _fit_grid(tide_gram, tides[:, :, leg], lat, lon, alt, left, days, q,
                   heights, std, reach, 0.0, current=np.abs(days) <= 0.5)
     return planetary, tides, terms, tide_terms
+
+
+def _shared_sums(o):
+    """Whether the planetary sums can be shared between days: the window is an
+    odd whole number of days, so each window is whole days (centres at 12:00)."""
+    half = o["window_days"] / 2 - 0.5
+    return abs(half - round(half)) < 1e-9 and half >= 0
+
+
+def _fit_planetary_days(ctx, out_days, heights, o):
+    """The planetary fits of fit_day for several days (datetime64[D], sorted) at
+    once, [day x latitude x height x unknowns]: the same fits, but the sums over
+    each day's points are made once and added up, phase-shifted, for every window
+    holding that day (only with _shared_sums). A point exactly at midnight is in
+    one more window than the rest of its day, so is summed apart."""
+    lat, lon, alt, temp, time, _ = ctx
+    max_k = int(np.floor(o["window_days"] / o["min_period_days"] + 1e-9))
+    terms = basis(o["max_wave"], max_k)
+    gram = _Gram(terms)
+    unknowns = len(terms)
+    omega = 2 * np.pi / o["window_days"]
+    std = np.asarray(o["fwhm"]) / 2.355
+    reach = np.asarray(o["fwhm"]) * _REACH
+    half = int(round(o["window_days"] / 2 - 0.5))  # whole days each side
+    origin = out_days[0].astype("datetime64[us]")
+    wanted = ((out_days - out_days[0]) // np.timedelta64(1, "D")).astype(int)
+    # x: microseconds from 00:00 of the first day; day m and midnight flag
+    micro = (time - origin) // np.timedelta64(1, "us")
+    day_us = _DAY // np.timedelta64(1, "us")
+    m = micro // day_us
+    edge = micro % day_us == 0
+    low = wanted[0] - half
+    n_days = wanted[-1] + 2 * half + 2 - wanted[0]
+    b = m - low  # slot 2 b (+ 1 at midnight)
+    use = np.flatnonzero((b >= 0) & ((b < n_days - 1) | (edge & (b < n_days))))
+    slot = 2 * b + edge
+    days = (time - (origin + _DAY // 2)) / _DAY  # from the first centre
+    n_lon = np.arange(2 * gram.max_n + 1)
+    k_time = np.arange(-2 * gram.max_k, 2 * gram.max_k + 1)
+    k0 = gram.max_k
+    k_right = k_time[k0:k0 + 2 * gram.max_k + 1]
+    n_slots, n_h = 2 * n_days, heights.size
+    out = np.full((wanted.size, LATITUDES.size, n_h, unknowns), np.nan)
+    for i_lat, lat_0 in enumerate(LATITUDES):
+        q = use[np.abs(lat[use] - lat_0) < reach[0]]
+        if q.size < 2 * unknowns:
+            continue
+        q = q[np.lexsort((alt[q], slot[q]))]
+        z, sl = alt[q], slot[q]
+        w_lat = (lat[q] - lat_0) ** 2 / (2 * std[0] ** 2)
+        e_lon = np.exp(1j * lon[q][:, None] * n_lon)
+        e_time = np.exp(-1j * omega * days[q][:, None] * k_time)
+        starts = np.searchsorted(sl, np.arange(n_slots + 1))
+        count = np.diff(starts)  # points per slot
+        pos = np.zeros((n_slots, n_h, n_lon.size, k_time.size), dtype=complex)
+        right = np.zeros((n_slots, n_h, gram.max_n + 1, k_right.size), dtype=complex)
+        n_slice = np.zeros((n_slots, n_h), dtype=int)
+        n_used = np.zeros((n_slots, n_h), dtype=int)
+        for i_slot in np.flatnonzero(count):
+            a0 = starts[i_slot]
+            zz = z[a0:starts[i_slot + 1]]
+            first = a0 + np.searchsorted(zz, heights - reach[1])
+            last = a0 + np.searchsorted(zz, heights + reach[1])
+            n_slice[i_slot] = last - first
+            for i_z in np.flatnonzero(last > first):
+                s = slice(first[i_z], last[i_z])
+                w = np.exp(-w_lat[s] - (z[s] - heights[i_z]) ** 2
+                           / (2 * std[1] ** 2))
+                w[w <= _hindley.MIN_WEIGHT] = 0
+                n_used[i_slot, i_z] = np.count_nonzero(w)
+                if not n_used[i_slot, i_z]:
+                    continue
+                ew = e_lon[s] * w[:, None]
+                pos[i_slot, i_z] = ew.T @ e_time[s]
+                right[i_slot, i_z] = (ew[:, :gram.max_n + 1] * temp[q[s]][:, None]
+                                      ).T @ e_time[s, k0:k0 + 2 * gram.max_k + 1]
+        for i_day, j in enumerate(wanted):
+            first_day = j - half - low  # this window's slots
+            ordinary = 2 * np.arange(first_day, first_day + 2 * half + 1)
+            midnight = 2 * np.arange(first_day, first_day + 2 * half + 2) + 1
+            slots = np.concatenate([ordinary, midnight])
+            if count[slots].sum() < 2 * unknowns:
+                continue
+            now = [2 * (j - low), 2 * (j - low) + 1, 2 * (j - low) + 3]
+            good = ((n_slice[slots].sum(0) >= 2 * unknowns)
+                    & (n_used[slots].sum(0) >= 2 * unknowns)
+                    & (n_used[now].sum(0) >= _hindley.MIN_POINTS))
+            used = np.flatnonzero(good)
+            if not used.size:
+                continue
+            shift_pos = np.exp(1j * omega * k_time * j)
+            shift_right = np.exp(1j * omega * k_right * j)
+            for start in range(0, used.size, 16):
+                part = used[start:start + 16]
+                pairs = [gram.assemble(pos[slots, i_z].sum(0) * shift_pos,
+                                       right[slots, i_z].sum(0) * shift_right)
+                         for i_z in part]
+                out[i_day, i_lat, part] = _solve(np.array([g for g, _ in pairs]),
+                                                 np.array([v for _, v in pairs]))
+    return out
 
 
 def _fit_grid(gram, out, lat, lon, alt, temp, days, use, heights, std, reach,
@@ -290,12 +398,27 @@ def _evaluate(coefficients, terms, lat, lon, alt, days, heights, omega):
     row = np.interp(alt, heights, np.arange(heights.size), np.nan, np.nan)
     column = np.interp(lat, LATITUDES, np.arange(LATITUDES.size), np.nan, np.nan)
     n, k, s = terms.T
-    for start in range(0, lat.size, 20000):
-        b = slice(start, start + 20000)
-        c = _hindley._bilinear(coefficients, column[b], row[b])
-        phase = lon[b][:, None] * n - omega * days[b][:, None] * k
-        values = np.where(s == 0, np.cos(phase), np.sin(phase))
-        out[b] = np.sum(c * values, axis=1)
+    n_all = np.arange(n.max() + 1)
+    k_all = np.arange(k.min(), k.max() + 1)
+    inside = np.flatnonzero(np.isfinite(column) & np.isfinite(row))
+    for start in range(0, inside.size, 20000):
+        b = inside[start:start + 20000]
+        # basis: exp(i (n lon - omega k t)) as products of the n and k factors
+        e = (np.exp(1j * lon[b][:, None] * n_all)[:, n]
+             * np.exp(-1j * omega * days[b][:, None] * k_all)[:, k - k.min()])
+        values = np.where(s == 0, e.real, e.imag)
+        # bilinear in latitude and height, as _hindley._bilinear: NaN if a corner
+        # with any weight is NaN
+        i = np.minimum(column[b].astype(int), coefficients.shape[0] - 2)
+        j = np.minimum(row[b].astype(int), coefficients.shape[1] - 2)
+        u, v = column[b] - i, row[b] - j
+        total = np.zeros(b.size)
+        for d_i, w_i in ((0, 1 - u), (1, u)):
+            for d_j, w_j in ((0, 1 - v), (1, v)):
+                w = w_i * w_j
+                part = np.einsum("pu,pu->p", coefficients[i + d_i, j + d_j], values)
+                total += np.where(w > 0, w * part, 0.0)
+        out[b] = total
     return out
 
 
@@ -341,10 +464,15 @@ def fit_and_evaluate(ctx_ds, ds, o, heights):
     flat[index, 1:] = 0.0
     omega = 2 * np.pi / o["window_days"]
     day_of = (time.astype("datetime64[D]"))
-    for day in np.unique(day_of):
+    out_days = np.unique(day_of)
+    shared = {}
+    for i_day, day in enumerate(out_days):
+        if _shared_sums(o) and i_day % CHUNK_DAYS == 0:  # (memory: chunks of days)
+            chunk = out_days[i_day:i_day + CHUNK_DAYS]
+            shared = dict(zip(chunk, _fit_planetary_days(ctx, chunk, heights, o)))
         centre = day.astype("datetime64[us]") + _DAY // 2
         planetary, tides, terms, tide_terms = fit_day(ctx, centre, heights, o,
-                                                      ctx_legs)
+                                                      ctx_legs, shared.pop(day, None))
         p = np.flatnonzero(day_of == day)
         days = (time[p] - centre) / _DAY
         flat[index[p], 0] = _evaluate(planetary, terms, lat[p], lon[p], alt[p], days,
