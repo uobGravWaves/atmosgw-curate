@@ -77,10 +77,9 @@ All functions are `gw.<name>` after `import atmosgw as gw`. Loaded, gridded
 and detrended Datasets can be saved and reloaded with `gw.to_netcdf` /
 `gw.load_netcdf`; for `wave_parameters` output use xarray's `ds.to_netcdf`.
 
-From MATLAB (R2024b or later): add `matlab/` to the path and see
-`help gw_call` for the one-off `pyenv` line. `gw_call` runs any function above
-and returns the Python object; `gw_struct` turns a Dataset into a struct.
-Tested on R2024b (Linux) only.
+From MATLAB (R2024b or later): `gw_call` in `matlab/` runs any function above
+and `gw_struct` turns a Dataset into a struct. Setup, an example and the
+surprises: [docs/matlab.md](docs/matlab.md).
 
 The model is sampled where the instrument measured, then gridded with the
 observations' own settings. Worked examples: [docs/usage.md](docs/usage.md).
@@ -94,6 +93,7 @@ observations' own settings. Worked examples: [docs/usage.md](docs/usage.md).
 | Every option, output variable and attribute in full | docstrings: `help(gw.load_limb_sounders)`, `help(gw.sample_model)` ... |
 | Files each loader reads; instrument caveats; sampler characterisations | [docs/instruments.md](docs/instruments.md) |
 | Data formats, variables, units, data states, `like=`, saving | [docs/formats.md](docs/formats.md) |
+| Calling curate from MATLAB | [docs/matlab.md](docs/matlab.md) |
 | Differences from MATLAB, and known limitations | [docs/matlab_differences.md](docs/matlab_differences.md) |
 | Physical relations, equations and their sources | [docs/theory.md](docs/theory.md) |
 | What has been checked, and how | [docs/validation.md](docs/validation.md) |
