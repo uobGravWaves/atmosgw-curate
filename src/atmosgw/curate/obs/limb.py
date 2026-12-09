@@ -321,7 +321,7 @@ def load_limb_sounders(
         )
     data, settings = _load_limb_arrays(time_range, instrument, **options)
     ds = _to_dataset(data, settings, call)
-    if settings["pw_mode"] is not None:
+    if settings["pw_mode"] is not None and ds.sizes["profile"] > 0:
         source = {k: options[k] for k in ("file_path", "saber_files", "mls_height")}
         fitter = {"hindley23": _limb_pwfit, "ern18": _limb_ernfit,
                   "pwgrid": _limb_gridfit}[settings["pw_fit"]]
