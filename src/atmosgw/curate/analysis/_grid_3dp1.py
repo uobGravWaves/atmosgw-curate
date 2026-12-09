@@ -6,7 +6,7 @@ transformed in 3-D (x, y, level) at the same spatial scales; at each step the
 cospectra of adjacent steps, V(j) conj(V(j+1)), are averaged with a Gaussian
 weight centred on the step (FWHM ``dt / c_time``, weights <= link_weight_min
 dropped, as swath_2dp1 in height); the scale with the largest averaged
-cospectrum gives the wavevector, and its phase the frequency. Adjacent steps
+cospectrum gives the wavevector, and its phase the frequency [C-R13]. Adjacent steps
 (Corwin, 2026-12-09) make frequencies up to the sampling Nyquist, 1 / (2 dt),
 unambiguous; swath_2dp1's levels i-1, i+1 would halve that.
 

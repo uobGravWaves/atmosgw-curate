@@ -121,6 +121,7 @@ statistics in the [record][h-mls].
 | `ALLsondes`; trajectory `lat_range`, `lon_range` | the separate sets, 17 days of 1995-2026 | no launch lost or repeated; regions equal filtering by first position | `tests/test_new_loaders.py` |
 | `to_profiles`; `detrend` (`fill_nan`, `fill_ends`, tropopause kink) | known answers | as in the tests | `tests/test_convert_trajectory.py`, `tests/test_profiles.py`, `tests/test_detrend.py` |
 | `analyse_waves` known answers | synthetic plane waves, packets, noise | plane wave: wavenumber to float32, amplitude 0.994-1.000 | `tests/test_waves.py` |
+| `grid_4d`, `analyse_waves` `"grid_3dp1"`, its `wave_parameters` | the ndst voices; synthetic 4-D plane waves (both signs of frequency) and a drifting Gaussian packet; a field linear in latitude and ln p; ERA5 (1.5 degree, 3-hourly: plumbing only) | voices equal ndst's to 1e-6; plane wave: k, l, m to the grid's Fourier bin, frequency and period within 1 %, amplitude within 5 %; interpolation to 1e-4 K; ERA5 10-12 Jan 2007, 17 x 61 x 41 x 21 points: 95 s, 0.53 GB | `tests/test_grid_4d.py` |
 | `noise_floor` | synthetic only (no MATLAB; no number taken from [McDonald 2012](https://doi.org/10.1029/2011JD016715)) | "values" 99th percentile / analytic: median 0.9965; picked waves above the "peaks" 99th: 1.58 % | `tests/test_noise_floor.py` |
 | `grid_time_height`, `grid_trajectories` | known answers; real DWD, IAGOS, FAAM, ALOMAR | ALOMAR bin means to 1e-12 K | `tests/test_grid_time_height.py`, `tests/test_grid_trajectories.py` |
 | Formats, states, netCDF | shared format rules | round trips identical unpacked, within half the resolution packed | `tests/test_data_formats.py`, `tests/test_states_conformance.py`, `tests/test_data_convert.py`, `tests/test_netcdf.py`, `tests/test_formats_round_trip.py` |
@@ -172,6 +173,14 @@ Negative results and qualifications:
   the size his 6 s Micro-ART winds had (0.05-0.1 degree, UNVERIFIED) closes
   this gap, mostly in winter, and leaves the troposphere unchanged, so his
   values are probably biased high. lambda_h inherits both differences.
+- `grid_3dp1` on a wave packet (2026-12-09; the test wave, peak 2 K, under a
+  Gaussian envelope of sd 120 x 100 km x 4 km drifting 16, 8 and 0.4 km/h; not
+  in the tests): vertical wavelength and period exact across the packet;
+  horizontal wavelength in bands at about 150 and 170 km about the true 166 km
+  (the packet spans several Fourier bins); amplitude peak 1.4 K (0.7 of true),
+  as for compact packets in the other presets. Animations shown to Corwin, not
+  in the repository. On ERA5, 7 % of points had negative intrinsic frequency
+  (not investigated; 1.5 degree ERA5 resolves few gravity waves).
 - `zink01` choices not stated in the papers (theory C-R12): the alternatives
   change the mean energy per packet by -22 to +22 % and packets per flight by
   -22 to +33 %, and the downward share by at most 3 points (Halley 2003-2013,

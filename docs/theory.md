@@ -131,6 +131,18 @@ u', v', T'/T: Butterworth band-pass (order 5, cut-offs 0.45 and 11 km, or the da
 - UNVERIFIED (not stated in these): a maximum inside a stronger packet's box is dropped; box edges found along the two axes through the maximum; no cone-of-influence rejection; zero phase by filtering forwards and backwards (so 0.45 and 11 km are quarter-power points); linear fit removed first; filtering from 12 km only. Sensitivities: [validation](validation.md). ZV's lambda = 1.14 a ([Meyers et al. 1993](https://doi.org/10.1175/1520-0493(1993)121%3C2858:AITWAI%3E2.0.CO;2)) differs from the Fourier wavelength of their eq. 9 voice (1.164 a) by 2 %; wavelengths here are Fourier wavelengths.
 - Used in: `analysis/sonde_packets.py`, `analysis/detrend.py` ("zink01").
 
+### C-R13 Frequency from adjacent time steps (grid_3dp1)
+
+    V_s(t) = 3-D S-transform voice of scale s at step t, phase 2 pi (k x + l y + m z - f t)
+    C_s(t) = sum_j w_tj V_s(j) conj(V_s(j+1)),   w_tj ~ exp(-((j + 1/2 - t) / (sqrt(2) sigma))^2),   sigma = 1 / (2.355 c_t) steps
+    f = -arg(conj(C_s*(t))) / (2 pi dt),   s* = argmax_s |C_s(t)|
+    omega_hat = 2 pi (f - (k u + l v)),   c = f / |k_h|,   c_hat = (f - k u - l v) / |k_h|
+
+f is 1/period (ground-based), unambiguous for |f| < 1/(2 dt); k, l, m are 1/wavelength with m > 0 (the half-spectrum ndst keeps), so (k, l, m, f) is one plane wave. Weights at or below link_weight_min are dropped and the rest normalised. wave_parameters flips (k, l, m, f) together where m > 0 (upward energy assumed, as C-R7); omega_hat < 0 then marks points where that assumption fails.
+
+- Source: new (Corwin, 2026-12-09: adjacent steps rather than swath_2dp1's levels i - 1, i + 1); the S-transform voices and the Gaussian averaging follow swath_2dp1 (`nph_2dst_plus1.m`) with time for height. Doppler shift: the standard dispersion-free relation omega_hat = omega - k . U.
+- Used in: `analysis/_grid_3dp1.py`, `parameters/engine.py` (`_add_frequency`).
+
 ## Sampler relations
 
 ### S-R1 Gaussian response of a plane wave

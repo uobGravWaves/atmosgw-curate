@@ -502,7 +502,7 @@ def _rotate_grid(records):
 
 def _add_frequency(out, frequency, k_east, k_north, sample, background):
     """grid_3dp1: period and ground-based phase speed; with background winds
-    also the intrinsic frequency and phase speed. frequency (1/period, s^-1)
+    also the intrinsic frequency and phase speed [C-R13]. frequency (1/period, s^-1)
     is signed for the wavevector after the upward flip."""
     kh = np.hypot(k_east, k_north)  # km^-1
     out["period"] = _f32(1 / np.abs(frequency) / 3600.0, "h", "ground-based")
