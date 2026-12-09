@@ -41,7 +41,6 @@ Choices (see the file attributes for the record kept in each file):
 import concurrent.futures
 import datetime
 import os
-import resource
 import sys
 import threading
 import time
@@ -644,6 +643,8 @@ def write_day(Path, P, Counts):
 
 # %% run
 if __name__ == "__main__":
+    import resource  # Unix only; imported here so tests can import this on Windows
+
     os.nice(19)
     resource.setrlimit(resource.RLIMIT_AS, (MEMORY_CAP, MEMORY_CAP))
     Mode, OutDir = sys.argv[1], sys.argv[2]
