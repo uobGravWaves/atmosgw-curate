@@ -16,7 +16,7 @@ that separate them higher up are weak at those heights.
 
 - **Background:** the large-scale temperature field that a detrend tries to
   remove: the zonal mean, planetary waves and tides. In the pilot it was
-  either a synthetic field or ERA5 temperature reduced to zonal waves 0-6 (see
+  either a synthetic field or ERA5 ([Hersbach et al. 2020](https://doi.org/10.1002/qj.3803)) temperature reduced to zonal waves 0-6 (see
   "How the tests were done").
 - **Perturbation:** what the detrend returns, taken to be gravity waves.
 - **Leakage:** the background a method fails to remove, which then looks
@@ -60,7 +60,7 @@ number of profiles in that fit.
   the independent samples are profiles.
 - **Weights.** Fits that weight profiles (Gaussian in latitude, height and
   time for `hindley23`; Gaussian in latitude and height within a time window
-  for `ern18`) use Kish's effective sample size of the weights w:
+  for `ern18`) use Kish's effective sample size of the weights w (Kish 1965, *Survey Sampling*, Wiley; a book, no DOI):
   N_eff = (Σw)² / Σw². Using N_eff here is our approximation (UNVERIFIED as a
   published result).
 - **Tides in `ern18`.** The tide step fits again, per orbit leg, so its loss
@@ -97,18 +97,18 @@ to `detrend(g, preset, ...)` on gridded data.
 
 | Method | How to get it | What it does |
 |---|---|---|
-| Savitzky-Golay | `detrend(g, "savgol")` | 2nd-order polynomial fitted in a sliding 18 km frame of each profile; the fit is the background |
+| Savitzky-Golay ([Savitzky and Golay 1964](https://doi.org/10.1021/ac60214a047)) | `detrend(g, "savgol")` | 2nd-order polynomial fitted in a sliding 18 km frame of each profile; the fit is the background |
 | Wang-style bands | `detrend(g, "wang05", window=((20, 27), (27, 34), ...))` | one quadratic per profile in each 7 km band, tiled from the grid bottom ([Wang et al. 2005](https://doi.org/10.1175/JAS-3364.1) use two fixed bands; the tiling is ours) |
-| Zink & Vincent band-pass | `detrend(g, "zink01", wavelengths_km=(1.5, 11.0), bottom_km=<grid bottom>)` | 5th-order zero-phase Butterworth band-pass in height; keeps vertical wavelengths 1.5-11 km. The radiosonde defaults (0.45-11 km from 12 km) need a grid finer than 0.5 km |
+| [Zink & Vincent](https://doi.org/10.1029/2000JD900847) band-pass | `detrend(g, "zink01", wavelengths_km=(1.5, 11.0), bottom_km=<grid bottom>)` | 5th-order zero-phase Butterworth band-pass in height; keeps vertical wavelengths 1.5-11 km. The radiosonde defaults (0.45-11 km from 12 km) need a grid finer than 0.5 km |
 | Butterworth, 15 km | as above, `wavelengths_km=(1.5, 15.0)` | the same filter with a 15 km long limit ([Ehard et al. 2015](https://doi.org/10.5194/amt-8-4645-2015) / [Strube et al. 2020](https://doi.org/10.5194/amt-13-4927-2020) style) |
-| Hindley | `pw_fit="hindley23"` | mean and zonal waves 1-9 at each latitude and height, Gaussian weights (FWHM 4°, 2 km, 1 day), one fit every 24 h, interpolated in time |
+| Hindley | `pw_fit="hindley23"` | N. Hindley's method (MATLAB `pw_hindley_v2`, unpublished): mean and zonal waves 1-9 at each latitude and height, Gaussian weights (FWHM 4°, 2 km, 1 day), one fit every 24 h, interpolated in time |
 | Hindley, 6-hourly | `pw_options={"interval_hours": 6}` | as above, a fit every 6 h |
 | Hindley, 8° / 2 d | `pw_options={"fwhm": (8, 2, 2)}` | wider weights |
 | Hindley, day/night split | pilot scripts only | the same fit made separately for ascending and descending orbit legs (SABER, HIRDLS) or local times 06-18 and 18-06 (GNSS); each profile gets its own half's fit |
-| Ern | `pw_fit="ern18", pw_options={"long_vertical_km": None}` | zonal waves 0-6 with periods of 2 days or longer, fitted together in longitude and time over 31 days centred on each day; then stationary waves 0-6 per orbit leg over 5 days (tides; `"tides": False` for GNSS-RO and ACE) |
+| Ern | `pw_fit="ern18", pw_options={"long_vertical_km": None}` | after [Ern et al. 2018](https://doi.org/10.5194/essd-10-857-2018), Sect. 3.2 (method of [Ern et al. 2011](https://doi.org/10.1029/2011JD015821)): zonal waves 0-6 with periods of 2 days or longer, fitted together in longitude and time over 31 days centred on each day; then stationary waves 0-6 per orbit leg over 5 days (tides; `"tides": False` for GNSS-RO and ACE) |
 | Ern with the 40 km step | `pw_fit="ern18"` (curate's default, `long_vertical_km` 40) | Ern, then removes from each profile the strongest oscillation with a vertical wavelength of 40-200 km |
 | Ern variants | `pw_options` `max_wave` (3), `min_period_days` (4 or 1), `fwhm` ((8, 2)), `max_wave` 0 (zonal mean only) | fewer or more unknowns |
-| PWGrid | `pw_fit="pwgrid"` | daily (window 1 day) mean and zonal waves 1-3, fitted to the means of 20° × 5° longitude-latitude bins at each height; bands with less than 66 % of bins filled have no fit |
+| PWGrid | `pw_fit="pwgrid"` | a corrected version of the group's MATLAB `PWgrid` (unpublished): daily (window 1 day) mean and zonal waves 1-3, fitted to the means of 20° × 5° longitude-latitude bins at each height; bands with less than 66 % of bins filled have no fit |
 | PWGrid variants | `pw_options` `window_days` 3; `max_wave` 6 with `min_filled` 75; `max_wave` 7 with `min_filled` 85; `lon_bin` 10 | 6 and 7 waves need more filled bins than 66 % of 18 |
 | GLOFI-like settings | `pw_fit="ern18", pw_options={"max_wave": 7, "min_period_days": 1, "window_days": 28, "long_vertical_km": None}` | the wavenumber, period and window of GLOFI ([Mathew et al. 2026](https://doi.org/10.5194/amt-19-949-2026)), without GLOFI's smoothing of the fitted spectra |
 | Along-track mean | pilot scripts only | a 31-day mean in 5° × 20° bins, then a 1000 km running mean of the residual along the orbit track (needs at least 3 profiles; adapted from the abstract of Yan, Arnold and Remedios 2010, [JGR 115, D10113](https://doi.org/10.1029/2008JD011511); details UNVERIFIED) |
@@ -161,7 +161,7 @@ to `detrend(g, preset, ...)` on gridded data.
   longitude at the nearest 3-hourly step. A version with waves 0-12 was also
   run: waves 7-12 add about 0.8 K RMS, about 90 % of it varying faster than
   a day, and raise the zonal fits' leakage by only 0.1-0.2 K. ERA5 is less
-  realistic above about 1 hPa (48 km), so leakage was also scored at
+  realistic above about 1 hPa (48 km; UNVERIFIED, no source given), so leakage was also scored at
   25-45 km.
 
 ## Results
