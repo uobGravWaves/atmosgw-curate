@@ -1,4 +1,6 @@
-# AtmosGW Curate
+<p align="center">
+  <img src="docs/images/atmosgw-curate-logo.png" alt="AtmosGW-Curate" width="600">
+</p>
 
 Python tools for atmospheric gravity-wave work. `atmosgw.curate` loads
 observations (satellite limb and nadir sounders, ground-based lidar,
