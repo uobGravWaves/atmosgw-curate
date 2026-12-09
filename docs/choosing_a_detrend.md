@@ -35,7 +35,10 @@ provisional.
 
   where p is the number of unknowns in one fit, and N_eff is the effective
   number of profiles in that fit. N_eff is Kish's effective sample size of
-  the fit weights w: N_eff = (Σw)² / Σw². This fits within about 0.04 for
+  the fit weights w: N_eff = (Σw)² / Σw². The reason: a least-squares fit
+  of p unknowns to N independent points is a projection of rank p, so on
+  average it absorbs a share p/N of any signal unrelated to the fit's basis
+  functions. This matches the simulations to within about 0.04 for
   random waves. Real gravity waves are coherent over hundreds of km, so
   neighbouring profiles are not independent, and they lose more than the
   formula predicts. For example, Ern on SABER keeps 0.53 of waves correlated
