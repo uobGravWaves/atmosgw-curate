@@ -1,11 +1,10 @@
-"""ACE and GNSS: pressure units and the GNSS corrections (Q9-Q11 in
-docs/matlab_differences.md; obs/_limb_ace_gnss.py).
+"""ACE and GNSS: pressure units, and the GNSS netCDF writer and reader
+(scripts/make_gnss_ro.py; obs/_limb_ace_gnss.py).
 
-Synthetic: an ACE file in the provider's layout (pressure in Pa); GNSS files as
-read_mat would return them (the MATLAB table MetaData cannot be written from
-Python), given to the reader by replacing read_mat. Known answers: the
-conversion factors, MetaData positions at every level, the occultation id's
-time for hour-rounded times, and which copy of a repeated occultation is kept.
+Synthetic: an ACE file in the provider's layout (pressure in Pa); a GNSS day
+written by the writer and read by the loader. Known answers: the conversion
+factors, which copy of a repeated occultation is kept, angles interpolated
+across the dateline and 0/360.
 
 Real data (skipped if absent; a skip is not a pass): pressure within a factor
 of 3 of the U.S. Standard Atmosphere at 12-40 km for every limb instrument,
@@ -17,138 +16,98 @@ import warnings
 
 import netCDF4
 import numpy as np
-import pandas as pd
 import pytest
 
 from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.data import validate
-from atmosgw.curate.matlab_time import datenum, datenum_to_datetime
-from atmosgw.curate.obs import _limb_ace_gnss, load_limb_sounders
+from atmosgw.curate.matlab_time import datenum
+from atmosgw.curate.obs import load_limb_sounders
 from atmosgw.curate.paths import DataDirNotSetError, dataset_dir
 
 D1 = "2007-01-01"
 T0 = datenum(2007, 1, 1)
 
 
-# GNSS: six profiles of 4 levels; the occultation ids and centres are
-#   0 ucar  A (positions, good time, PTRes 0.1)   1 jpl A (no positions, 0.4)
-#   2 jpl   B (no positions, hour time, 0.4)       3 romsaf B (positions, 1.2)
-#   4 jpl   C (alone: no positions, time 03:00 but id 03:37)
-#   5 romsaf D (fill value in Temp and Pres at level 2)
-MSL = np.array([[10.0, 20.0, 30.0, 40.0]])
-IDS = ["cosmic1c1-G01-200701010110", "cosmic1c1-G01-200701010110",
-       "champ-G02-200701010205", "champ-G02-200701010205",
-       "champ-G04-200701010337", "metopa-G05-200701010412"]
-CENTRES = ["ucar", "jpl", "jpl", "romsaf", "jpl", "romsaf"]
-FILE_TIMES = [T0 + (1 + 10.5 / 60) / 24, T0 + 1 / 24, T0 + 2 / 24,
-              T0 + (2 + 5.4 / 60) / 24, T0 + 3 / 24, T0 + (4 + 12.3 / 60) / 24]
-META_LAT = [10.0, 10.5, 20.0, 20.3, -40.0, 60.0]
-META_LON = [100.0, 100.2, -170.0, -170.1, 5.0, 30.0]
-RES = [0.1, 0.4, 0.4, 1.2, 0.4, 1.2]
-FILL = np.float32(9.96921e36)
+def _writer():
+    """scripts/make_gnss_ro.py as a module."""
+    import importlib.util
+    path = os.path.join(os.path.dirname(__file__), "..", "scripts", "make_gnss_ro.py")
+    spec = importlib.util.spec_from_file_location("make_gnss_ro", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def _gnss_content():
-    n, k = len(IDS), MSL.shape[1]
-    lat = np.tile(np.array(META_LAT)[:, None], (1, k)).astype(np.float32)
-    lon = np.tile(np.array(META_LON)[:, None], (1, k)).astype(np.float32)
-    for row in (1, 2, 4):  # (JPL: no per-level positions)
-        lat[row], lon[row] = np.nan, np.nan
-    temp = np.tile(np.array([220.0, 215.0, 225.0, 240.0], dtype=np.float32), (n, 1))
-    temp = temp + np.arange(n, dtype=np.float32)[:, None]
-    pres_pa = (height_to_pressure(np.tile(MSL, (n, 1))) * 100).astype(np.float32)
-    temp[5, 2], pres_pa[5, 2] = FILL, FILL
-    meta = pd.DataFrame({"occid": IDS, "latitude": META_LAT, "longitude": META_LON,
-                         "time": FILE_TIMES, "agency": CENTRES})
-    return {"Temp": temp, "Pres": pres_pa, "Lat": lat, "Lon": lon, "MSL_alt": MSL,
-            "PTRes": np.tile(np.array(RES, dtype=np.float32)[:, None], (1, k)),
-            "MetaData": meta}
-
-
-@pytest.fixture
-def gnss(tmp_path, monkeypatch):
-    """A GNSS 'file' for 2007-01-01 under tmp_path, served by a fake read_mat."""
-    folder = tmp_path / "2007"
-    folder.mkdir()
-    (folder / "merged_ro_2007_001.mat").write_bytes(b"")
-    monkeypatch.setattr(_limb_ace_gnss, "read_mat", lambda path: _gnss_content())
-    return tmp_path
-
-
-def _load(gnss, **options):
+def test_gnss_netcdf_writer_and_reader(tmp_path):
+    # three copies of one occultation (finest kept) and one other; written by
+    # the writer, read by the loader: hPa as written, datenum times, one copy
+    writer = _writer()
+    n, k = 4, writer.OUT_Z.size
+    temp = np.full((n, k), 230.0)
+    temp[:, 150:] = np.nan  # (data to 30 km)
+    temp[1, :] += 1.0
+    pres = np.tile(height_to_pressure(writer.OUT_Z[None, :]), (n, 1))
+    t1 = datenum(2007, 1, 1, 1, 10) - datenum(1970, 1, 1)
+    p = {"Temp": temp, "Pres": pres, "Bend_ang": np.full((n, k), np.nan),
+         "Lat": np.full((n, k), 10.0), "Lon": np.full((n, k), 179.0),
+         "Azim": np.full((n, k), 359.0),
+         "PTRes": np.array([[0.5], [0.1], [1.2], [0.1]]) * np.ones((n, k)),
+         "time": np.array([t1, t1 + 2 / 1440, t1 + 1 / 1440, t1 + 1 / 24]),
+         "ref_lat": np.full(n, 10.0), "ref_lon": np.full(n, 179.0),
+         "position_from_ref": np.zeros(n, dtype=np.int8),
+         "occid": np.array(["c1-G01-200701010110", "c1-G01-200701010112",
+                            "c1-G01-200701010111", "c1-G01-200701010210"]),
+         "mission": np.full(n, "cosmic1"), "receiver": np.full(n, "c1"),
+         "transmitter": np.full(n, "G01"),
+         "centre": np.array(["jpl", "ucar", "romsaf", "ucar"]),
+         "centre_version": np.full(n, "1"), "source_atm": np.full(n, "a.nc"),
+         "source_ref": np.full(n, "r.nc")}
+    keep = writer.one_per_occultation(p)
+    assert keep.tolist() == [1, 3]  # (finest spacing of the three copies)
+    p = {name: value[keep] for name, value in p.items()}
+    writer.write_day(str(tmp_path / "2007" / "merged_ro_2007_001.nc"), p,
+                     {"n_listed": 4, "n_read": 4, "n_duplicates_removed": 2,
+                      "made_from": "test"})
     with warnings.catch_warnings():
-        warnings.simplefilter("error")  # (no warning expected)
-        return load_limb_sounders(D1, "GNSS", file_path=gnss, file_source=True,
-                                  **options)
+        warnings.simplefilter("ignore")
+        ds = load_limb_sounders(D1, "GNSS", file_path=tmp_path)
+    assert ds.sizes["profile"] == 2
+    rows = (ds.altitude.values[0] >= 10) & (ds.altitude.values[0] <= 20)
+    np.testing.assert_allclose(ds.temperature.values[0][rows], 231.0)
+    np.testing.assert_allclose(ds.pressure.values[0][rows],
+                               height_to_pressure(ds.altitude.values[0][rows]),
+                               rtol=1e-5)  # (float32)
+    assert abs(ds.time.values[0, 0] - np.datetime64("2007-01-01T01:12")) \
+        < np.timedelta64(1, "s")
 
 
-def test_gnss_one_copy_per_occultation(gnss):
-    ds = _load(gnss)
-    # A: ucar over jpl; B: romsaf (positions, good time) over the finer jpl;
-    # C: the only copy, kept although jpl; D: kept
-    assert ds.source_profile.values[:, 0].tolist() == [1, 4, 5, 6]
-    assert "2 repeated copies" in ds.temperature.attrs["comment"]
-    validate(ds, "profile")
+def write_gnss_day(path):
+    """A two-profile GNSS day at path, by the writer (for other tests)."""
+    writer = _writer()
+    k = writer.OUT_Z.size
+    t1 = datenum(2007, 1, 1, 1, 10) - datenum(1970, 1, 1)
+    p = {"Temp": np.full((2, k), 230.0), "Bend_ang": np.full((2, k), np.nan),
+         "Pres": np.tile(height_to_pressure(writer.OUT_Z[None, :]), (2, 1)),
+         "Lat": np.full((2, k), 10.0), "Lon": np.full((2, k), 20.0),
+         "Azim": np.full((2, k), 90.0), "PTRes": np.full((2, k), 0.1),
+         "time": np.array([t1, t1 + 1 / 24]), "ref_lat": np.full(2, 10.0),
+         "ref_lon": np.full(2, 20.0), "position_from_ref": np.zeros(2, dtype=np.int8),
+         "occid": np.array(["c1-G01-200701010110", "c1-G01-200701010210"]),
+         "mission": np.full(2, "cosmic1"), "receiver": np.full(2, "c1"),
+         "transmitter": np.full(2, "G01"), "centre": np.full(2, "ucar"),
+         "centre_version": np.full(2, "1"), "source_atm": np.full(2, "a.nc"),
+         "source_ref": np.full(2, "r.nc")}
+    writer.write_day(str(path), p, {"n_listed": 2, "n_read": 2,
+                                    "n_duplicates_removed": 0, "made_from": "test"})
 
 
-def test_gnss_keep_duplicate_occultations(gnss):
-    ds = _load(gnss, keep_duplicate_occultations=True)
-    assert ds.source_profile.values[:, 0].tolist() == [1, 2, 3, 4, 5, 6]
-
-
-def test_gnss_positions_from_metadata(gnss):
-    ds = _load(gnss, keep_duplicate_occultations=True)
-    for row in (1, 2, 4):
-        np.testing.assert_array_equal(ds.latitude.values[row], META_LAT[row])
-        np.testing.assert_array_equal(ds.longitude.values[row], META_LON[row])
-    # profiles with positions in the file keep them
-    np.testing.assert_array_equal(ds.latitude.values[0],
-                                  np.float32(META_LAT[0]).astype(float))
-    assert ds.latitude.attrs["comment"].startswith("3 profiles of the files read")
-
-
-def test_gnss_hour_rounded_times_take_the_id_time(gnss):
-    ds = _load(gnss, keep_duplicate_occultations=True)
-    got = ds.time.values[:, 0]
-    want = [datenum_to_datetime(FILE_TIMES[0], "ms"),  # within 10 min of its id
-            np.datetime64("2007-01-01T01:10"),         # 01:00 in the file
-            np.datetime64("2007-01-01T02:05"),         # 02:00, 5 min, on the hour
-            datenum_to_datetime(FILE_TIMES[3], "ms"),
-            np.datetime64("2007-01-01T03:37"),
-            datenum_to_datetime(FILE_TIMES[5], "ms")]
-    np.testing.assert_array_equal(got, np.array(want, dtype="datetime64[us]"))
-    assert "occultation id" in ds.time.attrs["comment"]
-
-
-def test_gnss_pressure_in_hpa_and_fill_values_nan(gnss):
-    ds = _load(gnss, keep_duplicate_occultations=True)
-    want = height_to_pressure(np.tile(MSL, (6, 1)))
-    want[5, 2] = np.nan
-    np.testing.assert_allclose(ds.pressure.values, want, rtol=1e-6)  # (float32)
-    assert np.isnan(ds.temperature.values[5, 2])
-    assert ds.temperature_flag.values[5, 2] != 0  # missing, not physical range
-    assert "Pa / 100" in ds.pressure.attrs["comment"]
-
-
-def test_gnss_fixes_unit():
-    content = _gnss_content()
-    rows = _limb_ace_gnss.gnss_fixes(content, {"inst": "GNSS"})
-    assert rows.tolist() == [0, 3, 4, 5]
-    assert len(content["MetaData"]) == 4 and content["Lat"].shape == (4, 4)
-    assert np.isnan(content["Temp"][3, 2]) and np.isnan(content["Pres"][3, 2])
-
-
-def test_gnss_fixes_bad_ids_fills_and_missing_times():
-    content = _gnss_content()
-    meta = content["MetaData"]
-    meta.loc[0, "occid"] = None              # missing id: no id time, not repeated
-    meta.loc[3, "occid"] = "champ-G02-200701019960"  # not a date
-    meta.loc[4, "latitude"] = 9.96921e36     # fill in MetaData: no position
-    meta.loc[5, "time"] = np.nan             # no file time: the id's
-    rows = _limb_ace_gnss.gnss_fixes(content, {"inst": "GNSS"})
-    assert rows.tolist() == [0, 1, 2, 3, 4, 5]  # (no repeated id left)
-    assert np.all(np.isnan(content["Lat"][4]))
-    assert abs(content["MetaData"]["time"][5] - datenum(2007, 1, 1, 4, 12)) < 1e-9
+def test_gnss_writer_angles_as_vectors():
+    writer = _writer()
+    alt = np.array([0.0, 1.0])
+    lon = writer.interp_angle(alt, np.array([179.0, -179.0]), -180)
+    assert np.all(np.abs(lon[:6]) > 178.9)  # (across the dateline, not via 0)
+    azim = writer.interp_angle(alt, np.array([359.0, 1.0]), 0)
+    assert np.all((azim[:6] > 358) | (azim[:6] < 2))
 
 
 def _real_gnss(day, **options):
@@ -156,8 +115,10 @@ def _real_gnss(day, **options):
         folder = dataset_dir("GNSS")
     except (DataDirNotSetError, FileNotFoundError) as error:
         pytest.skip(f"no GNSS data: {error}")
-    if not os.path.isdir(folder):
-        pytest.skip("no GNSS data")
+    doy = (np.datetime64(day) - np.datetime64(day[:4] + "-01-01")).astype(int) + 1
+    if not os.path.isfile(os.path.join(folder, day[:4],
+                                       f"merged_ro_{day[:4]}_{doy:03d}.nc")):
+        pytest.skip(f"no GNSS netCDF file for {day}")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return load_limb_sounders(day, "GNSS", additional_vars=["MetaData"],
@@ -178,8 +139,6 @@ def test_real_gnss_times_ids_and_positions(day):
     minutes = np.abs((ds.time.values[:, 0] - id_time) / np.timedelta64(1, "m"))
     assert minutes.max() < 6
     assert np.all(np.isfinite(ds.latitude.values).any(axis=1))
-    all_copies = _real_gnss(day, keep_duplicate_occultations=True)
-    assert all_copies.sizes["profile"] > ds.sizes["profile"]
 
 
 # real data: pressure against the standard atmosphere, every limb instrument
@@ -196,9 +155,12 @@ def test_real_pressure_near_standard_atmosphere(instrument, day):
         pytest.skip(f"no {instrument} data: {error}")
     if not os.path.isdir(folder):
         pytest.skip(f"no {instrument} data")
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        ds = load_limb_sounders(day, instrument)
+    if instrument == "GNSS":
+        ds = _real_gnss(day)  # (skipped if the day's netCDF file is absent)
+    else:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            ds = load_limb_sounders(day, instrument)
     assert ds.sizes["profile"] > 0, "no profiles: data missing?"
     z, p = ds.altitude.values, ds.pressure.values
     band = (z > 12) & (z < 40) & np.isfinite(p)

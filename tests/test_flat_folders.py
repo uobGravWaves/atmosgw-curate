@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 import xarray as xr
 from scipy.io import savemat
-from test_limb_gnss_ace import D1, _gnss_content
+from test_limb_gnss_ace import D1, write_gnss_day
 from test_nadir_airs2d import DAY as DAY_2D
 from test_nadir_airs2d import write as write_2d
 from test_nadir_iasi import DAY_SECONDS, write_orbit
@@ -42,15 +42,15 @@ def same(a, b):
 
 @pytest.mark.parametrize("nest", ["", "some/other/folder"])
 def test_gnss_flat(tmp_path, monkeypatch, nest):
-    (tmp_path / "usual" / "2007").mkdir(parents=True)
-    (tmp_path / "usual" / "2007" / "merged_ro_2007_001.mat").write_bytes(b"")
+    write_gnss_day(tmp_path / "usual" / "2007" / "merged_ro_2007_001.nc")
     flat = flatten(tmp_path / "usual", tmp_path / "flat", nest)
     read = []
-    monkeypatch.setattr(_limb_ace_gnss, "read_mat",
-                        lambda path: read.append(path) or _gnss_content())
+    reader = _limb_ace_gnss.read_gnss_netcdf
+    monkeypatch.setattr(_limb_ace_gnss, "read_gnss_netcdf",
+                        lambda path: read.append(path) or reader(path))
     same(load_limb_sounders(D1, "GNSS", file_path=tmp_path / "usual"),
          load_limb_sounders(D1, "GNSS", file_path=flat))
-    assert read[1] == str(flat / nest / "merged_ro_2007_001.mat")
+    assert read[1] == str(flat / nest / "merged_ro_2007_001.nc")
 
 
 def test_pw_flat(tmp_path):

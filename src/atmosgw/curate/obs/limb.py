@@ -76,8 +76,6 @@ Options (type, default):
 - ``sample_path`` (str or Path, None): Sampler only: folder of the output.
 - ``sampled_from`` (str, None): the model the data were sampled from (``data``
   "sampled", ``origin`` "derived"); Sampler output is always so labelled.
-- ``keep_duplicate_occultations`` (bool, False): GNSS: keep every copy of an
-  occultation present in several centres' files instead of one.
 - ``instrument_qc`` (bool, True): apply the provider's screening where
   implemented (MLS, SOFIE, ROMEX, Aeolus): failures are ``instrument_flag``,
   removed unless ``keep_outliers``. HIRDLS negative-precision and MLS
@@ -302,7 +300,6 @@ def load_limb_sounders(
     misc_identifier="",
     file_path=None,
     sample_path=None,
-    keep_duplicate_occultations=False,
     instrument_qc=True,
     aeolus_channel="rayleigh",
     saber_files="monthly",
@@ -532,7 +529,7 @@ def _prepare(time_range, instrument, options):
     """Check the arguments; return (settings, inst_info, reader)."""
     check_flags(options, ("keep_outliers", "verbose", "date_warning",
                           "ignore_non_modal", "file_source",
-                          "keep_duplicate_occultations", "instrument_qc",
+                          "instrument_qc",
                           "line_of_sight"))
     check_time_handling(options)
     # (extras may not replace the loader's own variables: MATLAB names, output

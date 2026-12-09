@@ -28,7 +28,6 @@ Private arguments (leading underscore) are omitted.
 | `misc_identifier` | `''` | Misc only: text in the file names before the date. |
 | `file_path` | `None` | Read files from this folder instead of the data root. |
 | `sample_path` | `None` | Sampler only: folder of the sampler output. |
-| `keep_duplicate_occultations` | `False` | GNSS: keep every centre's copy of an occultation instead of one. |
 | `instrument_qc` | `True` | Apply provider screening (MLS, SOFIE, ROMEX, Aeolus); failures flagged `instrument_flag`. |
 | `aeolus_channel` | `'rayleigh'` | Aeolus only: "rayleigh" (Rayleigh-clear) or "mie" (Mie-cloudy). |
 | `saber_files` | `'monthly'` | SABER only: "monthly" or "orbit" (per-orbit Level 2A files). |

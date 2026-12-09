@@ -54,7 +54,7 @@ open-ended.
 
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
-| GNSS RO `"GNSS"` ([Kursinski et al. 1997](https://doi.org/10.1029/97JD01569)) | 2001-05-19 on | merged JPL, UCAR, ROM SAF daily MAT-files | `merged_ro_yyyy_ddd.mat` |
+| GNSS RO `"GNSS"` ([Kursinski et al. 1997](https://doi.org/10.1029/97JD01569)) | 2001-05-19 on | daily merge of the AWS open data (UCAR, ROM SAF, JPL) by `scripts/make_gnss_ro.py` | `merged_ro_yyyy_ddd.nc` |
 | ROMEX `"ROMEX"` | 2022-09-01 to 2022-11-30 | GNSS RO per mission, v1a, 2022-09-01 to 11-30 | `romex_<mission>rmx*_100m_v1a*.nc` |
 
 ### Nadir sounders (swaths) (`load_nadir_sounders`)

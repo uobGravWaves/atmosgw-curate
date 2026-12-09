@@ -518,8 +518,9 @@ packed file therefore no longer match a gridding made before saving, and
 ## Things to know
 
 - Limb data keep the files' type (mostly float64); nadir data are float32.
-- GNSS merged files hold the same occultation from several centres; one copy
-  is returned (`keep_duplicate_occultations=True` for all).
+- GNSS files (`merged_ro_yyyy_ddd.nc`, made by `scripts/make_gnss_ro.py` from
+  the AWS open data) hold one copy of each occultation, from the centre with
+  the finest native levels.
 - `detrend` and `analyse_waves` work in index, not distance: they rely on
   the gridders' regular spacing.
 - A measurement is sampled wherever its geolocation is valid, whatever the

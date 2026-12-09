@@ -8,9 +8,9 @@ Changed in MATLAB too, so no longer differences (sizes in the [history](history.
 
 | ID | What differs | Representative size | Revert |
 |---|---|---|---|
-| Q9 | GNSS pressure (Pa) is converted to hPa. ACE pressure is in hPa (MATLAB: atm until 2026-12-07; both now). | Factor 100 (GNSS), 1013 (ACE); pressure only. | historical |
-| Q10 | GNSS: profiles without per-level positions take the `MetaData` position; JPL hour-rounded times take the occultation id's time; fill value 9.97e36 is NaN (other variables kept; MATLAB blanks all). | Times off by up to an hour; 2007-01-01, 30 S-30 N: 2,727 profiles, now 1,100. | historical |
-| Q11 | GNSS: one copy per occultation (finest original resolution, `PTRes`; in practice UCAR, then ROM SAF, then JPL). | 2007-01-01: 4,700 profiles, now 3,199; copies differ by a median 0.8 K. | `keep_duplicate_occultations=True` |
+| Q9 | GNSS pressure is in hPa (MATLAB: Pa until 2026-12-09; both now). ACE pressure is in hPa (MATLAB: atm until 2026-12-07; both now). | Factor 100 (GNSS), 1013 (ACE); pressure only. | historical |
+| Q10 | GNSS: positions, times and fill values were fixed here for the old MAT-files. Since 2026-12-09 both languages read `merged_ro_yyyy_ddd.nc` from `scripts/make_gnss_ro.py`, which has these right at source; Python no longer reads the MAT-files. | Old files: times off by up to an hour; 2007-01-01, 30 S-30 N: 2,727 profiles, then 1,100. | historical |
+| Q11 | GNSS: one copy per occultation (finest native level spacing, `PTRes`), now in the netCDF files for both languages. | 2007-01-01: 4,700 profiles in the old file, 3,212 in the new. | historical |
 | Q12 | Box selection: a profile needs one level with both coordinates inside; `lon_range=(170, -170)` crosses the dateline. | SABER, longitude -1 to 1: 1 of 13 profiles was from the dateline. | historical |
 | Q13 | Bad file points are found before interpolation, so they are not blended into plausible values; longitudes outside -180 to 360 are `bad_geolocation`. | One GNSS point in the real-data cases checked. | `keep_outliers=True` keeps values (states still set) |
 | Q14 | Regridded nadir swaths: values placed at their native pixels (attribute `geolocation`); cross-track axis from the median of all scans per segment; scans under 0.5 or over 1.5 times the nominal width are `bad_geolocation`; partial granules get proportional rows; a box starts a new `segment` where rows were left out. | AIRS positions moved by a median 19 km, up to 72 km; temperatures median 0.007 K, max 1.1 K. | historical |

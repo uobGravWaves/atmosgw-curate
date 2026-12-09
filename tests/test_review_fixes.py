@@ -166,25 +166,6 @@ def test_dwd_ascent_moved_to_the_end_of_a_file_is_found(tmp_path):
     assert ds.sizes["flight"] == 2
 
 
-# ------------------------------------------------------------------ GNSS
-
-
-def test_gnss_without_pressure_estimates_it_from_msl_alt(tmp_path, monkeypatch):
-    from test_limb_gnss_ace import _gnss_content
-
-    from atmosgw.curate.obs import _limb_ace_gnss
-    folder = tmp_path / "2007"
-    folder.mkdir()
-    (folder / "merged_ro_2007_001.mat").write_bytes(b"")
-    content = _gnss_content()
-    content.pop("Pres")
-    monkeypatch.setattr(_limb_ace_gnss, "read_mat", lambda path: content)
-    ds = load_limb_sounders("2007-01-01", "GNSS", file_path=tmp_path)
-    validate(ds, "profile")
-    assert ds.pressure.attrs["origin"] == "derived"
-    assert np.all(np.isfinite(ds.pressure.values))
-
-
 # ------------------------------------------------------------------- MLS
 
 
