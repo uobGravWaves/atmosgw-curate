@@ -100,6 +100,12 @@ def wave_parameters(records, background=None, *, var="temperature",
         wavenumber_link              ``horizontal_wavelength`` along the link (an
                                      overestimate), ``momentum_flux`` (a lower
                                      limit) [C-R6]
+        frequency (grid_3dp1)        ``period`` (h), ``phase_speed`` (ground-
+                                     based); with ``eastward_wind_background``
+                                     and ``northward_wind_background`` in
+                                     ``background`` also
+                                     ``intrinsic_frequency`` (angular) and
+                                     ``intrinsic_phase_speed``
         grid wavenumbers             ``wavenumber_zonal``/``_meridional``,
                                      ``direction``, ``horizontal_wavelength``;
                                      with wavenumber_level also
@@ -242,8 +248,9 @@ def wave_parameters(records, background=None, *, var="temperature",
                 "absolute, from the projected horizontal wavenumber: a lower "
                 "limit [C-R6]")
 
-    if "wavenumber_along_track" in records:
-        k_east, k_north = _rotate(records, legacy)
+    grid = "wavenumber_x" in records
+    if "wavenumber_along_track" in records or grid:
+        k_east, k_north = _rotate_grid(records) if grid else _rotate(records, legacy)
         if has_m:
             upward = True
             flip = xr.where(m_grid > 0, -1.0, 1.0)
@@ -269,6 +276,9 @@ def wave_parameters(records, background=None, *, var="temperature",
         direction = np.mod(np.degrees(np.arctan2(k_east, k_north)), 360.0)
         out["direction"] = _f32(direction, "degrees",
                                 "of (k, l), clockwise from north" + note)
+        if "frequency" in records and has_m:  # (grid_3dp1)
+            _add_frequency(out, records["frequency"].astype(float) * flip,
+                           k_east, k_north, sample, background)
 
     if hodograph:
         state = {"temperature": temp, "buoyancy_frequency": n_freq,
@@ -472,6 +482,45 @@ def _rotate(records, legacy):
     k_east = (f_along * np.cos(x) - f_cross * np.cos(a)) / det
     k_north = (f_cross * np.sin(a) - f_along * np.sin(x)) / det
     return k_east, k_north
+
+
+def _rotate_grid(records):
+    """grid_4d wavenumbers (x, y) -> (zonal, meridional), km^-1, with the local
+    directions of +x and +y (the tangent plane turns away from its centre)."""
+    lat = records["latitude"].transpose("x", "y").values
+    lon = records["longitude"].transpose("x", "y").values
+    dims = ("x", "y")
+    a = np.radians(xr.DataArray(_centred_bearing(lat, lon, 0, None), dims=dims))
+    b = np.radians(xr.DataArray(_centred_bearing(lat, lon, 1, None), dims=dims))
+    det = np.sin(a - b)
+    det = det.where(np.abs(det) > 1e-6)
+    f_x = records["wavenumber_x"].astype(float)
+    f_y = records["wavenumber_y"].astype(float)
+    return (f_x * np.cos(b) - f_y * np.cos(a)) / det, (f_y * np.sin(a)
+                                                         - f_x * np.sin(b)) / det
+
+
+def _add_frequency(out, frequency, k_east, k_north, sample, background):
+    """grid_3dp1: period and ground-based phase speed; with background winds
+    also the intrinsic frequency and phase speed. frequency (1/period, s^-1)
+    is signed for the wavevector after the upward flip."""
+    kh = np.hypot(k_east, k_north)  # km^-1
+    out["period"] = _f32(1 / np.abs(frequency) / 3600.0, "h", "ground-based")
+    out["phase_speed"] = _f32(
+        frequency / kh * 1e3, "m s-1",
+        "ground-based, along direction (negative: phase moves the other way)")
+    winds = ("eastward_wind_background", "northward_wind_background")
+    if background is None or not all(w in background for w in winds):
+        return
+    u, v = (sample(w, geometric=False) for w in winds)
+    intrinsic = frequency - (k_east * u + k_north * v) / 1e3  # 1/period, s^-1
+    out["intrinsic_frequency"] = _f32(
+        2 * np.pi * intrinsic, "s-1",
+        "angular, Doppler-shifted by the background wind; negative: the "
+        "upward-propagation assumption fails here (downward energy, or "
+        "aliasing)")
+    out["intrinsic_phase_speed"] = _f32(intrinsic / kh * 1e3, "m s-1",
+                                        "along direction")
 
 
 def _centred_bearing(lat, lon, axis, segment):

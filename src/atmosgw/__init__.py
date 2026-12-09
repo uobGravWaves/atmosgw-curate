@@ -17,6 +17,7 @@ from atmosgw.curate.analysis import (
 )
 from atmosgw.curate.data import load_netcdf, to_netcdf, to_profiles
 from atmosgw.curate.grid import (
+    grid_4d,
     grid_limb_sounders,
     grid_nadir_sounders,
     grid_time_height,
@@ -54,7 +55,7 @@ __all__ = [
     "load_limb_sounders", "load_nadir_sounders", "load_time_height",
     "load_trajectories", "list_stations", "save_planetary_waves",
     "grid_limb_sounders", "grid_nadir_sounders", "grid_time_height",
-    "grid_trajectories",
+    "grid_trajectories", "grid_4d",
     "to_profiles", "to_netcdf", "load_netcdf",
     "detrend", "analyse_waves", "make_noise_floor", "apply_noise_floor",
     "wave_parameters",

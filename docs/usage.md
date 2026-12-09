@@ -372,6 +372,30 @@ wz = gw.analyse_waves(dz, "zink01")                   # wavelet packets, one per
 pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, per packet
 ```
 
+A field on a regular 4-D grid (preliminary): `grid_4d`, then a 3-D transform
+at each time step with the frequency from the phase change between steps.
+
+```python
+t = gw.open_era5(("2007-01-10", "2007-01-13"))       # or gw.from_dataset(your_ds)
+g = gw.grid_4d(t, centre=(-55, -65), x_km=np.arange(-1500, 1501, 50),
+               y_km=np.arange(-1000, 1001, 50), altitude_km=np.arange(20, 50.1, 1.5))
+# no default detrend for 4-D data: e.g. vertical Savitzky-Golay, then a running
+# mean over 9 time steps removed (filter="highpass" on an order-0 window)
+d4 = gw.detrend(g, steps=["savgol", ("smooth", {"filter": "highpass", "dim": "time",
+                                                "window": 9})])
+w4 = gw.analyse_waves(d4, "grid_3dp1")                # adds frequency (1/period, s^-1)
+p4 = gw.wave_parameters(w4, d4)                       # also period, phase_speed
+```
+
+Data already on a km grid: `gw.grid_4d(ds, centre=(lat, lon))` with `ds` on
+(time, x, y, level). With `eastward_wind_background` and
+`northward_wind_background` in the Dataset given to `wave_parameters`
+(detrend `var="eastward_wind"` and `"northward_wind"` too), it also gives
+`intrinsic_frequency` and `intrinsic_phase_speed`. `grid_3dp1` holds about 64
+bytes per input value; frequencies are unambiguous below 1/(2 dt), and the
+flux still assumes upward propagation (a negative `intrinsic_frequency`
+shows where that fails).
+
 - The presets, in short:
   - `"limb_1d"`: each profile on its own; at each level, the strongest wave in
     the vertical.

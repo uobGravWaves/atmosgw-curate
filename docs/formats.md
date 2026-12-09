@@ -119,6 +119,25 @@ regular axis (altitude, distance along the flight or time). A trajectory
 variable is removed only where its own sensor is bad; a bad position removes
 all.
 
+## grid_4d (version 1, preliminary)
+
+Dimensions `time`, `x`, `y`, `level`; optional `file`. A field already on a
+regular 4-D grid (a model, or observations gridded by their provider), made
+by `grid_4d`. x and y are km on a plane tangent to the Earth at a centre
+(azimuthal equidistant), x east and y north at the centre; every axis,
+time included, is regular to 1 %.
+
+| Variable | Dimensions | Units | Required |
+|---|---|---|---|
+| `time` | (time) | - | yes |
+| `distance_x`, `distance_y` | (x), (y) | km | yes |
+| `altitude` | (level) | km | yes (pressure altitude for model fields) |
+| `latitude`, `longitude` | (x, y) | degrees | yes |
+| `temperature`, `eastward_wind`, `northward_wind`, `upward_wind` | (time, x, y, level) | K, m s-1 | at least one; others tracked |
+| `pressure` | (time, x, y, level) | hPa | tracked |
+
+Extra required attribute: `gridding`. `detrend` has no default for it.
+
 ## Variables added by `detrend`
 
 For a data variable `<var>` (default `temperature`; `brightness_temperature` for

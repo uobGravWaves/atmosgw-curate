@@ -1,0 +1,157 @@
+"""grid_4d format, grid.grid_4d, detrend on it and analyse_waves "grid_3dp1"."""
+
+import numpy as np
+import pytest
+import xarray as xr
+from ndst import ndst
+from ndst._core import fft_scale_vector, hermitian_fftn
+
+import atmosgw as gw
+from atmosgw.curate.analysis import _grid_3dp1
+from atmosgw.curate.atmosphere import height_to_pressure
+from atmosgw.curate.data import validate
+
+X = np.arange(0, 800, 25.0)
+Y = np.arange(0, 600, 25.0)
+Z = np.arange(20, 46, 1.0)
+T0 = np.datetime64("2007-01-01T00")
+
+
+def plane_wave(k, l, m, f, n_t=25, dt_h=1.0, amplitude=2.0):
+    """A 4-D cosine of 2 pi (k x + l y + m z - f t) on 240 K; f in s^-1."""
+    times = T0 + (np.arange(n_t) * dt_h * 3600).astype("timedelta64[s]")
+    s = (times - times[0]) / np.timedelta64(1, "s")
+    phase = 2 * np.pi * (k * X[None, :, None, None] + l * Y[None, None, :, None]
+                         + m * Z[None, None, None, :] - f * s[:, None, None, None])
+    ds = xr.Dataset({"temperature": (("time", "x", "y", "level"),
+                                     240 + amplitude * np.cos(phase))},
+                    coords={"time": times, "x": X, "y": Y, "level": Z})
+    return gw.grid_4d(ds, centre=(-50.0, -60.0))
+
+
+def interior(da):
+    return da.isel(time=slice(4, -4), x=slice(6, -6), y=slice(6, -6),
+                   level=slice(4, -4)).values
+
+
+def test_format_and_netcdf_round_trip(tmp_path):
+    g = plane_wave(1 / 200, 1 / 300, 1 / 8, 1 / 36000, n_t=3)
+    validate(g, "grid_4d")
+    gw.to_netcdf(g, tmp_path / "g.nc")
+    back = gw.load_netcdf(tmp_path / "g.nc")
+    assert back.attrs["format"] == "grid_4d"
+    np.testing.assert_array_equal(back.temperature.values, g.temperature.values)
+
+
+def test_grid_4d_from_field_interpolates():
+    # a field linear in latitude and in ln p is reproduced exactly
+    p = np.array([100.0, 50, 10, 5, 1])
+    lat, lon = np.arange(-30, 31, 1.0), np.arange(0, 360, 1.0)
+    times = T0 + np.arange(4) * np.timedelta64(3, "h")
+    v = 200 + 0.1 * lat[None, None, :, None] + np.log(p)[None, :, None, None]
+    v = np.broadcast_to(v, (4, 5, lat.size, lon.size)).copy()
+    src = xr.Dataset({"temperature": (("time", "pressure", "latitude", "longitude"),
+                                      v)},
+                     coords={"time": times, "pressure": ("pressure", p,
+                                                         {"units": "hPa"}),
+                             "latitude": lat, "longitude": lon})
+    g = gw.grid_4d(gw.from_dataset(src), centre=(0.0, 10.0),
+                   x_km=np.arange(-200, 201, 100.0), y_km=np.arange(-200, 201, 100.0),
+                   altitude_km=np.arange(20, 40, 5.0), times=times[1:])
+    validate(g, "grid_4d")
+    expected = (200 + 0.1 * g.latitude.values[None, :, :, None]
+                + np.log(height_to_pressure(g.altitude.values))[None, None, None])
+    np.testing.assert_allclose(g.temperature.values, np.broadcast_to(
+        expected, g.temperature.shape), atol=1e-4)
+    assert g.sizes["time"] == 3
+    # x is east and y north at the centre
+    assert g.longitude.values[-1, 2] > 10 > g.longitude.values[0, 2]
+    assert g.latitude.values[2, -1] > 0 > g.latitude.values[2, 0]
+
+
+def test_irregular_axis_refused():
+    g = plane_wave(1 / 200, 1 / 300, 1 / 8, 1 / 36000, n_t=3)
+    ds = xr.Dataset({"temperature": g.temperature},
+                    coords={"x": np.r_[X[:-1], X[-1] + 10]})
+    with pytest.raises(ValueError, match="not regular"):
+        gw.grid_4d(ds, centre=(0, 0))
+
+
+def test_detrend_needs_a_preset_and_works_along_time():
+    g = plane_wave(1 / 200, 1 / 300, 1 / 8, 1 / 36000, n_t=9)
+    with pytest.raises(ValueError, match="no default detrend"):
+        gw.detrend(g)
+    # a slow drift in time is removed by a running mean along time
+    drift = g.copy()
+    hours = np.arange(9.0)[:, None, None, None]
+    drift["temperature"] = g.temperature + 0.5 * hours
+    d = gw.detrend(drift, steps=[("smooth", {"filter": "highpass", "dim": "time",
+                                             "window": 5})])
+    validate(d, "grid_4d")
+    mid = d.temperature_background.isel(time=4).values
+    np.testing.assert_allclose(mid.mean(), 240 + 2.0, atol=0.05)
+
+
+def test_voices_are_ndst_voices():
+    rng = np.random.default_rng(1)
+    x = rng.standard_normal((3, 8, 6, 10))
+    spacing, c = np.array([25.0, 30.0, 1.5]), np.full(3, 0.25)
+    scales = np.array([[1.0, -2, 3], [2, 1, -1], [1, 3, 2]])
+    mask = _grid_3dp1.nph_hilbertmask(x.shape[1:]).astype(np.float32)
+    vectors = [fft_scale_vector(n).astype(float) for n in x.shape[1:]]
+    for t in range(x.shape[0]):
+        st = ndst(x[t], scales, spacing, c, "full", "noboost")
+        spec = hermitian_fftn(x[t] - np.mean(x[t])).astype(np.complex64) * mask
+        for k in range(scales.shape[1]):
+            window = _grid_3dp1._window(vectors, scales[:, k], c).astype(np.float32)
+            voice = np.fft.ifftn(spec * window).astype(np.complex64)
+            np.testing.assert_allclose(voice, st["ST"][..., k], rtol=0,
+                                       atol=1e-6)
+
+
+@pytest.mark.parametrize("k, l, m, f", [
+    (1 / 200, -1 / 300, 1 / 6.5, 1 / (8 * 3600)),     # phase along +(k, l, m)
+    (-1 / 160, 1 / 200, 1 / 6.5, -1 / (5 * 3600)),    # f < 0
+])
+def test_known_wave_end_to_end(k, l, m, f):
+    g = plane_wave(k, l, m, f)
+    d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "x"})])
+    r = gw.analyse_waves(d, "grid_3dp1", n_scales=50)
+    assert r.attrs["format"] == "wave_record_grid_4d"
+    # wavenumbers on the FFT bins of the grid, signed with m > 0
+    sign = 1.0 if m > 0 else -1.0
+    bins = (1 / (X.size * 25.0), 1 / (Y.size * 25.0), 1 / (Z.size * 1.0))
+    for name, value, step in (("wavenumber_x", k, bins[0]),
+                              ("wavenumber_y", l, bins[1]),
+                              ("wavenumber_level", m, bins[2])):
+        got = np.median(interior(r[name]))
+        assert abs(got - sign * value) <= step / 2, name
+    np.testing.assert_allclose(np.median(interior(r.frequency)), sign * f,
+                               rtol=0.01)
+    np.testing.assert_allclose(np.median(interior(r.amplitude_covarying)), 2.0,
+                               rtol=0.05)
+    assert not np.any(interior(r.wave_flag))
+    p = gw.wave_parameters(r, d)
+    np.testing.assert_allclose(np.median(interior(p.period)),
+                               1 / abs(f) / 3600, rtol=0.01)
+    # ground-based phase speed: |f| / |k_h|, the sign relative to direction
+    kh = np.hypot(k, l)
+    np.testing.assert_allclose(np.median(np.abs(interior(p.phase_speed))),
+                               abs(f) / kh * 1e3, rtol=0.05)
+
+
+def test_intrinsic_frequency_with_background_wind():
+    k, l, m, f = 1 / 200, 1 / 600, 1 / 6.5, 1 / (8 * 3600)
+    g = plane_wave(k, l, m, f)
+    d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "x"})])
+    r = gw.analyse_waves(d, "grid_3dp1", n_scales=50)
+    for name, value in (("eastward_wind_background", 10.0),
+                        ("northward_wind_background", 0.0)):
+        d[name] = (d.temperature.dims, np.full(d.temperature.shape, value,
+                                               np.float32))
+    p = gw.wave_parameters(r, d)
+    # after the upward flip the wavevector is -(k, l, m), frequency -f
+    k_east = np.median(interior(p.wavenumber_zonal))
+    expected = 2 * np.pi * (-f - k_east * 10.0 / 1e3)
+    np.testing.assert_allclose(np.median(interior(p.intrinsic_frequency)),
+                               expected, rtol=0.02)

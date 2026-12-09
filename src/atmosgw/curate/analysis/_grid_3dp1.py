@@ -1,0 +1,299 @@
+"""analyse_waves preset "grid_3dp1": 3-D S-transform per time step, frequency
+from the phase change between time steps (PRELIMINARY; new, no MATLAB version).
+
+The time analogue of ``swath_2dp1`` (which links levels): every time step is
+transformed in 3-D (x, y, level) at the same spatial scales; at each step the
+cospectra of adjacent steps, V(j) conj(V(j+1)), are averaged with a Gaussian
+weight centred on the step (FWHM ``dt / c_time``, weights <= link_weight_min
+dropped, as swath_2dp1 in height); the scale with the largest averaged
+cospectrum gives the wavevector, and its phase the frequency. Adjacent steps
+(Corwin, 2026-12-09) make frequencies up to the sampling Nyquist, 1 / (2 dt),
+unambiguous; swath_2dp1's levels i-1, i+1 would halve that.
+
+Scales: the ``n_scales`` strongest components of the 3-D power spectrum summed
+over time steps (one member of each conjugate pair, as ndst's guided mode), so
+waves steady in time (mountain waves) are found. The voices are ndst's, bit for
+bit (``tests/test_grid_4d.py``); the 3-D FFT of each step is taken once and
+every scale is transformed at all steps together. No Hilbert boosting.
+``amplitude_voice`` is the step's own voice at the chosen wavevector (not, as
+in swath_2dp1, the largest over scales), so energy and flux pair one wave's
+amplitude with its own wavevector.
+"""
+
+import json
+import warnings
+from importlib.metadata import PackageNotFoundError, version
+from time import perf_counter
+
+import numpy as np
+import scipy.fft
+import xarray as xr
+from ndst import nph_hilbertmask
+from ndst._core import fft_scale_vector, hermitian_fftn
+
+from atmosgw.curate import __version__
+from atmosgw.curate.analysis.detrend import (
+    REGULAR_GRID_TOLERANCE,
+    _noop,
+    _progress,
+    _spread,
+)
+from atmosgw.curate.data import states
+
+DIMS = ("time", "x", "y", "level")
+CLEAN = {"c": 0.25, "n_scales": 1000, "min_wavelength_km": None,
+         "max_wavelength_km": None, "link_weight_min": 0.2}
+FWHM_PER_SIGMA = 2.355
+PASS_THROUGH = ("latitude", "longitude", "time", "altitude", "distance_x",
+                "distance_y")
+BYTES_PER_VALUE = 64  # held per (time, x, y, level) value, about (estimate)
+
+
+def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
+    """See analyse_waves (preset "grid_3dp1"); bits: the wave_flag bits."""
+    start = perf_counter()
+    unknown = set(options) - set(CLEAN)
+    if unknown:
+        raise TypeError(f"grid_3dp1 has no option(s) {sorted(unknown)}; it has: "
+                        f"{', '.join(CLEAN)}")
+    opt = {**CLEAN, **options}
+    var = var or "temperature"
+    x, missing, spacing, dt = _prepare(ds, var)
+    n_t = x.shape[0]
+    c = _per_dimension(opt["c"], "c", 4)
+    lo = _per_dimension(opt["min_wavelength_km"], "min_wavelength_km", 3)
+    hi = _per_dimension(opt["max_wavelength_km"], "max_wavelength_km", 3)
+    weight_min = float(opt["link_weight_min"])
+    if not 0 <= weight_min < 1:
+        raise ValueError("link_weight_min must be in [0, 1).")
+    say(f"--> Analysing waves: grid_3dp1 on {var}, {n_t} steps x "
+        + " x ".join(str(n) for n in x.shape[1:]) + f" (about "
+        f"{BYTES_PER_VALUE * x.size / 1e9:.1f} GB held)")
+
+    # 3-D spectra of every step (ndst: mean removed, single precision, masked)
+    shape = x.shape[1:]
+    mask = nph_hilbertmask(shape)
+    spec = np.empty(x.shape, dtype=np.complex64)
+    power = np.zeros(shape)
+    for t in range(n_t):
+        step = x[t] - np.mean(x[t])
+        s = hermitian_fftn(step).astype(np.complex64)
+        power += np.abs(s.astype(np.complex128)) ** 2
+        spec[t] = s * mask.astype(np.float32)
+    del x
+    scales = _strongest(power, mask, int(opt["n_scales"]), spacing, lo, hi)
+    n_s = scales.shape[1]
+    if n_s == 0:
+        raise ValueError("grid_3dp1: no spatial scale is left (wavelength limits?).")
+
+    # time weights: Gaussian in time, FWHM dt / c_time, around each step, over
+    # the half-steps j + 1/2 of the adjacent pairs (j, j + 1)
+    sigma = 1.0 / c[3] / FWHM_PER_SIGMA  # (in steps)
+    centres = np.arange(n_t - 1) + 0.5
+    weights = np.exp(-((centres[None, :] - np.arange(n_t)[:, None])
+                       / (np.sqrt(2) * sigma)) ** 2)
+    weights[weights <= weight_min] = 0.0
+    if np.any(weights.sum(axis=1) == 0):
+        raise ValueError("link_weight_min removes every pair at some step: lower "
+                         "it, or raise c's time value.")
+    weights = (weights / weights.sum(axis=1, keepdims=True)).astype(np.float32)
+
+    # every scale at all steps; keep the best averaged cospectrum
+    best_abs = np.full(spec.shape, -1.0, dtype=np.float32)
+    best_cospec = np.zeros(spec.shape, dtype=np.complex64)
+    best_scale = np.zeros(spec.shape, dtype=np.int32)
+    own = np.zeros(spec.shape, dtype=np.float32)
+    vectors = [fft_scale_vector(n).astype(float) for n in shape]
+    began = perf_counter()
+    for k in range(n_s):
+        window = _window(vectors, scales[:, k], c[:3]).astype(np.float32)
+        voice = scipy.fft.ifftn(spec * window, axes=(1, 2, 3), workers=-1)
+        pairs = voice[:-1] * np.conj(voice[1:])
+        averaged = np.tensordot(weights, pairs, axes=(1, 0))
+        size = np.abs(averaged)
+        better = size > best_abs
+        best_abs[better] = size[better]
+        best_cospec[better] = averaged[better]
+        best_scale[better] = k
+        own[better] = np.abs(voice[better])
+        _progress(say, "scales", k + 1, n_s, began)
+    del spec
+
+    has = best_abs > 0
+    freqs = scales / (np.array(shape) * spacing)[:, None]  # 1/wavelength, km^-1
+    # phase of the later step minus the earlier, per step; for a voice of phase
+    # 2 pi (k.r - f t), f = -dphi / (2 pi dt)
+    dphi = np.angle(np.conj(best_cospec)).astype(np.float64)
+    out = {
+        "amplitude_voice": own.astype(np.float64),
+        "amplitude_covarying": np.sqrt(np.maximum(best_abs, 0)).astype(np.float64),
+        "wavenumber_x": freqs[0][best_scale],
+        "wavenumber_y": freqs[1][best_scale],
+        "wavenumber_level": freqs[2][best_scale],
+        "frequency": -dphi / (2 * np.pi * dt),
+        "phase_difference": dphi,
+    }
+    for key in out:
+        if key != "amplitude_voice":
+            out[key] = np.where(has, out[key], np.nan)
+    flag = np.zeros(own.shape, dtype=np.uint16)
+    flag[missing] |= bits["input_missing_or_filled"]
+    flag[~has | ~(own > 0)] |= bits["no_peak"]
+    result = _assemble(ds, var, opt, c, spacing, dt, n_s, weights, out, flag)
+    say(f"--> Wave analysis done in {perf_counter() - start:.1f} s")
+    return result
+
+
+# supporting functions
+
+
+def _prepare(ds, var):
+    """[time x x x y x level] float64 (0 where NaN), missing (NaN or filled),
+    spacing (km; x, y, level) and the time step (s)."""
+    if ds.attrs.get("format") != "grid_4d":
+        raise ValueError("grid_3dp1 needs a 'grid_4d' Dataset (grid.grid_4d, then "
+                         "detrend).")
+    name = f"{var}_perturbation"
+    if name not in ds:
+        raise ValueError(f"missing {name}: run analysis.detrend first.")
+    pert = np.asarray(ds[name].transpose(*DIMS).values, dtype=np.float64)
+    if pert.shape[0] < 2:
+        raise ValueError("grid_3dp1 needs at least 2 time steps.")
+    if min(pert.shape[1:]) < 2:
+        raise ValueError("grid_3dp1 needs at least 2 points along x, y and level.")
+    spacing = []
+    for coord in ("distance_x", "distance_y", "altitude"):
+        spacing.append(_step(np.asarray(ds[coord].values, dtype=np.float64), coord))
+    seconds = (np.asarray(ds["time"].values).astype("datetime64[us]")
+               - np.asarray(ds["time"].values[0]).astype("datetime64[us]")) \
+        / np.timedelta64(1, "s")
+    dt = _step(seconds.astype(np.float64), "time")
+    no_value = ~np.isfinite(pert)
+    missing = no_value.copy()
+    if f"{name}_flag" in ds:
+        flag = np.asarray(ds[f"{name}_flag"].transpose(*DIMS).values)
+        missing |= states.has_state(flag, "filled")
+    return np.where(no_value, 0.0, pert), missing, np.array(spacing), dt
+
+
+def _step(axis, name):
+    """The mean step of a regular ascending axis (ValueError otherwise)."""
+    steps = np.diff(axis)
+    if not np.all(steps > 0):
+        raise ValueError(f"grid_3dp1: {name} must be strictly ascending.")
+    if steps.size > 1 and not abs(_spread(steps)) < REGULAR_GRID_TOLERANCE:
+        raise ValueError(f"grid_3dp1 needs evenly spaced data, but the steps of "
+                         f"{name} vary by {100 * abs(_spread(steps)):.2g} %.")
+    return float(np.mean(steps))
+
+
+def _per_dimension(value, name, n):
+    if value is None:
+        return None
+    arr = np.asarray(value, dtype=np.float64).ravel()
+    if arr.size == 1:
+        arr = np.repeat(arr, n)
+    if arr.size != n:
+        what = "x, y, level, time" if n == 4 else "x, y, level"
+        raise ValueError(f"{name} must be one number or {n} ({what}).")
+    return arr
+
+
+def _strongest(power, mask, n, spacing, lo, hi):
+    """The n strongest candidates of a 3-D power spectrum as 3 x M scales:
+    ndst's guided-mode rule (one member per conjugate pair, column-major ties,
+    no zero scale, wavelength limits)."""
+    flat = power.ravel(order="F")
+    cand = np.flatnonzero(mask.ravel(order="F") == 2)
+    order = cand[np.argsort(-flat[cand], kind="stable")]
+    index = np.unravel_index(order, power.shape, order="F")
+    scales = np.vstack([fft_scale_vector(power.shape[d])[index[d]].astype(float)
+                        for d in range(3)])
+    good = np.all(scales != 0, axis=0)
+    with np.errstate(divide="ignore"):
+        wavelength = np.abs((np.array(power.shape) * spacing)[:, None] / scales)
+    if lo is not None:
+        good &= np.all(wavelength >= lo[:, None], axis=0)
+    if hi is not None:
+        good &= np.all(wavelength <= hi[:, None], axis=0)
+    scales = scales[:, good]
+    if n > scales.shape[1]:
+        warnings.warn(f"grid_3dp1: only {scales.shape[1]} scales available "
+                      f"(n_scales {n}).", UserWarning, stacklevel=4)
+    return scales[:, :n]
+
+
+def _window(vectors, scale, c):
+    """ndst's 3-D Gaussian window of one scale (float64)."""
+    a = b = None
+    for x, s, ci in zip(vectors, scale, c):
+        ga = np.exp((-2 * np.pi ** 2) * (ci / s) ** 2 * (x - s) ** 2)
+        gb = np.exp((-2 * np.pi ** 2) * (ci / s) ** 2 * (x + s) ** 2)
+        a = ga if a is None else np.multiply.outer(a, ga)
+        b = gb if b is None else np.multiply.outer(b, gb)
+    return a + b
+
+
+def _assemble(ds, var, opt, c, spacing, dt, n_s, weights, out, flag):
+    name = f"{var}_perturbation"
+    units = ds[name].attrs.get("units", "")
+    descriptions = {
+        "amplitude_voice": ("amplitude of this step's own voice at the chosen "
+                            "wavevector, not boosted", units),
+        "amplitude_covarying": ("sqrt(abs(time-averaged cospectrum of adjacent "
+                                "steps)) at its peak", units),
+        "wavenumber_x": ("wavenumber along x, 1/wavelength, signed (positive: "
+                         "phase increases along +x)", "km-1"),
+        "wavenumber_y": ("wavenumber along y, 1/wavelength, signed", "km-1"),
+        "wavenumber_level": ("vertical wavenumber, 1/wavelength; positive by "
+                             "construction (the half-spectrum kept): the other "
+                             "signs are relative to it", "km-1"),
+        "frequency": ("ground-based frequency, 1/period, signed: positive where "
+                      "phase moves along +(wavenumber_x, wavenumber_y, "
+                      "wavenumber_level); unambiguous below 1 / (2 dt)", "s-1"),
+        "phase_difference": ("phase of the later step minus the earlier at the "
+                             "cospectrum peak, over one time step", "rad"),
+    }
+    from atmosgw.curate.analysis.waves import FLAG_BITS
+    result = xr.Dataset()
+    for key, values in out.items():
+        long_name, unit = descriptions[key]
+        attrs = {"long_name": long_name, "units": unit}
+        if key.startswith("amplitude"):
+            attrs["amplitude_scaled_back"] = "no"
+        result[key] = (DIMS, np.asarray(values, dtype=np.float32), attrs)
+    result["wave_flag"] = (DIMS, flag, {
+        "long_name": "wave flags (bit mask)",
+        "flag_masks": np.array([b for _, b in FLAG_BITS], dtype=np.uint16),
+        "flag_meanings": " ".join(n for n, _ in FLAG_BITS),
+        "comment": "bits as for the other presets; values are kept, not set to "
+                   "NaN, where a test fails"})
+    for key in PASS_THROUGH:
+        if key in ds:
+            result[key] = (ds[key].dims, ds[key].values, dict(ds[key].attrs))
+    try:
+        ndst_version = version("ndst")
+    except PackageNotFoundError:
+        ndst_version = None
+    record = {
+        "preset": "grid_3dp1", "matlab_compat": False,
+        "options": {k: (v.tolist() if isinstance(v, np.ndarray) else v)
+                    for k, v in opt.items()},
+        "c_by_dimension": c.tolist(), "variable": var, "waves_per_point": 1,
+        "spacing_km": spacing.tolist(), "time_step_s": dt,
+        "spacing_order": ["x", "y", "level"], "n_scales_used": int(n_s),
+        "time_pairs": "adjacent", "pairs_per_step": [
+            int(n) for n in np.count_nonzero(weights, axis=1)],
+        "ndst_version": ndst_version, "atmosgw_curate_version": __version__,
+    }
+    for key in ("instrument", "product", "characterisation", "data", "time_range",
+                "source", "gridding"):
+        if key in ds.attrs:
+            result.attrs[key] = ds.attrs[key]
+    result.attrs.update({
+        "format": "wave_record_grid_4d", "format_version": 1,
+        "preset": "grid_3dp1", "status": "new and preliminary",
+        "detrending": ds[name].attrs.get("detrending", ""),
+        "analysis": json.dumps(record),
+    })
+    return result

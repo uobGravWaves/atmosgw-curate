@@ -165,6 +165,22 @@ Private arguments (leading underscore) are omitted.
 | `dx` | `None` | Also return `dx`, km from the previous grid point; None: False. |
 | `like` | `None` | Dataset: grid with the settings of `like`; no other option allowed. |
 
+### `grid_4d`
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `source` | required | A model field (`open_era5`, `from_dataset`, ...), a dict of them by variable name, or an `xarray.Dataset` already on a regular km grid. |
+| `centre` | `None` | (latitude, longitude) of x = y = 0, the tangent point; required unless the Dataset has `latitude`/`longitude` on (x, y). |
+| `x_km` | `None` | Fields: grid nodes east of the centre on the tangent plane (km). |
+| `y_km` | `None` | Fields: grid nodes north of the centre (km). |
+| `altitude_km` | `None` | Fields: pressure altitudes (km); evaluated at `height_to_pressure`. |
+| `times` | `None` | Fields: time steps to keep (each one of the field's); None: all. |
+| `variables` | `None` | Dataset: {format name: name in the Dataset}; None: the format names present. |
+| `dims` | `None` | Dataset: names of its (time, x, y, level) dimensions; None: those. |
+| `instrument` | `'unknown'` | Recorded in the attributes. |
+| `product` | `'4d'` | Recorded in the attributes. |
+| `data` | `'raw'` | Recorded in the attributes. |
+
 ### `to_profiles`
 
 | Argument | Default | Meaning |

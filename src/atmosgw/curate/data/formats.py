@@ -49,6 +49,9 @@ WIND_NAMES = _WINDS  # (for the loaders' availability)
 # trajectory: (flight, sample)
 _TRAJ = ("flight", "sample")
 
+# grid_4d: (time, x, y, level) on a regular km grid (PRELIMINARY)
+_G4 = ("time", "x", "y", "level")
+
 FORMATS = {
     "swath": {
         "version": 2,
@@ -217,6 +220,39 @@ FORMATS = {
             "start_time": dict(kind="time", dims=("flight",), required=True),
             "source_file": dict(kind="index", dims=("flight",), tracked=True),
             "original_files": dict(kind="text", dims=("file",), tracked=True),
+        },
+    },
+    # a field already on a regular 4-D grid (a model, or observations gridded
+    # by their provider), made by grid.grid_4d: x and y in km on a plane
+    # tangent at a centre (azimuthal equidistant), x east and y north there;
+    # PRELIMINARY
+    "grid_4d": {
+        "version": 1,
+        "dims": _G4 + ("file",),
+        "attrs": COMMON_ATTRS + ("gridding",),
+        "require_one_of": ("temperature",) + _WINDS,
+        "variables": {
+            "time": dict(kind="time", dims=("time",), required=True,
+                         non_decreasing=True),
+            "distance_x": dict(kind="coord", dims=("x",), units="km",
+                               required=True),
+            "distance_y": dict(kind="coord", dims=("y",), units="km",
+                               required=True),
+            "altitude": dict(kind="coord", dims=("level",), units="km",
+                             required=True),
+            "latitude": dict(kind="coord", dims=("x", "y"),
+                             units="degrees_north", range=(-90, 90),
+                             required=True),
+            "longitude": dict(kind="coord", dims=("x", "y"),
+                              units="degrees_east", range=(-180, 180),
+                              required=True),
+            "temperature": dict(kind="data", dims=_G4, units="K", tracked=True,
+                                dtypes=_PROFILE_DATA_TYPES),
+            "pressure": dict(kind="data", dims=_G4, units="hPa", tracked=True,
+                             dtypes=_PROFILE_DATA_TYPES),
+            **{name: dict(kind="data", dims=_G4, units="m s-1", tracked=True,
+                          dtypes=_PROFILE_DATA_TYPES)
+               for name in _WINDS},
         },
     },
 }

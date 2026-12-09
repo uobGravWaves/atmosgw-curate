@@ -77,12 +77,13 @@ _ABSENT_BITS = states.FLAG_DTYPE(sum(s.bit for s in states.STATES if s.no_value
 _CHUNK_VALUES = 2.0e7  # values per block of sliding frames (memory)
 # the formats detrend takes, and the gridder (atmosgw.curate.grid) of each
 _GRIDDERS = {"profile": "grid_limb_sounders", "swath": "grid_nadir_sounders",
-             "time_height": "grid_time_height"}
+             "time_height": "grid_time_height", "grid_4d": "grid_4d"}
 # fill_nan: the dimensions it may work along, and the default, by format
 _FILL_DIMS = {"profile": ("level",), "time_height": ("level",),
-              "swath": ("along_track", "cross_track", "level")}
+              "swath": ("along_track", "cross_track", "level"),
+              "grid_4d": ("level", "x", "y", "time")}
 _FILL_DEFAULT_DIM = {"profile": "level", "time_height": "level",
-                     "swath": "along_track"}
+                     "swath": "along_track", "grid_4d": "level"}
 _NO_VALUE_BITS = states.FLAG_DTYPE(sum(s.bit for s in states.STATES if s.no_value))
 
 
@@ -130,6 +131,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         profile from radiosondes      ``"savgol"``, 5 km (``SONDE_LENGTH_KM``)
         time_height                   ``"savgol"``, 18 km
         swath (3-D or 2-D)            ``"polynomial"``, cross-track
+        grid_4d                       none: name a preset or steps
         trajectory                    refused: use ``to_profiles`` first
         ============================  =====================================
 
@@ -234,8 +236,10 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         in a ``FilledValuesWarning``, the ``detrending`` attribute and
         ``comment``. ``keep_steps`` outputs are not filled.
     fill_dim : str or None
-        None: ``level`` (profile, time_height), ``along_track`` (swath).
-        Swaths also allow ``cross_track`` and ``level``.
+        None: ``level`` (profile, time_height, grid_4d), ``along_track``
+        (swath).
+        Swaths also allow ``cross_track`` and ``level``; grid_4d ``x``,
+        ``y``, ``time``.
     fill_max_points : int or None
         Leave a run of more NaN than this (all of it); None: no limit.
     fill_ends : bool, default False
@@ -697,6 +701,12 @@ def _default_preset(ds):
     kind = ds.attrs.get("format")
     if kind == "swath":
         return "polynomial"
+    if kind == "grid_4d":
+        raise ValueError(
+            "grid_4d data have no default detrend: name a preset or steps, e.g. "
+            "steps=['savgol', ('smooth', {'filter': 'highpass', 'dim': 'time', "
+            "'window': 9})] (vertical Savitzky-Golay, then a 9-step running "
+            "mean removed along time).")
     if kind == "profile" and str(ds.attrs.get("data", "")).lower().startswith(
             "planetary"):
         return "pw"

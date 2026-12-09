@@ -29,6 +29,7 @@ from scipy.interpolate import interp1d
 
 from atmosgw.curate import __version__
 from atmosgw.curate.analysis import juwavelet_engine
+from atmosgw.curate.analysis._grid_3dp1 import analyse_grid_3dp1
 from atmosgw.curate.analysis.detrend import (
     REGULAR_GRID_TOLERANCE,
     _heights,
@@ -44,7 +45,7 @@ from atmosgw.curate.geodesy import haversine
 
 LIMB_PRESETS = ("limb_1d", "limb_pairs")
 SWATH_PRESETS = ("swath_3d", "swath_2dp1", "swath_2d")
-PRESETS = LIMB_PRESETS + SWATH_PRESETS + ("sonde_bands", "zink01")
+PRESETS = LIMB_PRESETS + SWATH_PRESETS + ("grid_3dp1", "sonde_bands", "zink01")
 # the coordinates giving the spacing along the swath dimensions
 _SPACING_COORDS = {"cross_track": "distance_cross", "along_track": "distance_along"}
 
@@ -133,6 +134,21 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         for wavelengths above ``4 dz``.
         ``"swath_2d"``: each level alone at its ``n_scales`` strongest 2-D
         components; no vertical information.
+        ``"grid_3dp1"`` (a "grid_4d" Dataset, PRELIMINARY, no MATLAB
+        version): every time step transformed in 3-D (x, y, level) at the
+        ``n_scales`` strongest components of the 3-D power summed over steps;
+        at each step the cospectra of adjacent steps, Gaussian-averaged in
+        time (FWHM ``dt / c``, weights <= ``link_weight_min`` dropped), pick
+        the wavevector, and its phase the ground-based ``frequency`` (1/period,
+        s^-1, unambiguous below 1/(2 dt)). Options ``c`` (0.25; one or four
+        values: x, y, level, time), ``n_scales`` (1000),
+        ``min_wavelength_km``/``max_wavelength_km`` (x, y, level),
+        ``link_weight_min`` (0.2). No boosting. Outputs on (time, x, y,
+        level): ``amplitude_voice`` (the step's voice at the chosen wavevector),
+        ``amplitude_covarying``, ``wavenumber_x``, ``wavenumber_y``,
+        ``wavenumber_level`` (> 0 by construction), ``frequency``,
+        ``phase_difference``, ``wave_flag``. Holds about 64 bytes per input
+        value (``help(atmosgw.curate.analysis._grid_3dp1)``).
         ``"sonde_bands"`` (radiosondes; no S-transform, no options): one value
         per (profile, band) of a band-preset detrend (e.g. ``"wang05"``):
         normalised temperature variance and the energy-weighted mean vertical
@@ -343,6 +359,11 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         return analyse_sonde_bands(ds, var, bool(matlab_compat), say, options)
     if preset == "zink01":
         return analyse_sonde_packets(ds, var, bool(matlab_compat), say, options)
+    if preset == "grid_3dp1":
+        if matlab_compat or juwavelet:
+            raise ValueError("grid_3dp1 has no MATLAB version and runs on ndst "
+                             "only.")
+        return analyse_grid_3dp1(ds, var, options, _BIT, say)
     set_name = "legacy" if matlab_compat else "default"
     opt = _resolve_options(preset, set_name, options)
     if juwavelet:
