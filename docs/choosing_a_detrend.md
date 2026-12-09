@@ -7,6 +7,11 @@ pilot (January 2007, real SABER, HIRDLS, GNSS-RO and ACE sampling, synthetic
 waves without noise), so treat them as provisional. The pilot scripts are not
 part of this repository.
 
+The answer depends on the instrument as well as the study. For SABER and
+HIRDLS at 25-60 km, the methods differ widely. For GNSS-RO at 15-35 km,
+Hindley and Ern perform about the same: the fast planetary waves and tides
+that separate them higher up are weak at those heights.
+
 ## Concepts
 
 - **Background:** the large-scale temperature field that a detrend tries to
@@ -296,7 +301,8 @@ Harder synthetic field, SABER, each part alone (RMS K; the vortex scored at
   With the smooth synthetic field, `hindley23` removed the stationary and
   16-day waves to 0.01-0.04 K, but left about a fifth of the 5-day wave
   (0.32 K) and 0.6-0.7 K of the 2-day wave (SABER, HIRDLS); `ern18` left at
-  most 0.08 K of any of them.
+  most 0.08 K of any of them. Below about 35 km, where GNSS-RO is scored,
+  these fast waves are weak, so the difference largely disappears there.
 - **ERA5.** The zonal fits leak more on ERA5 than on either synthetic field,
   most in the polar winter. With periods down to 1 day, `ern18`'s leakage
   falls from 0.85 to 0.37 K (SABER) at the cost of keeping about half as much
@@ -309,6 +315,16 @@ Harder synthetic field, SABER, each part alone (RMS K; the vortex scored at
   of leakage to the vertical filters (Savitzky-Golay 2.5 K). The 2-day wave
   lies mostly above this range. The tide step is off, and splitting by local
   time removes little of the tides.
+- **Hindley and Ern are about even for GNSS-RO.** On ERA5 they leak 0.79 and
+  0.75 K (Hindley 6-hourly 0.72 K), and they keep the same share of random
+  waves (0.87), waves coherent over 300 km (0.75) and 12 km plane waves at
+  300 km horizontal wavelength (0.87). Hindley keeps slightly more of waves
+  coherent over 1000 km (0.60 against 0.54) and less of 3000 km horizontal
+  waves (0.75 against 0.87). In the polar winter (50-80°N), daily Hindley
+  fits leak 1.20 K against Ern's 0.89 K; 6-hourly fits bring that to 0.92 K.
+  Hindley uses 19 unknowns per fit, against 403 for Ern. On the synthetic
+  fields Ern leaked less (0.21 against 0.37 K, and 0.37 against 0.60 K on the
+  harder field), but ERA5 is the more realistic background.
 - **ACE** (560 profiles in 35 days) is too sparse for any zonal fit:
   `hindley23` and `pwgrid` gave no valid fits on 20 January, and `ern18` fits
   covered about 19 % of points and removed most of any wave there. The
@@ -321,11 +337,15 @@ Harder synthetic field, SABER, each part alone (RMS K; the vortex scored at
   vertical band-pass (`zink01`). It leaks about 0.6 K and keeps a 6 km wave
   whole. Wang-style bands leak less but suit only waves of about 5 km or
   shorter.
-- **Longer vertical wavelengths, dense sampling (SABER, HIRDLS, GNSS-RO):**
-  Ern (`pw_fit="ern18"`). Its share kept is lower than Hindley's or PWGrid's,
+- **Longer vertical wavelengths, SABER or HIRDLS at 25-60 km:** Ern
+  (`pw_fit="ern18"`). Its share kept is lower than Hindley's or PWGrid's,
   but so is its leakage. Report or correct the share removed (30-50 %). Set
   `long_vertical_km` to `None` if vertical wavelengths near 40 km or longer
   matter; the default 40 km step lowers leakage by about 0.1 K.
+- **Longer vertical wavelengths, GNSS-RO at 15-35 km:** Hindley
+  (`pw_fit="hindley23"`) or Ern; they perform about the same. With Hindley,
+  use 6-hourly fits (`pw_options={"interval_hours": 6}`) in the polar
+  winter. Report or correct the share removed (about 13-45 %, depending on how coherent the waves are).
 - **Background leakage matters more than amplitude (for example the polar
   winter vortex):** Ern with `min_period_days=1`, or a vertical filter. State
   that about half the wave signal is removed.
