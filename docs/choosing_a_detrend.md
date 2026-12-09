@@ -95,9 +95,9 @@ to `detrend(g, preset, ...)` on gridded data.
 | Method | How to get it | What it does |
 |---|---|---|
 | Savitzky-Golay | `detrend(g, "savgol")` | 2nd-order polynomial fitted in a sliding 18 km frame of each profile; the fit is the background |
-| Wang-style bands | `detrend(g, "wang05", window=((20, 27), (27, 34), ...))` | one quadratic per profile in each 7 km band, tiled from the grid bottom (Wang et al. 2005 use two fixed bands; the tiling is ours) |
+| Wang-style bands | `detrend(g, "wang05", window=((20, 27), (27, 34), ...))` | one quadratic per profile in each 7 km band, tiled from the grid bottom ([Wang et al. 2005](https://doi.org/10.1175/JAS-3364.1) use two fixed bands; the tiling is ours) |
 | Zink & Vincent band-pass | `detrend(g, "zink01", wavelengths_km=(1.5, 11.0), bottom_km=<grid bottom>)` | 5th-order zero-phase Butterworth band-pass in height; keeps vertical wavelengths 1.5-11 km. The radiosonde defaults (0.45-11 km from 12 km) need a grid finer than 0.5 km |
-| Butterworth, 15 km | as above, `wavelengths_km=(1.5, 15.0)` | the same filter with a 15 km long limit (Ehard et al. 2015 / Strube et al. 2020 style) |
+| Butterworth, 15 km | as above, `wavelengths_km=(1.5, 15.0)` | the same filter with a 15 km long limit ([Ehard et al. 2015](https://doi.org/10.5194/amt-8-4645-2015) / [Strube et al. 2020](https://doi.org/10.5194/amt-13-4927-2020) style) |
 | Hindley | `pw_fit="hindley23"` | mean and zonal waves 1-9 at each latitude and height, Gaussian weights (FWHM 4°, 2 km, 1 day), one fit every 24 h, interpolated in time |
 | Hindley, 6-hourly | `pw_options={"interval_hours": 6}` | as above, a fit every 6 h |
 | Hindley, 8° / 2 d | `pw_options={"fwhm": (8, 2, 2)}` | wider weights |
@@ -107,7 +107,7 @@ to `detrend(g, preset, ...)` on gridded data.
 | Ern variants | `pw_options` `max_wave` (3), `min_period_days` (4 or 1), `fwhm` ((8, 2)), `max_wave` 0 (zonal mean only) | fewer or more unknowns |
 | PWGrid | `pw_fit="pwgrid"` | daily (window 1 day) mean and zonal waves 1-3, fitted to the means of 20° × 5° longitude-latitude bins at each height; bands with less than 66 % of bins filled have no fit |
 | PWGrid variants | `pw_options` `window_days` 3; `max_wave` 6 with `min_filled` 75; `max_wave` 7 with `min_filled` 85; `lon_bin` 10 | 6 and 7 waves need more filled bins than 66 % of 18 |
-| GLOFI-like settings | `pw_fit="ern18", pw_options={"max_wave": 7, "min_period_days": 1, "window_days": 28, "long_vertical_km": None}` | the wavenumber, period and window of GLOFI (Mathew et al. 2026), without GLOFI's smoothing of the fitted spectra |
+| GLOFI-like settings | `pw_fit="ern18", pw_options={"max_wave": 7, "min_period_days": 1, "window_days": 28, "long_vertical_km": None}` | the wavenumber, period and window of GLOFI ([Mathew et al. 2026](https://doi.org/10.5194/amt-19-949-2026)), without GLOFI's smoothing of the fitted spectra |
 | Along-track mean | pilot scripts only | a 31-day mean in 5° × 20° bins, then a 1000 km running mean of the residual along the orbit track (needs at least 3 profiles; adapted from the abstract of Yan et al. 2010, details UNVERIFIED) |
 
 ## How the tests were done
