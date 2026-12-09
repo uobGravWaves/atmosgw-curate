@@ -26,9 +26,7 @@ science.
     - Aircraft: FAAM and IAGOS (including MOZAIC).
   - **4-D grids (`grid_4d`, preliminary)**
     - Fields on a regular (time, x, y, height) grid: model output, or
-      user-supplied gridded observations. Analysed in 3D+1: a 3-D
-      S-transform at each time step, with the wave frequency from the
-      phase change between steps.
+      user-supplied gridded observations. 
 - Grids them.
 - Detrends them.
 - Detects and characterises atmospheric waves within them.
