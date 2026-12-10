@@ -202,6 +202,23 @@ def test_a_missing_sample_is_not_bridged():
     assert np.all(np.isfinite(p.pressure.values[0]))  # (other variables kept)
 
 
+def test_a_level_on_a_sample_takes_that_sample_alone():
+    # 0.15 km is a sample whose neighbours are both missing; 3 * 0.05 and
+    # 150 / 1000 differ in the last bit, so this also checks the tolerance
+    z = np.array([100, 130, 150, 170, 200, 250, 320]) / 1000
+    t = lapse(z)
+    t[[1, 3]] = np.nan
+    p = to_profiles(trajectory(z, t))
+    g = p.altitude.values[0]
+    at = int(np.flatnonzero(np.isclose(g, 0.15))[0])
+    assert g[at] != z[2]
+    assert p.temperature.values[0, at] == t[2]
+    assert not states.has_state(p.temperature_flag.values[0, at], "missing")
+    # every level (0.10-0.30 km) is a sample: none lost to a missing neighbour
+    np.testing.assert_allclose(g, [0.10, 0.15, 0.20, 0.25, 0.30])
+    np.testing.assert_allclose(p.temperature.values[0], lapse(g), rtol=0, atol=1e-10)
+
+
 def test_removal_state_of_a_sample_is_carried(tmp_path):
     # write_sondes: on 2020-01-02 the 05 ascent's sample 5 (0.15 km) is 50 K,
     # removed as outside_physical_range; sample 7 has latitude 0.00 (a fill)

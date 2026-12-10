@@ -276,6 +276,7 @@ def _trajectory_to_profiles(ds, dz_km, height_range):
     keep = increasing(alt)  # (the ascent)
     grid = _height_grid(alt, keep, dz_km, height_range)
     lower, upper, weight, inside = _interpolation_plan(alt, keep, grid)
+    at_lower, at_upper = weight == 0, weight == 1  # (as sample.engine.blend_linear)
     n_prof, n_lev = alt.shape[0], grid.size
     pl = ("profile", "level")
 
@@ -289,12 +290,16 @@ def _trajectory_to_profiles(ds, dz_km, height_range):
         values = np.asarray(values, dtype=np.float64)
         a, b = take(values, lower), take(values, upper)
         out = a + weight * (b - a)  # (NaN if either neighbour is NaN)
+        # a level on a sample takes that sample only (its neighbour may be NaN)
+        out = np.where(at_lower, a, np.where(at_upper, b, out))
         out[~inside] = np.nan
         return out
 
     def grid_flag(name, value):
         source = ds[f"{name}_flag"].values
-        carried = np.where(inside, take(source, lower) | take(source, upper), 0)
+        a, b = take(source, lower), take(source, upper)
+        carried = np.where(at_lower, a, np.where(at_upper, b, a | b))
+        carried = np.where(inside, carried, 0)
         return _grid_flags(value, carried.astype(states.FLAG_DTYPE))
 
     how = (f"linearly interpolated in height{{}} from the ascent's samples to a "
@@ -385,7 +390,8 @@ def _trajectory_to_profiles(ds, dz_km, height_range):
             "highest_km": float(grid[-1]) if n_lev else None,
             "ascent": "samples above every earlier altitude (to the highest)",
             "interpolation": "linear in height; pressure linear in log(pressure); "
-                             "no extrapolation; not across a missing sample"}),
+                             "no extrapolation; not across a missing sample; "
+                             "a level on a sample takes that sample"}),
         # (the profiles are on a regular height grid: detrend takes them)
         "gridding": gridding_attr("to_profiles", {"dz_km": dz_km,
                                                   "height_range": height_range},
@@ -441,6 +447,9 @@ def _height_grid(alt, keep, dz_km, height_range):
     return np.arange(k_low, k_high + 1) * dz_km
 
 
+_ON_SAMPLE = 1e-9  # (weight; ~1e-8 m at 10 m sample spacing)
+
+
 def _interpolation_plan(alt, keep, grid):
     """(lower, upper, weight, inside) [flight x level]: bracketing ascent
     samples, the upper's weight, and whether the level is within the ascent."""
@@ -456,7 +465,12 @@ def _interpolation_plan(alt, keep, grid):
         # segment j holds z[j] <= level < z[j+1]; the top sample goes in the last
         j = np.clip(np.searchsorted(z, grid, side="right") - 1, 0, z.size - 2)
         lower[k], upper[k] = index[j], index[j + 1]
-        weight[k] = np.where(within, (grid - z[j]) / (z[j + 1] - z[j]), 0.0)
+        w = np.where(within, (grid - z[j]) / (z[j + 1] - z[j]), 0.0)
+        # a level on a sample to rounding (k * dz_km vs metres / 1000 differ
+        # in the last bit for ~1/3 of coincident heights) is exactly on it
+        w[w < _ON_SAMPLE] = 0.0
+        w[w > 1.0 - _ON_SAMPLE] = 1.0
+        weight[k] = w
         inside[k] = within
     return lower, upper, weight, inside
 
