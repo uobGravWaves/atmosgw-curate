@@ -1431,8 +1431,10 @@ def _guided(x, opt, spacing, lo, hi):
     """ndst guided-mode scales for x (MATLAB axis order), strongest first, N x M."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)  # (fewer scales than asked)
+        mask = _zero_mask(opt, x.ndim)
+        extra = {} if mask is None else {"zero_scales": mask}
         scales, _ = guided_fourier_scales(x, opt["n_scales"], spacing, lo, hi,
-                                          zero_scales=_zero_mask(opt, x.ndim))
+                                          **extra)
     return scales
 
 

@@ -521,12 +521,17 @@ def _install_port(monkeypatch, port):
             good &= s != 0
         return np.vstack([s[good] for s in scales])[:, :nfreqs]
 
-    def guided(x, n_scales, spacing, lo, hi):
+    # the MATLAB port has no zero scales (ndst 'zeroscales'): requests are dropped,
+    # so these runs compare the code around the transform with MATLAB's
+    def guided(x, n_scales, spacing, lo, hi, zero_scales=None):
         if x.ndim == 3 and lo is None and hi is None:  # 2D+1: nph_finddomfreqs
             return finddomfreqs(x, n_scales), None
         return _Guided(x.ndim, n_scales, lo, hi), None
 
     def ndst(x, scales, spacing, c, *options):
+        if "zeroscales" in options:
+            i = options.index("zeroscales")
+            options = options[:i] + options[i + 2:]
         if isinstance(scales, _Guided):
             limits = []
             if scales.hi is not None:
