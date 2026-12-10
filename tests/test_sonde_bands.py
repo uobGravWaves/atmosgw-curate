@@ -128,3 +128,6 @@ def test_irregular_levels_raise():
     det["altitude"].values[...] = alt
     with pytest.raises(ValueError, match="evenly spaced"):
         analyse_waves(det, "sonde_bands")
+    det = _detrended(_sonde(), winds=False).isel(level=slice(None, None, -1))
+    with pytest.raises(ValueError, match="ascending"):
+        analyse_waves(det, "sonde_bands")

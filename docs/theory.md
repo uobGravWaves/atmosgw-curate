@@ -138,7 +138,7 @@ u', v', T'/T: Butterworth band-pass (order 5, cut-offs 0.45 and 11 km, or the da
     f = -arg(conj(C_s*(t))) / (2 pi dt),   s* = argmax_s |C_s(t)|
     omega_hat = 2 pi (f - (k u + l v)),   c = f / |k_h|,   c_hat = (f - k u - l v) / |k_h|
 
-f is 1/period (ground-based), unambiguous for |f| < 1/(2 dt); k, l, m are 1/wavelength with m > 0 (the half-spectrum ndst keeps), so (k, l, m, f) is one plane wave. Weights at or below link_weight_min are dropped and the rest normalised. wave_parameters flips (k, l, m, f) together where m > 0 (upward energy assumed, as C-R7); omega_hat < 0 then marks points where that assumption fails.
+f is 1/period (ground-based), unambiguous for |f| < 1/(2 dt); k, l, m are 1/wavelength with m > 0 (the half-spectrum ndst keeps), so (k, l, m, f) is one plane wave. Weights at or below link_weight_min are dropped and the rest normalised. wave_parameters flips (k, l, m, f) together where m > 0 (upward energy assumed, as C-R7); omega_hat < 0 (wave_flag 2048) then marks points where that assumption fails, or where f is aliased or the background winds are wrong. The flux, k_h/|m| after the flip, equals -k_h/m before it, so its sign does not depend on the assumption.
 
 - Source: new (Corwin, 2026-12-09: adjacent steps rather than swath_2dp1's levels i - 1, i + 1); the S-transform voices and the Gaussian averaging follow swath_2dp1 (`nph_2dst_plus1.m`) with time for height. Doppler shift: the standard dispersion-free relation omega_hat = omega - k . U.
 - Used in: `analysis/_grid_3dp1.py`, `parameters/engine.py` (`_add_frequency`).

@@ -114,6 +114,9 @@ def analyse_sonde_bands(ds, var, matlab_compat, say, options):
             if np.any(filled[p, idx]):
                 wave_flag[p, b] |= _FILLED
             steps = np.diff(alt[p, idx])
+            if not np.all(steps > 0):
+                raise ValueError("'sonde_bands' needs strictly ascending "
+                                 "levels: reverse the level dimension first.")
             if not abs(_spread(steps)) < REGULAR_GRID_TOLERANCE:
                 raise ValueError(
                     "'sonde_bands' needs evenly spaced levels, but the steps "

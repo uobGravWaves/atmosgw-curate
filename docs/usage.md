@@ -393,8 +393,10 @@ Data already on a km grid: `gw.grid_4d(ds, centre=(lat, lon))` with `ds` on
 (detrend `var="eastward_wind"` and `"northward_wind"` too), it also gives
 `intrinsic_frequency` and `intrinsic_phase_speed`. `grid_3dp1` holds about 64
 bytes per input value; frequencies are unambiguous below 1/(2 dt), and the
-flux still assumes upward propagation (a negative `intrinsic_frequency`
-shows where that fails; `wave_flag` bit 2048 `frequency_not_upward` marks it).
+direction assumes upward energy. A negative `intrinsic_frequency` (`wave_flag`
+bit 2048 `frequency_not_upward`) means downward energy, aliasing or wrong
+background winds: `direction` and phase speeds may then be reversed. The
+momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
 
 - The presets, in short:
   - `"limb_1d"`: each profile on its own; at each level, the strongest wave in

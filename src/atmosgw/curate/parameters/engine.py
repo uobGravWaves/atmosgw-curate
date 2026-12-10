@@ -26,7 +26,9 @@ from atmosgw.curate.parameters.hodograph import (
 )
 
 NOT_UPWARD = 2048  # wave_flag bit: grid_3dp1 intrinsic frequency < 0 after the
-# upward flip (measured frequency inconsistent with the assumed upward energy)
+# upward flip: downward energy, aliasing or wrong background winds. The flux
+# (k_h/|m| after the flip = -k_h/m raw) is flip-invariant, so its sign stands;
+# wavevector direction and phase speeds are what may be reversed.
 
 _AMPLITUDES = ("amplitude_voice", "amplitude_covarying", "amplitude_boosted")
 _N_WARNING = (
@@ -109,8 +111,10 @@ def wave_parameters(records, background=None, *, var="temperature",
                                      ``background`` also
                                      ``intrinsic_frequency`` (angular) and
                                      ``intrinsic_phase_speed``; wave_flag bit
-                                     2048 where intrinsic_frequency < 0 (not
-                                     upward: flux sign then unreliable)
+                                     2048 where intrinsic_frequency < 0
+                                     (downward energy, aliasing or wrong
+                                     winds: direction may be reversed; the
+                                     flux is flip-invariant)
         grid wavenumbers             ``wavenumber_zonal``/``_meridional``,
                                      ``direction``, ``horizontal_wavelength``;
                                      with wavenumber_level also
@@ -521,9 +525,10 @@ def _add_frequency(out, frequency, k_east, k_north, sample, background):
     intrinsic = frequency - (k_east * u + k_north * v) / 1e3  # 1/period, s^-1
     out["intrinsic_frequency"] = _f32(
         2 * np.pi * intrinsic, "s-1",
-        "angular, Doppler-shifted by the background wind; negative: the "
-        "upward-propagation assumption fails here (downward energy, or "
-        "aliasing)")
+        "angular, Doppler-shifted by the background wind; negative "
+        "(wave_flag 2048): inconsistent with the assumed upward energy "
+        "(downward energy, aliasing or background-wind errors); direction may "
+        "then be reversed, the momentum flux sign is unaffected")
     _add_flags(out, xr.where(intrinsic < 0, NOT_UPWARD, 0), (
         (NOT_UPWARD, "frequency_not_upward"),))
     out["intrinsic_phase_speed"] = _f32(intrinsic / kh * 1e3, "m s-1",
