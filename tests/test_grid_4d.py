@@ -186,9 +186,10 @@ def test_axis_aligned_wave(k, l):
 
 
 def test_axis_aligned_packet_is_localised():
-    # a packet along x, Gaussian across it: the zero-l window is sized from |k_h|
-    # (ndst 'zeroscales'), so it is localised as a diagonal packet would be (with
-    # a scale-1-wide window: peak 0.38 of truth, FWHM 2.2x; tested 2026-12-10)
+    # a packet along x, Gaussian across it (sigma 100 km). The zero-l window is as
+    # wide as scale 1's (ndst 'zeroscales'), so the packet is found where it is but
+    # only coarsely localised across x, as near-axis packets always were. A window
+    # sized from |k_h| localised it well (0.9 of the peak) but won on noise.
     k, m, f, sigma = 1 / 200, 4 / 26, 1 / (8 * 3600), 100.0
     g = plane_wave(k, 0.0, m, f)
     env = np.exp(-((Y - Y.mean()) ** 2) / (2 * sigma ** 2))
@@ -196,9 +197,22 @@ def test_axis_aligned_packet_is_localised():
     d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "level"})])
     r = gw.analyse_waves(d, "grid_3dp1", n_scales=200)
     profile = r.amplitude_covarying.isel(time=12, x=16, level=13).values
-    truth = 2.0 * env
-    assert abs(np.argmax(profile) - np.argmax(truth)) <= 1
-    assert profile.max() / 2.0 > 0.8
-    assert (np.count_nonzero(profile >= profile.max() / 2)
-            <= 1.5 * np.count_nonzero(truth >= 1.0))
+    # observed: peak 0.56 of truth at the centre, FWHM 22 points (truth 10),
+    # 0.28 at the edges, l = 0 (direction right); old rule: plane wave 0.08
+    assert abs(np.argmax(profile) - np.argmax(env)) <= 1
+    assert 0.45 < profile.max() / 2.0 < 0.7
     assert np.median(np.abs(interior(r.wavenumber_y))) == 0
+
+
+def test_zero_scales_not_favoured_on_noise():
+    rng = np.random.default_rng(3)
+    shape = (5, X.size, Y.size, Z.size)
+    ds = xr.Dataset({"temperature": (("time", "x", "y", "level"),
+                                     240 + rng.standard_normal(shape))},
+                    coords={"time": T0 + np.arange(5) * np.timedelta64(1, "h"),
+                            "x": X, "y": Y, "level": Z})
+    d = gw.detrend(gw.grid_4d(ds, centre=(-50.0, -60.0)),
+                   steps=[("polynomial", {"order": 0, "dim": "level"})])
+    r = gw.analyse_waves(d, "grid_3dp1", n_scales=300)
+    zero = (r.wavenumber_x.values == 0) | (r.wavenumber_y.values == 0)
+    assert zero.mean() < 0.01  # observed 4e-5

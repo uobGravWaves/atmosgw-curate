@@ -238,8 +238,8 @@ def _strongest(power, mask, n, spacing, lo, hi, zero=True):
 
 def _window(vectors, scale, c, spacing=None):
     """ndst's 3-D Gaussian window of one scale (float64). spacing given: a zero
-    horizontal scale gets ndst's 'zeroscales' window (on 0, as wide as a scale of
-    the horizontal wavenumber |(k, l)|); its mirror is itself."""
+    horizontal scale gets ndst's 'zeroscales' window (on 0, as wide as that of
+    scale 1); its mirror is itself."""
     a = b = None
     sizes = np.array([x.size for x in vectors])
     for d, (x, s, ci) in enumerate(zip(vectors, scale, c)):
