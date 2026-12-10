@@ -169,6 +169,22 @@ def test_pair_unknown_geometry_is_a_bad_link():
     assert not (flag[2] & few).any()
 
 
+def test_pair_unknown_geometry_without_data_is_not_counted():
+    """Partly overlapping heights: geometry NaN only where a profile has no data
+    (as the gridder gives) flags no link and does not fail min_fraction."""
+    pert = waves([0.3, 1.1])
+    top = 3 * N_LEV // 5  # profile b reaches only the lower 60 %
+    pert[1, top:] = np.nan
+    ds = make(pert, dlat=1.0)
+    ds["latitude"].values[1, top:] = np.nan
+    ds["time"].values[1, top:] = np.datetime64("NaT")
+    flag = analyse_waves(ds, "limb_pairs")["wave_flag"].values
+    link, few = waves_module._BIT["link_too_far_or_late"], waves_module._BIT[
+        "too_few_linked_levels"]
+    assert not (flag & (link | few)).any()
+    assert (flag[0, top:] & waves_module._BIT["input_missing_or_filled"]).all()
+
+
 def test_noise_only_runs_and_flags_are_sensible():
     rng = np.random.default_rng(1)
     ds = make(rng.normal(0, 1, (200, N_LEV)), dlat=0.9)

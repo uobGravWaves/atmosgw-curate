@@ -17,9 +17,12 @@ import xarray as xr
 from scipy.signal import hilbert
 
 from atmosgw.curate import __version__
-from atmosgw.curate.analysis.detrend import (BAND_TOLERANCE_KM,
-                                             REGULAR_GRID_TOLERANCE, _heights,
-                                             _spread)
+from atmosgw.curate.analysis.detrend import (
+    BAND_TOLERANCE_KM,
+    REGULAR_GRID_TOLERANCE,
+    _heights,
+    _spread,
+)
 from atmosgw.curate.data import states
 
 WINDS = ("eastward_wind", "northward_wind")

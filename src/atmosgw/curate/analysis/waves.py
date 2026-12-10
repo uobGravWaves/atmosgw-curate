@@ -208,8 +208,9 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
                                                      analysed
         ``max_distance_km``,    300 / 900 (both)     pair level further apart is
         ``max_time_s``                               flagged (MaxdX, Maxdt), as is
-                                                     a level with data but NaN or
-                                                     zero separation or time
+                                                     a level with data but NaN
+                                                     time or separation, or zero
+                                                     separation
         ``min_fraction``        0.5 | 0.5            pair with a larger share of
                                                      flagged levels than 1 - this
                                                      is flagged whole
