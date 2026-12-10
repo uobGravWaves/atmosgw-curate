@@ -23,6 +23,7 @@ import warnings
 import numpy as np
 import pytest
 import xarray as xr
+from ndst import nph_hilbertmask
 
 from atmosgw.curate.analysis import analyse_waves
 from atmosgw.curate.analysis import waves as waves_module
@@ -1454,3 +1455,20 @@ def test_swath_2dp1_amplitude_is_that_of_the_chosen_wavevector():
         assert np.allclose(inside(w, "wavenumber_level"), KZ, rtol=1e-5)
     assert np.allclose(inside(new, "amplitude_voice"), 2.0, atol=0.01)
     assert np.median(inside(old, "amplitude_voice")) > 2.9
+    # boosted: ndst's Hilbert boost applied to the chosen voice, rebuilt here from
+    # the outputs: sqrt(abs(voice) k abs(h)), h the level's Hilbert transform and
+    # k = mean abs(h) / mean strongest-voice amplitude (the old amplitude_voice)
+    x = ds["temperature_perturbation"].values.transpose(1, 0, 2)  # (cross, along)
+    want = np.empty((NA, NC, NL))
+    for z in range(NL):
+        lev = x[:, :, z] - x[:, :, z].mean()
+        h = np.abs(np.fft.ifftn(np.fft.fftn(lev) * nph_hilbertmask(lev.shape))).T
+        k = h.mean() / old["amplitude_voice"].values[:, :, z].astype(float).mean()
+        want[:, :, z] = np.sqrt(new["amplitude_voice"].values[:, :, z] * k * h)
+    assert np.allclose(new["amplitude_boosted"].values, want, rtol=1e-4)
+    assert (np.median(inside(new, "amplitude_boosted"))
+            < np.median(inside(old, "amplitude_boosted")))
+    assert json.loads(new.attrs["analysis"])["options"]["amplitude_at_peak"]
+    assert "chosen" in new["amplitude_boosted"].attrs["long_name"]
+    assert "strongest" in old["amplitude_voice"].attrs["long_name"]
+    assert "chosen" in new["amplitude_boosted"].attrs["long_name"]

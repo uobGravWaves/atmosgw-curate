@@ -1717,12 +1717,20 @@ def _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out, segments
     scaled = scaling["mode"] != "off"
     amplitude_attrs = {"units": units, "height_scaling": json.dumps(scaling),
                        "amplitude_scaled_back": "yes" if scaled else "no"}
-    at_level = " at the level itself" if preset == "swath_2dp1" else ""
+    voice = "the dominant voice"
+    boost_note = ""
+    if preset == "swath_2dp1":
+        if opt["amplitude_at_peak"]:
+            voice = "the level's own voice at the chosen (covarying) wavevector"
+            boost_note = (" (scaled as ndst by the level's strongest-voice mean, "
+                          "so not exactly ndst's own boost of this voice)")
+        else:
+            voice = ("the strongest voice of the level (MATLAB), not necessarily "
+                     "the wave of the chosen wavevector")
     descriptions = {
-        "amplitude_voice": ("amplitude of the dominant voice" + at_level
-                            + ", not boosted", units),
-        "amplitude_boosted": ("amplitude of the dominant voice" + at_level
-                              + ", Hilbert-boosted", units),
+        "amplitude_voice": ("amplitude of " + voice + ", not boosted", units),
+        "amplitude_boosted": ("amplitude of " + voice + ", Hilbert-boosted"
+                              + boost_note, units),
         "boost_factor": ("amplitude_boosted / amplitude_voice", "1"),
         "amplitude_voice_a": ("amplitude of the level below (a) at the "
                               "covarying wavevector", units),
