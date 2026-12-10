@@ -25,8 +25,9 @@ Choices (see the file attributes for the record kept in each file):
   are rounded down to the hour and are not used. In "mat" mode the old files'
   JPL times (on the hour) are replaced by the time in the occultation id.
 - Same occultation: same receiver and transmitter, times within 10 min.
-  Kept: a copy with temperatures, then the smallest median native level
-  spacing (PTRes), then the most temperature levels, then the first centre in
+  Kept: a copy with temperatures, then one with per-level positions (a
+  refractivity file; vital for wave geometry), then the smallest median native
+  level spacing (PTRes), then the most temperature levels, then the first centre in
   CENTRES.
 - Longitude and azimuth (Azim, the ray direction transmitter to receiver,
   degrees east of north) are interpolated as unit vectors, so not across
@@ -464,6 +465,8 @@ def one_per_occultation(P):
     if N == 0:
         return np.zeros(0, dtype=int)
     HasT = np.isfinite(P["Temp"]).any(axis=1)
+    # (per-level positions, not the reference point: vital for wave geometry)
+    HasPos = np.asarray(P.get("position_from_ref", np.zeros(N))) == 0
     NT = np.isfinite(P["Temp"]).sum(axis=1)
     Res = np.full(N, np.inf)
     with np.errstate(invalid="ignore"):
@@ -487,16 +490,17 @@ def one_per_occultation(P):
         if Same:
             Group.append(b)
             continue
-        Keep.append(best(Group, HasT, Res, NT, Rank))
+        Keep.append(best(Group, HasT, HasPos, Res, NT, Rank))
         Group = [b]
-    Keep.append(best(Group, HasT, Res, NT, Rank))
+    Keep.append(best(Group, HasT, HasPos, Res, NT, Rank))
     return np.sort(np.array(Keep))
 
 
-def best(Group, HasT, Res, NT, Rank):
-    """The copy kept: with temperatures, finest spacing, most levels, centre order."""
+def best(Group, HasT, HasPos, Res, NT, Rank):
+    """The copy kept: with temperatures, then with per-level positions, then
+    finest spacing, most levels, centre order."""
     G = np.array(Group)
-    return G[np.lexsort((G, Rank[G], -NT[G], Res[G], ~HasT[G]))[0]]
+    return G[np.lexsort((G, Rank[G], -NT[G], Res[G], ~HasPos[G], ~HasT[G]))[0]]
 
 
 def clean(V):
@@ -678,8 +682,9 @@ def write_day(Path, P, Counts):
                 "grid": "linear interpolation onto 0-40 km every 0.2 km; "
                 "no extrapolation",
                 "duplicates": "one copy per occultation (same receiver and "
-                "transmitter within 10 min): with temperatures, then smallest "
-                "median PTRes, then most temperature levels, then centre order "
+                "transmitter within 10 min): with temperatures, then with "
+                "per-level positions, then smallest median PTRes, then most "
+                "temperature levels, then centre order "
                 + " ".join(CENTRES),
                 "n_listed": np.int32(Counts["n_listed"]),
                 "n_read": np.int32(Counts["n_read"]),

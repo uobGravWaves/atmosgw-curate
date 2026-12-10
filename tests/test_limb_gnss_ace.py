@@ -64,6 +64,9 @@ def test_gnss_netcdf_writer_and_reader(tmp_path):
          "source_ref": np.full(n, "r.nc")}
     keep = writer.one_per_occultation(p)
     assert keep.tolist() == [1, 3]  # (finest spacing of the three copies)
+    # a copy with per-level positions beats a finer one without
+    no_pos = {**p, "position_from_ref": np.array([0, 1, 0, 1], dtype=np.int8)}
+    assert writer.one_per_occultation(no_pos).tolist() == [0, 3]
     p = {name: value[keep] for name, value in p.items()}
     writer.write_day(str(tmp_path / "2007" / "merged_ro_2007_001.nc"), p,
                      {"n_listed": 4, "n_read": 4, "n_duplicates_removed": 2,
