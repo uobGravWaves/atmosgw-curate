@@ -136,3 +136,11 @@ def test_zink01_min_levels():
         warnings.simplefilter("ignore")
         short = detrend(ds, "zink01", min_levels=402)
     assert np.isnan(short["temperature_perturbation"].values).all()
+
+
+@pytest.mark.parametrize("lam", [(0.5, 0.6, 0.7, 4.0), (0.5, 1.0, 1.0, 2.0),
+                                 (0.5, 1.0, np.nan, 4.0)])
+def test_wavelengths_must_be_log_spaced(lam):
+    det = _sonde([_packet(30.0, 3.0, 50.0, True, 2.3, 22.0)], 50.0)
+    with pytest.raises(ValueError, match="wavelengths_km"):
+        analyse_waves(det, "zink01", wavelengths_km=lam)

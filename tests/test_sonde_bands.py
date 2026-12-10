@@ -101,3 +101,30 @@ def test_errors():
         analyse_waves(det, "sonde_bands", matlab_compat=True)
     with pytest.raises(TypeError, match="no options"):
         analyse_waves(det, "sonde_bands", c=1)
+
+
+def test_wind_fill_and_wind_failure_are_flagged():
+    """Filled winds set bit 8 like filled T; NaN winds set 1024, T kept."""
+    from atmosgw.curate.data import states
+    u, v = _ellipse(5.0, 5.0, 0.0)
+    det = _detrended(_sonde(u, v))
+    name = "eastward_wind_perturbation_flag"
+    flag = (det[name].values.copy() if name in det
+            else states.new_flags(det["eastward_wind_perturbation"].shape))
+    states.set_state(flag, np.broadcast_to((ZS > 3) & (ZS < 4), flag.shape),
+                     "filled")
+    det[name] = (("profile", "level"), flag, states.flag_attrs())
+    det["northward_wind_perturbation"][0, ZS > 20.0] = np.nan
+    rec = analyse_waves(det, "sonde_bands")
+    assert rec["wave_flag"].values.tolist() == [[8, 1024]]
+    assert np.isfinite(rec["temperature_variance"].values).all()
+    assert np.isnan(rec["stokes_i"].values[0, 1])
+
+
+def test_irregular_levels_raise():
+    det = _detrended(_sonde(), winds=False)
+    alt = det["altitude"].values.copy()
+    alt[..., (ZS > 3) & (ZS < 5)] += 0.01  # 10 m steps among 50 m ones
+    det["altitude"].values[...] = alt
+    with pytest.raises(ValueError, match="evenly spaced"):
+        analyse_waves(det, "sonde_bands")

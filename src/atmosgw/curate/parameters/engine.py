@@ -25,6 +25,9 @@ from atmosgw.curate.parameters.hodograph import (
     hodograph_parameters,
 )
 
+NOT_UPWARD = 2048  # wave_flag bit: grid_3dp1 intrinsic frequency < 0 after the
+# upward flip (measured frequency inconsistent with the assumed upward energy)
+
 _AMPLITUDES = ("amplitude_voice", "amplitude_covarying", "amplitude_boosted")
 _N_WARNING = (
     "buoyancy_frequency is the fixed placeholder 0.02 s-1, not from the data. "
@@ -105,7 +108,9 @@ def wave_parameters(records, background=None, *, var="temperature",
                                      and ``northward_wind_background`` in
                                      ``background`` also
                                      ``intrinsic_frequency`` (angular) and
-                                     ``intrinsic_phase_speed``
+                                     ``intrinsic_phase_speed``; wave_flag bit
+                                     2048 where intrinsic_frequency < 0 (not
+                                     upward: flux sign then unreliable)
         grid wavenumbers             ``wavenumber_zonal``/``_meridional``,
                                      ``direction``, ``horizontal_wavelength``;
                                      with wavenumber_level also
@@ -347,18 +352,18 @@ def _amplitude_name(records, amplitude):
     return "amplitude_boosted"
 
 
-def _add_flags(out, bits):
-    """Set the hodograph bits of wave_flag to bits (those of an earlier run are
+def _add_flags(out, bits, owned_bits=((HIGH_FREQUENCY, "high_frequency"),
+                                       (NO_FREQUENCY, "no_intrinsic_frequency"))):
+    """Set the owned_bits of wave_flag to bits (those of an earlier run are
     cleared; the other bits kept) and name them in its attributes."""
     flag = out["wave_flag"]
-    owned = flag.dtype.type(HIGH_FREQUENCY | NO_FREQUENCY)
-    out["wave_flag"] = ((flag & ~owned) | bits.transpose(*flag.dims)).astype(
-        flag.dtype)
+    owned = flag.dtype.type(sum(b for b, _ in owned_bits))
+    bits = bits.astype(flag.dtype).broadcast_like(flag).transpose(*flag.dims)
+    out["wave_flag"] = ((flag & ~owned) | bits).astype(flag.dtype)
     out["wave_flag"].attrs = dict(flag.attrs)
     masks = [int(b) for b in np.atleast_1d(flag.attrs.get("flag_masks", []))]
     names = flag.attrs.get("flag_meanings", "").split()
-    for bit, name in ((HIGH_FREQUENCY, "high_frequency"),
-                      (NO_FREQUENCY, "no_intrinsic_frequency")):
+    for bit, name in owned_bits:
         if bit not in masks:
             masks.append(bit)
             names.append(name)
@@ -519,6 +524,8 @@ def _add_frequency(out, frequency, k_east, k_north, sample, background):
         "angular, Doppler-shifted by the background wind; negative: the "
         "upward-propagation assumption fails here (downward energy, or "
         "aliasing)")
+    _add_flags(out, xr.where(intrinsic < 0, NOT_UPWARD, 0), (
+        (NOT_UPWARD, "frequency_not_upward"),))
     out["intrinsic_phase_speed"] = _f32(intrinsic / kh * 1e3, "m s-1",
                                         "along direction")
 

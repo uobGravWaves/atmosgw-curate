@@ -156,3 +156,10 @@ def test_intrinsic_frequency_with_background_wind():
     expected = 2 * np.pi * (-f - k_east * 10.0 / 1e3)
     np.testing.assert_allclose(np.median(interior(p.intrinsic_frequency)),
                                expected, rtol=0.02)
+    # intrinsic > 0 after the flip: upward energy, not flagged
+    assert expected > 0 and not np.any(interior(p.wave_flag) & 2048)
+    # with no wind the same wave has intrinsic -f < 0: flagged (bit 2048)
+    d["eastward_wind_background"][:] = 0.0
+    q = gw.wave_parameters(r, d)
+    assert np.all(interior(q.wave_flag) & 2048)
+    assert "frequency_not_upward" in q.wave_flag.attrs["flag_meanings"]

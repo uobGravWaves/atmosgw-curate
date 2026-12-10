@@ -17,12 +17,15 @@ import xarray as xr
 from scipy.signal import hilbert
 
 from atmosgw.curate import __version__
-from atmosgw.curate.analysis.detrend import BAND_TOLERANCE_KM, _heights
+from atmosgw.curate.analysis.detrend import (BAND_TOLERANCE_KM,
+                                             REGULAR_GRID_TOLERANCE, _heights,
+                                             _spread)
 from atmosgw.curate.data import states
 
 WINDS = ("eastward_wind", "northward_wind")
 MIN_LEVELS = 8  # fewer levels in a band: not analysed
 _NOT_ANALYSED, _FILLED = 32, 8  # wave_flag bits (as analyse_waves)
+_NO_WIND = 1024  # wave_flag bit: winds given but not analysed (T results kept)
 
 _DESCRIPTIONS = {
     "temperature_variance": (
@@ -85,9 +88,12 @@ def analyse_sonde_bands(ds, var, matlab_compat, say, options):
     alt = np.asarray(_heights(ds, dims), dtype=np.float64)
     tp = ds[pert].transpose(*dims).values.astype(np.float64)
     tb = ds[back].transpose(*dims).values.astype(np.float64)
-    flag = (ds[f"{pert}_flag"].transpose(*dims).values
-            if f"{pert}_flag" in ds else np.zeros(tp.shape, states.FLAG_DTYPE))
     filled_bit = states.state("filled").bit
+    filled = np.zeros(tp.shape, dtype=bool)  # T or (if analysed) winds filled
+    for name in (pert, *(winds if have_wind else ())):
+        if f"{name}_flag" in ds:
+            filled |= (ds[f"{name}_flag"].transpose(*dims).values
+                       & filled_bit) > 0
     up = vp = None
     if have_wind:
         up, vp = (ds[w].transpose(*dims).values.astype(np.float64) for w in winds)
@@ -105,9 +111,15 @@ def analyse_sonde_bands(ds, var, matlab_compat, say, options):
             if idx.size < MIN_LEVELS or not np.all(np.isfinite(t_hat)):
                 wave_flag[p, b] |= _NOT_ANALYSED
                 continue
-            if np.any(flag[p, idx] & filled_bit):
+            if np.any(filled[p, idx]):
                 wave_flag[p, b] |= _FILLED
-            dz = float(np.mean(np.diff(alt[p, idx])))
+            steps = np.diff(alt[p, idx])
+            if not abs(_spread(steps)) < REGULAR_GRID_TOLERANCE:
+                raise ValueError(
+                    "'sonde_bands' needs evenly spaced levels, but the steps "
+                    f"vary by {100 * abs(_spread(steps)):.2g} % in a band: use "
+                    "data.to_profiles of gridded sondes.")
+            dz = float(np.mean(steps))
             out["temperature_variance"][p, b] = np.mean(t_hat ** 2)
             out["wavenumber_level"][p, b] = _mean_wavenumber(t_hat, dz)
             if have_wind:
@@ -115,6 +127,8 @@ def analyse_sonde_bands(ds, var, matlab_compat, say, options):
                 if np.all(np.isfinite(u)) and np.all(np.isfinite(v)):
                     for key, value in _hodograph(u, v, t_hat).items():
                         out[key][p, b] = value
+                else:
+                    wave_flag[p, b] |= _NO_WIND
     return _assemble(ds, var, pert, bands, out, wave_flag, middle, have_wind)
 
 
@@ -186,8 +200,12 @@ def _assemble(ds, var, pert, bands, out, wave_flag, middle, have_wind):
                        {"long_name": long_name, "units": units})
     result["wave_flag"] = (pb, wave_flag, {
         "long_name": "wave flags (bit mask)",
-        "flag_masks": np.array([_FILLED, _NOT_ANALYSED], dtype=np.uint16),
-        "flag_meanings": "input_missing_or_filled not_analysed"})
+        "flag_masks": np.array([_FILLED, _NOT_ANALYSED, _NO_WIND],
+                               dtype=np.uint16),
+        "flag_meanings": "input_missing_or_filled not_analysed wind_not_analysed",
+        "comment": "input_missing_or_filled: temperature or (if given) wind "
+                   "filled in the band; wind_not_analysed: winds given but not "
+                   "finite throughout the band (temperature results kept)"})
     for name in ("latitude", "longitude", "time"):
         if name in ds:
             values = ds[name].transpose("profile", "level").values[rows, middle]

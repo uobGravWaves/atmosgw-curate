@@ -57,7 +57,8 @@ FLAG_BITS = (
     ("input_missing_or_filled", 8),      # [4]
     ("no_peak", 16),                     # [5]
     ("not_analysed", 32),                # [6]
-)  # bits 64 below_noise_floor and 128 no_noise_floor: apply_noise_floor adds them
+)  # bits 64 below_noise_floor and 128 no_noise_floor: apply_noise_floor adds them;
+# 256, 512, 2048: wave_parameters; 1024: sonde_bands
 _BIT = dict(FLAG_BITS)
 FLAG_DTYPE = np.uint16
 
@@ -514,6 +515,15 @@ def _prepare(ds, var, pairs):
     if np.nanmean(dz) <= 0:
         raise ValueError("the levels are in descending height order: reverse "
                          "the level dimension first.")
+    if pairs:  # pairs combine spectra by level index: one height grid for all
+        with warnings.catch_warnings(), np.errstate(invalid="ignore"):
+            warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN levels)
+            offset = np.nanmax(np.abs(alt - np.nanmedian(alt, axis=0)))
+        if offset > REGULAR_GRID_TOLERANCE * np.nanmean(np.abs(dz)):
+            raise ValueError(
+                f"'limb_pairs' needs every profile on the same heights, but "
+                f"altitude differs between profiles by up to {offset:.3g} km at "
+                "a level. Grid with grid_limb_sounders first.")
 
     # missing (flagged in the output): NaN, or filled (detrend fill_nan, the
     # nadir gridder's fill_gaps); the transform gets 0 only where there is no

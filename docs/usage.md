@@ -394,7 +394,7 @@ Data already on a km grid: `gw.grid_4d(ds, centre=(lat, lon))` with `ds` on
 `intrinsic_frequency` and `intrinsic_phase_speed`. `grid_3dp1` holds about 64
 bytes per input value; frequencies are unambiguous below 1/(2 dt), and the
 flux still assumes upward propagation (a negative `intrinsic_frequency`
-shows where that fails).
+shows where that fails; `wave_flag` bit 2048 `frequency_not_upward` marks it).
 
 - The presets, in short:
   - `"limb_1d"`: each profile on its own; at each level, the strongest wave in
@@ -403,6 +403,7 @@ shows where that fails).
     et al. 2008](https://doi.org/10.1029/2007JD008807)); their common wave at each level, with the phase difference
     between them, which gives a horizontal wavenumber along the line joining
     them. Outputs are on a `pair` dimension, one shorter than `profile`.
+    Every profile must be on the same heights (as `grid_limb_sounders` gives).
   - `"swath_3d"`: 3-D transform of a gridded swath; full 3-D wavevector at
     every point.
   - `"swath_2dp1"` ("2-D plus 1"): 2-D horizontal transform of each level,
@@ -427,7 +428,9 @@ shows where that fails).
   variance (for Ep) and the energy-weighted mean vertical wavenumber; with
   winds also the Stokes parameters, degree of polarisation, hodograph axis
   angle and axial ratio, rotary (clockwise/anticlockwise) variances, and the
-  covariance that resolves the 180-degree ambiguity. `wave_parameters` turns
+  covariance that resolves the 180-degree ambiguity. `wave_flag` bit 8 marks
+  filled temperature or winds in the band, bit 1024 `wind_not_analysed` winds
+  that are not finite throughout it (temperature results kept). `wave_parameters` turns
   them into [Wang et al. (2005)](https://doi.org/10.1175/JAS-3364.1) parameters. **Pass a real `buoyancy_frequency`:
   the 0.02 s^-1 default is about 2x too high in the troposphere (Ep ~4x low,
   lambda_h ~2x long there); it warns.** omega-hat/f above

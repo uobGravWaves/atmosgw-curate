@@ -21,7 +21,7 @@ from scipy.integrate import quad
 from scipy.ndimage import maximum_filter
 
 from atmosgw.curate import __version__
-from atmosgw.curate.analysis.detrend import _heights
+from atmosgw.curate.analysis.detrend import REGULAR_GRID_TOLERANCE, _heights, _spread
 from atmosgw.curate.analysis.sonde_bands import _DESCRIPTIONS as _BAND_DESCRIPTIONS
 from atmosgw.curate.data import states
 
@@ -71,9 +71,15 @@ def analyse_sonde_packets(ds, var, matlab_compat, say, options):
         raise TypeError(f"'zink01' has no option(s) {sorted(unknown)}; it has: "
                         f"{', '.join(DEFAULTS)}")
     opt = {**DEFAULTS, **options}
-    lam = np.sort(np.asarray(opt["wavelengths_km"], dtype=float))
-    if lam.size < 3 or np.any(lam <= 0):
-        raise ValueError("wavelengths_km: at least 3 positive wavelengths.")
+    lam = np.sort(np.asarray(opt["wavelengths_km"], dtype=float).ravel())
+    if lam.size < 3 or not np.all(np.isfinite(lam)) or np.any(lam <= 0):
+        raise ValueError("wavelengths_km: at least 3 finite positive wavelengths.")
+    steps = np.diff(np.log(lam))
+    # (the reconstruction gives every scale the same weight, the mean log step)
+    if np.any(steps <= 0) or not abs(_spread(steps)) < REGULAR_GRID_TOLERANCE:
+        raise ValueError("wavelengths_km must be distinct and evenly spaced in "
+                         "log(wavelength) (a geometric sequence, e.g. "
+                         "0.45 * 2 ** (np.arange(40) / 8)).")
     var = var or "temperature"
     if ds.attrs.get("format") != "profile":
         raise ValueError("'zink01' needs profiles (data.to_profiles of the sondes), "

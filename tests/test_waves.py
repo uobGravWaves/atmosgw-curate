@@ -194,6 +194,16 @@ def test_irregular_and_descending_levels_raise():
         analyse_waves(make(waves([0, 0]), altitude=alt), "limb_1d")
 
 
+def test_pairs_need_one_height_grid():
+    """Regular but offset grids: pairs would read the offset as a phase."""
+    alt = np.broadcast_to(15 + DZ * np.arange(N_LEV), (2, N_LEV)).copy()
+    alt[1] += DZ / 2
+    ds = make(waves([0, 0]), altitude=alt)
+    analyse_waves(ds, "limb_1d")  # fine for single profiles
+    with pytest.raises(ValueError, match="same heights"):
+        analyse_waves(ds, "limb_pairs")
+
+
 def test_linear_fill_enters_the_transform_and_zero_fill_does_not():
     """A nonzero linear fill is transformed (and flagged); a zero fill is 0 in
     the transform, as MATLAB."""
