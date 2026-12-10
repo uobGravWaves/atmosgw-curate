@@ -194,6 +194,7 @@ plain, good value; several bits may be set.
 | 1024 | `a_priori_dominated` | value | provider marks little information (HIRDLS negative precision, MLS precision <= 0) |
 | 2048 | `qc_incomplete` | value | a quality field the provider's QC needs is missing (MLS) |
 | 4096 | `not_computed` | NaN | input has a value but an analysis step could not compute one (`detrend`) |
+| 8192 | `position_estimated` | value | latitude and longitude are the profile's reference point, not its own tangent point (GNSS without a readable refractivity file) |
 
 With `keep_outliers`, bits 8-64 are still set but the values are kept.
 `states.no_value_mask(flags)` is true where any NaN state is set;

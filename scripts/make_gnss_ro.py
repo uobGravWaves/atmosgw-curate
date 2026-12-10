@@ -7,9 +7,12 @@ occultation (the finest native resolution) and written as CF netCDF that
 atmosgw-curate and MATLAB get_limbsounders both read.
 
 Usage (eepc-0184, runs at nice 19):
-  python make_gnss_ro.py aws OUTDIR 2025-08-22 2026-12-01 [refresh]
-      download and convert; existing files are skipped, or with "refresh"
-      redone where the bucket now lists more profiles than the file used
+  python make_gnss_ro.py aws OUTDIR 2025-08-22 2026-12-01 [refresh | force]
+      download and convert; existing files are skipped; with "refresh" an
+      existing day is redone if the bucket now lists more files, or any listed
+      file was missing or unreadable, or any profile had no refractivity file
+      (counts in the attributes n_atm_missing, n_atm_unreadable,
+      n_ref_missing, n_ref_unreadable); with "force" every day is redone
   python make_gnss_ro.py mat OUTDIR 2007-01-01 2007-12-31 MATDIR
       convert existing merged_ro_YYYY_DDD.mat files (MATDIR/YYYY/) without
       downloading, with the same de-duplication; days whose file has 10 %
@@ -73,7 +76,10 @@ CONNECTION = threading.local()  # (each download thread's own connection)
 
 def main_loop(Mode, OutDir, First, Last, Extra):
     """Run the days First..Last (datetime.date) in the given mode."""
-    Refresh = Mode == "aws" and "refresh" in Extra
+    Refresh = ""  # (aws mode: "refresh" or "force", see run_day)
+    for Word in ("refresh", "force"):
+        if Mode == "aws" and Word in Extra:
+            Refresh = Word
     MatDir = Extra[0] if Mode == "mat" else None
     Missions = list_missions()
     Day = First
@@ -98,16 +104,19 @@ def main_loop(Mode, OutDir, First, Last, Extra):
 
 
 def run_day(Day, OutFile, Missions, Mode, Refresh, MatDir):
-    """Make one day's file; returns a one-line status."""
+    """Make one day's file; returns a one-line status. Refresh "refresh": redo
+    an existing day if the bucket lists more files, or the file was made with
+    any problem (unread files, profiles without per-level positions); "force":
+    redo it whatever; "": skip it."""
     if os.path.exists(OutFile) and not Refresh:
         return "exists, skipped"
     Listed = list_day(Day, Missions)
-    if os.path.exists(OutFile):  # (refresh)
-        with netCDF4.Dataset(OutFile) as F:
-            Before = int(F.getncattr("n_listed"))
-        if len(Listed) <= Before:
-            return f"exists, bucket unchanged ({len(Listed)} listed), skipped"
+    if os.path.exists(OutFile) and Refresh == "refresh":
+        Why = incomplete(OutFile, len(Listed))
+        if not Why:
+            return f"exists, complete ({len(Listed)} listed), skipped"
     Why = ""
+    Counts = {p: 0 for p in PROBLEMS}
     if Mode == "mat":
         Profiles, Why = from_mat(Day, MatDir, Listed)
         if Profiles is not None:
@@ -115,11 +124,12 @@ def run_day(Day, OutFile, Missions, Mode, Refresh, MatDir):
                 "merged_ro .mat file made by the MATLAB make_gnss_merged (03AWS_v2)"
             )
     if Mode == "aws" or Profiles is None:
-        Profiles = from_bucket(Listed)
+        Profiles, Counts = from_bucket(Listed)
         Source = "AWS bucket " + BUCKET + PREFIX
     NRead = Profiles["Temp"].shape[0]
+    Problems = ", ".join(f"{n} {p}" for p, n in Counts.items() if n)
     if NRead == 0:
-        return f"NOTHING WRITTEN: {len(Listed)} listed, none read {Why}"
+        return f"NOTHING WRITTEN: {len(Listed)} listed, none read {Problems} {Why}"
     Keep = one_per_occultation(Profiles)
     Profiles = {k: v[Keep] for k, v in Profiles.items()}
     Order = np.argsort(Profiles["time"], kind="stable")
@@ -132,12 +142,31 @@ def run_day(Day, OutFile, Missions, Mode, Refresh, MatDir):
             "n_read": NRead,
             "n_duplicates_removed": NRead - int(Keep.size),
             "made_from": Source,
+            **{f"n_{p}": n for p, n in Counts.items()},
         },
     )
     return (
         f"{int(Keep.size)} profiles written ({len(Listed)} listed, {NRead} read, "
-        f"{NRead - int(Keep.size)} repeats removed) {Why}"
+        f"{NRead - int(Keep.size)} repeats removed{', ' if Problems else ''}"
+        f"{Problems}) {Why}"
     )
+
+
+def incomplete(OutFile, NListed):
+    """Why an existing day file should be redone ("" if not): the bucket lists
+    more files than it used, some listed files were not read, or some profiles
+    had no readable refractivity file (files made before 2026-12-11 have no
+    problem counts: judged by n_read and position_from_ref)."""
+    with netCDF4.Dataset(OutFile) as F:
+        A = {a: F.getncattr(a) for a in F.ncattrs()}
+        NoRef = int(np.sum(F["position_from_ref"][:]))
+    if NListed > int(A["n_listed"]):
+        return "bucket lists more files"
+    if int(A["n_read"]) < int(A["n_listed"]):
+        return "listed files not read"
+    if int(A.get("n_ref_missing", 0)) + int(A.get("n_ref_unreadable", 0)) or NoRef:
+        return "profiles without refractivity files"
+    return ""
 
 
 # %% the bucket
@@ -207,18 +236,26 @@ def list_day(Day, Missions):
 
 
 def from_bucket(Keys):
-    """Read and interpolate every listed profile (with its refractivity file)."""
+    """Read and interpolate every listed profile (with its refractivity file).
+    Returns (profiles, counts of each problem in PROBLEMS)."""
     with concurrent.futures.ThreadPoolExecutor(N_THREADS) as Pool:
-        Rows = [r for r in Pool.map(read_pair, Keys) if r is not None]
-    return stack(Rows)
+        Results = list(Pool.map(read_pair, Keys))
+    Counts = {p: sum(s == p for _, s in Results) for p in PROBLEMS}
+    return stack([r for r, _ in Results if r is not None]), Counts
+
+
+# what can go wrong with one listed profile (counted per day, file attributes)
+PROBLEMS = ("atm_missing", "atm_unreadable", "ref_missing", "ref_unreadable")
 
 
 def read_pair(AtmKey):
-    """One profile as a dict of per-level arrays (OUT_Z) and scalars; None if
-    the atmospheric file is missing or unreadable."""
+    """(profile, status): the profile as a dict of per-level arrays (OUT_Z) and
+    scalars, None if the atmospheric file is missing or unreadable; status "ok"
+    or one of PROBLEMS (a missing or unreadable refractivity file still gives a
+    profile, placed at its reference point)."""
     Atm = fetch(BUCKET + AtmKey)
     if Atm is None:
-        return None
+        return None, "atm_missing"
     RefKey = AtmKey.replace("atmosphericRetrieval", "refractivityRetrieval")
     Ref = fetch(BUCKET + RefKey)
     with HDF5_LOCK:  # (netCDF4/HDF5 is not thread-safe: one file read at a time)
@@ -230,28 +267,31 @@ def parse_pair(AtmKey, Atm, RefKey, Ref):
     try:
         Out = read_atm(Atm)
     except Exception:  # (corrupt file)
-        return None
+        return None, "atm_unreadable"
     Out["source_atm"] = AtmKey
     Out["occid"] = os.path.basename(AtmKey)[:-3].split("_")[-1]
     Out["source_ref"] = ""
     Got = False
+    Status = "ref_missing" if Ref is None else "ok"
     if Ref is not None:
         try:
             Out.update(read_ref(Ref))
             Out["source_ref"] = RefKey
             Got = True
         except Exception:  # (corrupt file: positions from the reference point)
-            pass
+            Status = "ref_unreadable"
     if not Got:
         for Name in ("Bend_ang", "Lat", "Lon", "Azim"):
             Out[Name] = np.full(OUT_Z.size, np.nan)
-    if not np.isfinite(Out["Lat"]).any():
+    Placed = np.isfinite(Out["Lat"]) & np.isfinite(Out["Lon"])
+    if not Placed.any():  # (no level with both coordinates)
+        Out["Lat"], Out["Lon"] = np.full((2, OUT_Z.size), np.nan)
         Has = np.isfinite(Out["Temp"])
         Out["Lat"][Has], Out["Lon"][Has] = Out["ref_lat"], Out["ref_lon"]
         Out["position_from_ref"] = 1
     else:
         Out["position_from_ref"] = 0
-    return Out
+    return Out, Status
 
 
 def read_atm(Bytes):
@@ -644,6 +684,7 @@ def write_day(Path, P, Counts):
                 "n_listed": np.int32(Counts["n_listed"]),
                 "n_read": np.int32(Counts["n_read"]),
                 "n_duplicates_removed": np.int32(Counts["n_duplicates_removed"]),
+                **{f"n_{p}": np.int32(Counts.get(f"n_{p}", 0)) for p in PROBLEMS},
                 "history": f"{Now:%Y-%m-%dT%H:%MZ} made by {WRITER}",
             }
         )

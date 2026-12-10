@@ -170,7 +170,7 @@ def read_gnss_netcdf(path):
     import pandas as pd
 
     names = ["Temp", "Pres", "Lat", "Lon", "Azim", "Bend_ang", "PTRes", "MSL_alt",
-             "time", "ref_lat", "ref_lon"]
+             "time", "ref_lat", "ref_lon", "position_from_ref"]
     data = read_netcdf(path, names)
     with netCDF4.Dataset(path) as f:
         text = {n: np.asarray(f[n][:], dtype=str)
@@ -179,6 +179,10 @@ def read_gnss_netcdf(path):
     out = {n: data[n]
            for n in ("Temp", "Pres", "Lat", "Lon", "Azim", "Bend_ang", "PTRes")}
     out["MSL_alt"] = data["MSL_alt"][None, :]
+    # profiles placed at their reference point, at every level (data state
+    # position_estimated)
+    out["PositionFromRef"] = np.repeat(data["position_from_ref"][:, None],
+                                       data["MSL_alt"].size, axis=1)
     out["MetaData"] = pd.DataFrame({
         "occid": text["occid"], "latitude": data["ref_lat"],
         "longitude": data["ref_lon"], "time": datenum(1970, 1, 1) + data["time"],

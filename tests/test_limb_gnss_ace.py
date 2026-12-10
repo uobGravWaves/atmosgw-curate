@@ -54,7 +54,7 @@ def test_gnss_netcdf_writer_and_reader(tmp_path):
          "PTRes": np.array([[0.5], [0.1], [1.2], [0.1]]) * np.ones((n, k)),
          "time": np.array([t1, t1 + 2 / 1440, t1 + 1 / 1440, t1 + 1 / 24]),
          "ref_lat": np.full(n, 10.0), "ref_lon": np.full(n, 179.0),
-         "position_from_ref": np.zeros(n, dtype=np.int8),
+         "position_from_ref": np.array([0, 0, 0, 1], dtype=np.int8),
          "occid": np.array(["c1-G01-200701010110", "c1-G01-200701010112",
                             "c1-G01-200701010111", "c1-G01-200701010210"]),
          "mission": np.full(n, "cosmic1"), "receiver": np.full(n, "c1"),
@@ -79,6 +79,12 @@ def test_gnss_netcdf_writer_and_reader(tmp_path):
                                rtol=1e-5)  # (float32)
     assert abs(ds.time.values[0, 0] - np.datetime64("2007-01-01T01:12")) \
         < np.timedelta64(1, "s")
+    # the second profile was placed at its reference point: its values say so
+    from atmosgw.curate.data.states import has_state
+    estimated = has_state(ds.temperature_flag.values, "position_estimated")
+    has_value = np.isfinite(ds.temperature.values)
+    assert not estimated[0].any()
+    assert np.array_equal(estimated[1], has_value[1]) and has_value[1].any()
 
 
 def write_gnss_day(path):
@@ -99,6 +105,19 @@ def write_gnss_day(path):
          "source_ref": np.full(2, "r.nc")}
     writer.write_day(str(path), p, {"n_listed": 2, "n_read": 2,
                                     "n_duplicates_removed": 0, "made_from": "test"})
+
+
+def test_gnss_writer_refresh_rule(tmp_path):
+    # a complete day is skipped by "refresh"; more files listed, or a profile
+    # without a refractivity file, gets it redone
+    writer = _writer()
+    path = tmp_path / "merged_ro_2007_001.nc"
+    write_gnss_day(path)
+    assert writer.incomplete(str(path), 2) == ""
+    assert writer.incomplete(str(path), 3) == "bucket lists more files"
+    with netCDF4.Dataset(path, "a") as f:
+        f["position_from_ref"][0] = 1
+    assert writer.incomplete(str(path), 2) == "profiles without refractivity files"
 
 
 def test_gnss_writer_angles_as_vectors():

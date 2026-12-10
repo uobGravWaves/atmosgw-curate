@@ -193,7 +193,8 @@ SABER_FILES = ("monthly", "orbit")  # the choices of saber_files
 _FAR = datenum(9999, 999, 999)  # "still running" in the MATLAB table
 # reader masks of qualified states (values kept): reader name -> state
 _READER_QUALIFIED = {"APrioriDominated": "a_priori_dominated",
-                     "QcIncomplete": "qc_incomplete"}
+                     "QcIncomplete": "qc_incomplete",
+                     "PositionFromRef": "position_estimated"}
 
 # instruments, with the dates and heights they have data for, and their reader
 # (None: not ported; every instrument has a reader now). Heights are for
@@ -374,6 +375,9 @@ def _load_limb_arrays(time_range, instrument, **options):
         var_names = var_names + ["TempErr"]
     if settings["instrument_qc"] and reader is _limb_mls:
         var_names = var_names + ["QcIncomplete"]
+    # GNSS profiles placed at their reference point (position_estimated)
+    if settings["instrument_name"] == "GNSS" and not settings["pw_files"]:
+        var_names = var_names + ["PositionFromRef"]
     # MLS heights from the GPH product or the temperature: where each came from
     if reader is _limb_mls and settings["mls_height"] != "pressure":
         var_names = var_names + ["AltSource"]

@@ -66,6 +66,10 @@ STATES = (
           "the input has a value here, but an analysis step could not compute "
           "one: e.g. a missing value within the filter's frame or the fitted "
           "row, or the tropopause kink mask (analysis.detrend)"),
+    State("position_estimated", 8192, False, "qualified value",
+          "the value's latitude and longitude are the profile's reference "
+          "point, not its own tangent point (GNSS: no readable refractivity "
+          "file)"),
 )
 
 FLAG_DTYPE = np.uint16  # 16 states; change to uint32 if more are ever needed
