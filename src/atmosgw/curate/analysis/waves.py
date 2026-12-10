@@ -206,7 +206,9 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         ``min_valid_levels``    5 | 5                fewer non-zero levels: not
                                                      analysed
         ``max_distance_km``,    300 / 900 (both)     pair level further apart is
-        ``max_time_s``                               flagged (MaxdX, Maxdt)
+        ``max_time_s``                               flagged (MaxdX, Maxdt), as is
+                                                     a level with data but NaN or
+                                                     zero separation or time
         ``min_fraction``        0.5 | 0.5            pair with a larger share of
                                                      flagged levels than 1 - this
                                                      is flagged whole
@@ -334,7 +336,8 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
     (MATLAB fails); swath scales from ``guided_fourier_scales`` (can change the
     dominant voice at near-ties); swath along-track spacing from
     ``distance_along``, not the first cross-track column; *``vertical_sign``,
-    *``copy_top_level``, *``zero_phase_nan``, *``height_scaling``. Choose levels
+    *``copy_top_level``, *``zero_phase_nan``, *``height_scaling``; a pair level
+    with data but unknown or zero geometry is a bad link. Choose levels
     with ``isel`` instead of ``ZRange``.
 
     >>> d = detrend(ds, fill_nan="zero", fill_ends=True)  # doctest: +SKIP
@@ -926,6 +929,13 @@ def _pairs(data, scales, opt, say=_noop):
             with np.errstate(invalid="ignore"):
                 bad = (np.abs(time_difference[p]) > opt["max_time_s"]) | (
                     separation[p] > opt["max_distance_km"])
+                # unknown or zero geometry where both profiles have data is a
+                # bad link too (NaN fails no comparison; MATLAB let it pass).
+                # Where data are missing the level is already input_missing and
+                # is not counted, so short profiles do not fail min_fraction
+                unknown = (~np.isfinite(time_difference[p])
+                           | ~np.isfinite(separation[p]) | ~(separation[p] > 0))
+                bad = bad | (unknown & ~(missing[p] | missing[p + 1]))
             flag[p, bad] |= _BIT["link_too_far_or_late"]
             if np.count_nonzero(bad) / n_lev > 1 - opt["min_fraction"]:
                 flag[p] |= _BIT["too_few_linked_levels"]

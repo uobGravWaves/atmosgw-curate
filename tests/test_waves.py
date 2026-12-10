@@ -153,6 +153,21 @@ def test_pair_horizontal_wavenumber_and_sign(sign, options):
     assert w["time"].dims == ("pair", "level")
 
 
+def test_pair_unknown_geometry_is_a_bad_link():
+    """NaN time or position, or zero separation, where both profiles have data
+    flags the link (NaN fails every comparison, so it used to pass)."""
+    ds = make(waves([0.3, 1.1, 1.9, 2.7]), dlat=1.0)
+    ds["time"].values[1, :] = np.datetime64("NaT")  # pairs 0, 1: no time
+    ds["latitude"].values[3, :N_LEV // 4] = 2.0  # pair 2: 1/4 zero separation
+    flag = analyse_waves(ds, "limb_pairs")["wave_flag"].values
+    link, few = waves_module._BIT["link_too_far_or_late"], waves_module._BIT[
+        "too_few_linked_levels"]
+    assert (flag[:2] & link).all() and (flag[:2] & few).all()
+    quarter = N_LEV // 4
+    assert (flag[2, :quarter] & link).all() and not (flag[2, quarter:] & link).any()
+    assert not (flag[2] & few).any()
+
+
 def test_noise_only_runs_and_flags_are_sensible():
     rng = np.random.default_rng(1)
     ds = make(rng.normal(0, 1, (200, N_LEV)), dlat=0.9)
