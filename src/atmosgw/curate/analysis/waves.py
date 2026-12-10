@@ -80,7 +80,7 @@ CLEAN_SWATH = {
     "max_wavelength_km": None, "boost": True, "height_scaling": None,
     "height_reference_km": 42.0, "vertical_sign": "phase",
     "copy_top_level": False, "zero_phase_nan": False, "min_segment_rows": 4,
-    "link_weight_min": 0.2, "n_batches": None,
+    "link_weight_min": 0.2, "n_batches": None, "amplitude_at_peak": True,
 }
 # swath_3d, swath_2d: scales transformed in batches at the same time (_batched_ndst)
 BATCHES_MAX = ((50000, 8), (10000, 4), (0, 1))  # (points from, batches), as timed
@@ -250,6 +250,12 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         ``zero_phase_nan``        False | True          ``swath_2dp1``: phase
                                                         difference exactly 0 -> NaN,
                                                         flagged 16
+        ``amplitude_at_peak``     True | False          ``swath_2dp1``: level's own
+                                                        amplitudes (voice, boosted)
+                                                        at the chosen wavevector;
+                                                        False: strongest voice of
+                                                        the level (MATLAB), which
+                                                        can be another wave
         ``min_segment_rows``      4 | 4                 shorter segments not
                                                         analysed (flag 32)
         ``link_weight_min``       0.2 | 0.2             ``swath_2dp1``: levels
@@ -422,7 +428,7 @@ def _resolve_options(preset, set_name, given):
         opt = dict(CLEAN_SWATH)
         if set_name == "legacy":  # gwanalyse_airs_3d.m: scaling on the 3-D route only
             opt.update(boost=True, vertical_sign="fft", copy_top_level=True,
-                       zero_phase_nan=True,
+                       zero_phase_nan=True, amplitude_at_peak=False,
                        height_scaling="piecewise" if preset == "swath_3d" else None)
         unknown = sorted(set(given) - set(CLEAN_SWATH))
         if unknown:
@@ -1633,6 +1639,17 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt, say=_noop):
             out["wavenumber_level"][:, :, z] = k_phase
         out["wavenumber_cross_track"][:, :, z] = k_cross
         out["wavenumber_along_track"][:, :, z] = k_along
+        if opt["amplitude_at_peak"]:
+            # the level's own voice at the chosen wavevector, so that energy and
+            # flux pair one wave's amplitude with its own wavevector (as
+            # grid_3dp1); MATLAB takes the strongest voice of the level, which can
+            # be another wave. Boosting as ndst's, on this voice, normalised by
+            # the level's strongest-voice mean as ndst does.
+            chosen = np.take_along_axis(spectra[z], peak[..., None], -1)[..., 0]
+            if opt["boost"]:
+                own_boosted[:, :, z] = _boost(
+                    x[:, :, z], {"C": chosen, "A": own[:, :, z]})["A"]
+            own[:, :, z] = np.abs(chosen)
         _progress(say, "levels linked", z + 1, n_l, began)
     if weights.size:  # own amplitude scaled back by its own level's weight, before
         own = own / weights  # any copy: a copied value keeps its source's scaling

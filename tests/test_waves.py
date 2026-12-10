@@ -1424,3 +1424,23 @@ def test_swath_2dp1_link_weight_min():
     assert not np.allclose(narrow["amplitude_covarying"], w["amplitude_covarying"])
     with pytest.raises(ValueError, match="link_weight_min"):
         analyse_waves(ds, "swath_2dp1", link_weight_min=1.0)
+
+
+def test_swath_2dp1_amplitude_is_that_of_the_chosen_wavevector():
+    """A stronger wave with random phase from level to level (3 K) and a weaker
+    plane wave (2 K): the averaged cospectrum chooses the plane wave, and the clean
+    amplitude is its own (2); MATLAB's strongest voice of the level is the other
+    wave's (about 3)."""
+    rng = np.random.default_rng(1)
+    a, c, _ = np.meshgrid(DXA * np.arange(NA), DXC * np.arange(NC),
+                          DZS * np.arange(NL), indexing="ij")
+    jumble = 3 * np.cos(2 * np.pi * (2 * KA * a - 2 * KC * c)
+                        + rng.uniform(0, 2 * np.pi, NL))
+    ds = make_swath(plane(1) + jumble)
+    new = analyse_waves(ds, "swath_2dp1", n_scales=50)
+    old = analyse_waves(ds, "swath_2dp1", n_scales=50, amplitude_at_peak=False)
+    for w in (new, old):
+        assert np.allclose(inside(w, "wavenumber_along_track"), KA, rtol=RTOL_EXACT)
+        assert np.allclose(inside(w, "wavenumber_level"), KZ, rtol=1e-5)
+    assert np.allclose(inside(new, "amplitude_voice"), 2.0, atol=0.01)
+    assert np.median(inside(old, "amplitude_voice")) > 2.9
