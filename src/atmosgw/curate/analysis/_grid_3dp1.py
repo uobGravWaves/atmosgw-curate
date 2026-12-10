@@ -29,7 +29,7 @@ import numpy as np
 import scipy.fft
 import xarray as xr
 from ndst import nph_hilbertmask
-from ndst._core import fft_scale_vector, hermitian_fftn
+from ndst._core import _zero_scale_window, fft_scale_vector, hermitian_fftn
 
 from atmosgw.curate import __version__
 from atmosgw.curate.analysis.detrend import (
@@ -42,7 +42,8 @@ from atmosgw.curate.data import states
 
 DIMS = ("time", "x", "y", "level")
 CLEAN = {"c": 0.25, "n_scales": 1000, "min_wavelength_km": None,
-         "max_wavelength_km": None, "link_weight_min": 0.2}
+         "max_wavelength_km": None, "link_weight_min": 0.2,
+         "zero_horizontal_wavenumbers": True}
 FWHM_PER_SIGMA = 2.355
 PASS_THROUGH = ("latitude", "longitude", "time", "altitude", "distance_x",
                 "distance_y")
@@ -81,7 +82,8 @@ def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
         power += np.abs(s.astype(np.complex128)) ** 2
         spec[t] = s * mask.astype(np.float32)
     del x
-    scales = _strongest(power, mask, int(opt["n_scales"]), spacing, lo, hi)
+    zero = bool(opt["zero_horizontal_wavenumbers"])
+    scales = _strongest(power, mask, int(opt["n_scales"]), spacing, lo, hi, zero)
     n_s = scales.shape[1]
     if n_s == 0:
         raise ValueError("grid_3dp1: no spatial scale is left (wavelength limits?).")
@@ -106,7 +108,8 @@ def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
     vectors = [fft_scale_vector(n).astype(float) for n in shape]
     began = perf_counter()
     for k in range(n_s):
-        window = _window(vectors, scales[:, k], c[:3]).astype(np.float32)
+        window = _window(vectors, scales[:, k], c[:3],
+                         spacing if zero else None).astype(np.float32)
         voice = scipy.fft.ifftn(spec * window, axes=(1, 2, 3), workers=-1)
         pairs = voice[:-1] * np.conj(voice[1:])
         averaged = np.tensordot(weights, pairs, axes=(1, 0))
@@ -199,23 +202,33 @@ def _per_dimension(value, name, n):
     return arr
 
 
-def _strongest(power, mask, n, spacing, lo, hi):
+def _strongest(power, mask, n, spacing, lo, hi, zero=True):
     """The n strongest candidates of a 3-D power spectrum as 3 x M scales:
     ndst's guided-mode rule (one member per conjugate pair, column-major ties,
-    no zero scale, wavelength limits)."""
+    wavelength limits). zero: as ndst's 'zeroscales' [x, y]: a zero horizontal
+    scale is allowed (else waves along a grid axis are lost: amplitude 0.1-0.5x
+    within a transverse bin of x or y, tested 2026-12-10), but not k = l = 0, a
+    zero vertical scale or a Nyquist bin (scale 0 in ndst's numbering).
+    zero False: ndst's default rule (no zero scale anywhere)."""
     flat = power.ravel(order="F")
     cand = np.flatnonzero(mask.ravel(order="F") == 2)
     order = cand[np.argsort(-flat[cand], kind="stable")]
     index = np.unravel_index(order, power.shape, order="F")
     scales = np.vstack([fft_scale_vector(power.shape[d])[index[d]].astype(float)
                         for d in range(3)])
-    good = np.all(scales != 0, axis=0)
+    if zero:
+        good = (scales[2] != 0) & np.any(scales[:2] != 0, axis=0)
+        for d, n_d in enumerate(power.shape):
+            if n_d % 2 == 0:
+                good &= index[d] != n_d // 2
+    else:
+        good = np.all(scales != 0, axis=0)
     with np.errstate(divide="ignore"):
         wavelength = np.abs((np.array(power.shape) * spacing)[:, None] / scales)
     if lo is not None:
         good &= np.all(wavelength >= lo[:, None], axis=0)
-    if hi is not None:
-        good &= np.all(wavelength <= hi[:, None], axis=0)
+    if hi is not None:  # a zero scale (infinite wavelength) passes the upper limit
+        good &= np.all((wavelength <= hi[:, None]) | (scales == 0), axis=0)
     scales = scales[:, good]
     if n > scales.shape[1]:
         warnings.warn(f"grid_3dp1: only {scales.shape[1]} scales available "
@@ -223,12 +236,20 @@ def _strongest(power, mask, n, spacing, lo, hi):
     return scales[:, :n]
 
 
-def _window(vectors, scale, c):
-    """ndst's 3-D Gaussian window of one scale (float64)."""
+def _window(vectors, scale, c, spacing=None):
+    """ndst's 3-D Gaussian window of one scale (float64). spacing given: a zero
+    horizontal scale gets ndst's 'zeroscales' window (on 0, as wide as a scale of
+    the horizontal wavenumber |(k, l)|); its mirror is itself."""
     a = b = None
-    for x, s, ci in zip(vectors, scale, c):
-        ga = np.exp((-2 * np.pi ** 2) * (ci / s) ** 2 * (x - s) ** 2)
-        gb = np.exp((-2 * np.pi ** 2) * (ci / s) ** 2 * (x + s) ** 2)
+    sizes = np.array([x.size for x in vectors])
+    for d, (x, s, ci) in enumerate(zip(vectors, scale, c)):
+        if s == 0:
+            ga = gb = _zero_scale_window(np.asarray(scale, float)[:, None],
+                                         np.array([True, True, False]), sizes,
+                                         np.asarray(spacing, float), d, ci)[0]
+        else:
+            ga = np.exp((-2 * np.pi ** 2) * (ci / s) ** 2 * (x - s) ** 2)
+            gb = np.exp((-2 * np.pi ** 2) * (ci / s) ** 2 * (x + s) ** 2)
         a = ga if a is None else np.multiply.outer(a, ga)
         b = gb if b is None else np.multiply.outer(b, gb)
     return a + b

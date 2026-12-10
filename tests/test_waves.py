@@ -1488,3 +1488,29 @@ def test_swath_2dp1_amplitude_is_that_of_the_chosen_wavevector():
     assert "chosen" in new["amplitude_boosted"].attrs["long_name"]
     assert "strongest" in old["amplitude_voice"].attrs["long_name"]
     assert "chosen" in new["amplitude_boosted"].attrs["long_name"]
+
+
+@pytest.mark.parametrize("preset", SWATH_PRESETS)
+@pytest.mark.parametrize("ka, kc", [(KA, 0.0), (0.0, KC)])
+def test_axis_aligned_swath_wave(preset, ka, kc):
+    """A wave with zero cross- or along-track wavenumber: found by default (ndst
+    'zeroscales'); matlab_compat drops zero scales, as MATLAB, and puts it on a
+    neighbouring bin."""
+    a, c, z = np.meshgrid(DXA * np.arange(NA), DXC * np.arange(NC),
+                          DZS * np.arange(NL), indexing="ij")
+    ds = make_swath(2.0 * np.cos(2 * np.pi * (ka * a + kc * c + KZ * z) + 0.3))
+    w = analyse_waves(ds, preset, n_scales=50, boost=False)
+    for name, want in (("wavenumber_along_track", ka),
+                       ("wavenumber_cross_track", kc)):
+        assert np.allclose(inside(w, name), want, rtol=RTOL_EXACT, atol=1e-12), name
+    amp = "amplitude_voice_a" if preset == "swath_2dp1" else "amplitude_voice"
+    if amp not in w:
+        amp = "amplitude_voice"
+    assert np.allclose(np.median(inside(w, amp)), 2.0, rtol=0.02)
+    assert json.loads(w.attrs["analysis"])["options"][
+        "zero_horizontal_wavenumbers"] is True
+    old = analyse_waves(ds, preset, n_scales=50, matlab_compat=True)
+    assert np.all(inside(old, "wavenumber_along_track") != 0)
+    assert np.all(inside(old, "wavenumber_cross_track") != 0)
+    assert json.loads(old.attrs["analysis"])["options"][
+        "zero_horizontal_wavenumbers"] is False

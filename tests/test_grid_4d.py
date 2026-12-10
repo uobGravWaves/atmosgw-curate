@@ -163,3 +163,42 @@ def test_intrinsic_frequency_with_background_wind():
     q = gw.wave_parameters(r, d)
     assert np.all(interior(q.wave_flag) & 2048)
     assert "frequency_not_upward" in q.wave_flag.attrs["flag_meanings"]
+
+
+@pytest.mark.parametrize("k, l", [
+    (1 / 200, 0.0),                          # along x, exactly
+    (0.0, 1 / 200),                          # along y, exactly
+    (np.cos(np.radians(3)) / 200, np.sin(np.radians(3)) / 200),  # 3 deg off x
+])
+def test_axis_aligned_wave(k, l):
+    # ndst drops scales with a zero component; grid_3dp1 allows horizontal zeros
+    # (before: amplitude 0.08-0.4 of truth, direction 15-18 deg off)
+    m, f = 4 / 26, 1 / (8 * 3600)
+    g = plane_wave(k, l, m, f)
+    d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "level"})])
+    r = gw.analyse_waves(d, "grid_3dp1", n_scales=200)
+    np.testing.assert_allclose(np.median(interior(r.amplitude_covarying)), 2.0,
+                               rtol=0.05)
+    bins = (1 / (X.size * 25.0), 1 / (Y.size * 25.0))
+    for name, value, step in (("wavenumber_x", k, bins[0]),
+                              ("wavenumber_y", l, bins[1])):
+        assert abs(np.median(interior(r[name])) - value) <= step / 2, name
+
+
+def test_axis_aligned_packet_is_localised():
+    # a packet along x, Gaussian across it: the zero-l window is sized from |k_h|
+    # (ndst 'zeroscales'), so it is localised as a diagonal packet would be (with
+    # a scale-1-wide window: peak 0.38 of truth, FWHM 2.2x; tested 2026-12-10)
+    k, m, f, sigma = 1 / 200, 4 / 26, 1 / (8 * 3600), 100.0
+    g = plane_wave(k, 0.0, m, f)
+    env = np.exp(-((Y - Y.mean()) ** 2) / (2 * sigma ** 2))
+    g["temperature"] = 240 + (g.temperature - 240) * xr.DataArray(env, dims="y")
+    d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "level"})])
+    r = gw.analyse_waves(d, "grid_3dp1", n_scales=200)
+    profile = r.amplitude_covarying.isel(time=12, x=16, level=13).values
+    truth = 2.0 * env
+    assert abs(np.argmax(profile) - np.argmax(truth)) <= 1
+    assert profile.max() / 2.0 > 0.8
+    assert (np.count_nonzero(profile >= profile.max() / 2)
+            <= 1.5 * np.count_nonzero(truth >= 1.0))
+    assert np.median(np.abs(interior(r.wavenumber_y))) == 0

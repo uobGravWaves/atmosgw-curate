@@ -82,6 +82,7 @@ CLEAN_SWATH = {
     "height_reference_km": 42.0, "vertical_sign": "phase",
     "copy_top_level": False, "zero_phase_nan": False, "min_segment_rows": 4,
     "link_weight_min": 0.2, "n_batches": None, "amplitude_at_peak": True,
+    "zero_horizontal_wavenumbers": True,
 }
 # swath_3d, swath_2d: scales transformed in batches at the same time (_batched_ndst)
 BATCHES_MAX = ((50000, 8), (10000, 4), (0, 1))  # (points from, batches), as timed
@@ -258,6 +259,14 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
                                                         False: strongest voice of
                                                         the level (MATLAB), which
                                                         can be another wave
+        ``zero_horizontal_wavenumbers`` True | False  swath presets: Fourier
+                                                        components with a zero
+                                                        cross- or along-track
+                                                        wavenumber are candidates
+                                                        (ndst 'zeroscales'); False:
+                                                        dropped (MATLAB), which
+                                                        loses or skews waves along
+                                                        either axis
         ``min_segment_rows``      4 | 4                 shorter segments not
                                                         analysed (flag 32)
         ``link_weight_min``       0.2 | 0.2             ``swath_2dp1``: levels
@@ -431,6 +440,7 @@ def _resolve_options(preset, set_name, given):
         if set_name == "legacy":  # gwanalyse_airs_3d.m: scaling on the 3-D route only
             opt.update(boost=True, vertical_sign="fft", copy_top_level=True,
                        zero_phase_nan=True, amplitude_at_peak=False,
+                       zero_horizontal_wavenumbers=False,
                        height_scaling="piecewise" if preset == "swath_3d" else None)
         unknown = sorted(set(given) - set(CLEAN_SWATH))
         if unknown:
@@ -1405,11 +1415,24 @@ def _swath_segment(preset, tp, data, weights, opt, faithful, say=_noop):
             "n_scales": res["n_scales"]}
 
 
+def _zero_mask(opt, n_dims):
+    """ndst 'zeroscales' mask (horizontal dimensions first) or None."""
+    if not opt.get("zero_horizontal_wavenumbers"):
+        return None
+    return [True, True] + [False] * (n_dims - 2)
+
+
+def _zero_args(opt, n_dims):
+    mask = _zero_mask(opt, n_dims)
+    return [] if mask is None else ["zeroscales", mask]
+
+
 def _guided(x, opt, spacing, lo, hi):
     """ndst guided-mode scales for x (MATLAB axis order), strongest first, N x M."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)  # (fewer scales than asked)
-        scales, _ = guided_fourier_scales(x, opt["n_scales"], spacing, lo, hi)
+        scales, _ = guided_fourier_scales(x, opt["n_scales"], spacing, lo, hi,
+                                          zero_scales=_zero_mask(opt, x.ndim))
     return scales
 
 
@@ -1417,12 +1440,12 @@ def _transforms(args, opt, faithful):
     """The transform unboosted and (with boost) boosted: (the one giving wavenumbers,
     phase and peaks, unboosted, boosted or None). Legacy uses the boosted one.
     """
-    plain = _batched_ndst(*args, opt["n_batches"])
+    plain = _batched_ndst(*args, opt["n_batches"], _zero_args(opt, args[0].ndim))
     boosted = _boost(args[0], plain) if opt["boost"] else None
     return (boosted if faithful else plain), plain, boosted
 
 
-def _batched_ndst(x, scales, spacing, c, n_batches):
+def _batched_ndst(x, scales, spacing, c, n_batches, extra=()):
     """C, A and F1 ... FN of ndst(x, scales, spacing, c, "noboost"). The scales (not
     the data) are split into batches transformed at the same time; the largest voice
     over the batches is that of a single run. n_batches None: chosen here.
@@ -1435,7 +1458,7 @@ def _batched_ndst(x, scales, spacing, c, n_batches):
     keys = ["C", "A"] + [f"F{i + 1}" for i in range(x.ndim)]
 
     def run(part):
-        st = ndst(x, part, spacing, c, "noboost")
+        st = ndst(x, part, spacing, c, "noboost", *extra)
         return {k: st[k] for k in keys}
 
     if n_batches == 1:
@@ -1568,8 +1591,8 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt, say=_noop):
         good = np.ones(scales.shape[1], bool)
         if lo is not None:
             good &= (wavelength >= lo[:2, None]).all(axis=0)
-        if hi is not None:
-            good &= (wavelength <= hi[:2, None]).all(axis=0)
+        if hi is not None:  # a zero scale (infinite wavelength) passes
+            good &= ((wavelength <= hi[:2, None]) | (scales[:2] == 0)).all(axis=0)
         scales = scales[:, good]
     if scales.shape[1] == 0:
         return None
@@ -1584,7 +1607,7 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt, say=_noop):
     began = perf_counter()
     for z in range(n_l):
         st = ndst(x[:, :, z], scales[:2], spacing[:2], c[:2], "full",
-                  *([] if opt["boost"] else ["noboost"]))
+                  *([] if opt["boost"] else ["noboost"]), *_zero_args(opt, 2))
         spectra.append(st["ST"])  # complex64 [cross x along x scale]
         if opt["boost"]:
             own[:, :, z] = np.abs(st["ST"]).max(axis=-1)
