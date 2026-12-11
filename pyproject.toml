@@ -39,8 +39,9 @@ dependencies = [
     # 3.0: mat-io needs its string inference (failures reported with 2.2.3)
     "pandas>=3.0",
     # N-D Stockwell transform (analysis.waves), pinned to a commit of the group's
-    # package; installed from Git until it is on PyPI
-    "ndst @ git+https://github.com/uobGravWaves/ndst@v1.0.0",
+    # package (1.1.0, untagged; the zeroscales option); installed from Git until
+    # it is on PyPI
+    "ndst @ git+https://github.com/uobGravWaves/ndst@75fd2e49e6e15e658903f9e36ecb332eb3938968",
 ]
 
 [project.optional-dependencies]
