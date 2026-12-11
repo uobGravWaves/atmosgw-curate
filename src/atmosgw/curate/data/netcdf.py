@@ -36,9 +36,10 @@ def to_netcdf(ds, path, pack=False, clobber=False):
     pack : bool, False. Lossy CF packing (int16, else int32, else unpacked;
         float32 variables int16 or unpacked, as an int32 packing with a float32
         scale reads back as float64; never clipped; read back within half the
-        resolution, in the original float type): data in K 0.01 K, their ``_uncertainty`` 0.001 K, positions
-        1e-7 degree, ``altitude`` and ``dx`` 1e-6 km. Positions and heights that
-        are exactly float32 are left unpacked (they compress better). Never
+        resolution, in the original float type): data in K 0.01 K, their
+        ``_uncertainty`` 0.001 K, positions 1e-7 degree, ``altitude`` and
+        ``dx`` 1e-6 km. Positions and heights that are exactly float32 are left
+        unpacked (they compress better). Never
         packed: variables with < 2 dims, no finite value or infinities,
         pressure, times, flags, indices, text, ``additional_vars``. Use for
         archives, not bit-for-bit reproduction.
