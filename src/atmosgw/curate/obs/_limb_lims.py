@@ -14,6 +14,7 @@ too (files hold whole orbits). Not screened, as distributed.
 """
 
 import math
+import os
 import re
 
 import numpy as np
@@ -56,6 +57,7 @@ FILE_NAMES = {"Lat": "alat", "Lon": "alon", "Alt": "zt_std", "Pres": "pt_std",
 
 _YEAR = re.compile(r"^####\s+Year\s*=\s*(\d+)", re.MULTILINE)
 _VERSION = re.compile(r"^####\s+Version\s*=\s*(\S+)", re.MULTILINE)
+_STAMP = re.compile(r"LIMS_2_(\d{4})(\d{2})(\d{2})")
 
 
 def load(settings, inst_info, var_names):
@@ -153,12 +155,21 @@ def read_lims_file(path):
     out = {name: values[:, :, i] for i, name in enumerate(LEVEL_NAMES)}
     out.update(header)
     out["n_scans"], out["n_levels"], out["version"] = n_scans, n_levels, version
-    # day of the year of the file's year; days after 31 December continue
-    # into the next year (a file runs into the next day)
+    # day of the year of the file's year. A file runs into the next day and
+    # some start on the day before their own, so across New Year iday is
+    # taken relative to the file's own day (from its name, else its first
+    # scan): far below it is the next year, far above it the previous one
     day = np.asarray(header["iday"])
-    file_day = day[0] if n_scans else 0
+    stamp = _STAMP.search(os.path.basename(str(path)))
+    if stamp:
+        file_day = datenum(year, int(stamp.group(2)), int(stamp.group(3))) - datenum(
+            year, 1, 1) + 1
+    else:
+        file_day = day[0] if n_scans else 0
     year_length = datenum(year + 1, 1, 1) - datenum(year, 1, 1)
-    day = np.where(day < file_day - 300, day + year_length, day)
+    last_year_length = datenum(year, 1, 1) - datenum(year - 1, 1, 1)
+    day = np.where(day < file_day - 300, day + year_length,
+                   np.where(day > file_day + 300, day - last_year_length, day))
     out["time"] = (datenum(year, 1, 1) + day - 1 + header["hour"] / 24
                    + header["minute"] / 1440 + header["second"] / 86400)
     return out

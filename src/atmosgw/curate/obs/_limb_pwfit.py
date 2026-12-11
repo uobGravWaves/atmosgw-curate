@@ -14,7 +14,13 @@ days loaded; fits with a condition number above ``MAX_CONDITION`` (too little
 longitude coverage) are NaN; double precision; coefficients are placed at the centres
 of their latitude, height and time windows (MATLAB: at the mean position of the data
 fitted, averaged over the block; up to about 0.4 K different at 20-60 km, but that
-leaves the outermost 1-2 degrees of latitude without a background).
+leaves the outermost 1-2 degrees of latitude without a background). At the lowest
+and highest fit heights the window is one-sided, so a fit there is the mean over
+data inside the profile and the background is biased by the vertical gradient:
+0.25 K for 0.5 K/km at the outermost level with the default 2 km height FWHM,
+0.13 K 0.5 km in, gone within about 2 km (synthetic test, 2026-12-11). That is
+about 3 K at a tropospheric lapse rate, so trim the lowest and highest 2 km of
+the fitted heights where the gradient is large.
 
 Saved fits: ``<pws folder>/<yyyy>/<INSTRUMENT>_PWfits_<yyyy>d<ddd>.nc``, the fit
 times from 00:00 of that day to before the next. A day's data also need the next

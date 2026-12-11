@@ -22,7 +22,9 @@ the same counts. A 2-D kernel reaching above the model top (tables run to
 Assumptions: the subsample is representative (its largest error may be
 below the plan's; the rms is more reliable); partly supported measurements
 are unchecked; counts are in the asymptotic range (the start counts are, for
-the models tested).
+the models tested). The counts depend on the call's measurements (their
+subsample), so a measurement's value can differ between requests within the
+tolerance; a fixed ``fine_grid`` gives identical values whatever the request.
 """
 
 import warnings

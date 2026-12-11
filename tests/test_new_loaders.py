@@ -107,6 +107,24 @@ def test_lims_year_rollover(tmp_path):
     assert str(datenum_to_datetime(scans["time"][1]))[:16] == "1979-01-01T00:10"
 
 
+def test_lims_file_starting_in_the_previous_year(tmp_path):
+    # the 1 Jan 1979 file (Year = 1979) with a first scan still on 31 Dec 1978:
+    # was dated 31 Dec 1979, and the later scans 1980, so 1 Jan 1979 was empty
+    write_lims(tmp_path / "1979", "19790101", 1979, [
+        (lims_header(0.0, 0.0, 1, 365, 23, 50, 0), lims_levels((220.0, 220.0, 220.0))),
+        (lims_header(0.0, 0.0, 2, 1, 0, 10, 0), lims_levels((221.0, 221.0, 221.0))),
+        (lims_header(0.0, 0.0, 3, 1, 12, 0, 0), lims_levels((222.0, 222.0, 222.0))),
+    ])
+    scans = read_lims_file(tmp_path / "1979" / "LIMS_2_19790101_V6.ASCII")
+    from atmosgw.curate.matlab_time import datenum_to_datetime
+    assert [str(datenum_to_datetime(t))[:16] for t in scans["time"]] == [
+        "1978-12-31T23:50", "1979-01-01T00:10", "1979-01-01T12:00"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ds = load_limb_sounders("1979-01-01", "LIMS", file_path=tmp_path)
+    assert ds.sizes["profile"] == 2
+
+
 def test_before_1979_warns_not_refused(tmp_path):
     with pytest.warns(UserWarning, match="only available"):
         load_limb_sounders("1978-11-08", "SABER", file_path=tmp_path)

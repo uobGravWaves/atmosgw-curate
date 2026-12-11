@@ -222,7 +222,12 @@ measurement. A measurement outside the model's time span or domain is NaN.
 **Usually left alone:** `method="auto"` picks the fastest exact method;
 node counts are chosen automatically to 0.01 K rms; `time="nearest"` (or
 `"linear"`); `matlab_compat=True` reproduces the MATLAB sampler (slow; limb
-only). Details: `help(gw.sample_model)`.
+only). Details: `help(gw.sample_model)`. The automatic counts are chosen from
+a subsample of the call's own measurements, so the same profile sampled in a
+different request (a day alone, or within a month) can get other counts and
+values differing within the tolerance (up to 0.016 K seen, 2026-12-11). For
+bit-identical results across runs, pass the counts recorded in the output's
+options as `fine_grid`.
 
 **Alternative (limb only; swaths must be native):** gridded observations may be
 passed instead; they are sampled at their grid points and the result is already

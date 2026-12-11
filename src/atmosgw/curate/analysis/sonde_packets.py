@@ -10,6 +10,17 @@ Morlet (G(am) = exp(-(am - 5.4)^2 / 2), ZV01 eq. 9 without its sqrt(2 pi)),
 normalised so that a sinusoid of amplitude A has |W| = A at its voice
 (ZV01's eq. 2 gives sqrt(2 pi)/2 A, so their power threshold is converted).
 New (no MATLAB version); PRELIMINARY.
+
+Limits of the method (synthetic tests, 2026-12-11), from ZV01's own rules:
+- a wave that fills the profile is not one packet: the box edges stop at the
+  first rise of S (no tolerance), so the numerical ripple of a uniform
+  circular sinusoid over 12-32 km splits it into 25-29 packets, each with the
+  full peak power. Their variances do not then scale as amplitude squared
+  (x 10.8 for amplitude x 3).
+- the box reconstruction (ZV01 eq. 5) recovers 35-45 % of a sinusoid's
+  variance (``wind_variance`` 0.36-0.45 A^2 for a uniform wave, 0.39 A^2 for
+  a Gaussian packet of sigma 2 km), so kinetic energies are about 2x low
+  against the wave's own. Gaussian packets give one packet each, as expected.
 """
 
 import json
