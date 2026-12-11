@@ -73,6 +73,14 @@ def reckon(lat, lon, arc, az):
     l2 = l1 + np.arctan2(
         np.sin(th) * np.sin(d) * np.cos(p1), np.cos(d) - np.sin(p1) * np.sin(p2)
     )
+    # from a pole the formula is 0/0 (rounding noise): its limit there, with az
+    # taken against the meridian lon (for arc > 0: lon + 180 - az from the north
+    # pole, lon + az from the south)
+    pole = np.sign(np.where(np.abs(np.asarray(lat, dtype=float)) == 90, lat, 0.0))
+    if np.any(pole):
+        sd = np.sin(d)
+        l2 = np.where(pole != 0, l1 + np.arctan2(np.sin(th) * sd,
+                                                 -pole * np.cos(th) * sd), l2)
     return _scalar(np.rad2deg(p2)), _scalar(np.rad2deg(wrap_to_pi(l2)))
 
 

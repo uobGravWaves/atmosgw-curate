@@ -133,3 +133,22 @@ def test_zero_offset_is_the_centre_and_matlab_matrix():
     e2, n2 = offsets_to_east_north(x, y, a)
     np.testing.assert_allclose(e2, east, rtol=0, atol=1e-12)  # float64 rounding
     np.testing.assert_allclose(n2, north, rtol=0, atol=1e-12)
+
+
+def test_a_blob_centred_exactly_on_a_pole_keeps_its_shape():
+    """Nodes placed by distance and bearing from the centre are congruent
+    wherever the centre is (a sphere): node-to-node distances at a pole equal
+    those at the equator. reckon's longitude is 0/0 at a pole (2026-12-11: the
+    nodes folded onto two meridians, distances wrong by up to 480 km)."""
+    t = make_template(60.0, 8.0, 1.3, fine_grid=(11, 5, 3))
+
+    def pairwise(lat0, bearing):
+        lat, lon = place_nodes(lat0, 30.0, bearing, t.x[:, None], t.y[None, :])
+        lat, lon = np.ravel(lat), np.ravel(lon)
+        return haversine(lat[:, None], lon[:, None], lat[None, :], lon[None, :])
+
+    for bearing in (0.0, 37.0):
+        equator = pairwise(0.0, bearing)
+        for pole in (90.0, -90.0):
+            np.testing.assert_allclose(pairwise(pole, bearing), equator, rtol=0,
+                                       atol=1e-6)

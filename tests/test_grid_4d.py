@@ -216,3 +216,18 @@ def test_zero_scales_not_favoured_on_noise():
     r = gw.analyse_waves(d, "grid_3dp1", n_scales=300)
     zero = (r.wavenumber_x.values == 0) | (r.wavenumber_y.values == 0)
     assert zero.mean() < 0.01  # observed 4e-5
+
+
+def test_grid_centred_on_a_pole_keeps_its_shape():
+    # the tangent-plane nodes are congruent wherever the centre is: at a pole
+    # as at the equator (2026-12-11: reckon's 0/0 there, errors of ~400 km)
+    from atmosgw.curate.geodesy import haversine
+    from atmosgw.curate.grid.grid_4d import _plane_to_earth
+    x = y = np.arange(-600.0, 601.0, 200.0)
+
+    def pairwise(lat0):
+        lat, lon = (np.ravel(v) for v in _plane_to_earth((lat0, 10.0), x, y))
+        return haversine(lat[:, None], lon[:, None], lat[None, :], lon[None, :])
+
+    for pole in (90.0, -90.0):
+        np.testing.assert_allclose(pairwise(pole), pairwise(0.0), rtol=0, atol=1e-6)
