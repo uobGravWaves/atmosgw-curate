@@ -970,7 +970,8 @@ def test_swath_options_attributes_and_errors():
     assert info["spacing_km"] == pytest.approx([DXA, DXC, DZS])
     assert info["spacing_order"] == list(P3)
     assert info["segments"] == [{"rows": [1, NA], "analysed": True,
-                                 "scales": info["segments"][0]["scales"]}]
+                                 "scales": info["segments"][0]["scales"],
+                                 "along_track_spacing_km": DXA}]
     assert info["ndst_version"] and info["atmosgw_curate_version"]
     assert w.attrs["status"] == "new and preliminary"
     assert json.loads(w.attrs["detrending"]) == {"variable": "temperature"}
@@ -1544,3 +1545,47 @@ def test_axis_aligned_swath_wave(preset, ka, kc):
     assert np.all(inside(old, "wavenumber_cross_track") != 0)
     assert json.loads(old.attrs["analysis"])["options"][
         "zero_horizontal_wavenumbers"] is False
+
+
+def _granule(dxa, n=24):
+    a, c, z = np.meshgrid(dxa * np.arange(n), DXC * np.arange(NC),
+                          DZS * np.arange(NL), indexing="ij")
+    return 2 * np.cos(2 * np.pi * (a / 144.0 + KC * c + KZ * z))
+
+
+@pytest.mark.parametrize("preset", ["swath_3d", "swath_2dp1"])
+def test_each_segment_uses_its_own_along_track_spacing(preset):
+    """Granules 18 and 19 km apart along track carrying one 144 km wave: each
+    gives its own FFT bin, not that of the mean step 18.5 km (2.7 % off,
+    2026-12-11)."""
+    n = 24
+    ds = make_swath(np.concatenate([_granule(18.0), _granule(19.0)]),
+                    segment=np.repeat([1, 2], n))
+    ds["distance_along"].values[:] = np.r_[18.0 * np.arange(n), 19.0 * np.arange(n)]
+    k = analyse_waves(ds, preset, n_scales=50, boost=False)[
+        "wavenumber_along_track"].values
+    for rows, dxa in ((slice(4, 20), 18.0), (slice(28, 44), 19.0)):
+        want = round(n * dxa / 144.0) / (n * dxa)
+        assert np.allclose(np.nanmedian(np.abs(k[rows, 3:17, 2:10])), want, rtol=1e-5)
+
+
+def test_a_granule_does_not_depend_on_the_others_alongside():
+    """A granule analysed alone and with another granule (other spacing, other
+    wave) alongside: identical results."""
+    n = 24
+    alone = make_swath(_granule(18.0))
+    alone["distance_along"].values[:] = 18.0 * np.arange(n)
+    other = 3 * np.cos(2 * np.pi * np.meshgrid(
+        19.0 * np.arange(n), DXC * np.arange(NC), DZS * np.arange(NL),
+        indexing="ij")[1] * 3 / (NC * DXC))
+    both = make_swath(np.concatenate([_granule(18.0), other]),
+                      segment=np.repeat([1, 2], n))
+    both["distance_along"].values[:] = np.r_[18.0 * np.arange(n), 19.0 * np.arange(n)]
+    for preset in SWATH_PRESETS:
+        one = analyse_waves(alone, preset, n_scales=50, boost=False)
+        two = analyse_waves(both, preset, n_scales=50, boost=False).isel(
+            along_track=slice(0, n))
+        for name in one.data_vars:
+            if one[name].dims[:1] == ("along_track",):
+                np.testing.assert_array_equal(one[name].values, two[name].values,
+                                              err_msg=f"{preset} {name}")

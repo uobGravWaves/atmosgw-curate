@@ -1214,8 +1214,10 @@ def _analyse_swath(ds, preset, var, set_name, opt, faithful, say=_noop, start=0.
     say_levels = say if len(data["runs"]) <= VERBOSE_LEVELS_MAX_SEGMENTS else _noop
     for done, (a0, a1) in enumerate(data["runs"], start=1):
         part = None
+        own = dict(data, spacing=np.array([data["run_along"][done - 1],
+                                           *data["spacing"][1:]]))
         if a1 - a0 >= opt["min_segment_rows"]:
-            part = _swath_segment(preset, data["tp"][a0:a1], data, weights, opt,
+            part = _swath_segment(preset, data["tp"][a0:a1], own, weights, opt,
                                   faithful, say_levels)
         if part is None:
             flag[a0:a1] |= _BIT["not_analysed"]
@@ -1228,7 +1230,8 @@ def _analyse_swath(ds, preset, var, set_name, opt, faithful, say=_noop, start=0.
         flag_only[a0:a1] |= part["flag_only"]
         flag[a0:a1][part["skipped"]] |= _BIT["not_analysed"]
         segments.append({"rows": [a0 + 1, a1], "analysed": True,
-                         "scales": part["n_scales"]})
+                         "scales": part["n_scales"],
+                         "along_track_spacing_km": float(own["spacing"][0])})
         _progress(say, "segments", done, len(data["runs"]), began)
     for key in out:  # NaN only where nothing could be computed
         if key not in ("amplitude_voice", "amplitude_boosted", "amplitude_voice_a",
@@ -1293,13 +1296,18 @@ def _prepare_swath(ds, var, preset):
         seg, edges = None, np.array([], dtype=int)
     runs = list(zip([0, *edges.tolist()], [*edges.tolist(), n_a])) if n_a else []
 
-    # spacing: mean step (within a segment along track), as MATLAB's mean
+    # spacing: mean step (within a segment along track), as MATLAB's mean; reported,
+    # while each segment is transformed with its own step (run_along)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)  # (mean of no steps)
         along = np.diff(np.asarray(ds["distance_along"].values, dtype=np.float64))
         if seg is not None:
             along = along[seg[1:] == seg[:-1]]
         dx_along = np.mean(along) if along.size else np.nan
+        # each segment (granule) is transformed with its own along-track step
+        steps = np.diff(np.asarray(ds["distance_along"].values, dtype=np.float64))
+        run_along = [float(np.mean(steps[a0:a1 - 1])) if a1 - a0 > 1 else np.nan
+                     for a0, a1 in runs]
         dx_cross = np.mean(np.diff(np.asarray(ds["distance_cross"].values,
                                               dtype=np.float64)))
         altitude = None
@@ -1327,7 +1335,7 @@ def _prepare_swath(ds, var, preset):
         missing |= states.has_state(flag, "filled")
     return {"tp": np.where(no_value, 0.0, pert), "missing": missing,
             "spacing": np.array([dx_along, dx_cross, dz]), "altitude": altitude,
-            "runs": runs}
+            "runs": runs, "run_along": run_along}
 
 
 def _per_dimension(value, name):
