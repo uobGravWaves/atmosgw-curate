@@ -21,6 +21,10 @@ Limits of the method (synthetic tests, 2026-12-11), from ZV01's own rules:
   variance (``wind_variance`` 0.36-0.45 A^2 for a uniform wave, 0.39 A^2 for
   a Gaussian packet of sigma 2 km), so kinetic energies are about 2x low
   against the wave's own. Gaussian packets give one packet each, as expected.
+  Kept as ZV01, on purpose: the energies are then comparable with the papers
+  that use the method (validation: Moffat-Griffin et al. 2013, 2017 within
+  about 5 %). Dividing each packet by the share of a sinusoid's response in
+  its box would give 0.84 A^2 for the uniform wave, about 1.7x the published.
 """
 
 import json
