@@ -1667,10 +1667,13 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt, say=_noop):
                 k_phase)
         else:
             # a 2-D voice keeps the half of the spectrum with a positive
-            # along-track component, so for a scale with a negative one its
+            # along-track component, or a positive cross-track one where the
+            # along-track one is 0 (ndst's mask: the lower column-major index
+            # of each conjugate pair), so for a scale in the other half its
             # phase runs as the opposite horizontal wavevector: report that
             # one, so that the three signs are those of one plane wave
-            turned = np.where(k_along < 0, -1.0, 1.0)
+            turned = np.where((k_along < 0) | ((k_along == 0) & (k_cross < 0)),
+                              -1.0, 1.0)
             k_cross, k_along = turned * k_cross, turned * k_along
             out["wavenumber_level"][:, :, z] = k_phase
         out["wavenumber_cross_track"][:, :, z] = k_cross

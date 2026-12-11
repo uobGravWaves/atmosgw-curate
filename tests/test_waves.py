@@ -28,6 +28,7 @@ from ndst import nph_hilbertmask
 from atmosgw.curate.analysis import analyse_waves
 from atmosgw.curate.analysis import waves as waves_module
 from atmosgw.curate.data import states
+from atmosgw.curate.parameters import wave_parameters
 
 PL = ("profile", "level")
 N_LEV = 101
@@ -1488,6 +1489,35 @@ def test_swath_2dp1_amplitude_is_that_of_the_chosen_wavevector():
     assert "chosen" in new["amplitude_boosted"].attrs["long_name"]
     assert "strongest" in old["amplitude_voice"].attrs["long_name"]
     assert "chosen" in new["amplitude_boosted"].attrs["long_name"]
+
+
+@pytest.mark.parametrize("tilt", [1, -1])
+@pytest.mark.parametrize("ka, kc", [(KA, 0.0), (-KA, 0.0), (0.0, KC), (0.0, -KC)])
+def test_axis_aligned_wave_is_one_plane_wave_in_2dp1_and_3d(ka, kc, tilt):
+    """A wave along either horizontal axis, either way, with either vertical
+    tilt: swath_2dp1 and swath_3d both report the plane wave (all three signs,
+    or all reversed) and the same momentum-flux direction. swath_2dp1 gave the
+    cross-track sign of the 3-D scale with the phase of the opposite 2-D voice
+    when the along-track wavenumber was 0 (reversed flux; 2026-12-11)."""
+    a, c, z = np.meshgrid(DXA * np.arange(NA), DXC * np.arange(NC),
+                          DZS * np.arange(NL), indexing="ij")
+    ds = make_swath(2.0 * np.cos(2 * np.pi * (ka * a + kc * c + tilt * KZ * z) + 0.3))
+    want = np.array([ka, kc, tilt * KZ])
+    flux = {}
+    for preset in ("swath_2dp1", "swath_3d"):
+        w = analyse_waves(ds, preset, n_scales=50, boost=False)
+        got = np.array([np.median(inside(w, n)) for n in (
+            "wavenumber_along_track", "wavenumber_cross_track", "wavenumber_level")])
+        assert (np.allclose(got, want, rtol=1e-5, atol=1e-12)
+                or np.allclose(got, -want, rtol=1e-5, atol=1e-12)), (preset, got)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            p = wave_parameters(w, temperature=240.0, pressure=10.0)
+        flux[preset] = np.array([np.median(inside(p, n)) for n in (
+            "momentum_flux_zonal", "momentum_flux_meridional")])
+    lead = np.argmax(np.abs(flux["swath_3d"]))  # the wave's own direction
+    assert abs(flux["swath_3d"][lead]) > 0
+    assert np.sign(flux["swath_2dp1"][lead]) == np.sign(flux["swath_3d"][lead])
 
 
 @pytest.mark.parametrize("preset", SWATH_PRESETS)
