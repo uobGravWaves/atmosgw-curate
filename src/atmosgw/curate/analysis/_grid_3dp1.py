@@ -197,7 +197,7 @@ def _check_options(opt, c, lo, hi):
     if isinstance(n, bool) or not float(n).is_integer() or n < 1:
         raise ValueError(f"n_scales is {n!r}; it must be a whole number, 1 or more.")
     for name, limit in (("min_wavelength_km", lo), ("max_wavelength_km", hi)):
-        if limit is not None and not (np.all(limit > 0) and not np.any(np.isnan(limit))):
+        if limit is not None and not np.all(limit > 0):  # NaN fails too
             raise ValueError(f"{name} must be above 0 (km).")
     if lo is not None and hi is not None and np.any(lo > hi):
         raise ValueError("min_wavelength_km is above max_wavelength_km.")
