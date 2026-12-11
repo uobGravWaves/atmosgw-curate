@@ -835,7 +835,19 @@ def _single(data, scales, opt, faithful, say=_noop):
         _add_spectrum(spectra, i, voice)
         a = plain["A"].astype(np.float64)
         amp_dominant[i] = a
-        if n_waves == 1:
+        if n_waves == 1 and opt["drop_first_scale"]:
+            # the strongest voice but the first (longest) scale, as wave 1 of
+            # n_waves > 1 with the largest voice (2026-12-11: was ignored here)
+            size = np.abs(voice["ST"]).astype(np.float64)
+            size[0] = -1.0
+            best = np.argmax(size, axis=0)
+            s = voice["ST"][best, level]
+            peak = size[best, level] > 0
+            amp[i] = np.where(size[best, level] >= 0, np.abs(s), np.nan)
+            wavenumber[i] = np.where(peak, voice["freqs"][best], np.nan)
+            phase[i] = np.where(peak, np.angle(s), np.nan)
+            flag[i, ~peak] |= _BIT["no_peak"]
+        elif n_waves == 1:
             amp[i] = a
             peak = _positive(voice["A"])
             wavenumber[i] = np.where(peak, voice["F1"], np.nan)

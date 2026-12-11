@@ -1589,3 +1589,21 @@ def test_a_granule_does_not_depend_on_the_others_alongside():
             if one[name].dims[:1] == ("along_track",):
                 np.testing.assert_array_equal(one[name].values, two[name].values,
                                               err_msg=f"{preset} {name}")
+
+
+def test_limb_1d_drop_first_scale_applies_with_one_wave():
+    # drop_first_scale never reports scale 1, also with n_waves=1 (2026-12-11:
+    # honoured only for n_waves > 1 and limb_pairs): the same wave as wave 1 of
+    # n_waves = 2 here
+    l1 = (N_LEV + 40) * DZ
+    k12 = 12 / l1
+    x = 3.0 * np.cos(2 * np.pi * Z / l1 + 0.4) + np.cos(2 * np.pi * Z * k12 + 0.1)
+    one = analyse_waves(make(x[None]), "limb_1d", drop_first_scale=True)
+    assert np.allclose(np.median(one["wavenumber_level"].values[0, MID]), k12,
+                       rtol=1e-6)
+    two = analyse_waves(make(x[None]), "limb_1d", drop_first_scale=True, n_waves=2,
+                        peak_rule="consistent")
+    np.testing.assert_allclose(one["wavenumber_level"].values[0, MID],
+                               two["wavenumber_level"].values[0, MID, 0])
+    np.testing.assert_allclose(one["amplitude_voice"].values[0, MID],
+                               two["amplitude_voice"].values[0, MID, 0])

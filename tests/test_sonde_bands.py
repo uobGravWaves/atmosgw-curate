@@ -131,3 +131,17 @@ def test_irregular_levels_raise():
     det = _detrended(_sonde(), winds=False).isel(level=slice(None, None, -1))
     with pytest.raises(ValueError, match="ascending"):
         analyse_waves(det, "sonde_bands")
+
+
+def test_mean_wavenumber_counts_the_nyquist_bin_once():
+    # cos(bin 7) + cos(Nyquist), equal amplitudes: variances 1/2 and 1, so
+    # (m_7 / 2 + m_N) / 1.5 (2026-12-11: the Nyquist bin was weighted twice)
+    from atmosgw.curate.analysis.sonde_bands import _mean_wavenumber
+    n, dz, k = 70, 0.1, 7
+    j = np.arange(n)
+    x = np.cos(2 * np.pi * k * j / n) + np.cos(np.pi * j)
+    assert _mean_wavenumber(x, dz) == pytest.approx(
+        (k / (n * dz) * 0.5 + 0.5 / dz) / 1.5, abs=1e-9)
+    # odd length: no Nyquist bin, the plain periodogram mean
+    y = np.cos(2 * np.pi * 7 * np.arange(71) / 71)
+    assert _mean_wavenumber(y, dz) == pytest.approx(7 / (71 * dz), abs=1e-9)

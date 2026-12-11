@@ -1000,8 +1000,10 @@ def _savgol_step(altitude, current, dims, options, skip_nan, say=_noop):
         steps = np.diff(alt, axis=1)
         spread = _spread(steps)
         regular = bool(abs(spread) < REGULAR_GRID_TOLERANCE)
-        spacing = (np.full(alt.shape[0], np.nanmean(steps)) if regular
-                   else np.nanmean(steps, axis=1))
+        # each profile's own mean step, also on a regular grid, so that a
+        # profile's frame does not depend on the others in the call (nor on
+        # the subset the uncertainty propagation passes); the same on one grid
+        spacing = np.nanmean(steps, axis=1)
         # (a profile without two adjacent heights, e.g. all NaN, has no
         # spacing, so no frame: NaN, also on a regular grid)
         spacing = np.where(np.any(np.isfinite(steps), axis=1), spacing, np.nan)

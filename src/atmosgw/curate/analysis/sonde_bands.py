@@ -152,6 +152,8 @@ def _mean_wavenumber(x, dz):
     """Energy-weighted mean wavenumber (km^-1) of the periodogram of x,
     wavenumber 0 excluded."""
     power = np.abs(np.fft.rfft(x))[1:] ** 2
+    if x.size % 2 == 0:  # (one-sided: the Nyquist bin has no partner, as _hodograph)
+        power[-1] /= 2
     m = np.fft.rfftfreq(x.size, dz)[1:]
     return float(np.sum(m * power) / np.sum(power)) if power.sum() > 0 else np.nan
 

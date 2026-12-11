@@ -1837,3 +1837,42 @@ def test_verbose_is_not_a_method_option(capsys):
     with pytest.raises(TypeError, match="no option"):
         detrend(ds, mask_tropopause_kink=False, verbos=True)
     assert capsys.readouterr().out == ""
+
+
+def _savgol_quiet(ds):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return detrend(ds, "savgol", mask_tropopause_kink=False)
+
+
+def test_savgol_profile_does_not_depend_on_other_profiles():
+    # a profile's frame comes from its own heights: another profile on its own
+    # regular heights 2 % finer leaves it unchanged (2026-12-11: 17 levels
+    # instead of 19 from the mean step of both, up to 0.28 K)
+    n = 60
+    t = 230 + np.random.default_rng(0).standard_normal(n)
+    za, zb = 5 + 1.02 * np.arange(n), 5 + 1.04 * np.arange(n)
+    alone = _savgol_quiet(example_profile(t[None], za))
+    both = _savgol_quiet(example_profile(np.vstack([t, t]), np.vstack([za, zb])))
+    np.testing.assert_array_equal(both["temperature_perturbation"].values[0],
+                                  alone["temperature_perturbation"].values[0])
+
+
+def test_savgol_uncertainty_is_that_of_the_operator_applied():
+    # the propagated sd is sqrt(sum_k M_ik^2) for detrend's own operator M
+    # (unit impulses through detrend), also with profiles on their own heights
+    n = 60
+    alt = np.array([5.0 + s * np.arange(n) for s in [1.025] * 10 + [1.035]])
+    temp = 230 + np.random.default_rng(0).standard_normal(alt.shape)
+    ds = example_profile(temp, alt)
+    ds["temperature_uncertainty"] = (("profile", "level"), np.ones(alt.shape),
+                                     {"units": "K"})
+    sd = _savgol_quiet(ds)["temperature_perturbation_uncertainty"].values[0]
+    m = np.zeros((n, n))
+    for k in range(n):
+        x = temp.copy()
+        x[0] = 0.0
+        x[0, k] = 1.0
+        m[:, k] = _savgol_quiet(example_profile(x, alt))[
+            "temperature_perturbation"].values[0]
+    np.testing.assert_allclose(sd, np.sqrt((m ** 2).sum(1)), atol=1e-5)  # K (float32)
