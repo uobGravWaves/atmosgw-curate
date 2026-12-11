@@ -221,6 +221,16 @@ def _from_dataset(ds, centre, variables, dims):
             raise ValueError(f"{given!r} has dimensions {da.dims}, not "
                              f"{(t_dim, x_dim, y_dim, z_dim)}.")
         values[name] = da.transpose(t_dim, x_dim, y_dim, z_dim).values
+    # a dimension without a coordinate would give its index (0, 1, ...) as km,
+    # and integer times would be read as microseconds since 1970
+    absent = [d for d in (t_dim, x_dim, y_dim, z_dim) if d not in ds.coords]
+    if absent:
+        raise ValueError(f"the Dataset has no coordinate values for "
+                         f"{', '.join(absent)}: give them (km for x, y and level, "
+                         "datetime64 for time).")
+    if ds[t_dim].dtype.kind != "M":
+        raise ValueError(f"{t_dim!r} is {ds[t_dim].dtype}, not datetime64: give the "
+                         "times as datetime64.")
     x, y, alt = (np.asarray(ds[d].values, dtype=np.float64)
                  for d in (x_dim, y_dim, z_dim))
     time = np.asarray(ds[t_dim].values).astype("datetime64[us]")

@@ -261,3 +261,24 @@ def test_invalid_options_are_refused(option):
     d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "x"})])
     with pytest.raises(ValueError):
         gw.analyse_waves(d, "grid_3dp1", **{"n_scales": 20, **option})
+
+
+
+def _source(times=None):
+    t = T0 + np.arange(3).astype("timedelta64[h]") if times is None else times
+    return xr.Dataset({"temperature": (("time", "x", "y", "level"),
+                                       np.full((3, X.size, Y.size, Z.size), 240.0))},
+                      coords={"time": t, "x": X, "y": Y, "level": Z})
+
+
+@pytest.mark.parametrize("drop", ["x", "y", "level", "time"])
+def test_dataset_dimension_without_coordinates_is_refused(drop):
+    # an index 0, 1, 2 ... is not a distance in km (nor a time)
+    gw.grid_4d(_source(), centre=(-50.0, -60.0))  # (accepted with them)
+    with pytest.raises(ValueError, match="no coordinate values"):
+        gw.grid_4d(_source().drop_vars(drop), centre=(-50.0, -60.0))
+
+
+def test_dataset_integer_times_are_refused():
+    with pytest.raises(ValueError, match="not datetime64"):
+        gw.grid_4d(_source(np.array([0, 3600, 7200])), centre=(-50.0, -60.0))
