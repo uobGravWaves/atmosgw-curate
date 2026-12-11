@@ -303,6 +303,9 @@ def _first_in_groups(value, group, size, rank):
     return out.reshape((size,) + value.shape[1:])
 
 
+ON_SAMPLE = 1e-9  # (weight; as data.convert: ~1e-8 m at 10 m spacing)
+
+
 def linear_plan(x, new_x):
     """(lower, upper, weight, inside) of new_x's shape for linear interpolation from
     x (1-D, finite, strictly increasing): neighbour indices, upper weight, and
@@ -316,8 +319,13 @@ def linear_plan(x, new_x):
     # sample j holds x[j] <= new_x < x[j + 1]; the last sample goes in the last
     lower = np.clip(np.searchsorted(x, new_x, side="right") - 1, 0, x.size - 2)
     upper = lower + 1
-    inside = (new_x >= x[0]) & (new_x <= x[-1])
+    # a new_x on a sample to rounding (k * step against a file's value differ in
+    # the last bit) is on it: at the ends too, so within ON_SAMPLE of a step
+    inside = ((new_x >= x[0] - ON_SAMPLE * (x[1] - x[0]))
+              & (new_x <= x[-1] + ON_SAMPLE * (x[-1] - x[-2])))
     weight = np.where(inside, (new_x - x[lower]) / (x[upper] - x[lower]), 0.0)
+    weight = np.where(weight < ON_SAMPLE, 0.0,
+                      np.where(weight > 1.0 - ON_SAMPLE, 1.0, weight))
     return lower, upper, weight, inside
 
 

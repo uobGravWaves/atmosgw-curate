@@ -461,7 +461,9 @@ def _interpolation_plan(alt, keep, grid):
         if index.size < 2:
             continue
         z = alt[k, index]  # (strictly increasing)
-        within = (grid >= z[0]) & (grid <= z[-1])
+        # (ends to rounding too, as on a sample below)
+        within = ((grid >= z[0] - _ON_SAMPLE * (z[1] - z[0]))
+                  & (grid <= z[-1] + _ON_SAMPLE * (z[-1] - z[-2])))
         # segment j holds z[j] <= level < z[j+1]; the top sample goes in the last
         j = np.clip(np.searchsorted(z, grid, side="right") - 1, 0, z.size - 2)
         lower[k], upper[k] = index[j], index[j + 1]

@@ -413,3 +413,17 @@ def test_real_alomar_every_value_in_its_bin(time_range, step):
     covered = np.zeros(gridded.shape, dtype=bool)
     np.logical_or.at(covered, k, np.isfinite(native))
     np.testing.assert_array_equal(np.isfinite(gridded), covered)
+
+
+def test_height_scale_ends_on_native_levels_to_rounding():
+    # height_scale k * 0.1 against native heights 0.1 ... 0.7: the top level is
+    # the top native level, not outside (2026-12-11: NaN, no_observation)
+    ds = example_time_height(n_time=4, n_level=7)
+    ds = ds.assign_coords(altitude=("level", np.arange(1, 8) / 10, {"units": "km"}))
+    ds["temperature"][:] = 250.0
+    ds["temperature_uncertainty"][:] = 2.0
+    ds["temperature_flag"][:] = 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        g = grid_time_height(ds, time_step=300, height_scale=np.arange(1, 8) * 0.1)
+    assert np.all(g.temperature.values[0] == 250.0)

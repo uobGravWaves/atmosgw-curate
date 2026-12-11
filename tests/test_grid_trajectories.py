@@ -429,3 +429,26 @@ def test_real_flights(day, instrument, axis):
         np.testing.assert_array_equal(
             out.altitude.values[inside],
             np.broadcast_to(out.sample.values, inside.shape)[inside])
+
+
+def test_linear_plan_level_on_a_sample_to_rounding():
+    # k * 0.1 differs from the file's 0.3 and 0.7 in the last bit: the level is
+    # on the sample, so it takes that sample alone (as to_profiles), at the top
+    # end too (2026-12-11: NaN beside a missing sample, the top outside)
+    from atmosgw.curate.grid._common import interpolate, linear_plan
+    x = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7])
+    v = np.array([1.0, np.nan, 3.0, np.nan, 5.0, np.nan, 7.0])
+    np.testing.assert_array_equal(interpolate(v, linear_plan(x, np.arange(1, 8) * 0.1)),
+                                  v)
+    # just outside by more than rounding: still outside
+    assert not linear_plan(x, np.array([0.7 + 1e-6]))[3][0]
+
+
+def test_level_on_a_sample_with_missing_neighbours():
+    z = np.array([100, 130, 150, 170, 200, 250, 320, 350]) / 1000
+    t = lapse(z)
+    t[[1, 3]] = np.nan
+    g = grid_trajectories(trajectory(z, t), spacing=0.05)
+    at = int(np.flatnonzero(np.isclose(g.sample.values, 0.15))[0])
+    assert g.temperature.values[0, at] == t[2]
+    assert not states.has_state(g.temperature_flag.values[0, at], "missing")
