@@ -25,10 +25,13 @@ Choices (see the file attributes for the record kept in each file):
   are rounded down to the hour and are not used. In "mat" mode the old files'
   JPL times (on the hour) are replaced by the time in the occultation id.
 - Same occultation: same receiver and transmitter, times within 10 min.
-  Kept: a copy with temperatures, then one with per-level positions (a
+  Kept: a copy with temperatures, then one placed at all (per-level or
+  reference position), then one with per-level positions (a
   refractivity file; vital for wave geometry), then the smallest median native
-  level spacing (PTRes), then the most temperature levels, then the first centre in
-  CENTRES.
+  level spacing (PTRes), then the most temperature levels, then the newest
+  processing version of a centre (where its versions are dot-separated numbers
+  of one form, e.g. 2016.2430 < 2021.0390, v2.5 < v2.6), then the first centre
+  in CENTRES.
 - Longitude and azimuth (Azim, the ray direction transmitter to receiver,
   degrees east of north) are interpolated as unit vectors, so not across
   the dateline or 0/360.
@@ -397,7 +400,9 @@ def from_mat(Day, MatDir, Listed):
     Has = np.isfinite(P["Temp"]) & Fill[:, None]
     P["Lat"][Has] = np.broadcast_to(P["ref_lat"][:, None], Has.shape)[Has]
     P["Lon"][Has] = np.broadcast_to(P["ref_lon"][:, None], Has.shape)[Has]
-    P["position_from_ref"] = Fill.astype(np.int8)
+    # 1 for every copy without per-level positions, also one with no reference
+    # point either (as parse_pair): it must not count as positioned
+    P["position_from_ref"] = NoPos.astype(np.int8)
     P["occid"] = Occ
     for Name, Col in (
         ("mission", "mission"),
@@ -467,6 +472,10 @@ def one_per_occultation(P):
     HasT = np.isfinite(P["Temp"]).any(axis=1)
     # (per-level positions, not the reference point: vital for wave geometry)
     HasPos = np.asarray(P.get("position_from_ref", np.zeros(N))) == 0
+    # (placed at all, if only at the reference point: else no use)
+    HasAny = (np.isfinite(P["Lat"]) & np.isfinite(P["Lon"])).any(axis=1) \
+        if "Lat" in P else np.ones(N, dtype=bool)
+    HasPos &= HasAny
     NT = np.isfinite(P["Temp"]).sum(axis=1)
     Res = np.full(N, np.inf)
     with np.errstate(invalid="ignore"):
@@ -476,7 +485,23 @@ def one_per_occultation(P):
     Rank = np.array(
         [CENTRES.index(c) if c in CENTRES else len(CENTRES) for c in P["centre"]]
     )
+    Version = [version_key(v) for v in P.get("centre_version", np.full(N, ""))]
     Time = np.where(np.isfinite(P["time"]), P["time"], np.inf)
+
+    def Older(Group):
+        """1 for a copy older than another from its centre in Group, else 0
+        (versions that do not order unambiguously: all 0)."""
+        Out = np.zeros(len(Group), dtype=int)
+        for Centre in set(P["centre"][Group]):
+            Idx = [j for j, g in enumerate(Group) if P["centre"][g] == Centre]
+            Keys = [Version[Group[j]] for j in Idx]
+            if len(Idx) < 2 or None in Keys or len({len(k) for k in Keys}) > 1:
+                continue
+            Newest = max(Keys)
+            for j, Key in zip(Idx, Keys):
+                Out[j] = int(Key < Newest)
+        return Out
+
     Order = np.lexsort((Time, P["transmitter"], P["receiver"]))
     Keep = []
     Group = [Order[0]]
@@ -490,17 +515,31 @@ def one_per_occultation(P):
         if Same:
             Group.append(b)
             continue
-        Keep.append(best(Group, HasT, HasPos, Res, NT, Rank))
+        Keep.append(best(Group, HasT, HasPos, Res, NT, Rank, Older(Group), HasAny))
         Group = [b]
-    Keep.append(best(Group, HasT, HasPos, Res, NT, Rank))
+    Keep.append(best(Group, HasT, HasPos, Res, NT, Rank, Older(Group), HasAny))
     return np.sort(np.array(Keep))
 
 
-def best(Group, HasT, HasPos, Res, NT, Rank):
-    """The copy kept: with temperatures, then with per-level positions, then
-    finest spacing, most levels, centre order."""
+def best(Group, HasT, HasPos, Res, NT, Rank, Older=None, HasAny=None):
+    """The copy kept: with temperatures, then placed at all, then with per-level
+    positions, then finest spacing, most levels, the newest version of a centre,
+    centre order."""
     G = np.array(Group)
-    return G[np.lexsort((G, Rank[G], -NT[G], Res[G], ~HasPos[G], ~HasT[G]))[0]]
+    Older = np.zeros(G.size, dtype=int) if Older is None else np.asarray(Older)
+    Any = np.ones(G.size, bool) if HasAny is None else np.asarray(HasAny)[G]
+    return G[np.lexsort((G, Rank[G], Older, -NT[G], Res[G], ~HasPos[G], ~Any,
+                         ~HasT[G]))[0]]
+
+
+def version_key(Version):
+    """Centre version as a tuple of integers ("2021.0390" -> (2021, 390),
+    "v2.6" -> (2, 6)); None if it is not dot-separated numbers."""
+    Text = str(Version).strip().lower().removeprefix("v")
+    Parts = Text.split(".")
+    if not Text or not all(p.isdigit() for p in Parts):
+        return None
+    return tuple(int(p) for p in Parts)
 
 
 def clean(V):

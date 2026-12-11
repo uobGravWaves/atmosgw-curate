@@ -15,6 +15,7 @@ for by name below the dataset folder; Misc: first match of
 its extension (netCDF: ``read_misc_netcdf``).
 """
 
+import math
 import os
 import re
 
@@ -39,6 +40,7 @@ from atmosgw.curate.obs._limb_tools import (
     loop_days,
     newest_version,
     note_estimated_pres,
+    record_if_empty,
 )
 from atmosgw.curate.profiles import concat_profiles
 from atmosgw.curate.readers import read_mat, read_netcdf
@@ -125,7 +127,32 @@ def load(settings, inst_info, var_names):
                                  f"not that of Lat {shape} [profiles x levels].")
         return conform_vars(store, settings)
 
-    return loop_days(settings, var_names, find_file, read_file, instrument, inst_info)
+    if instrument != "GNSS":
+        return loop_days(settings, var_names, find_file, read_file, instrument,
+                         inst_info)
+    # GNSS day files hold the occultations whose id (start, to the minute) is on
+    # that day, for every centre alike (bucket listing, 2026-12-11), while the
+    # time is the reference time, which can fall after midnight: the day before
+    # the start is read too, and the time window keeps what was asked for. A
+    # missing or empty file is recorded for requested days only.
+    first = math.floor(min(settings["time_range"]))
+    last = math.floor(max(settings["time_range"]))
+
+    def find_requested(day):
+        path = find_file(day)
+        if path is None and first <= day <= last:
+            record(inst_info)["files_not_found"].append(day_label(day))
+        return path
+
+    def read_requested(path, file_count, day):
+        out = read_file(path, file_count, day)
+        if first <= day <= last:
+            record_if_empty(inst_info, path, out.get("Temp"))
+        return out
+
+    shifted = dict(settings, time_range=(min(settings["time_range"]) - 1,
+                                         max(settings["time_range"])))
+    return loop_days(shifted, var_names, find_requested, read_requested, instrument)
 
 
 def read_misc_netcdf(path):
