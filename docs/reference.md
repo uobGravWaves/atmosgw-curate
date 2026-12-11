@@ -196,7 +196,7 @@ Private arguments (leading underscore) are omitted.
 |---|---|---|
 | `ds` | required | Valid Dataset ("profile", "swath", "time_height" or "trajectory"); checked before writing. |
 | `path` | required | Output file (str or Path); its folder must exist. |
-| `pack` | `False` | Lossy CF packing to int16/int32 (e.g. 0.01 K); for archives, not exact reproduction. |
+| `pack` | `False` | Lossy CF packing to int16/int32 (e.g. 0.01 K; float32 only int16, else unpacked); for archives, not exact reproduction. |
 | `clobber` | `False` | Replace an existing file; otherwise FileExistsError. |
 
 ### `load_netcdf`

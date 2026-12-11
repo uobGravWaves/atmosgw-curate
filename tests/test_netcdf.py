@@ -304,3 +304,19 @@ def test_missing_text_reads_back_empty(tmp_path):
     ds["note"] = ("profile", np.array(["a", np.nan], dtype=object))
     to_netcdf(ds, tmp_path / "text.nc")
     assert load_netcdf(tmp_path / "text.nc").note.values.tolist() == ["a", ""]
+
+
+def test_wide_float32_variable_is_stored_unpacked_and_loads(tmp_path):
+    # an int32 packing with a float32 scale reads back as float64, so the file
+    # used to be written but refused by load_netcdf
+    ds = small_swath(tmp_path)
+    assert ds.temperature.dtype == np.float32
+    temp = ds.temperature.values.copy()
+    temp.flat[:2] = [0.0, 700.0]  # span 700 K: int16 cannot hold it at 0.01 K
+    ds["temperature"] = (ds.temperature.dims, temp, ds.temperature.attrs)
+    path = tmp_path / "wide32.nc"
+    to_netcdf(ds, path, pack=True)
+    assert _stored_types(path)["temperature"] == np.float32
+    back = load_netcdf(path)
+    assert back.temperature.dtype == np.float32
+    np.testing.assert_array_equal(back.temperature.values, temp)

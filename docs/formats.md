@@ -259,5 +259,6 @@ shape. `like=` reuses `settings` and refuses data with another hash
 Use and options: [usage.md](usage.md), "Saving". On disk: netCDF-4 with zlib
 compression, times as int64 microseconds; `pack=True` stores temperatures at
 0.01 K, uncertainties at 0.001 K, positions at 1e-7 degree, altitude and `dx`
-at 1e-6 km as int16/int32. Missing text values are stored as empty text.
+at 1e-6 km as int16/int32 (float32 variables only as int16: one whose range
+needs int32 is stored unpacked). Missing text values are stored as empty text.
 Details: `help(atmosgw.curate.data.netcdf)`.

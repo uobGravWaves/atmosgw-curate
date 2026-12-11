@@ -34,8 +34,9 @@ def to_netcdf(ds, path, pack=False, clobber=False):
         with ``data.validate`` first (``FormatError``, nothing written).
     path : str or Path; its folder must exist.
     pack : bool, False. Lossy CF packing (int16, else int32, else unpacked;
-        never clipped; read back within half the resolution, in the original
-        float type): data in K 0.01 K, their ``_uncertainty`` 0.001 K, positions
+        float32 variables int16 or unpacked, as an int32 packing with a float32
+        scale reads back as float64; never clipped; read back within half the
+        resolution, in the original float type): data in K 0.01 K, their ``_uncertainty`` 0.001 K, positions
         1e-7 degree, ``altitude`` and ``dx`` 1e-6 km. Positions and heights that
         are exactly float32 are left unpacked (they compress better). Never
         packed: variables with < 2 dims, no finite value or infinities,
@@ -186,7 +187,9 @@ def _float32_exact(variable):
 
 def _packing(variable, resolution):
     """CF packing at resolution in the smallest of int16/int32 without clipping ({} if
-    neither); scale in the variable's float type."""
+    neither); scale in the variable's float type. float32: int16 only (netCDF
+    readers decode int32 with a float32 scale as float64, so the file would not
+    load as the format; the resolution is never coarsened to fit int16)."""
     values = np.asarray(variable.values, dtype=np.float64)
     if np.any(np.isinf(values)):
         return {}
@@ -197,7 +200,7 @@ def _packing(variable, resolution):
     offset = resolution * np.round((low + high) / 2 / resolution)
     steps = np.round((np.array([low, high]) - offset) / resolution)
     real = variable.dtype.type
-    for int_type in (np.int16, np.int32):
+    for int_type in (np.int16,) if real is np.float32 else (np.int16, np.int32):
         info = np.iinfo(int_type)
         if info.min < steps[0] and steps[1] <= info.max:  # (the minimum is the fill)
             return {"dtype": np.dtype(int_type).name, "scale_factor": real(resolution),
