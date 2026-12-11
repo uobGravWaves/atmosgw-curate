@@ -73,7 +73,7 @@ def test_grid_4d_from_field_interpolates():
 def test_irregular_axis_refused():
     g = plane_wave(1 / 200, 1 / 300, 1 / 8, 1 / 36000, n_t=3)
     ds = xr.Dataset({"temperature": g.temperature},
-                    coords={"x": np.r_[X[:-1], X[-1] + 10]})
+                    coords={"x": np.r_[X[:-1], X[-1] + 10], "y": Y, "level": Z})
     with pytest.raises(ValueError, match="not regular"):
         gw.grid_4d(ds, centre=(0, 0))
 
