@@ -584,3 +584,36 @@ def test_apply_again_replaces_the_earlier_noise_flags(known_floor, pair_waves):
     assert np.array_equal(again["wave_flag"].values, fresh["wave_flag"].values)
     assert np.array_equal(again["wave_flag"].values & 63,
                           waves["wave_flag"].values & 63)
+
+
+def _as_wind(records):
+    r = records.rename({"temperature_perturbation": "eastward_wind_perturbation",
+                        "temperature_perturbation_flag":
+                            "eastward_wind_perturbation_flag"})
+    r["eastward_wind_perturbation"].attrs["units"] = "m s-1"
+    return r
+
+
+@pytest.mark.parametrize("normalise", [False, True])
+def test_a_floor_of_another_variable_is_refused(normalise):
+    # a temperature floor (K) used to be applied to wind waves, relabelled m s-1
+    options = dict(partners=3, bootstrap=0, min_tail=1, **ONE_CELL)
+    floor = make_noise_floor(make(noise(30, 5)), normalise=normalise, **options)
+    wind = _as_wind(make(noise(12, 6), dlat=0.05, dt_s=60.0))
+    waves = analyse_waves(wind, "limb_pairs", "eastward_wind")
+    with pytest.raises(ValueError, match="made for 'temperature'"):
+        apply_noise_floor(waves, floor, records=wind)
+
+
+def test_units_must_match_only_for_an_unnormalised_floor():
+    options = dict(partners=3, bootstrap=0, min_tail=1, **ONE_CELL)
+    records = make(noise(30, 5))
+    track = make(noise(12, 6), dlat=0.05, dt_s=60.0)
+    track["temperature_perturbation"].attrs["units"] = "mK"
+    waves = analyse_waves(track, "limb_pairs")
+    assert waves["amplitude_covarying"].attrs["units"] == "mK"
+    with pytest.raises(ValueError, match="floor is in 'K'"):
+        apply_noise_floor(waves, make_noise_floor(records, **options))
+    unit = make_noise_floor(records, normalise=True, **options)
+    w = apply_noise_floor(waves, unit, records=track)  # dimensionless: accepted
+    assert w["noise_floor"].attrs["units"] == "mK"

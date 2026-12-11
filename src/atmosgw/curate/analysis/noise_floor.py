@@ -452,14 +452,20 @@ def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
     floor : output of ``make_noise_floor``. The options affecting spectrum or
         peaks (``c``, ``pad``, ``scales``, ``taper``, ``taper_length_km``,
         wavelength limits, ``n_waves``, ``peak_rule``, ``drop_first_scale``,
-        ``engine``, ``dj``) must agree, else ValueError.
+        ``engine``, ``dj``) and the analysed variable must agree, and an
+        unnormalised floor must be in the units of ``amplitude_covarying`` (a
+        normalised floor is dimensionless), else ValueError.
     null : "values" (default) or "peaks".
     floor_percentile : float, 99.0.
     mask : None/False: flag only. True (``floor_percentile``) or a percentile:
         set every float wave quantity with the dims of ``amplitude_covarying``
         (not positions, times, indices, ``wave_flag``, ``noise_*``,
         ``background_*``) to NaN below that threshold. Points without a floor
-        are only flagged.
+        are only flagged. With a percentile other than ``floor_percentile``,
+        bit 64 ``below_noise_floor`` follows the mask's percentile, not the
+        reported ``noise_floor``: a wave can lie below ``noise_floor`` and be
+        unflagged, or above it and be flagged and masked. The threshold used is
+        in the attribute ``noise_floor`` (``mask``).
     records : the Dataset given to ``analyse_waves`` for ``waves``, unchanged;
         needed with ``keys`` (member a's value) or a normalised floor.
     method : "linear" or "nearest" in day, latitude, longitude (default
@@ -501,6 +507,20 @@ def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
     if differ:
         raise ValueError("the floor was made with other wave options than these "
                          f"waves ({', '.join(differ)}): it does not describe them.")
+    # the floor must describe the analysed variable; a normalised floor is
+    # dimensionless (units "1") and is scaled into the waves' units, so only an
+    # unnormalised floor must have the amplitude's units
+    analysed = json.loads(waves.attrs["analysis"]).get("variable")
+    if analysed != floor.attrs.get("variable"):
+        raise ValueError(f"the floor was made for {floor.attrs.get('variable')!r}, "
+                         f"these waves are of {analysed!r}: it does not describe "
+                         "them.")
+    if not floor.attrs.get("normalised", 0):
+        theirs_units = floor["noise_amplitude"].attrs.get("units", "")
+        mine_units = waves["amplitude_covarying"].attrs.get("units", "")
+        if theirs_units != mine_units:
+            raise ValueError(f"the floor is in {theirs_units!r}, the waves' "
+                             f"amplitudes in {mine_units!r}.")
     key_names = json.loads(floor.attrs["keys"])
     if key_names and records is None:
         raise ValueError(f"the floor has keys {key_names}: pass records.")
