@@ -2,8 +2,11 @@
 
 Arrays round-trip bit for bit with their dtype; dictionaries are stored as JSON
 and attributes come back as netCDF stores them (a list as a NumPy array). A
-file of another format or ``FILE_VERSION``, or a table whose stored plan no
-longer matches its hash, is refused. A loaded table applies exactly as the
+file of another format or version (``FILE_VERSION`` for plans,
+``WEIGHTS_VERSION`` for weight tables), or a table whose stored plan no longer
+matches its hash, is refused. Weight tables of version 1 are refused with a
+request to rebuild them: their grid identity could not tell some grids apart
+(a 13 x 12 and a 12 x 13 grid hashed the same). A loaded table applies exactly as the
 original (``apply_weights`` still checks grid, plan and surface pressure).
 
 >>> from atmosgw import save_plan, load_plan  # doctest: +SKIP
@@ -17,7 +20,8 @@ import numpy as np
 import scipy.sparse as sp
 import xarray as xr
 
-FILE_VERSION = 1
+FILE_VERSION = 1  # sampling plan files
+WEIGHTS_VERSION = 2  # weight table files (1: ambiguous grid hash, refused)
 _DTYPE = "atmosgw_dtype"  # marks variables stored in another type
 _SPARSE = ("h", "v", "w", "simple_w")
 _ARRAYS = ("kind", "separable_index", "exception_index", "dependent", "simple_on",
@@ -105,9 +109,15 @@ def _check_file(ds, kind, path):
     if ds.attrs.get("file_format") != kind:
         raise ValueError(f"{path} is not a {kind} (its file_format is "
                          f"{ds.attrs.get('file_format')!r}).")
-    if int(ds.attrs.get("file_version", -1)) != FILE_VERSION:
+    wanted = FILE_VERSION if kind == "sampling_plan_file" else WEIGHTS_VERSION
+    found = int(ds.attrs.get("file_version", -1))
+    if found != wanted and kind != "sampling_plan_file" and found == 1:
+        raise ValueError(f"{path} is a weight table of file_version 1, whose grid "
+                         "identity could not tell some grids apart (e.g. 13 x 12 and "
+                         "12 x 13): rebuild it with build_weights and save_weights.")
+    if found != wanted:
         raise ValueError(f"{path} has file_version {ds.attrs.get('file_version')!r}; "
-                         f"this version of atmosgw.sample reads {FILE_VERSION}.")
+                         f"this version of atmosgw.sample reads {wanted}.")
 
 
 def _encode(ds):
@@ -181,7 +191,7 @@ def _table_dataset(table, kind):
         variables["fixed_mask_bits"] = (("fixed_mask_bytes",),
                                         np.packbits(mask.reshape(-1)))
         attrs["fixed_mask_shape"] = json.dumps([int(s) for s in mask.shape])
-    attrs.update({"file_format": kind, "file_version": FILE_VERSION,
+    attrs.update({"file_format": kind, "file_version": WEIGHTS_VERSION,
                   "shape": json.dumps([int(s) for s in table.shape]),
                   "settings": json.dumps(table.settings),
                   "grid_hash": table.grid_hash, "plan_hash": table.plan_hash,

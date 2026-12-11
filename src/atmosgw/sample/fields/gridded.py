@@ -55,7 +55,12 @@ from atmosgw.sample.fields.blocks import (
     cyclic_range,
     storage_itemsize,
 )
-from atmosgw.sample.fields.vertical import FixedLevels, HybridLevels, StoredPressure
+from atmosgw.sample.fields.vertical import (
+    FixedLevels,
+    HybridLevels,
+    StoredPressure,
+    framed,
+)
 
 _TOL_INDEX = 1e-9  # grid-index tolerance for a point exactly on an edge
 _TOL_LOG_P = 1e-12
@@ -715,14 +720,14 @@ class GriddedField(Field):
         h.update(self.vertical.identity_bytes())
         if self.vertical.varies:
             cols = np.unique(np.asarray(columns, dtype=np.int64).reshape(-1))
-            h.update(cols.tobytes())
+            h.update(framed(cols))
             if cols.size:
                 n_levels = 1 if isinstance(self.vertical, HybridLevels) \
                     else self._n_lev
                 data = self._cells(self._slab_aux, n_levels, t, cols)
                 if isinstance(self.vertical, HybridLevels):
                     data = self.vertical.surface_to_pressure(data)
-                h.update(np.ascontiguousarray(data, dtype=np.float64).tobytes())
+                h.update(framed(np.asarray(data, dtype=np.float64)))
         return h.hexdigest()
 
     def _cells(self, slab, n_levels, t, cols):

@@ -29,7 +29,7 @@ from atmosgw.sample.fields import (
 )
 from atmosgw.sample.output import sample_model
 from atmosgw.sample.plan import make_plan
-from atmosgw.sample.weights import apply_weights, build_weights
+from atmosgw.sample.weights import apply_weights, build_weights, grid_hash
 
 T_TOL = 1e-10  # K, see the module docstring
 F_TOL = 1e-12
@@ -289,3 +289,16 @@ def test_sample_model_routes_give_the_same_dataset():
     assert isinstance(results["auto"], xr.Dataset)
     with pytest.raises(ValueError, match="method"):
         sample_model(obs, field, characterisation(), method="weights")
+
+
+def test_grids_that_trade_an_axis_value_have_different_identities():
+    # 13 lon x 12 lat and 12 lon x 13 lat with the same axis values in sequence:
+    # their concatenated axes hashed the same, so a table built on one was
+    # applied to the other (1.2 K wrong, unflagged)
+    a = grid_field(np.arange(0, 30.1, 2.5), np.arange(32.5, 60.1, 2.5))
+    b = grid_field(np.arange(0, 27.6, 2.5), np.arange(30.0, 60.1, 2.5))
+    assert grid_hash(a) != grid_hash(b)
+    table = build_weights(plan_for((45.0, 12.0), n=2, bearing=50.0), a,
+                          fine_grid=NODES)
+    with pytest.raises(ValueError):
+        apply_weights(table, b)

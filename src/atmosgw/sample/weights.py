@@ -52,6 +52,7 @@ from atmosgw.sample.engine import (
 )
 from atmosgw.sample.fields.blocks import BlockCache
 from atmosgw.sample.fields.gridded import GriddedField
+from atmosgw.sample.fields.vertical import framed
 
 NOT_SAMPLED, SEPARABLE, EXCEPTION, UNSUPPORTED = 0, 1, 2, 3
 KIND_NAMES = {NOT_SAMPLED: "not sampled", SEPARABLE: "separable",
@@ -139,12 +140,11 @@ def grid_hash(field):
     time steps."""
     h = hashlib.sha256()
     for a in (field.longitude, field.latitude):
-        h.update(np.ascontiguousarray(a, dtype=np.float64).tobytes())
-    h.update(field.vertical.identity_bytes())
+        h.update(framed(np.asarray(a, dtype=np.float64)))
+    h.update(framed(np.frombuffer(field.vertical.identity_bytes(), dtype=np.uint8)))
     h.update(str(field.periodic).encode())
     if field.times is not None:
-        h.update(np.ascontiguousarray(field.times.astype("datetime64[us]"))
-                 .astype(np.int64).tobytes())
+        h.update(framed(field.times.astype("datetime64[us]").astype(np.int64)))
     return h.hexdigest()
 
 
@@ -298,8 +298,8 @@ def _plan_hash(flat):
         a = np.ascontiguousarray(flat[name])
         if a.dtype.kind == "M":
             a = a.astype("datetime64[us]").astype(np.int64)
-        h.update(name.encode())
-        h.update(a.tobytes())
+        h.update(framed(np.frombuffer(name.encode(), dtype=np.uint8)))
+        h.update(framed(a))
     return h.hexdigest()
 
 

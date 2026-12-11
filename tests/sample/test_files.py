@@ -26,7 +26,14 @@ from test_time_linear import stepped_field
 from atmosgw.sample.characterisation import read_characterisation
 from atmosgw.sample.engine import sample_direct
 from atmosgw.sample.fields import synthetic_field
-from atmosgw.sample.files import FILE_VERSION, load_plan, load_weights, save_plan
+from atmosgw.sample.files import (
+    FILE_VERSION,
+    WEIGHTS_VERSION,
+    load_plan,
+    load_weights,
+    save_plan,
+    save_weights,
+)
 from atmosgw.sample.output import sample_model
 from atmosgw.sample.plan import make_plan
 from atmosgw.sample.weights import apply_weights, build_weights
@@ -205,4 +212,15 @@ def test_a_table_whose_plan_does_not_match_its_hash_is_refused(tmp_path):
     path = tmp_path / "bad.nc"
     table.save(path)
     with pytest.raises(ValueError, match="plan hash"):
+        load_weights(path)
+
+
+def test_old_weight_tables_are_refused_with_a_rebuild_message(tmp_path):
+    table = build_weights(plan_for((45.0, 12.0), n=2), global_field(), fine_grid=NODES)
+    path = tmp_path / "table.nc"
+    save_weights(table, path)
+    assert WEIGHTS_VERSION == 2
+    with netCDF4.Dataset(path, "a") as ds:
+        ds.file_version = 1
+    with pytest.raises(ValueError, match="rebuild it"):
         load_weights(path)

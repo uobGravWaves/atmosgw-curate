@@ -31,6 +31,14 @@ PS_REFERENCE_HPA = 1013.25  # for ordering hybrid levels only
 _TOL = 1e-12
 
 
+def framed(value):
+    """Bytes of an array preceded by its dtype and shape, for hashing: arrays
+    hashed one after another cannot then trade values (a 13 x 12 and a 12 x 13
+    grid hashed the same before atmosgw.sample weight-table file version 2)."""
+    a = np.ascontiguousarray(value)
+    return f"{a.dtype.str}{a.shape}".encode() + a.tobytes()
+
+
 class FixedLevels:
     kind = "fixed"
     varies = False
@@ -48,7 +56,7 @@ class FixedLevels:
         self.nominal = self.pressure
 
     def identity_bytes(self):
-        return b"fixed" + np.ascontiguousarray(self.pressure).tobytes()
+        return b"fixed" + framed(self.pressure)
 
     def independent(self, pressure):
         return np.ones(np.shape(pressure), dtype=bool)
@@ -85,8 +93,7 @@ class HybridLevels:
     def identity_bytes(self):
         return (b"hybrid" + np.float64(self.scale).tobytes()
                 + bytes([self.log_surface_pressure])
-                + np.ascontiguousarray(self.a).tobytes()
-                + np.ascontiguousarray(self.b).tobytes())
+                + framed(self.a) + framed(self.b))
 
     def surface_to_pressure(self, raw):
         """Surface pressure in the units of ``a`` from the stored values."""
