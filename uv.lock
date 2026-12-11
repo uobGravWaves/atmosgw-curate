@@ -45,7 +45,7 @@ requires-dist = [
     { name = "h5py", specifier = ">=3.8" },
     { name = "juwavelet", marker = "extra == 'juwavelet'", git = "https://jugit.fz-juelich.de/j.ungermann/juwavelet?rev=28fa506dd0649845144765253dd4f8df8fa18288" },
     { name = "mat-io", specifier = ">=1.0" },
-    { name = "ndst", git = "https://github.com/uobGravWaves/ndst?rev=v1.0.0" },
+    { name = "ndst", git = "https://github.com/uobGravWaves/ndst?rev=75fd2e49e6e15e658903f9e36ecb332eb3938968" },
     { name = "netcdf4", specifier = ">=1.6" },
     { name = "numba", marker = "extra == 'juwavelet'" },
     { name = "numpy", specifier = ">=1.24" },
@@ -480,8 +480,8 @@ wheels = [
 
 [[package]]
 name = "ndst"
-version = "1.0.0"
-source = { git = "https://github.com/uobGravWaves/ndst?rev=v1.0.0#8b6b5b57ca0b1cbceedf3eb9fa3847204fbc9622" }
+version = "1.1.0"
+source = { git = "https://github.com/uobGravWaves/ndst?rev=75fd2e49e6e15e658903f9e36ecb332eb3938968#75fd2e49e6e15e658903f9e36ecb332eb3938968" }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
