@@ -231,3 +231,33 @@ def test_grid_centred_on_a_pole_keeps_its_shape():
 
     for pole in (90.0, -90.0):
         np.testing.assert_allclose(pairwise(pole), pairwise(0.0), rtol=0, atol=1e-6)
+
+
+def test_missing_time_step_does_not_attenuate_its_neighbours():
+    # a step with no value (a missing model output time) used to pull the
+    # neighbours' covarying amplitude down to 0.77x, unflagged
+    g = plane_wave(1 / 200, -1 / 300, 1 / 6.5, 1 / (8 * 3600), n_t=13)
+    d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "x"})])
+    d["temperature_perturbation"][dict(time=6)] = np.nan
+    r = gw.analyse_waves(d, "grid_3dp1", n_scales=50)
+    for t in (4, 5, 7, 8):
+        step = r.isel(time=t, x=slice(6, -6), y=slice(6, -6), level=slice(4, -4))
+        np.testing.assert_allclose(np.median(step.amplitude_covarying.values), 2.0,
+                                   rtol=0.02)
+        assert not np.any(step.wave_flag.values)
+    assert np.all(r.wave_flag.isel(time=6).values
+                  & r.wave_flag.attrs["flag_masks"][3])
+
+
+@pytest.mark.parametrize("option", [
+    {"c": 0}, {"c": -0.25}, {"c": np.nan}, {"c": [0.25, 0.25, 0.25, 0]},
+    {"n_scales": 0}, {"n_scales": -5}, {"n_scales": 2.7},
+    {"min_wavelength_km": 500, "max_wavelength_km": 100},
+    {"min_wavelength_km": -1}, {"max_wavelength_km": 0},
+    {"zero_horizontal_wavenumbers": "no"},
+])
+def test_invalid_options_are_refused(option):
+    g = plane_wave(1 / 200, -1 / 300, 1 / 6.5, 1 / (8 * 3600), n_t=3)
+    d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "x"})])
+    with pytest.raises(ValueError):
+        gw.analyse_waves(d, "grid_3dp1", **{"n_scales": 20, **option})

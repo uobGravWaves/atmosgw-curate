@@ -59,7 +59,7 @@ def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
                         f"{', '.join(CLEAN)}")
     opt = {**CLEAN, **options}
     var = var or "temperature"
-    x, missing, spacing, dt = _prepare(ds, var)
+    x, missing, absent, spacing, dt = _prepare(ds, var)
     n_t = x.shape[0]
     c = _per_dimension(opt["c"], "c", 4)
     lo = _per_dimension(opt["min_wavelength_km"], "min_wavelength_km", 3)
@@ -67,6 +67,7 @@ def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
     weight_min = float(opt["link_weight_min"])
     if not 0 <= weight_min < 1:
         raise ValueError("link_weight_min must be in [0, 1).")
+    _check_options(opt, c, lo, hi)
     say(f"--> Analysing waves: grid_3dp1 on {var}, {n_t} steps x "
         + " x ".join(str(n) for n in x.shape[1:]) + f" (about "
         f"{BYTES_PER_VALUE * x.size / 1e9:.1f} GB held)")
@@ -98,7 +99,14 @@ def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
     if np.any(weights.sum(axis=1) == 0):
         raise ValueError("link_weight_min removes every pair at some step: lower "
                          "it, or raise c's time value.")
-    weights = (weights / weights.sum(axis=1, keepdims=True)).astype(np.float32)
+    # a step with no value at all (e.g. a missing model output time) has a zero
+    # voice: its pairs would pull the averaged cospectrum of its neighbours
+    # towards 0, so they are dropped and the weights renormalised; a step left
+    # with no pair gets no wave (no_peak)
+    weights[:, absent[:-1] | absent[1:]] = 0.0
+    total = weights.sum(axis=1, keepdims=True)
+    linked = total[:, 0] > 0
+    weights = (weights / np.where(linked[:, None], total, 1.0)).astype(np.float32)
 
     # every scale at all steps; keep the best averaged cospectrum
     best_abs = np.full(spec.shape, -1.0, dtype=np.float32)
@@ -122,7 +130,7 @@ def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
         _progress(say, "scales", k + 1, n_s, began)
     del spec
 
-    has = best_abs > 0
+    has = (best_abs > 0) & linked[:, None, None, None]
     freqs = scales / (np.array(shape) * spacing)[:, None]  # 1/wavelength, km^-1
     # phase of the later step minus the earlier, per step; for a voice of phase
     # 2 pi (k.r - f t), f = -dphi / (2 pi dt)
@@ -152,7 +160,8 @@ def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
 
 def _prepare(ds, var):
     """[time x x x y x level] float64 (0 where NaN), missing (NaN or filled),
-    spacing (km; x, y, level) and the time step (s)."""
+    absent (per step: no value at all), spacing (km; x, y, level) and the time
+    step (s)."""
     if ds.attrs.get("format") != "grid_4d":
         raise ValueError("grid_3dp1 needs a 'grid_4d' Dataset (grid.grid_4d, then "
                          "detrend).")
@@ -176,7 +185,24 @@ def _prepare(ds, var):
     if f"{name}_flag" in ds:
         flag = np.asarray(ds[f"{name}_flag"].transpose(*DIMS).values)
         missing |= states.has_state(flag, "filled")
-    return np.where(no_value, 0.0, pert), missing, np.array(spacing), dt
+    return (np.where(no_value, 0.0, pert), missing, no_value.all(axis=(1, 2, 3)),
+            np.array(spacing), dt)
+
+
+def _check_options(opt, c, lo, hi):
+    """Refuse option values that would run but give meaningless output."""
+    if not (np.all(np.isfinite(c)) and np.all(c > 0)):
+        raise ValueError("c must be finite and above 0 (x, y, level, time).")
+    n = opt["n_scales"]
+    if isinstance(n, bool) or not float(n).is_integer() or n < 1:
+        raise ValueError(f"n_scales is {n!r}; it must be a whole number, 1 or more.")
+    for name, limit in (("min_wavelength_km", lo), ("max_wavelength_km", hi)):
+        if limit is not None and not (np.all(limit > 0) and not np.any(np.isnan(limit))):
+            raise ValueError(f"{name} must be above 0 (km).")
+    if lo is not None and hi is not None and np.any(lo > hi):
+        raise ValueError("min_wavelength_km is above max_wavelength_km.")
+    if not isinstance(opt["zero_horizontal_wavenumbers"], (bool, np.bool_)):
+        raise ValueError("zero_horizontal_wavenumbers must be True or False.")
 
 
 def _step(axis, name):
