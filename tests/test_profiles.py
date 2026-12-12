@@ -12,6 +12,7 @@ from atmosgw.curate.profiles import (
     clip_to_height_range,
     concat_profiles,
     interpolate_profiles,
+    interpolate_uncertainty,
     mask_points,
     profiles_in_box,
     select_profiles,
@@ -173,3 +174,9 @@ def test_clip_and_mask_in_place_give_the_same_result():
         assert a[name].dtype == b[name].dtype
     assert np.isnan(b["T32"][1, 3]) and np.isnan(b["PW"][3, 9]).all()
     assert np.isnan(b["Flag"][1, 3]) and b["Flag"].dtype == np.float64
+
+
+def test_interpolate_uncertainty_no_profiles():
+    # (a day with no profiles: empty, as interpolate_profiles; stress C1)
+    alt = np.zeros((0, 5))
+    assert interpolate_uncertainty(alt, alt, np.arange(10.0, 20.0)).shape == (0, 10)

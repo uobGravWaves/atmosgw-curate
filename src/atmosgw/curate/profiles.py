@@ -113,7 +113,8 @@ def interpolate_uncertainty(alt, sigma, new_alt, extrap=None, plan=None):
     alt = np.asarray(alt, dtype=float)
     sigma = np.asarray(sigma, dtype=float)
     new_alt = np.asarray(new_alt, dtype=float).ravel()
-    as_3d = sigma.reshape(sigma.shape[0], sigma.shape[1], -1)
+    n_slices = int(np.prod(sigma.shape[2:]))  # (not -1: fails when empty)
+    as_3d = sigma.reshape(sigma.shape[0], sigma.shape[1], n_slices)
     levels = as_3d[:, : alt.shape[1]]
     out = np.full((sigma.shape[0], new_alt.size, as_3d.shape[2]), np.nan)
     if plan is None:
