@@ -593,6 +593,8 @@ def test_apply_with_several_waves_and_other_options_raises():
                     {"n_waves": 2, "min_wavelength_km": 2.0}):
         with pytest.raises(ValueError, match="other wave options"):
             apply_noise_floor(analyse_waves(pairs, "limb_pairs", **options), floor)
+    with pytest.raises(ValueError, match="for 'limb_pairs' waves"):
+        apply_noise_floor(analyse_waves(pairs, "limb_1d", n_waves=2), floor)
 
 
 def test_floor_saves_to_netcdf_and_the_pools_use_the_detector_picks(tmp_path):

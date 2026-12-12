@@ -509,6 +509,10 @@ def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
     if not percent[0] <= threshold <= percent[-1]:
         raise ValueError(f"mask must be True or a percentile within {percent[0]} "
                          f"and {percent[-1]}.")
+    preset = json.loads(waves.attrs.get("analysis", "{}")).get("preset")
+    if preset != "limb_pairs" or "amplitude_covarying" not in waves:
+        raise ValueError(f"these waves are from {preset!r}; the noise floor is for "
+                         "'limb_pairs' waves (amplitude_covarying).")
     mine = json.loads(waves.attrs["analysis"])["options"]
     theirs = json.loads(floor.attrs["analysis"])["options"]
     differ = [k for k in SPECTRUM_OPTIONS if mine.get(k) != theirs.get(k)]
