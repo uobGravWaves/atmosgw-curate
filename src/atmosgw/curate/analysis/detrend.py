@@ -1129,10 +1129,24 @@ def _polynomial_step(ds, current, dims, options, skip_nan, say=_noop):
         coefficients = _least_squares(design, rows[complete].T)
         background[complete] = (design @ coefficients).T
     refitted = 0
+    needed = (max(order + 2, (n + 1) // 2) if options["min_points"] is None
+              else max(int(options["min_points"]), order + 1))
+    # rows whose only missing values are at their ends (e.g. swath edge columns
+    # outside a narrower granule's data) are fitted over the values present
+    # even without skip_nan: those points are outside the data, not gaps
+    finite = np.isfinite(rows)
+    present = finite.sum(axis=1)
+    first = np.argmax(finite, axis=1)
+    last = n - 1 - np.argmax(finite[:, ::-1], axis=1)
+    ends_only = (~complete & (present >= needed)
+                 & (last - first + 1 == present))
+    for row in np.flatnonzero(ends_only):
+        here = finite[row]
+        coefficients = _least_squares(design[here], rows[row, here])
+        background[row, here] = design[here] @ coefficients
+        refitted += 1
     if skip_nan:
-        needed = (max(order + 2, (n + 1) // 2) if options["min_points"] is None
-                  else max(int(options["min_points"]), order + 1))
-        gappy = np.flatnonzero(~complete)
+        gappy = np.flatnonzero(~complete & ~ends_only)
         start = time.perf_counter()
         for done, row in enumerate(gappy, start=1):
             here = np.isfinite(rows[row])

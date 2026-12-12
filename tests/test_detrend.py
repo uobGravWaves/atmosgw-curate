@@ -1758,10 +1758,32 @@ def test_fill_ends_run_limit_and_bad_geolocation():
     validate(out, "profile")
 
 
+def test_polynomial_fits_rows_missing_only_their_ends():
+    # (edge columns outside a narrower granule's data are not gaps: a row
+    # missing only its first or last values is fitted over the rest)
+    ds, t = _random_swath()
+    ds["temperature"].values[:, 0, :] = np.nan
+    ds["temperature"].values[2, 5, 1] = np.nan  # (an interior gap: row NaN)
+    states.set_state(ds["temperature_flag"].values, np.isnan(ds["temperature"].values),
+                     "missing")
+    out = detrend(ds, "polynomial")
+    pert = out["temperature_perturbation"].values
+    assert np.isnan(pert[:, 0, :]).all()
+    assert np.isnan(pert[2, :, 1]).all()
+    assert ds["temperature"].dims[1] == "cross_track"
+    design = np.arange(2, 12.0)[:, None] ** np.arange(5)[None, :]  # (1-based index)
+    for a in range(8):
+        for z in range(4):
+            if (a, z) != (2, 1):
+                fit = design @ np.linalg.lstsq(design, t[a, 1:, z], rcond=None)[0]
+                np.testing.assert_allclose(pert[a, 1:, z], t[a, 1:, z] - fit,
+                                           atol=2e-4)
+
+
 def test_fill_ends_swath_segments():
     ds, _ = _random_swath()
     ds["temperature"].values[3, 5, 2] = np.nan  # (cross-track rows go NaN:
-    ds["temperature"].values[4:, 0, 2] = np.nan  # along-track 3 to 7, level 2)
+    ds["temperature"].values[4:, 1, 2] = np.nan  # along-track 3 to 7, level 2)
     states.set_state(ds["temperature_flag"].values, np.isnan(ds["temperature"].values),
                      "missing")
     # one segment: along-track 3-7 are an end run, set to 0
