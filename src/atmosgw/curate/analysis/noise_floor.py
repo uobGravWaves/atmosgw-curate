@@ -63,7 +63,8 @@ def make_noise_floor(records, var=None, *, layout="sliding", lat_centres=None,
     """Percentiles of the covarying amplitude of unrelated profile pairs.
 
     records : gridded, detrended limb Dataset (as ``analyse_waves`` takes).
-        Profiles not analysed, or without position or time, are left out.
+        Profiles not analysed, or without position or time, are left out; so
+        is a pair's level where either profile has no data (NaN or filled).
     var : detrended variable (None: ``temperature``).
     layout : "sliding" (default) or "paper".
         "sliding": windows centred every 5 deg latitude (-87.5..87.5), 30 deg
@@ -128,8 +129,7 @@ def make_noise_floor(records, var=None, *, layout="sliding", lat_centres=None,
     # 1 each profile's spectrum, by the transform of the real pairs; with
     # noise_std, of white noise on each profile's valid levels (0 elsewhere)
     source = records
-    if noise_std is not None or normalise:
-        data = _prepare(records, var, True)  # analyse_waves' valid levels
+    data = _prepare(records, var, True)  # analyse_waves' valid levels
     if noise_std is not None:
         name = f"{var}_perturbation"
         white = rng.normal(0.0, noise_std, data["missing"].shape)
@@ -194,7 +194,7 @@ def make_noise_floor(records, var=None, *, layout="sliding", lat_centres=None,
                     else _draw_pairs(t, partners, min_separation_hours, rng))
             n_pairs[cell] = a.size
         if members.size >= 2 and a.size:
-            pools = _pools(spec, members[a], members[b], opt)
+            pools = _pools(spec, members[a], members[b], opt, data["missing"])
             for i, pool in enumerate(pools):
                 noise[(i,) + cell], count[(i,) + cell] = _percentiles(pool, min_tail)
             if bootstrap:
@@ -383,9 +383,10 @@ def _draw_disjoint_pairs(hours, min_separation, max_pairs, rng):
     return np.array(first, int)[order], np.array(second, int)[order]
 
 
-def _pools(spec, a, b, opt):
+def _pools(spec, a, b, opt, missing):
     """Null pools [pair x level x scale] float32 of sqrt(abs(S_a conj(S_b))): "values"
-    all, "peaks" detector picks only."""
+    all, "peaks" detector picks only; NaN where either profile's level is missing
+    (NaN or filled: no data)."""
     n_scale, n_lev = spec.shape[1:]
     values = np.empty((a.size, n_lev, n_scale), np.float32)
     peaks = np.full(values.shape, np.nan, np.float32)
@@ -399,6 +400,9 @@ def _pools(spec, a, b, opt):
             picked = (wave >= 0) & (size[np.maximum(wave, 0), level] > 0)
             row, column = level[picked], wave[picked]
             peaks[i, row, column] = amplitude[column, row]
+        gone = missing[a[i]] | missing[b[i]]  # [level]
+        values[i, gone] = np.nan
+        peaks[i, gone] = np.nan
     return values, peaks
 
 

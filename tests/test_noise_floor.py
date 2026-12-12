@@ -353,6 +353,25 @@ def test_defaults_are_unchanged_by_the_new_options():
     assert "noise_std" not in default.attrs
 
 
+def test_levels_without_data_are_left_out_of_the_pools():
+    pert = noise(40, 25)
+    pert[1::2, -5:] = np.nan  # odd profiles: no data at the top 5 levels
+    pert[:, -2:] = np.nan  # no profile: the top 2
+    records = make(pert)
+    filled = np.zeros(pert.shape, bool)
+    filled[:, 10] = True  # level 10 filled in every profile
+    states.set_state(records["temperature_perturbation_flag"].values, filled, "filled")
+    floor = make_noise_floor(records, partners=4, bootstrap=2, min_tail=1, **ONE_CELL)
+    count = floor["sample_count"].sel(null="values").values[0, 0, 0]  # [level x scale]
+    pairs = floor["pair_count"].item()
+    assert (count[:10] == pairs).all() and (count[11:-5] == pairs).all()
+    assert (count[10] == 0).all() and (count[-2:] == 0).all()
+    assert (0 < count[-5:-2]).all() and (count[-5:-2] < pairs).all()
+    amplitude = floor["noise_amplitude"].sel(null="values").values[0, 0, 0]
+    assert np.isnan(amplitude[-2:]).all()
+    assert (floor["sample_count"].sel(null="peaks").values[0, 0, 0][-2:] == 0).all()
+
+
 def test_keys_split_the_pairs_and_the_floor():
     orbit = np.arange(120) % 2
     records = make(noise(120, 8) * (1 + 2 * orbit)[:, None], extra={"orbit": orbit})
