@@ -342,6 +342,20 @@ def test_extrapolated_points_flagged(syn):
     assert not states.has_state(flag, "extrapolated").any()
 
 
+
+@pytest.mark.parametrize("extrapolate", [False, True])
+def test_native_extrapolated_state_kept_with_extrapolate(tmp_path, extrapolate):
+    # (stress C2: the gridder's own extrapolation mask replaced the native one)
+    ds = _native(tmp_path)
+    where = np.zeros(ds.temperature.shape, dtype=bool)
+    where[0, 3] = True  # (22 km)
+    states.set_state(ds["temperature_flag"].values, where, "extrapolated")
+    g = grid_limb_sounders(ds, height_scale=[21.0, 22.0, 23.0, 50.0],
+                           extrapolate=extrapolate)
+    got = states.has_state(g.temperature_flag.values[0], "extrapolated")
+    np.testing.assert_array_equal(got, [True, True, True, extrapolate])
+
+
 def test_dx_is_the_distance_from_the_previous_profile(syn):
     native = load_limb_sounders(["2007-01-01", "2007-01-02"], "Misc", misc_path=syn,
                                 misc_identifier="synlin", file_source=True)

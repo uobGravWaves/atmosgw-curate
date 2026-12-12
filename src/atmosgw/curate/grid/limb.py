@@ -200,8 +200,8 @@ def _grid_arrays(data, masks, settings, keep_outliers=False, per_profile=(),
         masks[state] = masks[state] | reached if state in masks else reached
     bad = np.logical_or.reduce([mask for state, mask in masks.items()
                                 if states.state(state).no_value])
-    if extrapolated is not None:
-        masks["extrapolated"] = extrapolated
+    if extrapolated is not None:  # (with the native points' own, if any)
+        masks["extrapolated"] = masks.get("extrapolated", False) | extrapolated
     if not keep_outliers:
         data = mask_points(data, bad, skip, copy=False)  # (in place: memory)
 
