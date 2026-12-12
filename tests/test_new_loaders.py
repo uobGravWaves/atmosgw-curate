@@ -97,6 +97,22 @@ def test_lims_parsing_and_load(tmp_path):
     assert nxt.attrs["files_not_found"] == "1978-11-09"
 
 
+def test_lims_truncated_file_warns(tmp_path):
+    # (stress G2: a file cut at a scan boundary lost its last scans silently)
+    scans = [(lims_header(10.0 + k, 20.0, k + 1, 312, 1 + k, 0, 0),
+              lims_levels((226.0, 220.0, 215.0))) for k in range(3)]
+    write_lims(tmp_path / "1978", "19781108", 1978, scans)
+    path = tmp_path / "1978" / "LIMS_2_19781108_V6.ASCII"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert read_lims_file(path)["n_scans"] == 3  # (complete: no warning)
+    text = path.read_text()
+    path.write_text(text[:text.index("+" + "#" * 51 + "\n*###  SCAN 3")])
+    with pytest.warns(UserWarning, match="LIMS_2_19781108_V6.ASCII: 2 scans, but "
+                      "its header states Total_Scans = 3"):
+        assert read_lims_file(path)["n_scans"] == 2
+
+
 def test_lims_year_rollover(tmp_path):
     write_lims(tmp_path, "19781231", 1978, [
         (lims_header(0.0, 0.0, 1, 365, 23, 50, 0), lims_levels((220.0, 220.0, 220.0))),
