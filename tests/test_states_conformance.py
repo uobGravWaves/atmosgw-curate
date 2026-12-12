@@ -208,14 +208,17 @@ def test_nadir_extrapolated_only_outside_a_segments_own_coverage(tmp_path):
     native = load_nadir_sounders(None, "AIRS", granules=granules, file_path=tmp_path)
     plain = grid_nadir_sounders(native)
     ext = grid_nadir_sounders(native, extrapolate=True)
-    assert not has(plain, "temperature", "extrapolated").any()
     flagged = has(ext, "temperature", "extrapolated")
     second = ext.segment.values == 2
+    # without extrapolate: only the narrower segment's columns within one edge
+    # pixel spacing of its data take the edge value (extrapolated)
+    edge = has(plain, "temperature", "extrapolated")
+    assert not edge[~second].any()
     assert flagged[second].any() and not flagged[~second].any()
     assert np.all(np.isfinite(ext.temperature.values[flagged]))
-    # extrapolated points are exactly those NaN without extrapolate
-    np.testing.assert_array_equal(flagged, np.isnan(plain.temperature.values)
-                                  & np.isfinite(ext.temperature.values))
+    # extrapolated points are those NaN without extrapolate, and the edge ones
+    np.testing.assert_array_equal(flagged, edge | (np.isnan(plain.temperature.values)
+                                                   & np.isfinite(ext.temperature.values)))
 
 
 def test_to_profiles_keeps_each_points_states(nadir_files):

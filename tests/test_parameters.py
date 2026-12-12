@@ -338,6 +338,15 @@ def test_values_in_a_wrong_unit_are_refused(given, hint):
         wave_parameters(rec, background)
     # the extremes of a real atmosphere pass (polar summer mesopause, thermosphere,
     # 1e-5 hPa near 125 km, a weakly stable layer, the surface)
-    for edge in ({"temperature": 105.0, "pressure": 1e-5, "buoyancy_frequency": 0.003},
+    for edge in ({"temperature": 105.0, "pressure": 1e-5, "buoyancy_frequency": 0.006},
                  {"temperature": 450.0, "pressure": 1085.0, "density": 1.4}):
         wave_parameters(_swath(0.01, 0.0, -0.1), **edge)
+    # an N profile with a near-neutral layer passes on its median; cyclic
+    # stratospheric N (0.02 / 2 pi) does not
+    rec, background = _pairs()
+    n = np.full(background["temperature_background"].shape, 0.02)
+    n.flat[0] = 0.0005
+    wave_parameters(rec, background, buoyancy_frequency=background[
+        "temperature_background"].copy(data=n))
+    with pytest.raises(ValueError, match="cyclic"):
+        wave_parameters(rec, background, buoyancy_frequency=0.02 / (2 * np.pi))

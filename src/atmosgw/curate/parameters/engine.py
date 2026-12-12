@@ -76,8 +76,9 @@ def wave_parameters(records, background=None, *, var="temperature",
         geometric-mean pressure of the two profiles (matlab_compat: the
         first's). Bands: means over the band's levels (pressure geometric);
         packets ("zink01"): over packet_bottom to packet_top. A finite value
-        outside N 0.002-0.1, g 9-10, T 100-500 K, p 1e-6-1100 hPa or density
-        0-2 kg m^-3 (given or from ``background``) is a ValueError (wrong unit).
+        outside N 0.005-0.1 (N: its median below 0.005), g 9-10, T 100-500 K,
+        p 1e-6-1100 hPa or density 0-2 kg m^-3 (given or from ``background``)
+        is a ValueError (wrong unit).
     shear_correction : bool, default False
         Hodograph records: correct omega-hat/|f| for the transverse shear
         ``shear_term`` as Hines (1989,
@@ -385,7 +386,7 @@ def _add_flags(out, bits, owned_bits=((HIGH_FREQUENCY, "high_frequency"),
 # (low, high, likely mistake): bounds wide enough for any real atmosphere (up to
 # the lower thermosphere), so only a wrong unit or convention falls outside
 _PLAUSIBLE = {
-    "buoyancy_frequency": (0.002, 0.1, "N must be angular (rad s-1), not cyclic "
+    "buoyancy_frequency": (0.005, 0.1, "N must be angular (rad s-1), not cyclic "
                            "(N/2pi) or N^2"),
     "gravity": (9.0, 10.0, "gravity must be in m s-2"),
     "temperature": (100.0, 500.0, "temperature must be in K, not degC"),
@@ -408,8 +409,13 @@ def _check_plausible(n_freq, grav, temp, pres, rho):
             continue
         low, high, hint = _PLAUSIBLE[name]
         lo, hi = float(v.min()), float(v.max())
+        if name == "buoyancy_frequency":
+            # (the median, so weakly stable or mixed layers in an N profile
+            # pass; cyclic N or N^2 moves the whole profile below 0.005)
+            lo = float(np.median(v))
         if lo < low or hi > high or (name == "density" and lo <= 0.0):
-            raise ValueError(f"{name} spans {lo:g} to {hi:g}, outside the "
+            what = "median" if name == "buoyancy_frequency" else "lowest"
+            raise ValueError(f"{name} {what} {lo:g}, highest {hi:g}: outside the "
                              f"plausible {low:g} to {high:g}: {hint}.")
 
 
