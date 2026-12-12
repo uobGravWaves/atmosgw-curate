@@ -19,7 +19,7 @@ EARTH_RADIUS_KM = 6371.0
 
 
 def haversine(lat1, lon1, lat2, lon2):
-    """Great-circle distance in km (port of nph_haversine).
+    """Great-circle distance in km (port of nph_haversine); lat, lon in degrees.
 
     The intermediate value is clipped to [0, 1], so nearly antipodal points give
     half a great circle, not NaN (Q4, docs/matlab_differences.md).
@@ -38,7 +38,8 @@ def haversine(lat1, lon1, lat2, lon2):
 
 
 def azimuth(lat1, lon1, lat2, lon2):
-    """Direction from point 1 to point 2, degrees clockwise from north, [0, 360).
+    """Direction from point 1 to point 2, degrees clockwise from north, [0, 360);
+    lat, lon in degrees.
 
     From the north pole 180, from the south pole 0; identical points 0 (as MATLAB).
     """
@@ -61,7 +62,8 @@ def azimuth(lat1, lon1, lat2, lon2):
 
 def reckon(lat, lon, arc, az):
     """Point (lat2, lon2) reached from (lat, lon) after ``arc`` degrees (may be
-    negative) in direction ``az``.
+    negative) in direction ``az`` (degrees clockwise from north); lat, lon in
+    degrees. ``arc`` is an angle, not km: ``km2deg`` converts.
 
     ``lon2`` wrapped to [-180, 180] as ``wrapToPi`` (odd multiples of 180 give 180).
     """

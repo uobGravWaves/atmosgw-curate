@@ -68,7 +68,7 @@ def wave_parameters(records, background=None, *, var="temperature",
         which have no MATLAB version).
     buoyancy_frequency, gravity, temperature, pressure, density : optional
         Number, array on the records' point dimensions, or broadcastable
-        DataArray. Defaults: N 0.02 s^-1 (a placeholder: warns for band
+        DataArray. Defaults: N 0.02 rad s^-1 (angular; a placeholder: warns for band
         records, which reach into the troposphere); g 9.81 m s^-2; temperature
         (K) the detrender's ``<var>_background`` (never raw temperature);
         pressure (hPa) ``background.pressure`` else ``height_to_pressure``;

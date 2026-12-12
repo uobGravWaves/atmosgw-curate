@@ -77,7 +77,8 @@ class ConcatTime:
 
 def open_model(name, time_range, *, path=None, **options):
     """Open model ``name`` ("era5", "jawara", "jra3q", "merra2") with that
-    reader's ``open_*`` and keyword ``options``.
+    reader's ``open_*`` and keyword ``options``. time_range: ``(first, last)``
+    datetime64, one time, or a Dataset with ``time`` (as every reader).
     """
     readers = {"era5": open_era5, "jawara": open_jawara, "jra3q": open_jra3q,
                "merra2": open_merra2}
@@ -91,7 +92,8 @@ def open_model(name, time_range, *, path=None, **options):
 def open_era5(time_range, *, path=None, matlab_compat=False, variable="t",
               min_pressure=None, max_pressure=None):
     """ERA5 on 137 model levels from daily files ``<ERA5>/YYYY/era5_YYYYdDDD.nc``
-    (old and new layouts, may be mixed).
+    (old and new layouts, may be mixed). time_range: ``(first, last)``
+    datetime64, one time, or a Dataset with ``time``.
 
     matlab_compat: False (default): each column's own ``lnsp``; full-level
     pressure is the mean of the bounding half levels p_half = A + B ps
@@ -154,7 +156,7 @@ def open_jawara(time_range, *, path=None, matlab_compat=False):
     """JAWARA temperature on pressure levels:
     ``<JAWARA>/regular/YYYY/jawara_t_YYYYMMDD.nc`` (hourly). Levels entirely
     missing at the first step are dropped; matlab_compat=True also drops both end
-    levels, as MATLAB (SQ10).
+    levels, as MATLAB (SQ10). time_range as ``open_era5``.
     """
     root = _root("jawara", path)
     return _pressure_levels(
@@ -165,7 +167,7 @@ def open_jawara(time_range, *, path=None, matlab_compat=False):
 def open_jra3q(time_range, *, path=None, matlab_compat=False):
     """JRA-3Q temperature on pressure levels:
     ``<JRA-3Q>/regular/YYYY/jra3q_t_YYYYMMDD.nc`` (6-hourly, 57 levels).
-    matlab_compat as ``open_jawara``.
+    matlab_compat and time_range as ``open_jawara``.
     """
     root = _root("jra3q", path)
     return _pressure_levels(
@@ -175,7 +177,8 @@ def open_jra3q(time_range, *, path=None, matlab_compat=False):
 
 def open_merra2(time_range, *, path=None):
     """MERRA-2 temperature on 72 model levels with its own pressure ``PL``
-    (``<MERRA2>/YYYY/merra2_t_YYYYDDD.nc``; ``StoredPressure``).
+    (``<MERRA2>/YYYY/merra2_t_YYYYDDD.nc``; ``StoredPressure``). time_range as
+    ``open_era5``.
     """
     root = _root("merra2", path)
     sources = _collect(root, time_range, lambda day: _merra2_file(root, day))

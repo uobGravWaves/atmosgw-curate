@@ -109,6 +109,7 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
     ----------
     ds : xarray.Dataset
         Output of ``detrend`` holding ``<var>_perturbation`` and its flag and
+        ``altitude`` in km, not checked: wavenumbers come out per unit of
         ``altitude`` (use ``fill_nan="zero", fill_ends=True``: the transform
         cannot take NaN). Limb: a "profile" Dataset (``profile``, ``level``);
         ``limb_pairs`` also needs ``latitude``, ``longitude``, ``time``. Swath:

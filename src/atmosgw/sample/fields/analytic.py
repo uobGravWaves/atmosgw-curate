@@ -26,6 +26,12 @@ from atmosgw.sample.fields.gridded import GriddedField
 
 @dataclass(frozen=True)
 class PlaneWave:
+    """T' = amplitude cos(kx east + ky north + m (z - z0) + phase).
+
+    amplitude K; kx, ky (east, north), m: ANGULAR wavenumbers, rad/km (2 pi /
+    wavelength; ``analyse_waves`` reports 1/wavelength, km^-1); phase rad;
+    lat0, lon0 degrees; z0 km (east, north: great-circle offsets in km).
+    """
     amplitude: float
     kx: float
     ky: float
@@ -97,7 +103,8 @@ def gaussian_response(wave, sigma_x, sigma_y, sigma_z, azimuth_deg):
 
 def field_on_grid(field, longitude, latitude, pressure, times=None):
     """The field at the nodes of a regular grid as a GriddedField (repeated at each of
-    ``times`` if given)."""
+    ``times`` if given). longitude, latitude: degrees; pressure: hPa; times:
+    datetime64."""
     lon = np.asarray(longitude, dtype=np.float64)
     lat = np.asarray(latitude, dtype=np.float64)
     pres = np.asarray(pressure, dtype=np.float64)
