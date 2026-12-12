@@ -623,6 +623,13 @@ def test_apply_again_replaces_the_earlier_noise_flags(known_floor, pair_waves):
     assert np.array_equal(again["wave_flag"].values, fresh["wave_flag"].values)
     assert np.array_equal(again["wave_flag"].values & 63,
                           waves["wave_flag"].values & 63)
+    # masked waves again (as documented): bits kept, percentile and floor NaN
+    masked = apply_noise_floor(waves, known_floor, mask=True)
+    rerun = apply_noise_floor(masked, known_floor, mask=True)
+    assert np.array_equal(rerun["wave_flag"].values, masked["wave_flag"].values)
+    assert np.isfinite(masked["noise_percentile"].values).all()
+    assert np.isnan(rerun["noise_percentile"].values).all()
+    assert np.isnan(rerun["noise_floor"].values).all()
 
 
 def _as_wind(records):

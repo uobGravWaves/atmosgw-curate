@@ -469,7 +469,9 @@ def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
         bit 64 ``below_noise_floor`` follows the mask's percentile, not the
         reported ``noise_floor``: a wave can lie below ``noise_floor`` and be
         unflagged, or above it and be flagged and masked. The threshold used is
-        in the attribute ``noise_floor`` (``mask``).
+        in the attribute ``noise_floor`` (``mask``). Applying a floor again to
+        masked waves keeps the masked points' bits but gives them NaN
+        ``noise_percentile`` and ``noise_floor`` (their amplitude is gone).
     records : the Dataset given to ``analyse_waves`` for ``waves``, unchanged;
         needed with ``keys`` (member a's value) or a normalised floor.
     method : "linear" or "nearest" in day, latitude, longitude (default
