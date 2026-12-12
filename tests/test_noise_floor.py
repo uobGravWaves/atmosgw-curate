@@ -493,6 +493,26 @@ def test_apply_percentile_caps_interpolation_and_coverage(known_floor, pair_wave
                        rtol=1e-5)
 
 
+def test_apply_gives_no_floor_in_gaps_between_given_centres(pair_waves):
+    """Latitude centres -50, 50 and days 1, 181 (half-widths 5 and 15.5): no window
+    covers the equator or day 90."""
+    floor = make_noise_floor(make(noise(30, 5)), lat_centres=[-50.0, 50.0],
+                             lon_centres=[0.0], lon_half_width=180,
+                             day_centres=[1.0, 181.0], partners=3, bootstrap=0,
+                             min_tail=1)
+    amplitude = floor["noise_amplitude"]
+    table = np.broadcast_to(np.array(nf.PERCENTILES), amplitude.shape)
+    floor["noise_amplitude"] = amplitude.copy(data=table.astype(np.float32))
+    for lat, doy, covered in ((0.0, 1.0, False), (44.0, 1.0, False),
+                              (46.0, 1.0, True), (-54.0, 1.0, True),
+                              (-55.0, 181.0, True), (50.0, 90.0, False),
+                              (50.0, 196.0, True), (50.0, 355.0, True)):
+        for method in ("linear", "nearest"):
+            w = apply_noise_floor(at(pair_waves, 1.0, lat=lat, doy=doy), floor,
+                                  method=method)
+            assert bit(w, 128).all() != covered, (lat, doy, method)
+            assert np.isfinite(w["noise_floor"].values).all() == covered
+
 def test_apply_mask_changes_only_what_it_should(known_floor, pair_waves):
     scale = lon_scale(0.0) * day_scale(1.0)
     waves = at(pair_waves, 200.0 * scale)  # above the 99th percentile everywhere

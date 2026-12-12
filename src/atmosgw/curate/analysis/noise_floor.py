@@ -478,7 +478,9 @@ def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
     The table is interpolated to each wave: latitude linear between centres,
     nearest centre up to half a step beyond the ends, NaN further; longitude and
     day cyclic if the centres go round; altitude and wavenumber linear (exact on
-    matching grids), NaN outside. A NaN table cell means no floor.
+    matching grids), NaN outside. A NaN table cell means no floor. "sliding":
+    a point farther than the half-width from both neighbouring centres (a gap
+    between given centres) has no floor.
 
     Returns
     -------
@@ -678,6 +680,7 @@ class _Lookup:
                     else day.astype(float))
         self.half = {n: float(floor.attrs[f"{n}_half_width"])
                      for n in ("lat", "lon", "day")}
+        self.gaps = layout != "paper"  # (paper boxes tile; half-widths unused)
 
     def table(self, table, lat, lon, time, alt, wavenumber, key_index):
         """Interpolated percentile vectors [N x percentile] (NaN: no floor)."""
@@ -688,9 +691,9 @@ class _Lookup:
         else:
             day, period = _day_of_year(time), YEAR_DAYS
         located = [
-            _locate(self.day, day, self.half["day"], period, nearest),
-            _locate(self.lat, lat, self.half["lat"], None, nearest),
-            _locate(self.lon, lon, self.half["lon"], 360.0, nearest),
+            _locate(self.day, day, self.half["day"], period, nearest, self.gaps),
+            _locate(self.lat, lat, self.half["lat"], None, nearest, self.gaps),
+            _locate(self.lon, lon, self.half["lon"], 360.0, nearest, self.gaps),
             _locate(self.alt, alt, None, None, False),
             _locate(self.wavenumber, wavenumber, None, None, False)]
         if self.month:  # the calendar month, not the nearest centre
@@ -715,12 +718,13 @@ class _Lookup:
         return out
 
 
-def _locate(centres, x, half_width, period, nearest):
+def _locate(centres, x, half_width, period, nearest, gaps=False):
     """Lower and upper index on sorted centres, upper weight, and whether covered
     (rules as apply_noise_floor).
 
     A single centre covers half_width; half_width None snaps within WEIGHT_SNAP
-    steps so matching grids are exact.
+    steps so matching grids are exact. gaps: between two centres, only within
+    half_width of one of them is covered.
     """
     n = centres.size
     x = np.asarray(x, float)
@@ -734,6 +738,10 @@ def _locate(centres, x, half_width, period, nearest):
         w = (x - edges[i0]) / (edges[i0 + 1] - edges[i0])
         i1 = (i0 + 1) % n
         ok = np.isfinite(x)
+        if gaps:
+            with np.errstate(invalid="ignore"):
+                ok &= ((x - edges[i0] <= half_width)
+                       | (edges[i0 + 1] - x <= half_width))
     elif n == 1:
         d = x - centres[0]
         d = _wrap(d, period) if period else d
@@ -751,6 +759,10 @@ def _locate(centres, x, half_width, period, nearest):
             ok = (x >= centres[0] - reach[0]) & (x <= centres[-1] + reach[1])
         i0 = np.clip(np.searchsorted(centres, x, side="right") - 1, 0, n - 2)
         i1 = i0 + 1
+        if gaps and half_width is not None:
+            with np.errstate(invalid="ignore"):
+                ok &= ((x - centres[i0] <= half_width)
+                       | (centres[i1] - x <= half_width))
         w = np.clip((x - centres[i0]) / (centres[i1] - centres[i0]), 0, 1)
     w = np.where(np.isfinite(w), w, 0.0)
     if nearest:
