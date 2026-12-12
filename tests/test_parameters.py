@@ -315,3 +315,29 @@ def test_errors():
     swath["amplitude_voice"] = swath["amplitude_voice"].expand_dims(wave=[1], axis=-1)
     with pytest.raises(ValueError, match="dominant wave"):
         wave_parameters(swath, temperature=250.0, pressure=10.0, amplitude="boosted")
+
+
+@pytest.mark.parametrize("given, hint", [
+    ({"buoyancy_frequency": 0.02 ** 2}, "N\\^2"),
+    ({"buoyancy_frequency": 0.011 / (2 * np.pi)}, "angular"),  # tropospheric N, cyclic
+    ({"gravity": 9.81e-3}, "m s-2"),
+    ({"temperature": 250.0 - 273.15}, "degC"),
+    ({"pressure": 30.0 * 100}, "not Pa"),  # (1-11 hPa in Pa pass)
+    ({"density": 13.9}, "g m-3"),
+    ({"density": -0.01}, "g m-3"),
+])
+def test_values_in_a_wrong_unit_are_refused(given, hint):
+    # each of these gave energies or fluxes off by x1e-6 to x2500 without a message
+    rec = _swath(0.01, 0.0, -0.1)
+    kw = {"temperature": 250.0, "pressure": 10.0, **given}
+    with pytest.raises(ValueError, match=hint):
+        wave_parameters(rec, **kw)
+    rec, background = _pairs()
+    background["temperature_background"] = background["temperature_background"] - 273.15
+    with pytest.raises(ValueError, match="degC"):
+        wave_parameters(rec, background)
+    # the extremes of a real atmosphere pass (polar summer mesopause, thermosphere,
+    # 1e-5 hPa near 125 km, a weakly stable layer, the surface)
+    for edge in ({"temperature": 105.0, "pressure": 1e-5, "buoyancy_frequency": 0.003},
+                 {"temperature": 450.0, "pressure": 1085.0, "density": 1.4}):
+        wave_parameters(_swath(0.01, 0.0, -0.1), **edge)

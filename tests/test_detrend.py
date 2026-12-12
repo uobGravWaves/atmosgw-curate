@@ -333,6 +333,14 @@ def test_native_data_refused_naming_the_gridder():
         detrend(native.assign_attrs(converted_from="trajectory"))
 
 
+def test_altitude_in_metres_is_refused():
+    # altitude in m used to run silently as km (wang05 bands: all NaN, no message)
+    ds = example_profile(wave_profiles(), Z * 1000.0)
+    with pytest.raises(ValueError, match="km.*metres"):
+        detrend(ds)
+    detrend(example_profile(wave_profiles(), Z), mask_tropopause_kink=False)
+
+
 def test_gridded_time_height_series():
     # repeated times merged by grid_time_height; smoothing along time and the
     # vertical filter then run on the regular axis

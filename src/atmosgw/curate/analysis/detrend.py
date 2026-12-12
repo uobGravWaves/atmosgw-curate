@@ -117,6 +117,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
 
     ``ds`` must be gridded (have the ``gridding`` attribute of a gridder or
     ``to_profiles``); native data are a ValueError naming the gridder.
+    ``altitude`` must be in km (a maximum above 1000 is refused as metres).
 
     Every preset except ``"pw"`` and ``"zink01"`` is a least-squares
     polynomial fit along one dimension; they differ in the window
@@ -290,6 +291,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         raise ValueError(f"detrend needs a Dataset from a loader; its 'format' "
                          f"attribute is {kind!r}.")
     _require_gridded(ds, kind)
+    check_altitude_km(ds)
     if fill_nan not in (None, "linear", "zero"):
         raise ValueError(f"fill_nan is {fill_nan!r}; it must be None, 'linear' or "
                          "'zero'.")
@@ -795,6 +797,21 @@ def _level_last(values, dims):
 
 def _level_back(rows, shape, axis):
     return np.moveaxis(rows.reshape(shape), -1, axis)
+
+
+MAX_ALTITUDE_KM = 1000.0  # above any data analysed here; altitude in m exceeds it
+
+
+def check_altitude_km(ds):
+    """ValueError if ``altitude`` looks like metres (finite maximum above
+    ``MAX_ALTITUDE_KM``)."""
+    if "altitude" not in ds.variables:
+        return
+    alt = np.asarray(ds["altitude"].values, dtype=np.float64)
+    top = np.max(alt, initial=-np.inf, where=np.isfinite(alt))
+    if top > MAX_ALTITUDE_KM:
+        raise ValueError(f"altitude reaches {top:g}: it must be in km (this looks "
+                         "like metres; divide by 1000).")
 
 
 def _require_gridded(ds, kind):

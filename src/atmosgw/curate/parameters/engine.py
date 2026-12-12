@@ -75,7 +75,9 @@ def wave_parameters(records, background=None, *, var="temperature",
         density (kg m^-3) ideal gas [C-R8]. Profile pairs: mean temperature and
         geometric-mean pressure of the two profiles (matlab_compat: the
         first's). Bands: means over the band's levels (pressure geometric);
-        packets ("zink01"): over packet_bottom to packet_top.
+        packets ("zink01"): over packet_bottom to packet_top. A finite value
+        outside N 0.002-0.1, g 9-10, T 100-500 K, p 1e-6-1100 hPa or density
+        0-2 kg m^-3 (given or from ``background``) is a ValueError (wrong unit).
     shear_correction : bool, default False
         Hodograph records: correct omega-hat/|f| for the transverse shear
         ``shear_term`` as Hines (1989,
@@ -212,6 +214,7 @@ def wave_parameters(records, background=None, *, var="temperature",
                              kwargs={"gas_constant": gas_constant})
     n_freq = _given(n_value, point_dims)
     grav = _given(g_value, point_dims)
+    _check_plausible(n_freq, grav, temp, pres, None if density is None else rho)
 
     out = records.copy()
     points = wave.isel(wave=0, drop=True) if "wave" in wave.dims else wave
@@ -377,6 +380,37 @@ def _add_flags(out, bits, owned_bits=((HIGH_FREQUENCY, "high_frequency"),
             names.append(name)
     out["wave_flag"].attrs.update(flag_masks=np.array(masks, dtype=flag.dtype),
                                   flag_meanings=" ".join(names))
+
+
+# (low, high, likely mistake): bounds wide enough for any real atmosphere (up to
+# the lower thermosphere), so only a wrong unit or convention falls outside
+_PLAUSIBLE = {
+    "buoyancy_frequency": (0.002, 0.1, "N must be angular (rad s-1), not cyclic "
+                           "(N/2pi) or N^2"),
+    "gravity": (9.0, 10.0, "gravity must be in m s-2"),
+    "temperature": (100.0, 500.0, "temperature must be in K, not degC"),
+    "pressure": (1e-6, 1100.0, "pressure must be in hPa, not Pa"),
+    "density": (0.0, 2.0, "density must be in kg m-3, not g m-3"),
+}
+
+
+def _check_plausible(n_freq, grav, temp, pres, rho):
+    """ValueError naming the likely unit mistake if a finite value lies outside
+    ``_PLAUSIBLE`` (NaN ignored; a density must also be above 0)."""
+    for name, value in (("buoyancy_frequency", n_freq), ("gravity", grav),
+                        ("temperature", temp), ("pressure", pres),
+                        ("density", rho)):
+        if value is None:
+            continue
+        v = np.asarray(getattr(value, "values", value), dtype=float)
+        v = v[np.isfinite(v)]
+        if v.size == 0:
+            continue
+        low, high, hint = _PLAUSIBLE[name]
+        lo, hi = float(v.min()), float(v.max())
+        if lo < low or hi > high or (name == "density" and lo <= 0.0):
+            raise ValueError(f"{name} spans {lo:g} to {hi:g}, outside the "
+                             f"plausible {low:g} to {high:g}: {hint}.")
 
 
 def _given(value, point_dims):

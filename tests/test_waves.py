@@ -212,6 +212,17 @@ def test_irregular_and_descending_levels_raise():
         analyse_waves(make(waves([0, 0]), altitude=alt), "limb_1d")
 
 
+@pytest.mark.parametrize("preset",
+                         ["limb_1d", "limb_pairs", "sonde_bands", "grid_3dp1"])
+def test_altitude_in_metres_is_refused(preset):
+    # altitude in m used to run silently as km (wavelengths x1000, or all NaN);
+    # the check comes before each preset's own input checks; 120 km passes
+    alt = np.broadcast_to(1000.0 * (15 + DZ * np.arange(N_LEV)), (2, N_LEV)).copy()
+    with pytest.raises(ValueError, match="km.*metres"):
+        analyse_waves(make(waves([0, 0]), altitude=alt), preset)
+    analyse_waves(make(waves([0, 0]), altitude=alt / 1000.0 + 70.0), "limb_1d")
+
+
 def test_pairs_need_one_height_grid():
     """Regular but offset grids: pairs would read the offset as a phase."""
     alt = np.broadcast_to(15 + DZ * np.arange(N_LEV), (2, N_LEV)).copy()
