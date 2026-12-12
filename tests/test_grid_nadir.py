@@ -663,7 +663,9 @@ def test_a_scan_grids_the_same_alone_or_with_other_granules(tmp_path):
 
     # separate segments (granules 54 and 56 missing): every scan identical
     together = grid([53, 55, 57])
-    assert np.unique(together.segment.values).size == 3
+    seg, gran = together.segment.values, together.granule.values
+    assert all(set(seg[gran == a]).isdisjoint(seg[gran == b])
+               for a, b in ((53, 55), (55, 57)))
     for g in (53, 55, 57):
         alone = grid([g])
         part = together.isel(along_track=together.granule.values == g)
@@ -701,16 +703,20 @@ def test_a_scan_grids_the_same_however_a_segment_is_cut_into_granules(tmp_path):
         return native, grid_nadir_sounders(native, **options)
 
     native, whole = grid([53, 54, 55])
-    assert np.unique(whole.segment.values).size == 1
     assert whole.sizes["along_track"] == 3 * 135
     assert json.loads(whole.attrs["gridding"])["settings"]["n_along"] == "native"
-    # distance_along: the native scans' own from the segment start; the spacing
-    # its mean (constant to the transform)
-    along = swath.swath_distances(native.latitude.values.T,
-                                  native.longitude.values.T)["along"]
-    np.testing.assert_array_equal(whole.distance_along.values, along)
-    assert whole.attrs["grid_spacing_km"][0] == pytest.approx(
-        (along[-1] - along[0]) / (along.size - 1), rel=1e-12)
+    # (this fixture's granules do not join smoothly, and its track crosses the
+    # pole, where its steps alternate: native rows split there, at irregular
+    # steps, into segments that are each evenly spaced)
+    seg = whole.segment.values
+    starts = np.r_[0, np.flatnonzero(np.diff(seg)) + 1]
+    assert {135, 270} <= set(starts.tolist())
+    # distance_along: the native scans' own from each segment start; the
+    # spacing the median over segments of their mean (constant to the transform)
+    for a, b in zip(starts, np.r_[starts[1:], seg.size]):
+        along = swath.swath_distances(native.latitude.values[a:b].T,
+                                      native.longitude.values[a:b].T)["along"]
+        np.testing.assert_array_equal(whole.distance_along.values[a:b], along)
     np.testing.assert_array_equal(whole.granule.values, native.granule.values)
     for cut in ([[53], [54], [55]], [[53, 54], [55]], [[53], [54, 55]]):
         parts = [grid(granules)[1] for granules in cut]
@@ -878,3 +884,29 @@ def test_two_d_main_variable_can_be_temperature(tmp_path):
     (tmp_path / "3d").mkdir()
     flat = airs(tmp_path / "3d").isel(level=0)
     assert any("'temperature' has dimensions" in p for p in problems(flat, "swath"))
+
+
+def test_native_rows_split_where_a_scan_step_is_irregular(tmp_path):
+    # n_along "native": a scan step far from the others (here 25 km among 18 km,
+    # as at a misplaced or missing AIRS scan, which the 180 s time rule does not
+    # see) starts a new segment, so each segment stays evenly spaced and the
+    # granule is analysed, not refused by the 1 % spacing check
+    import atmosgw as gw
+    _wavy(tmp_path, 53, 1.0)
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
+                                 height_range=(0, np.inf))
+    lat, lon = native.latitude.values.copy(), native.longitude.values.copy()
+    k = 70  # (scans from k on moved 7 km on along track)
+    assert native.latitude.dims == ("along_track", "cross_track")
+    native["latitude"].values[k:] += (7 / 18) * (lat[k] - lat[k - 1])
+    native["longitude"].values[k:] += (7 / 18) * (lon[k] - lon[k - 1])
+    grid = grid_nadir_sounders(native)
+    seg = grid.segment.values
+    assert np.unique(seg).size == 2
+    assert np.flatnonzero(seg != seg[0])[0] == k
+    assert grid.sizes["along_track"] == 135
+    gw.analyse_waves(gw.detrend(grid), "swath_3d")  # (not refused)
+    # regular scans: one segment, as before
+    plain = grid_nadir_sounders(load_nadir_sounders(
+        None, "AIRS", granules=[(D, 53)], file_path=tmp_path, height_range=(0, np.inf)))
+    assert np.unique(plain.segment.values).size == 1

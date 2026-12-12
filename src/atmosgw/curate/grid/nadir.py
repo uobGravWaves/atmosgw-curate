@@ -19,7 +19,9 @@ Options (None gives the value in brackets; MATLAB name):
   if given): one row per native scan, not interpolated along track, so a scan
   grids the same however the day is cut into granules; ``distance_along`` is
   then irregular (AIRS: about 1 %, with latitude) and ``grid_spacing_km``
-  gives its mean, which the spectral analysis takes as constant.
+  gives its mean, which the spectral analysis takes as constant. A scan step
+  more than 5 % from its neighbours' (a missing or misplaced scan) starts a
+  new segment, so each segment stays evenly spaced.
 - ``cross_width_km`` (km, [AIRS 1755, IASI 2085; CrIS "data"]): fixed width, so a
   scan grids the same whatever else is loaded; any two of it, ``n_cross``,
   ``dx_cross`` fix the axis; "data": over the median loaded scan (as before).
@@ -486,6 +488,8 @@ def _regrid(data, flags, settings, info, extra, placeable, nearest=()):
                   swath.regular_axis(cross, n_cross or info["n_cross"],
                                      dx_cross, centred=by_median))
     native_rows = 360 / info["row_seconds"]  # (native rows per granule)
+    if native and per_scan:
+        segment = _split_irregular_scans(lat, lon, segment, placeable)
     parts, spacing, steps = [], (np.nan, np.nan), []
     for seg in np.unique(segment):
         rows = np.flatnonzero(segment == seg)
@@ -569,6 +573,33 @@ def _regrid(data, flags, settings, info, extra, placeable, nearest=()):
         steps.append(out["spacing"][1])
         spacing = (out["spacing"][0], spacing[1])
     return _join(data, parts, cross_axis, spacing, steps)
+
+
+IRREGULAR_SCAN_STEP = 0.05  # native rows: a step this far from the median splits
+
+
+def _split_irregular_scans(lat, lon, segment, placeable):
+    """Segment numbers with a new segment wherever successive native scans are
+    a step more than IRREGULAR_SCAN_STEP from the median of the nearest 9 (e.g. a
+    missing or misplaced AIRS scan, which the 180 s time rule cannot see), so
+    native rows stay evenly spaced within each segment. The step alone decides,
+    so the split does not depend on the granules loaded with it.
+    """
+    breaks = np.zeros(segment.size, dtype=bool)
+    breaks[1:] = segment[1:] != segment[:-1]
+    for seg in np.unique(segment):
+        rows = np.flatnonzero(segment == seg)
+        if rows.size < 3 or not placeable[rows[0]]:
+            continue
+        step = np.diff(swath.swath_distances(lat[:, rows], lon[:, rows])["along"])
+        # (against the median of the nearest 9 steps, so the slow change of
+        # the native step with latitude never splits)
+        pad = np.pad(step, 4, mode="edge")
+        local = np.median(np.lib.stride_tricks.sliding_window_view(pad, 9), axis=1)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            odd = np.abs(step / local - 1) > IRREGULAR_SCAN_STEP
+        breaks[rows[1:][odd]] = True
+    return 1.0 + np.cumsum(breaks)
 
 
 def _regrid_footprints(data, flags, settings, info, extra, placeable, nearest=()):
