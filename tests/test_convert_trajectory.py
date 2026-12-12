@@ -202,6 +202,21 @@ def test_a_missing_sample_is_not_bridged():
     assert np.all(np.isfinite(p.pressure.values[0]))  # (other variables kept)
 
 
+def test_levels_bridged_across_a_sample_with_no_height_are_filled():
+    # (stress D2: a height dropout was bridged with no state)
+    z = np.array([0.10, 0.13, 0.17, 0.22, 0.26, 0.31, 0.36])
+    t = lapse(z)
+    z[3] = np.nan  # (0.22 km: 0.17 to 0.26 bridged)
+    p = to_profiles(trajectory(z, t))
+    g = p.altitude.values[0]
+    gap = (g > z[2]) & (g < z[4])
+    assert gap.sum() == 2  # (0.20, 0.25)
+    for name in ("temperature", "pressure", "eastward_wind"):
+        np.testing.assert_array_equal(
+            states.has_state(p[f"{name}_flag"].values[0], "filled"), gap)
+    np.testing.assert_allclose(p.temperature.values[0], lapse(g), rtol=0, atol=1e-10)
+
+
 def test_a_level_on_a_sample_takes_that_sample_alone():
     # 0.15 km is a sample whose neighbours are both missing; 3 * 0.05 and
     # 150 / 1000 differ in the last bit, so this also checks the tolerance
