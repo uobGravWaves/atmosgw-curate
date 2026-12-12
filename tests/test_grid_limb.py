@@ -356,6 +356,21 @@ def test_native_extrapolated_state_kept_with_extrapolate(tmp_path, extrapolate):
     np.testing.assert_array_equal(got, [True, True, True, extrapolate])
 
 
+
+def test_heights_bridged_across_levels_with_no_height_are_filled(tmp_path):
+    # (stress D1: values interpolated across native levels whose altitude is
+    # NaN had no state)
+    ds = _native(tmp_path)
+    ds["altitude"].values[0, 4:6] = np.nan  # (24 and 26 km: 22 to 28 bridged)
+    hs = [21.0, 22.0, 23.0, 25.0, 27.0, 28.0, 29.0]
+    g = grid_limb_sounders(ds, height_scale=hs)
+    for name in ("temperature", "pressure"):
+        filled = states.has_state(g[f"{name}_flag"].values, "filled")
+        np.testing.assert_array_equal(filled[0], [0, 0, 1, 1, 1, 0, 0])
+        assert not filled[1].any()
+    np.testing.assert_allclose(g.temperature.values[0], 200 + 1.5 * np.array(hs))
+
+
 def test_dx_is_the_distance_from_the_previous_profile(syn):
     native = load_limb_sounders(["2007-01-01", "2007-01-02"], "Misc", misc_path=syn,
                                 misc_identifier="synlin", file_source=True)

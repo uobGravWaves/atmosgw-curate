@@ -189,7 +189,7 @@ plain, good value; several bits may be set.
 | 32 | `statistical_outlier` | NaN | the instrument's statistical screen (IASI by default) |
 | 64 | `instrument_flag` | NaN | the provider's QC (with `instrument_qc`: MLS, SOFIE, ROMEX, Aeolus; always: USsondes, FAAM, IAGOS, with our check of MOZAIC temperatures); rule in the variable's `comment` |
 | 128 | `derived` | value | computed, not measured or retrieved (e.g. pressure from height; sampled model data) |
-| 256 | `filled` | value | filled from neighbours (`grid_nadir_sounders` `fill_gaps`, IASI default; `detrend` `fill_nan`); counts in `comment` |
+| 256 | `filled` | value | filled from neighbours (`grid_nadir_sounders` `fill_gaps`, IASI default; `grid_limb_sounders` across native levels with no height; `detrend` `fill_nan`); counts in `comment` |
 | 512 | `extrapolated` | value | outside the source data's coverage, set by a gridder |
 | 1024 | `a_priori_dominated` | value | provider marks little information (HIRDLS negative precision, MLS precision <= 0) |
 | 2048 | `qc_incomplete` | value | a quality field the provider's QC needs is missing (MLS) |
