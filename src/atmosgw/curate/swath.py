@@ -84,7 +84,7 @@ def regular_axis(values, n=None, spacing=None, centred=False):
 
 def regrid(lat, lon, fields, n_cross=None, n_along=None, dx_cross=None,
            dx_along=None, method="linear", extrapolate=None, cross_axis=None,
-           flags=None, cross=None, cross_edge=0.0):
+           flags=None, cross=None, cross_edge=0.0, along_axis=None):
     """Regrid a swath onto a regular grid in distance (MATLAB ``regularise_airs``).
 
     lat, lon : [cross x along], degrees.
@@ -104,6 +104,9 @@ def regrid(lat, lon, fields, n_cross=None, n_along=None, dx_cross=None,
     cross_edge : km beyond the outermost positions that take the outermost value
         instead of NaN (0, as MATLAB); only without extrapolate. Per scan (an
         array) with 2-D cross.
+    along_axis : along-track positions (km from the first scan; overrides
+        n_along, dx_along), e.g. the native scans' own: then the along spacing
+        returned is the mean step.
 
     New positions: basis lat/lon/heading interpolated along track, then a
     great-circle step at heading + 90 degrees; longitude and heading are
@@ -131,7 +134,8 @@ def regrid(lat, lon, fields, n_cross=None, n_along=None, dx_cross=None,
         new_cross = regular_axis(dist["cross"], n_cross or lat.shape[0], dx_cross)
     else:
         new_cross = np.asarray(cross_axis, dtype=float)
-    new_along = regular_axis(dist["along"], n_along or lat.shape[1], dx_along)
+    new_along = (regular_axis(dist["along"], n_along or lat.shape[1], dx_along)
+                 if along_axis is None else np.asarray(along_axis, dtype=float))
     per_scan = np.ndim(dist["cross"]) == 2
     if per_scan and cross_axis is None:
         raise ValueError("Each scan's own cross-track distances need a cross_axis.")
@@ -170,6 +174,8 @@ def regrid(lat, lon, fields, n_cross=None, n_along=None, dx_cross=None,
                          for m in (near, outside))
         spacing = (abs(new_cross[1] - new_cross[0]) if n_x > 1 else np.nan,
                    abs(new_along[1] - new_along[0]) if n_a > 1 else np.nan)
+        if along_axis is not None and n_a > 1:  # (an irregular axis: its mean step)
+            spacing = (spacing[0], abs(new_along[-1] - new_along[0]) / (n_a - 1))
         return {"lat": np.asarray(new_lat), "lon": np.asarray(new_lon),
                 "fields": new_fields, "flags": new_flags, "cross": new_cross,
                 "along": new_along, "cross_edge": near, "cross_outside": outside,
@@ -193,6 +199,8 @@ def regrid(lat, lon, fields, n_cross=None, n_along=None, dx_cross=None,
 
     spacing = (abs(new_cross[1] - new_cross[0]) if n_x > 1 else np.nan,
                abs(new_along[1] - new_along[0]) if n_a > 1 else np.nan)
+    if along_axis is not None and n_a > 1:  # (an irregular axis: its mean step)
+        spacing = (spacing[0], abs(new_along[-1] - new_along[0]) / (n_a - 1))
     return {"lat": np.asarray(new_lat), "lon": np.asarray(new_lon),
             "fields": new_fields, "flags": new_flags, "cross": new_cross,
             "along": new_along, "cross_edge": near,

@@ -109,7 +109,7 @@ def test_gridding_record(tmp_path):
     # recorded as used)
     assert settings["n_cross"] == 35 and settings["dx_cross"] == 50.0
     assert (settings["cross_width_km"], settings["cross_centre_km"]) == (1700.0, 5.6)
-    assert settings["n_along"] == 135 and settings["dx_along"] is None
+    assert settings["n_along"] == "native" and settings["dx_along"] is None
     assert settings["cross_axis"] == list(ds.distance_cross.values)
     assert settings["height_scale"] == list(ds.altitude.values)
     assert (settings["interp_type"], settings["extrapolate"]) == ("linear", False)
@@ -683,6 +683,62 @@ def test_a_scan_grids_the_same_alone_or_with_other_granules(tmp_path):
     for name in names:
         np.testing.assert_array_equal(together[name].values[:n], alone[name].values[:n],
                                       err_msg=name)
+
+
+def test_a_scan_grids_the_same_however_a_segment_is_cut_into_granules(tmp_path):
+    # along track: AIRS with a fixed cross_width_km keeps one row per native
+    # scan (n_along "native"), not interpolated, so consecutive granules (one
+    # segment) grid the same whole, one at a time or two and one; every row
+    # exact. Before, the rows were spread evenly over the whole segment and
+    # moved with the cut (up to 9 km on real AIRS days)
+    names = ("temperature", "temperature_flag", "latitude", "longitude", "time")
+    for g, scale in {53: 1.0, 54: 1.02, 55: 1.05}.items():
+        _wavy(tmp_path, g, scale)
+
+    def grid(granules, **options):
+        native = load_nadir_sounders(None, "AIRS", granules=[(D, g) for g in granules],
+                                     file_path=tmp_path, height_range=(0, np.inf))
+        return native, grid_nadir_sounders(native, **options)
+
+    native, whole = grid([53, 54, 55])
+    assert np.unique(whole.segment.values).size == 1
+    assert whole.sizes["along_track"] == 3 * 135
+    assert json.loads(whole.attrs["gridding"])["settings"]["n_along"] == "native"
+    # distance_along: the native scans' own from the segment start; the spacing
+    # its mean (constant to the transform)
+    along = swath.swath_distances(native.latitude.values.T,
+                                  native.longitude.values.T)["along"]
+    np.testing.assert_array_equal(whole.distance_along.values, along)
+    assert whole.attrs["grid_spacing_km"][0] == pytest.approx(
+        (along[-1] - along[0]) / (along.size - 1), rel=1e-12)
+    np.testing.assert_array_equal(whole.granule.values, native.granule.values)
+    for cut in ([[53], [54], [55]], [[53, 54], [55]], [[53], [54, 55]]):
+        parts = [grid(granules)[1] for granules in cut]
+        for name in names:
+            np.testing.assert_array_equal(
+                np.concatenate([p[name].values for p in parts]), whole[name].values,
+                err_msg=f"{cut}: {name}")
+        for p in parts:
+            assert p.distance_cross.identical(whole.distance_cross)
+    # n_along or dx_along given: evenly spaced over the segment, as before
+    _, even = grid([53, 54, 55], n_along=100)
+    assert even.sizes["along_track"] == 300
+    steps = np.diff(even.distance_along.values)
+    np.testing.assert_allclose(steps, steps[0], rtol=1e-9)
+    # like= reuses "native"
+    assert grid([53, 54, 55], like=whole)[1].identical(whole)
+    # "data" (and so CrIS) as before: 135 rows per granule, evenly spaced
+    _, data = grid([53, 54, 55], cross_width_km="data")
+    assert json.loads(data.attrs["gridding"])["settings"]["n_along"] == 135
+    steps = np.diff(data.distance_along.values)
+    np.testing.assert_allclose(steps, steps[0], rtol=1e-9)
+    assert _resolve({}, "CrIS", None)["n_along"] == 135
+    # IASI (two rows per scan, likely unevenly spaced): evenly spaced unless
+    # asked
+    assert _resolve({}, "IASI", None)["n_along"] == 135
+    assert _resolve({"n_along": "native"}, "IASI", None)["n_along"] == "native"
+    with pytest.raises(ValueError, match="native"):
+        _resolve({"n_along": "native", "cross_width_km": "data"}, "AIRS", None)
 
 
 def test_cross_axis_from_any_two_of_width_n_and_dx(tmp_path):

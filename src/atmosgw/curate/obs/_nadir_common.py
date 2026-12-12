@@ -39,6 +39,10 @@ GEOMETRY = {
         # (swath survey, 15th of each month 2007, 388,800 scans: widths
         # 1758-1833 km, narrowest at 10-20 N; median centre +5.6 km)
         "cross_width_km": 1755.0, "cross_centre_km": 5.6,
+        # with a fixed width, one gridded row per native scan by default
+        # (n_along "native"; spacing 18.09-18.32 km), so rows do not move with
+        # the granules loaded
+        "native_rows": True,
         "fill_gaps": "none", "regrid": "scan_lines", "empty_columns": (),
     },
     # IASI: n_cross and rows_per_granule are the regridding defaults (MATLAB
@@ -52,6 +56,9 @@ GEOMETRY = {
         # (swath survey, 5 days 2007/2018, 106,424 scans: widths 2087-2165
         # km; median centre +15.8 km)
         "cross_width_km": 2085.0, "cross_centre_km": 15.8,
+        # (rows evenly spaced, 135 per granule: native rows are 90 per granule,
+        # two per 8 s scan, likely unevenly spaced; not checked on real data)
+        "native_rows": False,
         # gaps (screened points, NaN in the files) filled along track, as
         # MATLAB fills every one (fillmissing 'nearest'); linear here, runs of
         # at most 5 along-track rows (2.5 scans) by default
@@ -72,7 +79,7 @@ GEOMETRY = {
         # ("data": the median width of the scans loaded, as before; a fixed
         # width at the narrowest scan, 2047 km in the 2022 survey, would drop
         # about 4 real columns per scan: open decision)
-        "cross_width_km": "data", "cross_centre_km": 0.0,
+        "cross_width_km": "data", "cross_centre_km": 0.0, "native_rows": False,
         "fill_gaps": "none", "regrid": "footprints",
         "empty_columns": EMPTY_COLUMNS,
     },

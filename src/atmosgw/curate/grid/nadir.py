@@ -15,6 +15,11 @@ Options (None gives the value in brackets; MATLAB name):
   ``NAT`` is the total), or ``dx_cross``, ``dx_along`` (km; ``dXT``,
   ``dAT``). With ``dx_cross`` the axis is centred, one point on the middle
   (Q20); ``n_cross`` runs edge to edge.
+  ``n_along`` "native" (AIRS's default with a fixed ``cross_width_km``; IASI
+  if given): one row per native scan, not interpolated along track, so a scan
+  grids the same however the day is cut into granules; ``distance_along`` is
+  then irregular (AIRS: about 1 %, with latitude) and ``grid_spacing_km``
+  gives its mean, which the spectral analysis takes as constant.
 - ``cross_width_km`` (km, [AIRS 1755, IASI 2085; CrIS "data"]): fixed width, so a
   scan grids the same whatever else is loaded; any two of it, ``n_cross``,
   ``dx_cross`` fix the axis; "data": over the median loaded scan (as before).
@@ -256,6 +261,8 @@ def _resolve(options, instrument, levels, recorded=False):
                          "np.inf (no limit).")
     for label in ("n_cross", "n_along"):
         value = options.get(label)
+        if label == "n_along" and value == "native":
+            continue  # (checked below)
         if value is not None and (not float(value).is_integer() or value < 2):
             raise ValueError(f"{label} must be a whole number of at least 2.")
     for label in ("dx_cross", "dx_along"):
@@ -282,14 +289,24 @@ def _resolve(options, instrument, levels, recorded=False):
                     None if dx_cross is None else float(dx_cross))
     width, centre, n_cross, dx_cross = _cross_settings(options, info, recorded,
                                                        matlab_cross)
+    # along track: n_along "native" (AIRS's default with a fixed width) keeps
+    # the native scans, one row each, so a scan grids the same however the
+    # day is cut into granules; otherwise evenly spaced over each segment
+    n_along = options.get("n_along")
+    fixed_lines = not isinstance(width, str) and info["regrid"] != "footprints"
+    native_along = fixed_lines and dx_along is None and (
+        n_along == "native" or n_along is None and info.get("native_rows", False))
+    if n_along == "native" and not native_along:
+        raise ValueError('n_along="native" needs a fixed cross_width_km and no '
+                         "dx_along (scan-line instruments: AIRS, IASI).")
     return {
         "n_cross": n_cross, "dx_cross": dx_cross,
         "cross_width_km": width, "cross_centre_km": centre,
         "_matlab_cross": matlab_cross,
         "cross_axis": None if cross_axis is None else np.asarray(cross_axis,
                                                                  dtype=float),
-        "n_along": None if dx_along is not None else int(options.get("n_along")
-                                                         or info["rows_per_granule"]),
+        "n_along": ("native" if native_along else None if dx_along is not None
+                    else int(n_along or info["rows_per_granule"])),
         "dx_along": None if dx_along is None else float(dx_along),
         "interp_type": interp_type, "extrapolate": bool(options["extrapolate"]),
         "height_scale": height_scale, "fill_gaps": fill.lower(),
@@ -463,6 +480,7 @@ def _regrid(data, flags, settings, info, extra, placeable, nearest=()):
     # n_cross: linspace over the range either way. like=: the axis recorded)
     fixed = _fixed_cross_axis(settings) if by_median else None
     per_scan = fixed is not None  # (and each scan its own distances, below)
+    native = settings["n_along"] == "native"
     cross_axis = (settings["cross_axis"] if settings["cross_axis"] is not None else
                   fixed if fixed is not None else
                   swath.regular_axis(cross, n_cross or info["n_cross"],
@@ -478,6 +496,10 @@ def _regrid(data, flags, settings, info, extra, placeable, nearest=()):
         take = (slice(int(rows[0]), int(rows[-1]) + 1)
                 if rows[-1] - rows[0] + 1 == rows.size else rows)
         n_along = _rows_along(data, rows, settings, info, native_rows)
+        d_seg = swath.swath_distances(lat[:, take], lon[:, take])
+        # (n_along "native", fixed width: a row at each native scan, its weight
+        # along track exactly 1, so no along-track interpolation)
+        along_axis = d_seg["along"] if native and per_scan else None
         xyz = swath._unit(lat[:, take], lon[:, take])
         fields = {"Temp": data["Temp"][:, take], "Time": data["Time"][:, take],
                   **{n: data[n][:, take] for n in extra if n not in nearest},
@@ -505,7 +527,8 @@ def _regrid(data, flags, settings, info, extra, placeable, nearest=()):
                            method=settings["interp_type"],
                            extrapolate="linear" if settings["extrapolate"] else None,
                            cross_axis=cross_axis, flags=flags[:, take],
-                           cross=seg_cross if by_median else None, cross_edge=edge)
+                           cross=seg_cross if by_median else None, cross_edge=edge,
+                           along_axis=along_axis)
         timed = [n for n in extra if n in nearest]
         if timed:  # (datetime64 extras, as microseconds: by nearest, same grid)
             out["fields"].update(swath.regrid(
@@ -513,14 +536,13 @@ def _regrid(data, flags, settings, info, extra, placeable, nearest=()):
                 n_along=n_along, dx_along=settings["dx_along"], method="nearest",
                 extrapolate="linear" if settings["extrapolate"] else None,
                 cross_axis=cross_axis, cross=seg_cross if by_median else None,
-                cross_edge=edge)["fields"])
+                cross_edge=edge, along_axis=along_axis)["fields"])
         # states: those of every input point used (swath.regrid), and
         # no_observation for NaN points outside the input
         new_flags = out["flags"]
         _drop_filled_where_nan(new_flags, out["fields"]["Temp"])
         unexplained = np.isnan(out["fields"]["Temp"]) & ~states.no_value_mask(new_flags)
         states.set_state(new_flags, unexplained, "no_observation")
-        d_seg = swath.swath_distances(lat[:, take], lon[:, take])
         if out["cross_edge"].any():  # (edge value used: extrapolated)
             near = out["cross_edge"]
             edge = np.broadcast_to(near.reshape(
@@ -632,7 +654,8 @@ def _rows_along(data, rows, settings, info, native_rows):
     or None with dx_along."""
     n_gran = len({(d, g) for d, g in zip(data["Day"][rows], data["Granule"][rows],
                                          strict=True)})
-    per_granule = settings["n_along"] or info["rows_per_granule"]
+    per_granule = (info["rows_per_granule"] if settings["n_along"] in (None, "native")
+                   else settings["n_along"])
     n_along = None if settings["dx_along"] is not None else per_granule * n_gran
     if n_along is not None and rows.size < 0.95 * native_rows * n_gran:
         # part of a granule (e.g. scans missing): rows in proportion, so the

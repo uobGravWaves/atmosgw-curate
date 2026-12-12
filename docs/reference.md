@@ -131,7 +131,7 @@ Private arguments (leading underscore) are omitted.
 |---|---|---|
 | `ds` | required | Native swath (`load_nadir_sounders`, or a model sampled there). |
 | `n_cross` | `None` | Cross-track points, edge to edge over `cross_width_km`; None: 90. |
-| `n_along` | `None` | Along-track points per granule; None: 135. |
+| `n_along` | `None` | Along-track points per granule; None: 135, but AIRS with a fixed `cross_width_km` "native": one row per native scan, not interpolated, at its own `distance_along` (irregular by about 1 %; `grid_spacing_km` gives the mean); "native" may be given for IASI. |
 | `dx_cross` | `None` | Cross-track spacing (km), axis centred, whole steps within `cross_width_km`. |
 | `dx_along` | `None` | Along-track spacing (km); alternative to `n_along`. |
 | `interp_type` | `None` | Horizontal interpolation: "linear" (default) or "nearest". |
