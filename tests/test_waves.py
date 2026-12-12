@@ -1618,3 +1618,161 @@ def test_limb_1d_drop_first_scale_applies_with_one_wave():
                                two["wavenumber_level"].values[0, MID, 0])
     np.testing.assert_allclose(one["amplitude_voice"].values[0, MID],
                                two["amplitude_voice"].values[0, MID, 0])
+
+
+# swath_2dp1 link="along_track" / "cross_track": the linked dimension's wavenumber
+# from adjacent-step cospectra (references: the analytic plane wave)
+
+LINK_AXIS = {"along_track": 0, "cross_track": 1}
+
+
+def link_swath(link, n_steps, k_link, amplitude=2.0, gap=None):
+    """A plane wave on a swath whose linked dimension has n_steps steps (along:
+    DXA, cross: DXC); the other two as NA/NC, NL. k_link (km^-1) off the Fourier
+    grid; the transformed components KA or KC and KZ on it. gap: a linked step
+    without any value. Returns (ds, the wave's (along, cross, level) triple)."""
+    shape = [NA, NC, NL]
+    shape[LINK_AXIS[link]] = n_steps
+    a, c, z = np.meshgrid(DXA * np.arange(shape[0]), DXC * np.arange(shape[1]),
+                          DZS * np.arange(shape[2]), indexing="ij")
+    want = [KA, KC, KZ]
+    want[LINK_AXIS[link]] = k_link
+    pert = amplitude * np.cos(2 * np.pi * (want[0] * a + want[1] * c + want[2] * z)
+                              + 0.3)
+    if gap is not None:
+        np.moveaxis(pert, LINK_AXIS[link], 0)[gap] = np.nan
+    return make_swath(pert, altitude=ALT[:shape[2]]), np.array(want)
+
+
+def link_triple(w, keep=(slice(None),) * 3):
+    """The (along, cross, level) wavenumbers at the points keep, NaN dropped."""
+    return [w[n].values[keep].astype(float).ravel() for n in (
+        "wavenumber_along_track", "wavenumber_cross_track", "wavenumber_level")]
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("link, n_steps", [("cross_track", 3), ("cross_track", 6),
+                                           ("along_track", 4), ("along_track", 7)])
+def test_swath_2dp1_link_recovers_plane_waves(link, n_steps, sign):
+    """Every component of a plane wave, with the linked one off the Fourier grid,
+    from as few as 3 steps (the parallel-plane case), the linked one either way:
+    the reported vector is the wave (no overall flip: the 2-D voice keeps the half
+    with a positive along-track (cross link) or vertical (along link) component,
+    both positive here), and the linked component has the wave's sign."""
+    step = DXC if link == "cross_track" else DXA
+    ds, want = link_swath(link, n_steps, sign * 0.3 / step)
+    w = analyse_waves(ds, "swath_2dp1", n_scales=80, link=link)
+    keep = [slice(4, 20), slice(3, 17), slice(2, 10)]
+    keep[LINK_AXIS[link]] = slice(None)
+    for got, v in zip(link_triple(w, tuple(keep)), want):
+        assert np.allclose(got, v, rtol=1e-5, atol=1e-12), (got[:3], v)
+    assert np.allclose(w["amplitude_voice"].values[tuple(keep)], 2.0, rtol=0.01)
+    assert (w["wave_flag"].values[tuple(keep)] == 0).all()
+    assert json.loads(w.attrs["analysis"])["options"]["link"] == link
+    comment = w[f"wavenumber_{link}"].attrs["comment"]
+    assert "adjacent steps" in comment and "1/(2 step)" in comment
+    assert "comment" not in w["wavenumber_level"].attrs
+
+
+@pytest.mark.parametrize("cycles, reported", [(0.45, 0.45), (0.55, -0.45)])
+def test_swath_2dp1_link_is_unambiguous_to_half_a_cycle_per_step(cycles, reported):
+    """Adjacent steps: a linked wavenumber below 1/(2 step) is measured, one above
+    it aliases to k - 1/step (the steps of the phase are taken in (-pi, pi])."""
+    ds, _ = link_swath("cross_track", 6, cycles / DXC)
+    w = analyse_waves(ds, "swath_2dp1", n_scales=80, link="cross_track")
+    got = w["wavenumber_cross_track"].values[4:20, :, 2:10]
+    assert np.allclose(got, reported / DXC, rtol=1e-4)
+
+
+@pytest.mark.parametrize("link", ["along_track", "cross_track"])
+def test_swath_2dp1_link_with_axes_exchanged_equals_the_default(link):
+    """Metamorphic: the swath with the level and the linked dimension exchanged,
+    linked there, gives the default's answer on the original (a plane wave below
+    both ambiguity limits; levels i-1, i+1 and adjacent steps agree)."""
+    swap = (LINK_AXIS[link], 2)
+    order = [0, 1, 2]
+    order[swap[0]], order[swap[1]] = order[swap[1]], order[swap[0]]
+    pert = signed_plane(1, -1, 1)
+    spacing = [DXA, DXC, DZS]
+    spacing[swap[0]], spacing[swap[1]] = spacing[swap[1]], spacing[swap[0]]
+    turned = np.transpose(pert, order)
+    other = make_swath(turned, altitude=20 + spacing[2] * np.arange(turned.shape[2]),
+                       dxa=spacing[0], dxc=spacing[1])
+    default = analyse_waves(make_swath(pert), "swath_2dp1", n_scales=80)
+    linked = analyse_waves(other, "swath_2dp1", n_scales=80, link=link)
+    names = ["wavenumber_along_track", "wavenumber_cross_track", "wavenumber_level"]
+    for i, name in enumerate(names):
+        back = np.transpose(linked[names[order[i]]].values, order)
+        np.testing.assert_allclose(back, default[name].values, rtol=1e-5,
+                                   atol=1e-9, err_msg=name)
+    for name in ("amplitude_voice", "amplitude_boosted"):
+        np.testing.assert_allclose(np.transpose(linked[name].values, order),
+                                   default[name].values, rtol=1e-5, err_msg=name)
+
+
+def test_swath_2dp1_link_gaps_in_the_linked_dimension():
+    """A plane without any value: pairs with it are left out, the others measure
+    the wave; with 3 planes and the middle one empty no pair is left: every point
+    flagged too_few_linked_levels and no_peak, wavenumbers NaN."""
+    ds, want = link_swath("cross_track", 5, 0.3 / DXC, gap=2)
+    w = analyse_waves(ds, "swath_2dp1", n_scales=80, link="cross_track")
+    keep = (slice(4, 20), [0, 1, 3, 4], slice(2, 10))
+    for got, v in zip(link_triple(w, keep), want):
+        assert np.allclose(got, v, rtol=1e-5, atol=1e-12)
+    assert (w["wave_flag"].values[:, 2] & 8).all()
+    assert not (w["wave_flag"].values & 2).any()
+    ds, _ = link_swath("cross_track", 3, 0.3 / DXC, gap=1)
+    w = analyse_waves(ds, "swath_2dp1", n_scales=80, link="cross_track")
+    assert ((w["wave_flag"].values & 18) == 18).all()
+    assert np.isnan(w["wavenumber_cross_track"].values).all()
+
+
+def test_swath_2dp1_link_options_refused_or_generalised():
+    ds, want = link_swath("cross_track", 4, -0.2 / DXC)
+    for bad in ({"vertical_sign": "fft"}, {"copy_top_level": True},
+                {"matlab_compat": True}, {"link": "time"}):
+        with pytest.raises(ValueError, match="link|level"):
+            analyse_waves(ds, "swath_2dp1", **{"link": "cross_track", **bad})
+    with pytest.raises(ValueError, match="swath_2dp1"):
+        analyse_waves(ds, "swath_3d", link="cross_track")
+    with pytest.raises(ValueError, match="link_weight_min"):  # c 4: no pair kept
+        analyse_waves(ds, "swath_2dp1", link="cross_track", c=[0.25, 4, 0.25])
+    analyse_waves(ds, "swath_2dp1", link="level", matlab_compat=True, n_scales=30)
+    w3 = analyse_waves(ds, "swath_3d", link="level", n_scales=30)
+    assert "link" not in json.loads(w3.attrs["analysis"])["options"]
+    keep = (slice(4, 20), slice(None), slice(2, 10))
+    # height_scaling: a wave growing as exp((z - 42) / (2 H)) is flattened by the
+    # weights and its amplitude scaled back per level
+    growth = np.exp((ALT - 42.0) / (2 * 7.0))
+    for options in ({"zero_phase_nan": True}, {"amplitude_at_peak": False},
+                    {"link_weight_min": 0.9}, {"height_scaling": 7.0},
+                    {"boost": False}, {"max_wavelength_km": [1000, 1, 1000]}):
+        scaled = "height_scaling" in options
+        grown = ds.copy()
+        if scaled:
+            grown["temperature_perturbation"] = ds["temperature_perturbation"] * (
+                xr.DataArray(growth, dims="level"))
+        w = analyse_waves(grown, "swath_2dp1", n_scales=80, link="cross_track",
+                          **options)
+        for got, v in zip(link_triple(w, keep), want):
+            assert np.allclose(got, v, rtol=1e-5, atol=1e-12), options
+        amp = np.broadcast_to(2.0 * (growth if scaled else 1.0), ds[
+            "temperature_perturbation"].shape)
+        assert np.allclose(w["amplitude_voice"].values[keep], amp[keep],
+                           rtol=0.01), options
+
+
+def test_swath_2dp1_link_feeds_wave_parameters_as_the_default():
+    """The same wave linked in each dimension gives the same momentum flux."""
+    ds = make_swath(signed_plane(1, -1, 1))
+    flux = {}
+    for link in ("level", "along_track", "cross_track"):
+        w = analyse_waves(ds, "swath_2dp1", n_scales=80, link=link)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            p = wave_parameters(w, temperature=240.0, pressure=10.0)
+        flux[link] = np.array([inside(p, n) for n in (
+            "momentum_flux_zonal", "momentum_flux_meridional")])
+    assert np.abs(flux["level"]).min() > 0
+    for link in ("along_track", "cross_track"):
+        np.testing.assert_allclose(flux[link], flux["level"], rtol=1e-4)

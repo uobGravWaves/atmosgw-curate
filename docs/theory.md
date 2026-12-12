@@ -142,6 +142,7 @@ f is 1/period (ground-based), unambiguous for |f| < 1/(2 dt); k, l, m are 1/wave
 
 - Source: new (Corwin, 2026-12-09: adjacent steps rather than swath_2dp1's levels i - 1, i + 1); the S-transform voices and the Gaussian averaging follow swath_2dp1 (`nph_2dst_plus1.m`) with time for height. Doppler shift: the standard dispersion-free relation omega_hat = omega - k . U.
 - Used in: `analysis/_grid_3dp1.py`, `parameters/engine.py` (`_add_frequency`).
+- Also swath_2dp1 with `link="along_track"` or `"cross_track"`: the same adjacent-step cospectra along that dimension, with 2-D transforms over the other two, give its wavenumber (unambiguous below 1/(2 step)).
 
 ## Sampler relations
 
