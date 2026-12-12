@@ -13,10 +13,13 @@ import xarray as xr
 from test_formats_round_trip import _misc, small_swath, small_time_height
 from test_nadir_known import D, seconds, write_granule
 
+from atmosgw.curate.analysis import analyse_waves
+from atmosgw.curate.analysis.detrend import detrend as gw_detrend
 from atmosgw.curate.data import FormatError, load_netcdf, to_netcdf, to_profiles
 from atmosgw.curate.data import netcdf as nc
 from atmosgw.curate.grid import grid_limb_sounders, grid_nadir_sounders
 from atmosgw.curate.obs import load_limb_sounders, load_nadir_sounders
+from atmosgw.curate.parameters import wave_parameters
 
 
 def _profile(tmp_path):
@@ -320,3 +323,33 @@ def test_wide_float32_variable_is_stored_unpacked_and_loads(tmp_path):
     back = load_netcdf(path)
     assert back.temperature.dtype == np.float32
     np.testing.assert_array_equal(back.temperature.values, temp)
+
+
+def _records_limb(tmp_path):
+    ds = gw_detrend(_profile_gridded(tmp_path))
+    return ds, analyse_waves(ds, "limb_1d")
+
+
+def _records_swath(tmp_path):
+    ds = gw_detrend(_swath_options(tmp_path))
+    return ds, analyse_waves(ds, "swath_3d")
+
+
+def _records_grid_4d(tmp_path):
+    from test_grid_4d import plane_wave
+    ds = gw_detrend(plane_wave(1 / 200, 1 / 300, 1 / 8, 1 / 36000, n_t=6),
+                    steps=[("polynomial", {"order": 0, "dim": "x"})])
+    return ds, analyse_waves(ds, "grid_3dp1")
+
+
+@pytest.mark.parametrize("build", [_records_limb, _records_swath, _records_grid_4d],
+                         ids=lambda f: f.__name__)
+def test_wave_records_read_back_identical(tmp_path, build):
+    ds, records = build(tmp_path)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # (default N warning)
+        parameters = wave_parameters(records, ds)
+    for name, out in (("records", records), ("parameters", parameters)):
+        path = tmp_path / f"{name}.nc"
+        to_netcdf(out, path, pack=True)  # (never packed)
+        _assert_identical(out, load_netcdf(path))

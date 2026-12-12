@@ -516,6 +516,7 @@ the region and levels for a first try. Options:
 gw.to_netcdf(ds, "out.nc")              # validated first; times stay datetime64[us]
 back = gw.load_netcdf("out.nc")
 gw.to_netcdf(ds, "small.nc", pack=True) # lossy: temperatures to 0.01 K
+gw.to_netcdf(params, "waves.nc")        # analyse_waves / wave_parameters output too
 ```
 
 An existing file is an error unless `clobber=True`. `pack=True` rounds

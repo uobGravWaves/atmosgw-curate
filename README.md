@@ -90,8 +90,8 @@ Dashed lines indicate optional or alternative processing steps, where
 supported by the data format and analysis method.
 
 All functions are `gw.<name>` after `import atmosgw as gw`. Loaded, gridded
-and detrended Datasets can be saved and reloaded with `gw.to_netcdf` /
-`gw.load_netcdf`; for `wave_parameters` output use xarray's `ds.to_netcdf`.
+and detrended Datasets, and `analyse_waves` / `wave_parameters` output, can be
+saved and reloaded with `gw.to_netcdf` / `gw.load_netcdf`.
 
 From MATLAB (R2024b or later): `gw_call` in `matlab/` runs any function above
 and `gw_struct` turns a Dataset into a struct. Setup, an example and the

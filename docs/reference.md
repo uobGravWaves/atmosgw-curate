@@ -194,7 +194,7 @@ Private arguments (leading underscore) are omitted.
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `ds` | required | Valid Dataset ("profile", "swath", "time_height" or "trajectory"); checked before writing. |
+| `ds` | required | Valid Dataset ("profile", "swath", "time_height", "trajectory" or "grid_4d"; checked before writing), or `analyse_waves` / `wave_parameters` output (not checked, never packed). |
 | `path` | required | Output file (str or Path); its folder must exist. |
 | `pack` | `False` | Lossy CF packing to int16/int32 (e.g. 0.01 K; float32 only int16, else unpacked); for archives, not exact reproduction. |
 | `clobber` | `False` | Replace an existing file; otherwise FileExistsError. |
@@ -203,7 +203,7 @@ Private arguments (leading underscore) are omitted.
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `path` | required | netCDF file written by `to_netcdf`; must hold a valid Dataset. |
+| `path` | required | netCDF file written by `to_netcdf`; must hold a valid Dataset (wave records are not checked). |
 
 ## Detrend
 

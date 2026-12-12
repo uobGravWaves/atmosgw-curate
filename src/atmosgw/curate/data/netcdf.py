@@ -25,13 +25,18 @@ _POSITIONS = ("latitude", "longitude", "native_latitude", "native_longitude")
 _HEIGHTS = ("altitude", "dx")
 _TIME_UNITS = "microseconds since 1970-01-01"
 _COMPRESSION = {"zlib": True, "complevel": 4, "shuffle": True}
+# analysis outputs (analyse_waves / wave_parameters): written and read without
+# a format check (they have no schema) and never packed
+WAVE_RECORD_FORMATS = ("wave_record", "wave_record_swath", "wave_record_grid_4d")
 
 
 def to_netcdf(ds, path, pack=False, clobber=False):
     """Write a valid Dataset in one of the formats to netCDF-4 (zlib level 4, shuffle).
 
-    ds : Dataset ("profile", "swath", "time_height" or "trajectory"); checked
-        with ``data.validate`` first (``FormatError``, nothing written).
+    ds : Dataset ("profile", "swath", "time_height", "trajectory" or "grid_4d";
+        checked with ``data.validate`` first, ``FormatError``, nothing written),
+        or the output of ``analyse_waves`` / ``wave_parameters`` (not checked;
+        never packed).
     path : str or Path; its folder must exist.
     pack : bool, False. Lossy CF packing (int16, else int32, else unpacked;
         float32 variables int16 or unpacked, as an int32 packing with a float32
@@ -59,12 +64,15 @@ def to_netcdf(ds, path, pack=False, clobber=False):
                                                                 (bool, np.bool_)):
         raise TypeError("pack and clobber must be True or False.")
     format_name = ds.attrs.get("format")
-    if format_name not in FORMATS:
+    record = format_name in WAVE_RECORD_FORMATS
+    if format_name not in FORMATS and not record:
         raise FormatError(
             f"The Dataset's 'format' attribute is {format_name!r}, not one of "
-            f"{', '.join(FORMATS)}: to_netcdf writes only Datasets in the "
-            "package's formats (use the Dataset's own to_netcdf for others).")
-    validate(ds, format_name)  # (raises FormatError listing every problem)
+            f"{', '.join((*FORMATS, *WAVE_RECORD_FORMATS))}: to_netcdf writes "
+            "only Datasets in the package's formats (use the Dataset's own "
+            "to_netcdf for others).")
+    if not record:
+        validate(ds, format_name)  # (raises FormatError listing every problem)
 
     path = Path(os.path.expandvars(str(path))).expanduser()
     if not path.parent.is_dir():
@@ -76,7 +84,7 @@ def to_netcdf(ds, path, pack=False, clobber=False):
     out = ds.copy(deep=False)
     for variable in out.variables.values():
         variable.encoding = {}
-    encoding = {name: _encoding(name, out[name], format_name, pack)
+    encoding = {name: _encoding(name, out[name], format_name, pack and not record)
                 for name in out.variables}
 
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex[:12]}.partial")
@@ -118,16 +126,18 @@ def load_netcdf(path):
     times as datetime64[us].
 
     Checked with ``data.validate`` (``FormatError``; use ``xarray.load_dataset``
-    to read an invalid file anyway).
+    to read an invalid file anyway); wave records are not checked.
     """
     path = Path(os.path.expandvars(str(path))).expanduser()
     ds = xr.load_dataset(path, engine="netcdf4",
                          decode_times=xr.coders.CFDatetimeCoder(time_unit="us"))
     format_name = ds.attrs.get("format")
+    if format_name in WAVE_RECORD_FORMATS:
+        return ds
     if format_name not in FORMATS:
         raise FormatError(f"{path}: the 'format' attribute is {format_name!r}, not "
-                          f"one of {', '.join(FORMATS)} (read it with "
-                          "xarray.load_dataset instead).")
+                          f"one of {', '.join((*FORMATS, *WAVE_RECORD_FORMATS))} "
+                          "(read it with xarray.load_dataset instead).")
     validate(ds, format_name)
     return ds
 
