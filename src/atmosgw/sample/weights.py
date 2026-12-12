@@ -136,12 +136,15 @@ def outer_product_validity(valid):
 
 
 def grid_hash(field):
-    """SHA-256 identity of a gridded field's axes, vertical coefficients and
-    time steps."""
+    """SHA-256 identity of a gridded field's axes, vertical coefficients,
+    non-default ``pressure_range`` and time steps."""
     h = hashlib.sha256()
     for a in (field.longitude, field.latitude):
         h.update(framed(np.asarray(a, dtype=np.float64)))
     h.update(framed(np.frombuffer(field.vertical.identity_bytes(), dtype=np.uint8)))
+    if field.vertical.varies and tuple(field.pressure_range) != (0.0, np.inf):
+        # it decides which nodes are on the grid (the default leaves the hash as it was)
+        h.update(framed(np.asarray(field.pressure_range, dtype=np.float64)))
     h.update(str(field.periodic).encode())
     if field.times is not None:
         h.update(framed(field.times.astype("datetime64[us]").astype(np.int64)))
@@ -263,9 +266,9 @@ def _as_field(table, x):
         raise TypeError("apply_weights needs a GriddedField (its grid is checked "
                         f"against the table's), not {type(x).__name__}.")
     if grid_hash(x) != table.grid_hash:
-        raise ValueError("the field's grid (axes, vertical coefficients or time "
-                         "steps) differs from the grid the weight table was "
-                         "built for.")
+        raise ValueError("the field's grid (axes, vertical coefficients, "
+                         "pressure_range or time steps) differs from the grid "
+                         "the weight table was built for.")
     return x
 
 
