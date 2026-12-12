@@ -316,3 +316,20 @@ def test_analytic_field_on_a_fine_grid_is_close_to_the_analytic_sample():
     a = sample_direct(plan, exact, fine_grid=(15, 7, 9))["temperature"][0, 0]
     b = sample_direct(plan, grid, fine_grid=(15, 7, 9))["temperature"][0, 0]
     assert abs(a - b) < 0.03
+
+
+def test_a_point_on_a_grid_node_ignores_a_nan_neighbour_after_rounding():
+    # a 0.2-degree latitude axis built by multiplication, stored north to south:
+    # the fractional index of a node came out 1e-14 off, so the NaN in the next
+    # row had a non-zero weight and the node had no value
+    lon = np.arange(-90.0, -60.0, 0.25)
+    lat = (round(-34.72415889222597 / 0.2) * 0.2 + np.arange(-66, 67) * 0.2)[::-1]
+    j, i = int(np.argmin(np.abs(lat + 35.2))), int(np.argmin(np.abs(lon + 76.0)))
+    for dj in (-1, 1):
+        values = np.full((3, lat.size, lon.size), 250.0)
+        values[:, j + dj, i] = np.nan
+        field = GriddedField(lon, lat, [1.0, 3.0, 10.0], values)
+        _, weights, _ = field.horizontal_stencil(lon[i], lat[j])
+        assert np.count_nonzero(weights) == 1
+        value, on = field.evaluate(lon[i], lat[j], 3.0)
+        assert on and abs(float(value) - 250.0) < CONST_TOL

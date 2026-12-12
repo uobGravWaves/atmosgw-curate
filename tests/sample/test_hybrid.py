@@ -304,6 +304,17 @@ def test_a_reused_row_on_another_time_step_with_different_surface_pressure():
     assert_same(sample_direct(plan, two, fine_grid=NODES), apply_weights(table, two))
 
 
+def test_a_table_refuses_a_field_with_another_pressure_range():
+    # pressure_range decides which nodes are on the grid, but was not part of the
+    # grid identity: a table built with the default range was applied silently
+    plan = plan_at([float(pressure_to_height(0.35)), float(pressure_to_height(3.0))],
+                   n=2, vertical=1.0)
+    table = build_weights(plan, hybrid_field(), fine_grid=NODES)
+    with pytest.raises(ValueError, match="differs"):
+        apply_weights(table, hybrid_field(pressure_range=(1.0, 1000.0)))
+    apply_weights(table, hybrid_field(pressure_range=(0.0, np.inf)))  # the default
+
+
 @pytest.mark.parametrize("where", ["everywhere", "under_the_blob"])
 def test_a_missing_surface_pressure_leaves_the_b0_levels_in_every_route(where):
     """A NaN surface pressure removes the levels with b != 0 of its column but

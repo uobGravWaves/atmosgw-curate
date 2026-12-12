@@ -37,6 +37,7 @@ from atmosgw.curate.analysis.detrend import (
     _noop,
     _progress,
     _spread,
+    check_altitude_km,
 )
 from atmosgw.curate.analysis.sonde_bands import analyse_sonde_bands
 from atmosgw.curate.analysis.sonde_packets import analyse_sonde_packets
@@ -109,8 +110,9 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
     ----------
     ds : xarray.Dataset
         Output of ``detrend`` holding ``<var>_perturbation`` and its flag and
-        ``altitude`` in km, not checked: wavenumbers come out per unit of
-        ``altitude`` (use ``fill_nan="zero", fill_ends=True``: the transform
+        ``altitude`` in km (a maximum above 1000 is refused as metres):
+        wavenumbers come out per unit of ``altitude`` (use
+        ``fill_nan="zero", fill_ends=True``: the transform
         cannot take NaN). Limb: a "profile" Dataset (``profile``, ``level``);
         ``limb_pairs`` also needs ``latitude``, ``longitude``, ``time``. Swath:
         a "swath" Dataset on its regular grid with ``distance_along``,
@@ -372,6 +374,7 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         raise TypeError("matlab_compat must be True or False.")
     if engine not in ("ndst", "juwavelet"):
         raise ValueError(f"engine is {engine!r}; use 'ndst' or 'juwavelet'.")
+    check_altitude_km(ds)
     juwavelet = engine == "juwavelet"
     if juwavelet:
         juwavelet_engine.check(preset, matlab_compat, options)

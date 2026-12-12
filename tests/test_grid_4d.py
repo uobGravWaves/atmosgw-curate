@@ -282,3 +282,16 @@ def test_dataset_dimension_without_coordinates_is_refused(drop):
 def test_dataset_integer_times_are_refused():
     with pytest.raises(ValueError, match="not datetime64"):
         gw.grid_4d(_source(np.array([0, 3600, 7200])), centre=(-50.0, -60.0))
+
+
+def test_dataset_x_y_units_metres_converted_others_refused():
+    # (stress S2: units "m" on x and y were taken as km)
+    km = gw.grid_4d(_source(), centre=(-50.0, -60.0))
+    src = _source().assign_coords(x=("x", X * 1000, {"units": "m"}),
+                                  y=("y", Y * 1000, {"units": "m"}))
+    m = gw.grid_4d(src, centre=(-50.0, -60.0))
+    np.testing.assert_allclose(m.distance_x.values, km.distance_x.values)
+    np.testing.assert_allclose(m.latitude.values, km.latitude.values)
+    with pytest.raises(ValueError, match="units 'degrees'"):
+        gw.grid_4d(_source().assign_coords(x=("x", X, {"units": "degrees"})),
+                   centre=(-50.0, -60.0))

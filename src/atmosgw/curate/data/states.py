@@ -49,9 +49,10 @@ STATES = (
     State("derived", 128, False, "qualified value",
           "computed, not measured or retrieved (e.g. pressure from height)"),
     State("filled", 256, False, "qualified value",
-          "filled from neighbours by a gridder (grid_nadir_sounders fill_gaps), "
-          "or in analysis.detrend outputs (fill_nan); carries no 'no value' "
-          "state"),
+          "filled from neighbours by a gridder (grid_nadir_sounders fill_gaps; "
+          "grid_limb_sounders and to_profiles across native levels with no "
+          "height), or in analysis.detrend outputs (fill_nan); carries no "
+          "'no value' state"),
     State("extrapolated", 512, False, "qualified value",
           "outside the source data's coverage, set by a gridder (only on values "
           "that exist)"),

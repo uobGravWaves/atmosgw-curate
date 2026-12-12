@@ -59,7 +59,8 @@ def to_profiles(ds, dz_km=DZ_KM, height_range=None):
     fewer than two such samples has no values. Linear in height
     (longitude unwrapped across the dateline), pressure linear in log p
     ([C-R3]); no extrapolation beyond the ascent and no bridging of a NaN
-    sample. Linear interpolation of 1-s samples (about 10 m apart) onto a
+    sample; levels bridged across samples with no height are ``filled``.
+    Linear interpolation of 1-s samples (about 10 m apart) onto a
     50 m grid aliases finer structure rather than averaging it. A
     ``gridding`` record is written, so ``detrend`` accepts the result.
 
@@ -286,6 +287,12 @@ def _trajectory_to_profiles(ds, dz_km, height_range):
             return np.zeros(index.shape, dtype=values.dtype)
         return np.take_along_axis(values, index, axis=1)
 
+    # levels interpolated across samples with no height (NaN): filled
+    no_height = np.cumsum(np.isnan(alt), axis=1)
+    bridged = (inside & ~at_lower & ~at_upper
+               & (take(no_height, np.maximum(upper - 1, lower))
+                  > take(no_height, lower)))
+
     def interpolate(values):  # linear in height; NaN outside the ascent's range
         values = np.asarray(values, dtype=np.float64)
         a, b = take(values, lower), take(values, upper)
@@ -300,7 +307,8 @@ def _trajectory_to_profiles(ds, dz_km, height_range):
         a, b = take(source, lower), take(source, upper)
         carried = np.where(at_lower, a, np.where(at_upper, b, a | b))
         carried = np.where(inside, carried, 0)
-        return _grid_flags(value, carried.astype(states.FLAG_DTYPE))
+        flag = _grid_flags(value, carried.astype(states.FLAG_DTYPE))
+        return states.set_state(flag, bridged & np.isfinite(value), "filled")
 
     how = (f"linearly interpolated in height{{}} from the ascent's samples to a "
            f"regular {dz_km:g} km grid by data.convert.to_profiles (no averaging)")

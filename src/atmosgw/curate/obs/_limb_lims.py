@@ -16,6 +16,7 @@ too (files hold whole orbits). Not screened, as distributed.
 import math
 import os
 import re
+import warnings
 
 import numpy as np
 
@@ -57,6 +58,7 @@ FILE_NAMES = {"Lat": "alat", "Lon": "alon", "Alt": "zt_std", "Pres": "pt_std",
 
 _YEAR = re.compile(r"^####\s+Year\s*=\s*(\d+)", re.MULTILINE)
 _VERSION = re.compile(r"^####\s+Version\s*=\s*(\S+)", re.MULTILINE)
+_TOTAL = re.compile(r"^####\s+Total_Scans\s*=\s*(\d+)", re.MULTILINE)
 _STAMP = re.compile(r"LIMS_2_(\d{4})(\d{2})(\d{2})")
 
 
@@ -117,7 +119,8 @@ def read_lims_file(path):
     """
     Every scan of one file: dict of ``n_scans``, ``n_levels``, level values
     [scans x levels] and header values [scans] (float64, 1e24 as NaN),
-    ``time`` (datenums), ``version``.
+    ``time`` (datenums), ``version``. UserWarning if fewer scans than the
+    header's Total_Scans (a truncated file).
     """
     with open(path, encoding="ascii", errors="replace") as handle:
         text = handle.read()
@@ -127,6 +130,11 @@ def read_lims_file(path):
     lines = text.splitlines()
     starts = [k for k, line in enumerate(lines) if line.startswith("*###  SCAN")]
     n_scans = len(starts)
+    total = _TOTAL.search(text)
+    if total and n_scans < int(total.group(1)):
+        warnings.warn(f"{path}: {n_scans} scans, but its header states Total_Scans "
+                      f"= {total.group(1)} (a truncated file?): read as it is.",
+                      UserWarning, stacklevel=2)
     header = {name: np.full(n_scans, np.nan) for name in
               list(HEADER_COLUMNS) + list(REST_NAMES)}
     level_text = []

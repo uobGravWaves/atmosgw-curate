@@ -33,8 +33,9 @@ Removed points (Q13): unless the loader's ``keep_outliers`` (from
 ``options``; with ``like``, like's), a grid point a removed native point
 contributes to, or that fails the checks again on the grid (temperature
 < 100 K or > 400 K below 100 km, bad position), is NaN in every variable.
-States of removed and qualified native points spread to the grid points they
-affect (pchip, spline, makima as linear); ``extrapolated``,
+Heights interpolated across native levels with no height (NaN altitude) get
+``filled``. States of removed and qualified native points spread to the grid
+points they affect (pchip, spline, makima as linear); ``extrapolated``,
 ``outside_requested_range``, ``missing`` and ``no_observation`` as in
 docs/formats.md. Pressure of "mixed" origin becomes "derived", "mixed" or
 "retrieved" by the points interpolated mostly from estimated values.
@@ -200,8 +201,12 @@ def _grid_arrays(data, masks, settings, keep_outliers=False, per_profile=(),
         masks[state] = masks[state] | reached if state in masks else reached
     bad = np.logical_or.reduce([mask for state, mask in masks.items()
                                 if states.state(state).no_value])
-    if extrapolated is not None:
-        masks["extrapolated"] = extrapolated
+    # heights bridged across native levels with no height: filled (stress D1)
+    bridged = _bridged_heights(alt, height_scale)
+    if bridged.any():
+        masks["filled"] = masks.get("filled", False) | bridged
+    if extrapolated is not None:  # (with the native points' own, if any)
+        masks["extrapolated"] = masks.get("extrapolated", False) | extrapolated
     if not keep_outliers:
         data = mask_points(data, bad, skip, copy=False)  # (in place: memory)
 
@@ -338,6 +343,28 @@ def _grid_outliers(data, height_scale):
             "outside_physical_range": (outside_physical_range(data["Temp"], alt)
                                        if "Temp" in data else none),
         }
+
+
+def _bridged_heights(alt, height_scale):
+    """[profiles x heights] True strictly between two finite heights of a
+    profile (next to each other in level order) that have levels with no
+    height (NaN) between them: values there are interpolated across the hole.
+    """
+    alt = np.asarray(alt, dtype=float)
+    out = np.zeros((alt.shape[0], height_scale.size), dtype=bool)
+    finite = np.isfinite(alt)
+    if not finite.any():
+        return out
+    n_lev = alt.shape[1]
+    first = np.argmax(finite, axis=1)
+    last = n_lev - 1 - np.argmax(finite[:, ::-1], axis=1)
+    holes = finite.any(axis=1) & (finite.sum(axis=1) < last - first + 1)
+    for k in np.flatnonzero(holes):  # (usually none)
+        index = np.flatnonzero(finite[k])
+        for g in np.flatnonzero(np.diff(index) > 1):
+            a, b = sorted(alt[k, index[[g, g + 1]]])
+            out[k] |= (height_scale > a) & (height_scale < b)
+    return out
 
 
 def _unwrap_crossing_rows(value):
