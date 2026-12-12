@@ -217,8 +217,8 @@ def test_nadir_extrapolated_only_outside_a_segments_own_coverage(tmp_path):
     assert flagged[second].any() and not flagged[~second].any()
     assert np.all(np.isfinite(ext.temperature.values[flagged]))
     # extrapolated points are those NaN without extrapolate, and the edge ones
-    np.testing.assert_array_equal(flagged, edge | (np.isnan(plain.temperature.values)
-                                                   & np.isfinite(ext.temperature.values)))
+    beyond = np.isnan(plain.temperature.values) & np.isfinite(ext.temperature.values)
+    np.testing.assert_array_equal(flagged, edge | beyond)
 
 
 def test_to_profiles_keeps_each_points_states(nadir_files):
