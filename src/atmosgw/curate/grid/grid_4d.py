@@ -48,8 +48,9 @@ def grid_4d(source, *, centre=None, x_km=None, y_km=None, altitude_km=None,
         Atmosphere).
         An ``xarray.Dataset`` already on the grid: its variables are copied.
         ``dims`` names its (time, x, y, level) dimensions (default those
-        names); x, y must be ascending km coordinates and level an ascending
-        altitude in km. Latitude and longitude come from ``centre`` (where x = y
+        names); x, y must be ascending km coordinates (units "m" are
+        converted; other units refused) and level an ascending altitude in
+        km. Latitude and longitude come from ``centre`` (where x = y
         = 0) unless it has ``latitude`` and ``longitude`` on (x, y).
     centre : (latitude, longitude)
         Tangent point of the plane, degrees.
@@ -233,6 +234,7 @@ def _from_dataset(ds, centre, variables, dims):
                          "times as datetime64.")
     x, y, alt = (np.asarray(ds[d].values, dtype=np.float64)
                  for d in (x_dim, y_dim, z_dim))
+    x, y = (_in_km(ds[d], values) for d, values in ((x_dim, x), (y_dim, y)))
     time = np.asarray(ds[t_dim].values).astype("datetime64[us]")
     if "latitude" in ds and "longitude" in ds:
         lat = np.asarray(ds["latitude"].transpose(x_dim, y_dim).values, np.float64)
@@ -250,4 +252,16 @@ def _from_dataset(ds, centre, variables, dims):
             "source": str(ds.attrs.get("title", "xarray.Dataset")),
             "altitude_comment": "as given"}
     return values, x, y, alt, time, lat, lon, info
+
+
+def _in_km(coord, values):
+    """x or y in km by its units attribute: none or km as they are, m / 1000;
+    other units refused."""
+    units = str(coord.attrs.get("units", "km")).strip().lower()
+    if units in ("km", "kilometre", "kilometres", "kilometer", "kilometers"):
+        return values
+    if units in ("m", "metre", "metres", "meter", "meters"):
+        return values / 1000.0
+    raise ValueError(f"{coord.name!r} has units {coord.attrs['units']!r}: give x "
+                     "and y in km (or m).")
 
