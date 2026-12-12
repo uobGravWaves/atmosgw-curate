@@ -29,6 +29,10 @@ LNSP_MATLAB = 11.06059  # ln(Pa): the surface pressure of load_era5.m
 _DATA = Path(__file__).parent / "data"
 _FOLDERS = {"era5": ("ERA5", ""), "jawara": ("JAWARA", "regular"),
             "jra3q": ("JRA-3Q", "regular"), "merra2": ("MERRA2", "")}
+# one read-only handle per model file, shared by every field opened in this
+# process (separate handles to the same file, left to garbage collection,
+# crashed the HDF5 library inside netCDF4 after many sample_model calls)
+_HANDLES = {}
 _UNITS = {"seconds": 1.0, "minutes": 60.0, "hours": 3600.0, "days": 86400.0}
 _HPA = ("hpa", "millibar", "millibars", "mbar", "mb")
 _PA = ("pa", "pascal", "pascals")
@@ -358,7 +362,7 @@ def _collect(root, time_range, file_of):
     for day in [d0 - one_day] + required + [d1 + one_day]:
         file = file_of(day)
         if file.is_file():
-            ds = netCDF4.Dataset(file)
+            ds = _open(file)
             sources.append({"file": file, "ds": ds, "times": _decode_times(
                 ds["valid_time" if "valid_time" in ds.variables else "time"])})
     times = np.concatenate([s["times"] for s in sources])
@@ -369,6 +373,19 @@ def _collect(root, time_range, file_of):
             f"no model step at or after {last}: {file_of(d1 + one_day)} is "
             "needed and not found.")
     return sources
+
+
+def _open(file):
+    """The process's open handle to file (opened again if closed or if the
+    file changed since; an older handle is left to fields still using it)."""
+    key = Path(file).resolve()
+    stamp = key.stat().st_mtime_ns
+    held = _HANDLES.get(key)
+    if held is not None and held[0] == stamp and held[1].isopen():
+        return held[1]
+    ds = netCDF4.Dataset(key)
+    _HANDLES[key] = (stamp, ds)
+    return ds
 
 
 def _steps(sources, time_range):
