@@ -64,6 +64,12 @@ from atmosgw.sample.fields.vertical import (
 
 _TOL_INDEX = 1e-9  # grid-index tolerance for a point exactly on an edge
 _TOL_LOG_P = 1e-12
+
+
+def _snap(w):
+    """Interpolation weight within _TOL_INDEX of 0 or 1 made exact, so rounding
+    at a grid line or level gives its neighbour no weight (the NaN rule, S-R6)."""
+    return np.where(w < _TOL_INDEX, 0.0, np.where(w > 1.0 - _TOL_INDEX, 1.0, w))
 DEFAULT_CACHE_BYTES = 64 << 20  # block cache outside the sampling functions
 
 
@@ -269,11 +275,11 @@ class GriddedField(Field):
         on_j = finite & (fj >= -_TOL_INDEX) & (fj <= nlat - 1 + _TOL_INDEX)
         fj = np.clip(fj, 0.0, nlat - 1.0)
         j0 = np.minimum(np.floor(fj), nlat - 2).astype(np.int64)
-        wj = fj - j0
+        wj = _snap(fj - j0)
         if self.periodic:
             on_i = finite
             i_floor = np.floor(fi).astype(np.int64)
-            wi = fi - i_floor
+            wi = _snap(fi - i_floor)
             i0 = np.mod(i_floor, nlon)
             i1 = np.mod(i0 + 1, nlon)
         else:
@@ -281,7 +287,7 @@ class GriddedField(Field):
             fi = np.clip(fi, 0.0, nlon - 1.0)
             i0 = np.minimum(np.floor(fi), nlon - 2).astype(np.int64)
             i1 = i0 + 1
-            wi = fi - i0
+            wi = _snap(fi - i0)
         on = on_i & on_j
         columns = np.stack([j0 * nlon + i0, j0 * nlon + i1,
                             (j0 + 1) * nlon + i0, (j0 + 1) * nlon + i1], axis=-1)
@@ -307,8 +313,8 @@ class GriddedField(Field):
                       self._log_p[0])
         k = np.clip(np.searchsorted(self._log_p, qc, side="right") - 1,
                     0, self._log_p.size - 2)
-        w1 = np.clip((qc - self._log_p[k]) / (self._log_p[k + 1] - self._log_p[k]),
-                     0.0, 1.0)
+        w1 = _snap(np.clip((qc - self._log_p[k])
+                           / (self._log_p[k + 1] - self._log_p[k]), 0.0, 1.0))
         levels = np.stack([k, k + 1], axis=-1)
         weights = np.where(on[..., None], np.stack([1 - w1, w1], axis=-1), 0.0)
         return levels, weights, on
@@ -776,7 +782,7 @@ def column_brackets(pressure, p):
     k = np.clip(count - 1, 0, n - 2)
     low, high = use[rows, k], use[rows, k + 1]
     with np.errstate(invalid="ignore"):
-        w = np.clip((q - low) / (high - low), 0.0, 1.0)
+        w = _snap(np.clip((q - low) / (high - low), 0.0, 1.0))
     return k, np.where(sup, np.nan_to_num(w), 0.0), sup
 
 
