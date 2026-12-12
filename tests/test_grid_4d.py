@@ -1,6 +1,8 @@
 """grid_4d format, grid.grid_4d, detrend on it and analyse_waves "grid_3dp1"."""
 # ruff: noqa: E741  (l is the standard y-wavenumber symbol)
 
+import json
+
 import numpy as np
 import pytest
 import xarray as xr
@@ -18,15 +20,15 @@ Z = np.arange(20, 46, 1.0)
 T0 = np.datetime64("2007-01-01T00")
 
 
-def plane_wave(k, l, m, f, n_t=25, dt_h=1.0, amplitude=2.0):
+def plane_wave(k, l, m, f, n_t=25, dt_h=1.0, amplitude=2.0, z=Z):
     """A 4-D cosine of 2 pi (k x + l y + m z - f t) on 240 K; f in s^-1."""
     times = T0 + (np.arange(n_t) * dt_h * 3600).astype("timedelta64[s]")
     s = (times - times[0]) / np.timedelta64(1, "s")
     phase = 2 * np.pi * (k * X[None, :, None, None] + l * Y[None, None, :, None]
-                         + m * Z[None, None, None, :] - f * s[:, None, None, None])
+                         + m * z[None, None, None, :] - f * s[:, None, None, None])
     ds = xr.Dataset({"temperature": (("time", "x", "y", "level"),
                                      240 + amplitude * np.cos(phase))},
-                    coords={"time": times, "x": X, "y": Y, "level": Z})
+                    coords={"time": times, "x": X, "y": Y, "level": z})
     return gw.grid_4d(ds, centre=(-50.0, -60.0))
 
 
@@ -254,7 +256,7 @@ def test_missing_time_step_does_not_attenuate_its_neighbours():
     {"n_scales": 0}, {"n_scales": -5}, {"n_scales": 2.7},
     {"min_wavelength_km": 500, "max_wavelength_km": 100},
     {"min_wavelength_km": -1}, {"max_wavelength_km": 0},
-    {"zero_horizontal_wavenumbers": "no"},
+    {"zero_horizontal_wavenumbers": "no"}, {"link": "z"}, {"link": 3},
 ])
 def test_invalid_options_are_refused(option):
     g = plane_wave(1 / 200, -1 / 300, 1 / 6.5, 1 / (8 * 3600), n_t=3)
@@ -262,6 +264,155 @@ def test_invalid_options_are_refused(option):
     with pytest.raises(ValueError):
         gw.analyse_waves(d, "grid_3dp1", **{"n_scales": 20, **option})
 
+
+# link: the dimension linked by adjacent-step cospectra (time by default)
+STEP = {"time": 3600.0, "x": 25.0, "y": 25.0, "level": 1.0}
+SLOT = {"x": 0, "y": 1, "level": 2, "time": 3}
+NAMES = ("wavenumber_x", "wavenumber_y", "wavenumber_level", "frequency")
+ON_BINS = (1 / 200, -1 / 300, 4 / 26, 1 / (5 * 3600))  # (k, l, m, f) on the bins
+
+
+def _linked_wave(link, value):
+    """(k, l, m, f) on the Fourier bins but for the linked component, value."""
+    truth = list(ON_BINS)
+    truth[SLOT[link]] = value
+    return truth
+
+
+def _medians(r):
+    return np.array([np.median(interior(r[n])) for n in NAMES])
+
+
+@pytest.mark.parametrize("link, value", [
+    ("level", 1 / 15), ("level", -1 / 15),            # off the 1/26 km-1 bins
+    ("x", 1 / 170), ("x", -1 / 170), ("y", 1 / 230), ("y", -1 / 230),
+    ("time", 1 / (7 * 3600)), ("time", -1 / (7 * 3600)),
+])
+def test_link_recovers_plane_wave(link, value):
+    # truth by construction; the linked component is not quantised to the bins
+    truth = np.array(_linked_wave(link, value))
+    g = plane_wave(*truth)
+    d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "x"})])
+    r = gw.analyse_waves(d, "grid_3dp1", n_scales=50, link=link)
+    # reported with m > 0: the whole wave's sign follows m
+    expected = truth * np.sign(truth[2])
+    np.testing.assert_allclose(_medians(r), expected, rtol=1e-3)
+    np.testing.assert_allclose(np.median(interior(r.amplitude_covarying)), 2.0,
+                               rtol=0.05)
+    assert not np.any(interior(r.wave_flag))
+    assert json.loads(r.attrs["analysis"])["options"]["link"] == link
+    linked = NAMES[SLOT[link]]
+    assert "adjacent-step cospectra" in r[linked].attrs["comment"]
+    assert r[linked].attrs["units"] == ("s-1" if link == "time" else "km-1")
+    p = gw.wave_parameters(r, d)
+    np.testing.assert_allclose(np.median(interior(p.period)),
+                               1 / abs(truth[3]) / 3600, rtol=1e-3)
+    np.testing.assert_allclose(np.median(interior(p.vertical_wavelength)),
+                               1 / abs(truth[2]), rtol=1e-3)
+
+
+@pytest.mark.parametrize("link", ["time", "level", "x", "y"])
+def test_link_ambiguous_above_half_step(link):
+    # the linked component is unambiguous below 1 / (2 step); above it the grid
+    # holds the same wave as value - 1 / step
+    limit = 1 / (2 * STEP[link])
+    below = np.array(_linked_wave(link, 0.9 * limit))
+    r = gw.analyse_waves(gw.detrend(plane_wave(*below), steps=[(
+        "polynomial", {"order": 0, "dim": "x"})]), "grid_3dp1", n_scales=50,
+        link=link)
+    np.testing.assert_allclose(_medians(r), below * np.sign(below[2]), rtol=1e-3)
+    above = np.array(_linked_wave(link, 1.2 * limit))
+    alias = above.copy()
+    alias[SLOT[link]] -= 1 / STEP[link]
+    r = gw.analyse_waves(gw.detrend(plane_wave(*above), steps=[(
+        "polynomial", {"order": 0, "dim": "x"})]), "grid_3dp1", n_scales=50,
+        link=link)
+    np.testing.assert_allclose(_medians(r), alias * np.sign(alias[2]), rtol=1e-3)
+
+
+def test_link_level_thin_layer():
+    # airglow-like: 5 levels 1 km apart; the vertical wavelength (15 km) is not
+    # quantised to the box depth, as it is when time is linked
+    z = np.arange(85.0, 90.0)
+    g = plane_wave(1 / 200, -1 / 300, 1 / 15, 1 / (5 * 3600), z=z)
+    d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "x"})])
+    r = gw.analyse_waves(d, "grid_3dp1", n_scales=50, link="level")
+    inner = r.isel(time=slice(4, -4), x=slice(6, -6), y=slice(6, -6))
+    np.testing.assert_allclose(np.median(inner.wavenumber_level), 1 / 15, rtol=1e-3)
+    np.testing.assert_allclose(np.median(inner.frequency), 1 / (5 * 3600),
+                               rtol=1e-3)
+    t = gw.analyse_waves(d, "grid_3dp1", n_scales=50)
+    assert abs(np.median(t.wavenumber_level.isel(time=slice(4, -4)).values)
+               - 1 / 15) > 0.05
+
+
+def _packets(n_a, n_b):
+    """Two packets on (n_a, X, Y, n_b) samples; phase in cycles per sample along
+    the first and last axes (a field with no role for either)."""
+    i = np.arange(n_a)[:, None, None, None]
+    j = np.arange(n_b)[None, None, None, :]
+    x, y = X[None, :, None, None], Y[None, None, :, None]
+    one = np.exp(-((x - 400) ** 2 + (y - 300) ** 2) / (2 * 150 ** 2)) * np.cos(
+        2 * np.pi * (x / 200 - y / 300 + 0.13 * j - 0.21 * i))
+    two = np.exp(-((x - 200) ** 2) / (2 * 200 ** 2)) * np.cos(
+        2 * np.pi * (-x / 160 + 0.31 * j + 0.11 * i))
+    return 2 * one + two
+
+
+def _on_grid(values):
+    n_t, n_z = values.shape[0], values.shape[3]
+    ds = xr.Dataset({"temperature": (("time", "x", "y", "level"), 240 + values)},
+                    coords={"time": T0 + np.arange(n_t) * np.timedelta64(1, "h"),
+                            "x": X, "y": Y, "level": 20 + np.arange(n_z) * 1.0})
+    return gw.detrend(gw.grid_4d(ds, centre=(-50.0, -60.0)),
+                      steps=[("polynomial", {"order": 0, "dim": "x"})])
+
+
+def test_link_metamorphic_time_level_swap():
+    # the same samples with the time and level axes exchanged, linked along
+    # level, give the default's answer with the two roles exchanged (per
+    # sample: m dz <-> -f dt), up to the sign of the whole wave
+    v = _packets(21, 26)
+    a = gw.analyse_waves(_on_grid(v), "grid_3dp1", n_scales=100)
+    b = gw.analyse_waves(_on_grid(np.swapaxes(v, 0, 3)), "grid_3dp1",
+                         n_scales=100, link="level")
+
+    def swap(da):
+        return np.swapaxes(da.values, 0, 3)
+
+    for name in ("amplitude_covarying", "amplitude_voice"):
+        np.testing.assert_allclose(swap(b[name]), a[name].values, rtol=1e-5,
+                                   atol=1e-6)
+    np.testing.assert_array_equal(swap(b.wave_flag), a.wave_flag.values)
+    sign = np.sign(-a.frequency.values)  # b has m' = -f dt / dz' >= 0
+    for got, want in ((swap(b.wavenumber_x), a.wavenumber_x.values),
+                      (swap(b.wavenumber_y), a.wavenumber_y.values),
+                      (swap(b.wavenumber_level) * 1.0, -a.frequency.values * 3600),
+                      (-swap(b.frequency) * 3600, a.wavenumber_level.values)):
+        np.testing.assert_allclose(got, sign * want, rtol=1e-5, atol=1e-8)
+
+
+def test_link_gap_in_linked_dimension():
+    # a level with no value at all does not attenuate its neighbours
+    g = plane_wave(1 / 200, -1 / 300, 1 / 6.5, 1 / (5 * 3600))
+    d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "x"})])
+    d["temperature_perturbation"][dict(level=13)] = np.nan
+    r = gw.analyse_waves(d, "grid_3dp1", n_scales=50, link="level")
+    for z in (11, 12, 14, 15):
+        step = r.isel(level=z, time=slice(4, -4), x=slice(6, -6), y=slice(6, -6))
+        np.testing.assert_allclose(np.median(step.amplitude_covarying.values), 2.0,
+                                   rtol=0.02)
+        assert not np.any(step.wave_flag.values)
+    assert np.all(r.wave_flag.isel(level=13).values
+                  & r.wave_flag.attrs["flag_masks"][3])
+
+
+def test_link_wavelength_limit_on_linked_dimension_warns():
+    g = plane_wave(1 / 200, -1 / 300, 1 / 6.5, 1 / (5 * 3600), n_t=4)
+    d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "x"})])
+    with pytest.warns(UserWarning, match="not applied along level"):
+        gw.analyse_waves(d, "grid_3dp1", n_scales=20, link="level",
+                         min_wavelength_km=3)
 
 
 def _source(times=None):

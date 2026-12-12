@@ -148,7 +148,10 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         s^-1, unambiguous below 1/(2 dt)). Options ``c`` (0.25; one or four
         values: x, y, level, time), ``n_scales`` (1000),
         ``min_wavelength_km``/``max_wavelength_km`` (x, y, level),
-        ``link_weight_min`` (0.2). No boosting. Outputs on (time, x, y,
+        ``link_weight_min`` (0.2), ``link`` ("time"; "level", "x", "y": that
+        dimension is linked instead, its component unambiguous below 1/(2
+        step), the other three transformed; pick the worst-sampled one, e.g.
+        "level" for a thin airglow layer). No boosting. Outputs on (time, x, y,
         level): ``amplitude_voice`` (the step's voice at the chosen wavevector),
         ``amplitude_covarying``, ``wavenumber_x``, ``wavenumber_y``,
         ``wavenumber_level`` (> 0 by construction), ``frequency``,
