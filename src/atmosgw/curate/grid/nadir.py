@@ -15,7 +15,7 @@ Options (None gives the value in brackets; MATLAB name):
   ``NAT`` is the total), or ``dx_cross``, ``dx_along`` (km; ``dXT``,
   ``dAT``). With ``dx_cross`` the axis is centred, one point on the middle
   (Q20); ``n_cross`` runs edge to edge.
-- ``cross_width_km`` (km, [AIRS 1750; IASI, CrIS "data"]): fixed width, so a
+- ``cross_width_km`` (km, [AIRS 1755, IASI 2085; CrIS "data"]): fixed width, so a
   scan grids the same whatever else is loaded; any two of it, ``n_cross``,
   ``dx_cross`` fix the axis; "data": over the median loaded scan (as before).
 - ``cross_centre_km`` (km, [0]): axis centre from the scan's middle pixel,

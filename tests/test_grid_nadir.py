@@ -108,7 +108,7 @@ def test_gridding_record(tmp_path):
     # (dx_cross with the AIRS width, 1750 km: as many whole steps as fit, all
     # recorded as used)
     assert settings["n_cross"] == 35 and settings["dx_cross"] == 50.0
-    assert (settings["cross_width_km"], settings["cross_centre_km"]) == (1700.0, 0.0)
+    assert (settings["cross_width_km"], settings["cross_centre_km"]) == (1700.0, 5.6)
     assert settings["n_along"] == 135 and settings["dx_along"] is None
     assert settings["cross_axis"] == list(ds.distance_cross.values)
     assert settings["height_scale"] == list(ds.altitude.values)
@@ -396,7 +396,8 @@ def test_iasi_default_fills_linearly_and_records_it(tmp_path):
     native = iasi(tmp_path)
     assert np.isnan(native.temperature.values[100:103, 5, 3]).all()  # (not filled)
     # (height_scale: the native levels, so each level's values are its own)
-    ds = grid_nadir_sounders(native, height_scale=Z)
+    # (the synthetic IASI swath is narrower than the real one: its own width)
+    ds = grid_nadir_sounders(native, height_scale=Z, cross_width_km="data")
     validate(ds, "swath")
     t, flag = ds.temperature.values, ds.temperature_flag.values
     assert np.isfinite(t[..., 3]).all() and np.isnan(t[..., 4]).any()
@@ -408,12 +409,13 @@ def test_iasi_default_fills_linearly_and_records_it(tmp_path):
             "a position and level with no value in their segment left as they were"
             in ds.temperature.attrs["comment"])
     assert "runs of at most 5 along-track rows" in ds.temperature.attrs["comment"]
-    none = grid_nadir_sounders(native, height_scale=Z, fill_gaps="none")
+    none = grid_nadir_sounders(native, height_scale=Z, fill_gaps="none",
+                               cross_width_km="data")
     assert np.isnan(none.temperature.values[..., 3]).any()
     assert none.attrs["gap_fill"] == "none"
     assert "filled" not in none.temperature.attrs.get("comment", "")
     nearest = grid_nadir_sounders(native, height_scale=Z, fill_gaps="nearest",
-                                  fill_max_scans=np.inf)
+                                  fill_max_scans=np.inf, cross_width_km="data")
     assert np.isfinite(nearest.temperature.values).all()
     assert nearest.attrs["gap_fill"] == "nearest(max_scans=None)"
 
@@ -436,7 +438,7 @@ def test_warns_above_five_percent(tmp_path):
     write_orbit(tmp_path, DAY_SECONDS, 90, temp)
     native = iasi(tmp_path, granules=[("2007-11-07", 1)])
     with pytest.warns(UserWarning, match="filled along track"):
-        ds = grid_nadir_sounders(native)
+        ds = grid_nadir_sounders(native, cross_width_km="data")  # (narrow synthetic)
     assert np.isfinite(ds.temperature.values).all()
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -692,7 +694,8 @@ def test_cross_axis_from_any_two_of_width_n_and_dx(tmp_path):
     # width and n: edge to edge
     (width, n, dx), ax = axis(cross_width_km=1700.0, n_cross=35)
     assert (width, n, dx) == (1700.0, 35, 50.0)
-    np.testing.assert_array_equal(ax, swath._matlab_linspace(-850.0, 850.0, 35))
+    np.testing.assert_allclose(ax, swath._matlab_linspace(-850.0, 850.0, 35) + 5.6,
+                               rtol=0, atol=1e-9)  # (AIRS centre +5.6 km)
     # width and dx: centred, whole steps (1750 km: 2 x 17 steps of 50 km)
     assert axis(cross_width_km=1750.0, dx_cross=50.0)[0] == (1700.0, 35, 50.0)
     # n and dx: their width; all three, if they agree
@@ -700,20 +703,22 @@ def test_cross_axis_from_any_two_of_width_n_and_dx(tmp_path):
     assert axis(cross_width_km=1700, n_cross=35, dx_cross=50.0)[0] == (1700.0, 35, 50.0)
     with pytest.raises(ValueError, match="disagree"):
         axis(cross_width_km=1750.0, n_cross=35, dx_cross=50.0)
-    # one of n, dx: with the instrument's width (AIRS 1750 km); neither: 90 points
-    assert axis(n_cross=45)[0] == (1750.0, 45, 1750.0 / 44)
+    # one of n, dx: with the instrument's width (AIRS 1755 km); neither: 90 points
+    assert axis(n_cross=45)[0] == (1755.0, 45, 1755.0 / 44)
     assert axis(dx_cross=100.0)[0] == (1600.0, 17, 100.0)
     (width, n, dx), ax = axis()
-    assert (width, n) == (1750.0, 90) and ax[0] == -875.0 and ax[-1] == 875.0
+    assert (width, n) == (1755.0, 90)
+    assert ax[0] == pytest.approx(-877.5 + 5.6) and ax[-1] == pytest.approx(877.5 + 5.6)
     # centre: the axis moved (positive towards the scan's last pixel)
     shifted = axis(cross_centre_km=5.0, dx_cross=50.0)[1]
-    np.testing.assert_allclose(shifted, axis(dx_cross=50.0)[1] + 5.0, rtol=0,
-                               atol=1e-9)
+    np.testing.assert_allclose(shifted, axis(cross_centre_km=0.0, dx_cross=50.0)[1]
+                               + 5.0, rtol=0, atol=1e-9)
     assert shifted[17] == pytest.approx(5.0, abs=1e-9)
     # "data": as before (dx_cross wins over n_cross); IASI and CrIS by default
     assert axis(cross_width_km="data", n_cross=35, dx_cross=50.0)[0] == (
         "data", None, 50.0)
-    assert _resolve({}, "IASI", None)["cross_width_km"] == "data"
+    assert _resolve({}, "IASI", None)["cross_width_km"] == 2085.0
+    assert _resolve({}, "CrIS", None)["cross_width_km"] == "data"
     for bad in ({"cross_width_km": "wide"}, {"cross_width_km": -5.0},
                 {"cross_width_km": "data", "cross_centre_km": 3.0},
                 {"cross_centre_km": np.nan}, {"dx_cross": 1000.0}):

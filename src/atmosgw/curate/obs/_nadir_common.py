@@ -36,8 +36,9 @@ GEOMETRY = {
         # the gridded cross-track axis: total width (km; the narrowest real
         # scan, so every scan covers every column) and its centre's offset
         # from the scan's middle pixel (km, towards the scan's last pixel)
-        # UNVERIFIED placeholder: set from the swath survey
-        "cross_width_km": 1750.0, "cross_centre_km": 0.0,
+        # (swath survey, 15th of each month 2007, 388,800 scans: widths
+        # 1758-1833 km, narrowest at 10-20 N; median centre +5.6 km)
+        "cross_width_km": 1755.0, "cross_centre_km": 5.6,
         "fill_gaps": "none", "regrid": "scan_lines", "empty_columns": (),
     },
     # IASI: n_cross and rows_per_granule are the regridding defaults (MATLAB
@@ -48,9 +49,9 @@ GEOMETRY = {
         "scan_width_km": 2125.0,
         "max_row_gap_seconds": 12.0,  # 1.5 scans of 8 s
         "row_seconds": 4.0, "n_cross": 90, "rows_per_granule": 135,
-        # ("data": the median width of the scans loaded, as before)
-        # UNVERIFIED placeholder: set from the swath survey
-        "cross_width_km": "data", "cross_centre_km": 0.0,
+        # (swath survey, 5 days 2007/2018, 106,424 scans: widths 2087-2165
+        # km; median centre +15.8 km)
+        "cross_width_km": 2085.0, "cross_centre_km": 15.8,
         # gaps (screened points, NaN in the files) filled along track, as
         # MATLAB fills every one (fillmissing 'nearest'); linear here, runs of
         # at most 5 along-track rows (2.5 scans) by default
@@ -68,7 +69,9 @@ GEOMETRY = {
         "max_row_gap_seconds": 12.0,  # 1.5 scans of 8 s
         "row_seconds": 8.0 / 3, "n_cross": 90, "rows_per_granule": 135,
         # (cross-track axis from the footprint track, positive right of it)
-        # UNVERIFIED placeholder: set from the swath survey
+        # ("data": the median width of the scans loaded, as before; a fixed
+        # width at the narrowest scan, 2047 km in the 2022 survey, would drop
+        # about 4 real columns per scan: open decision)
         "cross_width_km": "data", "cross_centre_km": 0.0,
         "fill_gaps": "none", "regrid": "footprints",
         "empty_columns": EMPTY_COLUMNS,

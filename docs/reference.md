@@ -143,7 +143,7 @@ Private arguments (leading underscore) are omitted.
 | `dx` | `None` | Also return great-circle distance (km) from the previous along-track row; None: False. |
 | `dy` | `None` | Also return great-circle distance (km) from the previous cross-track point; None: False. |
 | `like` | `None` | Dataset: grid exactly as `like` was (including cross-track axis); no other option allowed. |
-| `cross_width_km` | `None` | Total cross-track axis width (km), the same whatever is loaded; any two of it, `n_cross`, `dx_cross` fix the axis; None: the instrument's (AIRS 1750, placeholder; IASI, CrIS "data"); "data": over the median loaded scan, as before. |
+| `cross_width_km` | `None` | Total cross-track axis width (km), the same whatever is loaded; any two of it, `n_cross`, `dx_cross` fix the axis; None: the instrument's (narrowest real scan: AIRS 1755, IASI 2085; CrIS "data"); "data": over the median loaded scan, as before. |
 | `cross_centre_km` | `None` | Axis centre (km) from the scan's middle pixel, positive towards its last pixel (CrIS: right of track); None: 0. |
 
 ### `grid_time_height`
