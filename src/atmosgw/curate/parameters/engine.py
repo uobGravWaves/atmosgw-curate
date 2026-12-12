@@ -91,7 +91,7 @@ def wave_parameters(records, background=None, *, var="temperature",
     xarray.Dataset
         Copy of ``records`` plus (float32) ``background_temperature`` (K),
         ``background_pressure`` (hPa), ``background_density`` (kg m^-3),
-        ``buoyancy_frequency`` (s^-1), and, from the inputs present:
+        ``buoyancy_frequency`` (rad s^-1), and, from the inputs present:
 
         ===========================  ============================================
         input                        adds
@@ -134,7 +134,11 @@ def wave_parameters(records, background=None, *, var="temperature",
         Amplitudes without wavenumber_level (``swath_2d``, brightness
         temperature): no energy or flux, with a warning. Grid wavenumbers
         without wavenumber_level are ambiguous by 180 degrees. Directions are
-        degrees clockwise from north, [0, 360). Computed at every point,
+        degrees clockwise from north, [0, 360). Units: wavenumbers km^-1
+        (1/wavelength, no 2 pi); ``frequency`` s^-1 (1/period); but
+        ``intrinsic_frequency``, ``coriolis_parameter`` and
+        ``buoyancy_frequency`` angular, rad s^-1; momentum flux mPa;
+        energies J kg^-1; ``period`` h. Computed at every point,
         flagged or not; NaN in gives NaN out. Attribute ``parameters`` (JSON)
         records the inputs and choices.
 
@@ -215,7 +219,7 @@ def wave_parameters(records, background=None, *, var="temperature",
     out["background_pressure"] = _f32(_on(pres, points), "hPa")
     out["background_density"] = _f32(_on(rho, points), "kg m-3")
     out["buoyancy_frequency"] = _f32(
-        _on(n_freq, points), "s-1",
+        _on(n_freq, points), "rad s-1",
         "fixed placeholder 0.02 s-1, not from the data" if n_default else None)
     n_note = "; N is the 0.02 s-1 placeholder" if n_default else ""
 
@@ -524,7 +528,7 @@ def _add_frequency(out, frequency, k_east, k_north, sample, background):
     u, v = (sample(w, geometric=False) for w in winds)
     intrinsic = frequency - (k_east * u + k_north * v) / 1e3  # 1/period, s^-1
     out["intrinsic_frequency"] = _f32(
-        2 * np.pi * intrinsic, "s-1",
+        2 * np.pi * intrinsic, "rad s-1",
         "angular, Doppler-shifted by the background wind; negative "
         "(wave_flag 2048): inconsistent with the assumed upward energy "
         "(downward energy, aliasing or background-wind errors); direction may "
@@ -599,12 +603,15 @@ def _on(value, points):
 
 
 def _f32(value, units, comment=None):
-    """A float32 DataArray with units (and a comment)."""
+    """A float32 DataArray with units (and a comment) and no other attributes:
+    arithmetic keeps the first operand's, which describe another quantity."""
     value = value if isinstance(value, xr.DataArray) else xr.DataArray(value)
     attrs = {"units": units}
     if comment:
         attrs["comment"] = comment
-    return value.astype(np.float32).assign_attrs(attrs)
+    out = value.astype(np.float32)
+    out.attrs = attrs
+    return out
 
 
 def _describe(value):

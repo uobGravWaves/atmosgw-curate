@@ -28,7 +28,7 @@ def hodograph_parameters(records, state, *, shear_correction, max_frequency_rati
     axis = records["major_axis_angle"].astype(float)
     cov = records["parallel_wind_temperature_covariance"].astype(float)
     anticlockwise = (axis + xr.where(cov < 0, 180.0, 0.0)).where(np.isfinite(cov))
-    out["direction"] = (np.mod(90.0 - anticlockwise, 360.0), "degree",
+    out["direction"] = (np.mod(90.0 - anticlockwise, 360.0), "degrees",
                         "propagation direction clockwise from north, upward energy "
                         "assumed [C-R11]")
 
@@ -61,8 +61,9 @@ def hodograph_parameters(records, state, *, shear_correction, max_frequency_rati
         (" corrected for shear_term (Hines 1989 eq. 9)" if shear_correction
          else " (no shear correction)") +
         f"; flagged above {max_frequency_ratio:g} [C-R11]")
-    out["intrinsic_frequency"] = (omega, "s-1", None)
-    out["coriolis_parameter"] = (f, "s-1", None)
+    out["intrinsic_frequency"] = (omega, "rad s-1", "angular intrinsic frequency "
+                                  "omega-hat = intrinsic_frequency_ratio |f|")
+    out["coriolis_parameter"] = (f, "rad s-1", "2 Omega sin(latitude), angular")
 
     # horizontal wavelength from the dispersion relation (Wang et al. eq. 4),
     # angular wavenumbers in m^-1; alpha = 1 / (2 H_rho), H_rho = R T / g

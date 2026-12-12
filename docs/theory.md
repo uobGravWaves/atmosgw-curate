@@ -2,7 +2,7 @@
 
 Each relation is cited in the code by its ID: `[C-R1]`... (curate: loaders and analysis) and `[S-R1]`... (sampler). Checks: [`validation.md`](validation.md). "Derived here" means unpublished and UNVERIFIED until a second person has reviewed it.
 
-Conventions: km, rad/km, degrees unless radians are stated, hPa. Heights are U.S. Standard Atmosphere altitude where converted from pressure (`atmosgw.curate.atmosphere`, [C-R1]). Great-circle geometry on a sphere of radius 6371 km (`atmosgw.curate.geodesy`). Wavenumbers in the analysis are 1/wavelength in km^-1 (no 2 pi); only their ratios enter the flux.
+Conventions: km, km^-1 (1/wavelength), degrees unless radians are stated, hPa; frequencies are 1/period (s^-1) except the intrinsic, Coriolis and buoyancy frequencies, which are angular (rad s^-1). Heights are U.S. Standard Atmosphere altitude where converted from pressure (`atmosgw.curate.atmosphere`, [C-R1]). Great-circle geometry on a sphere of radius 6371 km (`atmosgw.curate.geodesy`). Wavenumbers in the analysis are 1/wavelength in km^-1 (no 2 pi); only their ratios enter the flux.
 
 ## Curate relations
 
