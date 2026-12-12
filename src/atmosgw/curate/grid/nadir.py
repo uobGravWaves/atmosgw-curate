@@ -403,11 +403,13 @@ def _regrid(data, flags, settings, info, extra, placeable, nearest=()):
         seg_cross = (np.median(cross_all[:, take], axis=1) if by_median else
                      swath.swath_distances(lat[:, take], lon[:, take])["cross"])
         # (a segment a little narrower than the common axis keeps its edge
-        # columns: up to half a grid step, and at most one native pixel)
+        # columns: up to one native pixel spacing at the swath's edge, so a
+        # granule's grid does not lose its edge columns, and with them its
+        # whole detrended result, because a wider granule was loaded with it)
         edge = 0.0
         if by_median and cross_axis.size > 1:
-            edge = min(0.5 * abs(cross_axis[1] - cross_axis[0]),
-                       float(np.median(np.abs(np.diff(seg_cross)))))
+            spacing = np.abs(np.diff(seg_cross[np.isfinite(seg_cross)]))
+            edge = float(max(spacing[0], spacing[-1])) if spacing.size else 0.0
         out = swath.regrid(lat[:, take], lon[:, take], fields, n_along=n_along,
                            dx_along=settings["dx_along"],
                            method=settings["interp_type"],

@@ -276,3 +276,28 @@ def test_real_signature_matches_documented_defaults():
                 if p.default is not inspect.Parameter.empty}
     assert defaults["product"] == "3d" and defaults["time_handling"] == "fuzzy"
     assert defaults["keep_outliers"] is False and defaults["height_range"] is None
+
+
+@pytest.mark.parametrize("wider", [1.02, 1.05])
+def test_narrower_granule_keeps_its_result_when_loaded_with_wider_ones(tmp_path, wider):
+    # (the common cross-track axis is the median over every granule loaded: a
+    # narrower granule's edge columns fall outside its data, and must not cost
+    # it its whole detrended result)
+    import atmosgw as gw
+    z = np.r_[0:61:3, 65:91:5]
+    x, y = np.arange(90)[None, :, None], np.arange(135)[:, None, None]
+    temp = (220 + 0.5 * z + 2 * np.sin(2 * np.pi * (x / 9 + y / 7 + z / 12))
+            ).astype(np.float32)
+    write_granule(tmp_path, 1, seconds(1), temp=temp)
+    for granule in (3, 4):
+        write_granule(tmp_path, granule, seconds(granule), temp=temp,
+                      cross_scale=wider)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        native = load_nadir_sounders(None, "AIRS", granules=[(D, 1), (D, 3), (D, 4)],
+                                     file_path=tmp_path)
+        out = gw.detrend(gw.grid_nadir_sounders(native))
+    rows = out["segment"].values == out["segment"].values[0]
+    pert = out["temperature_perturbation"].values[rows]
+    temp_grid = out["temperature"].values[rows]
+    assert np.isfinite(pert).sum() == np.isfinite(temp_grid).sum() > 0.9 * pert.size
