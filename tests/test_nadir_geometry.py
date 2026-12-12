@@ -150,6 +150,7 @@ def test_extrapolate_marks_only_points_outside_the_segment(tmp_path):
     # first scan's distances instead of the segment's own)
     _granule(tmp_path, 53)
     native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path)
-    ds = grid_nadir_sounders(native, extrapolate=True)
+    # (the axis over the data: a fixed width may reach beyond a scan's edge)
+    ds = grid_nadir_sounders(native, extrapolate=True, cross_width_km="data")
     edge = states.has_state(ds.temperature_flag.values[:, [0, -1]], "extrapolated")
     assert edge.mean() < 0.05

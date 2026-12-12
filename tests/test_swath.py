@@ -219,3 +219,47 @@ def test_level_flags_follow_the_levels_used():
     # 4.5 and 7.5 use level 6 km; 6.0 is exactly on it; outside: none
     np.testing.assert_array_equal(out[0], [0, 8, 8, 8, 0])
     assert not out[1].any()
+
+
+def test_regrid_each_scans_own_cross_distances():
+    """2-D cross (each scan's own distances): with all scans alike, as 1-D
+    (to rounding: the sums are grouped differently); a scan's values come
+    from its own distances only (edge value within cross_edge, then NaN)."""
+    lat, lon = synthetic_swath(30, 0, 20)
+    dist = swath.swath_distances(lat, lon)
+    f = np.cos(np.arange(lat.size).reshape(lat.shape))
+    flags = np.zeros(lat.shape, dtype=np.uint16)
+    flags[5, 5] = 4
+    axis = np.linspace(-200.0, 200.0, 13)
+    same = np.repeat(dist["cross"][:, None], lat.shape[1], axis=1)
+    for method in ("linear", "nearest"):
+        one = swath.regrid(lat, lon, {"f": f}, n_along=17, cross_axis=axis,
+                           cross=dist["cross"], flags=flags, method=method)
+        two = swath.regrid(lat, lon, {"f": f}, n_along=17, cross_axis=axis,
+                           cross=same, flags=flags, method=method)
+        # (1e-12: values near 1, the same products summed in another order)
+        np.testing.assert_allclose(two["fields"]["f"], one["fields"]["f"],
+                                   rtol=0, atol=1e-12)
+        np.testing.assert_array_equal(two["flags"], one["flags"])
+    # a scan 10 % wider: its values from its own distances; beyond the
+    # narrower scans' edge, the edge value within cross_edge, NaN beyond
+    wide = same.copy()
+    wide[:, :20] *= 1.1
+    edge = np.full(lat.shape[1], 20.0)
+    axis = np.linspace(dist["cross"][0] * 1.08, dist["cross"][-1] * 1.08, 9)
+    out = swath.regrid(lat, lon, {"f": f}, n_along=40, cross_axis=axis,
+                       cross=wide, cross_edge=edge)
+    first = swath.regrid(lat[:, :20], lon[:, :20], {"f": f[:, :20]}, n_along=20,
+                         cross_axis=axis, cross=wide[:, :20], cross_edge=edge[:20])
+    assert np.isfinite(first["fields"]["f"]).all() and not first["cross_edge"].any()
+    # (row 0 uses scan 0 only: identical)
+    np.testing.assert_array_equal(out["fields"]["f"][:, 0], first["fields"]["f"][:, 0])
+    # (the axis ends are 8 % beyond the last scan's edges, about 21 km: NaN
+    # with a 20 km edge, the edge value with 25 km)
+    assert out["cross_outside"][[0, -1], -1].all()
+    assert not out["cross_outside"][:, 0].any()
+    assert np.isnan(out["fields"]["f"][[0, -1], -1]).all()
+    out = swath.regrid(lat, lon, {"f": f}, n_along=40, cross_axis=axis,
+                       cross=wide, cross_edge=edge + 5)
+    assert out["cross_edge"][[0, -1], -1].all() and not out["cross_edge"][:, 0].any()
+    np.testing.assert_array_equal(out["fields"]["f"][[0, -1], -1], f[[0, -1], -1])

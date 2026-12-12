@@ -39,7 +39,13 @@ from atmosgw.curate.data import problems, states, validate
 from atmosgw.curate.geodesy import EARTH_RADIUS_KM
 from atmosgw.curate.grid import grid_limb_sounders, grid_nadir_sounders
 from atmosgw.curate.grid._common import numbers_to_times, times_to_numbers
-from atmosgw.curate.grid.nadir import _fill_along_track, _grid_arrays, _resolve
+from atmosgw.curate.grid.nadir import (
+    _fill_along_track,
+    _fixed_cross_axis,
+    _grid_arrays,
+    _resolve,
+    _scan_cross_distances,
+)
 from atmosgw.curate.matlab_time import datenum_to_datetime
 from atmosgw.curate.obs import load_nadir_sounders
 from atmosgw.curate.obs.nadir import _load_nadir_arrays
@@ -99,7 +105,10 @@ def test_gridding_record(tmp_path):
     record = json.loads(ds.attrs["gridding"])
     assert record["gridder"] == "grid_nadir_sounders" and record["version"] == 1
     settings = record["settings"]
-    assert settings["n_cross"] is None and settings["dx_cross"] == 50.0
+    # (dx_cross with the AIRS width, 1750 km: as many whole steps as fit, all
+    # recorded as used)
+    assert settings["n_cross"] == 35 and settings["dx_cross"] == 50.0
+    assert (settings["cross_width_km"], settings["cross_centre_km"]) == (1700.0, 0.0)
     assert settings["n_along"] == 135 and settings["dx_along"] is None
     assert settings["cross_axis"] == list(ds.distance_cross.values)
     assert settings["height_scale"] == list(ds.altitude.values)
@@ -617,6 +626,145 @@ def test_dx_cross_axis_centred_first_scan_kept(tmp_path):
                                   swath._matlab_colon(first.min(), 50.0, first.max()))
     # the default n_cross axis: edge to edge, as before
     assert grid_nadir_sounders(native).distance_cross.size == 90
+
+
+def _wavy(root, granule, cross_scale):
+    """An AIRS granule whose temperature varies in distance (300 km across,
+    250 km along: not in pixel number, which a wider scan stretches)."""
+    off = (cross_scale * np.sign(np.arange(90) - 44.5) * 13.5
+           * np.abs(np.arange(90) - 44.5) ** 1.1)  # (write_granule's offsets)
+    along = 18.0 * (np.arange(135) + 135 * (granule - 1))
+    z = np.r_[0:61:3, 65:91:5]
+    temp = (220 + 0.5 * z + 3 * np.sin(2 * np.pi * off[None, :, None] / 300)
+            * np.cos(2 * np.pi * along[:, None, None] / 250) * z / 30)
+    write_granule(root, granule, seconds(granule), temp.astype(np.float32),
+                  cross_scale=cross_scale)
+
+
+def test_a_scan_grids_the_same_alone_or_with_other_granules(tmp_path):
+    # the fixed cross-track axis (cross_width_km) and each scan's own
+    # distances: a granule's gridded values and positions do not depend on
+    # the granules loaded with it, of other swath widths (here 2 and 5 %
+    # wider; real AIRS swaths vary by about 3 % with latitude). Before
+    # (median axis), granule 53 changed by up to 2.7 K when loaded with 55
+    # and 57; exact
+    names = ("temperature", "temperature_flag", "latitude", "longitude", "time",
+             "distance_cross", "distance_along")
+    scales = {53: 1.0, 55: 1.02, 57: 1.05, 54: 1.02}
+    for g, scale in scales.items():
+        _wavy(tmp_path, g, scale)
+
+    def grid(granules, **options):
+        native = load_nadir_sounders(None, "AIRS", granules=[(D, g) for g in granules],
+                                     file_path=tmp_path, height_range=(0, np.inf))
+        return grid_nadir_sounders(native, **options)
+
+    # separate segments (granules 54 and 56 missing): every scan identical
+    together = grid([53, 55, 57])
+    assert np.unique(together.segment.values).size == 3
+    for g in (53, 55, 57):
+        alone = grid([g])
+        part = together.isel(along_track=together.granule.values == g)
+        assert not states.has_state(alone.temperature_flag.values,
+                                    "no_observation").any()
+        for name in names:
+            np.testing.assert_array_equal(part[name].values, alone[name].values,
+                                          err_msg=f"granule {g}: {name}")
+    # one segment (53, 54, 55): the along-track grid runs over the whole
+    # segment, so only the first granule's rows can be compared (dx_along: the
+    # same points); identical up to the join, where the last rows also use
+    # granule 54's first scan
+    together = grid([53, 54, 55], dx_along=18.0)
+    assert np.unique(together.segment.values).size == 1
+    alone = grid([53], dx_along=18.0)
+    n = alone.sizes["along_track"] - 1
+    for name in names:
+        np.testing.assert_array_equal(together[name].values[:n], alone[name].values[:n],
+                                      err_msg=name)
+
+
+def test_cross_axis_from_any_two_of_width_n_and_dx(tmp_path):
+    def axis(**options):
+        settings = _resolve(options, "AIRS", None)
+        cross = settings["cross_width_km"], settings["n_cross"], settings["dx_cross"]
+        return cross, _fixed_cross_axis(settings)
+
+    # width and n: edge to edge
+    (width, n, dx), ax = axis(cross_width_km=1700.0, n_cross=35)
+    assert (width, n, dx) == (1700.0, 35, 50.0)
+    np.testing.assert_array_equal(ax, swath._matlab_linspace(-850.0, 850.0, 35))
+    # width and dx: centred, whole steps (1750 km: 2 x 17 steps of 50 km)
+    assert axis(cross_width_km=1750.0, dx_cross=50.0)[0] == (1700.0, 35, 50.0)
+    # n and dx: their width; all three, if they agree
+    assert axis(n_cross=35, dx_cross=50.0)[0] == (1700.0, 35, 50.0)
+    assert axis(cross_width_km=1700, n_cross=35, dx_cross=50.0)[0] == (1700.0, 35, 50.0)
+    with pytest.raises(ValueError, match="disagree"):
+        axis(cross_width_km=1750.0, n_cross=35, dx_cross=50.0)
+    # one of n, dx: with the instrument's width (AIRS 1750 km); neither: 90 points
+    assert axis(n_cross=45)[0] == (1750.0, 45, 1750.0 / 44)
+    assert axis(dx_cross=100.0)[0] == (1600.0, 17, 100.0)
+    (width, n, dx), ax = axis()
+    assert (width, n) == (1750.0, 90) and ax[0] == -875.0 and ax[-1] == 875.0
+    # centre: the axis moved (positive towards the scan's last pixel)
+    shifted = axis(cross_centre_km=5.0, dx_cross=50.0)[1]
+    np.testing.assert_allclose(shifted, axis(dx_cross=50.0)[1] + 5.0, rtol=0,
+                               atol=1e-9)
+    assert shifted[17] == pytest.approx(5.0, abs=1e-9)
+    # "data": as before (dx_cross wins over n_cross); IASI and CrIS by default
+    assert axis(cross_width_km="data", n_cross=35, dx_cross=50.0)[0] == (
+        "data", None, 50.0)
+    assert _resolve({}, "IASI", None)["cross_width_km"] == "data"
+    for bad in ({"cross_width_km": "wide"}, {"cross_width_km": -5.0},
+                {"cross_width_km": "data", "cross_centre_km": 3.0},
+                {"cross_centre_km": np.nan}, {"dx_cross": 1000.0}):
+        with pytest.raises(ValueError):
+            axis(**bad)
+    # in the gridder: the axis and the record
+    ds = grid_nadir_sounders(airs(tmp_path), cross_width_km=1700.0, dx_cross=50.0,
+                             cross_centre_km=5.0)
+    np.testing.assert_allclose(ds.distance_cross.values,
+                               np.arange(-850.0, 851.0, 50.0) + 5.0, rtol=0, atol=1e-9)
+    settings = json.loads(ds.attrs["gridding"])["settings"]
+    assert [settings[k] for k in ("cross_width_km", "cross_centre_km", "n_cross",
+                                  "dx_cross")] == [1700.0, 5.0, 35, 50.0]
+
+
+def test_cross_width_data_is_the_median_axis_as_before(tmp_path):
+    # "data": the axis over the median scan loaded (the axis before
+    # cross_width_km), n_cross edge to edge, dx_cross centred; exact (the same
+    # arithmetic; the whole result was compared with the previous version,
+    # 84a2b7e, and is identical)
+    for g, scale in ((53, 1.0), (55, 1.03)):
+        write_granule(tmp_path, g, seconds(g), cross_scale=scale)
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53), (D, 55)],
+                                 file_path=tmp_path)
+    cross = np.nanmedian(_scan_cross_distances(native.latitude.values.T,
+                                               native.longitude.values.T), axis=1)
+    for options, want in (({}, swath.regular_axis(cross, 90)),
+                          ({"dx_cross": 50.0},
+                           swath.regular_axis(cross, spacing=50.0, centred=True))):
+        ds = grid_nadir_sounders(native, cross_width_km="data", **options)
+        np.testing.assert_array_equal(ds.distance_cross.values, want)
+        settings = json.loads(ds.attrs["gridding"])["settings"]
+        assert settings["cross_width_km"] == "data"
+        assert settings["cross_centre_km"] is None
+
+
+def test_like_reuses_a_fixed_cross_axis_and_data(tmp_path):
+    obs = airs(tmp_path, granules=(53, 54))
+    model = obs.copy(deep=True)
+    model["temperature"] = model.temperature + np.float32(5)
+    for options in ({"cross_width_km": 1700.0, "cross_centre_km": 4.0, "n_cross": 60},
+                    {"cross_width_km": "data", "dx_cross": 40.0}):
+        obs_g = grid_nadir_sounders(obs, **options)
+        model_g = grid_nadir_sounders(model, like=obs_g)
+        assert model_g.attrs["gridding"] == obs_g.attrs["gridding"]
+        for name in ("distance_cross", "distance_along", "latitude", "longitude",
+                     "time"):
+            np.testing.assert_array_equal(model_g[name].values, obs_g[name].values)
+        # (as test_like_reuses_the_cross_axis_and_spacings_exactly: 1e-4 K)
+        np.testing.assert_allclose(model_g.temperature.values,
+                                   obs_g.temperature.values + 5, rtol=0, atol=1e-4)
 
 
 # ------------------------------------- main variable, other level variables

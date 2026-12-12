@@ -70,7 +70,9 @@ def load(**options):
 
 def test_several_channels(stand_in):
     stand_in(make_reader(3))
-    ds = grid_nadir_sounders(load())
+    # (the axis over the data: the synthetic swath, 1600 km, is narrower than
+    # the AIRS width)
+    ds = grid_nadir_sounders(load(), cross_width_km="data")
     validate(ds, "swath")
     assert ds.brightness_temperature.dims == ("along_track", "cross_track", "channel")
     assert "altitude" not in ds and "level" not in ds.dims

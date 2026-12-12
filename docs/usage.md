@@ -153,6 +153,7 @@ obs_g = gw.grid_limb_sounders(obs)                          # 18-60 km every 0.5
 obs_g = gw.grid_limb_sounders(obs, height_scale=np.arange(20, 100.5, 1), dx=True)
 airs_g = gw.grid_nadir_sounders(airs)                       # 90 x 135 per granule, 3 km levels
 airs_g = gw.grid_nadir_sounders(airs, dx_cross=20, dx_along=20)
+airs_g = gw.grid_nadir_sounders(airs, cross_width_km="data")  # axis over the loaded scans (before 2026-12)
 th = gw.grid_time_height(gw.load_time_height("2007-06-04", "ALOMAR"))   # 300 s bins
 sondes = gw.grid_trajectories(gw.load_trajectories("2010-01-15", "DWDsondes"))
 prof = gw.to_profiles(airs_g)        # gridded swath, time-height series or sondes -> profiles
@@ -168,6 +169,10 @@ prof = gw.to_profiles(airs_g)        # gridded swath, time-height series or sond
   (`fill_gaps="linear"`, up to `fill_max_scans=5` rows; `"none"` to turn
   off), marking filled values `filled`. AIRS and CrIS are filled only if
   asked.
+- The nadir cross-track axis has a fixed width (`cross_width_km`, AIRS: the
+  narrowest real swath), because swath widths vary with latitude and a granule
+  is an arbitrary time chunk: a scan then grids the same alone, with its
+  neighbours or in a whole day; wider scans lose their outermost sliver.
 - The default nadir height grid starts at the input's lowest level, so a
   loader `height_range` shifts it; give vertical ranges to the gridder.
 - `to_profiles` turns trajectories (radiosonde ascents, 0.05 km by default)

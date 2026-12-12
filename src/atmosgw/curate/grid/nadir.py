@@ -15,6 +15,11 @@ Options (None gives the value in brackets; MATLAB name):
   ``NAT`` is the total), or ``dx_cross``, ``dx_along`` (km; ``dXT``,
   ``dAT``). With ``dx_cross`` the axis is centred, one point on the middle
   (Q20); ``n_cross`` runs edge to edge.
+- ``cross_width_km`` (km, [AIRS 1750; IASI, CrIS "data"]): fixed width, so a
+  scan grids the same whatever else is loaded; any two of it, ``n_cross``,
+  ``dx_cross`` fix the axis; "data": over the median loaded scan (as before).
+- ``cross_centre_km`` (km, [0]): axis centre from the scan's middle pixel,
+  positive towards its last pixel (CrIS: from the track, right of it).
 - ``interp_type`` (["linear"] or "nearest"; ``Interpolant``) and
   ``extrapolate`` (bool, [False]): horizontal only; vertical is linear.
 - ``height_scale`` (array, km, 3-D only; [3 km steps from the lowest native
@@ -47,13 +52,13 @@ present, else ``brightness_temperature``. Attributes ``grid_spacing_km``
 
 Positions (Q14): each value's latitude and longitude are interpolated from
 the native pixels it uses, with the same weights; the regular grid's own
-where there is no value. One cross-track axis for all segments (median over
-placeable scans); scans that cannot be placed (bad position, no time,
-width under 0.5 or over 1.5 nominal) are left out, and segments are not
-interpolated across; partial granules get proportional rows. Cross-track
-points up to half a step beyond a segment's edge take the edge value
-(``extrapolated``). With no two successive placeable scans the result is
-empty, with a warning.
+where there is no value. One cross-track axis for all segments (fixed by
+``cross_width_km``; "data": median over placeable scans); scans that cannot
+be placed (bad position, no time, width under 0.5 or over 1.5 nominal) are
+left out, and segments are not interpolated across; partial granules get
+proportional rows. Cross-track points up to half a step beyond a segment's
+edge take the edge value (``extrapolated``). With no two successive
+placeable scans the result is empty, with a warning.
 
 States: regridded points take the OR of the states of every input with
 non-zero weight; bad values are already NaN unless the loader kept outliers,
@@ -112,7 +117,7 @@ _ATTRS = {
                        "long_name": "along-track distance from the segment start"},
     "distance_cross": {"units": "km",
                        "long_name": "cross-track distance from the middle of the "
-                                    "scan (the median over the scans)"},
+                                    "scan"},
     "dx": {"units": "km", "long_name": "great-circle distance from the previous "
                                        "along-track row, same cross-track point"},
     "dy": {"units": "km", "long_name": "great-circle distance from the previous "
@@ -126,7 +131,8 @@ _GEOLOCATION_TEXT = ("the native pixel positions interpolated with the same weig
 def grid_nadir_sounders(ds, *, n_cross=None, n_along=None, dx_cross=None,
                         dx_along=None, interp_type=None, extrapolate=None,
                         height_scale=None, height_range=None, fill_gaps=None,
-                        fill_max_scans=None, dx=None, dy=None, like=None):
+                        fill_max_scans=None, dx=None, dy=None, like=None,
+                        cross_width_km=None, cross_centre_km=None):
     # (the module docstring, so that help(grid_nadir_sounders) shows it all)
     check_native(ds, "swath", _NAME)
     instrument = ds.attrs.get("instrument")
@@ -139,7 +145,8 @@ def grid_nadir_sounders(ds, *, n_cross=None, n_along=None, dx_cross=None,
         "n_cross": n_cross, "n_along": n_along, "dx_cross": dx_cross,
         "dx_along": dx_along, "interp_type": interp_type, "extrapolate": extrapolate,
         "height_scale": height_scale, "height_range": height_range,
-        "fill_gaps": fill_gaps, "fill_max_scans": fill_max_scans, "dx": dx, "dy": dy},
+        "fill_gaps": fill_gaps, "fill_max_scans": fill_max_scans, "dx": dx, "dy": dy,
+        "cross_width_km": cross_width_km, "cross_centre_km": cross_centre_km},
         like, native)
     data, main = _from_dataset(ds)
     settings = _resolve(given, instrument, data.get("Alt"), recorded=like is not None)
@@ -268,10 +275,17 @@ def _resolve(options, instrument, levels, recorded=False):
             height_scale = height_scale[(height_scale >= low) & (height_scale <= high)]
     dx_cross, dx_along = options.get("dx_cross"), options.get("dx_along")
     cross_axis = options.get("cross_axis")
+    # (n_cross, dx_cross) as before: dx_cross, if given, wins; the MATLAB axis
+    # (_cross_axis "first_scan") and cross_width_km "data" use them so
+    matlab_cross = (None if dx_cross is not None else int(options.get("n_cross")
+                                                          or info["n_cross"]),
+                    None if dx_cross is None else float(dx_cross))
+    width, centre, n_cross, dx_cross = _cross_settings(options, info, recorded,
+                                                       matlab_cross)
     return {
-        "n_cross": None if dx_cross is not None else int(options.get("n_cross")
-                                                         or info["n_cross"]),
-        "dx_cross": None if dx_cross is None else float(dx_cross),
+        "n_cross": n_cross, "dx_cross": dx_cross,
+        "cross_width_km": width, "cross_centre_km": centre,
+        "_matlab_cross": matlab_cross,
         "cross_axis": None if cross_axis is None else np.asarray(cross_axis,
                                                                  dtype=float),
         "n_along": None if dx_along is not None else int(options.get("n_along")
@@ -281,6 +295,70 @@ def _resolve(options, instrument, levels, recorded=False):
         "height_scale": height_scale, "fill_gaps": fill.lower(),
         "fill_max_scans": most if most == np.inf else int(most),
         "dx": bool(options["dx"]), "dy": bool(options["dy"])}
+
+
+def _cross_settings(options, info, recorded, matlab_cross):
+    """(cross_width_km, cross_centre_km, n_cross, dx_cross) of the cross-track
+    axis. "data": the old axis, from the median of the scans loaded (centre
+    None; n_cross, dx_cross as matlab_cross). A width (km): any two of width,
+    n_cross and dx_cross fix the axis (one of n_cross, dx_cross alone: with
+    the instrument's width; all three must agree), and all four are returned
+    as used (width: the axis's span, which with dx_cross may be under the
+    width asked for: whole steps). recorded: a like= record; one made before
+    cross_width_km existed used "data".
+    """
+    n, dx = options.get("n_cross"), options.get("dx_cross")
+    width, centre = options.get("cross_width_km"), options.get("cross_centre_km")
+    width_given = width is not None
+    if width is None:
+        width = "data" if recorded else info["cross_width_km"]
+    if isinstance(width, str):
+        if width != "data":
+            raise ValueError("cross_width_km must be a width in km greater than 0, "
+                             f"or 'data'; got {width!r}.")
+        if centre is not None and not recorded:
+            raise ValueError("cross_centre_km applies to a fixed cross_width_km, "
+                             "not 'data' (the axis spans the median scan).")
+        return "data", None, matlab_cross[0], matlab_cross[1]
+    if (isinstance(width, bool) or not isinstance(width, numbers.Real)
+            or not np.isfinite(width) or not width > 0):
+        raise ValueError("cross_width_km must be a width in km greater than 0, or "
+                         f"'data'; got {width!r}.")
+    centre = info["cross_centre_km"] if centre is None else centre
+    if (isinstance(centre, bool) or not isinstance(centre, numbers.Real)
+            or not np.isfinite(centre)):
+        raise ValueError(f"cross_centre_km must be a number of km; got {centre!r}.")
+    width = float(width)
+    if n is not None and dx is not None:
+        span = (int(n) - 1) * float(dx)
+        if not width_given:  # (n_cross and dx_cross: the width they make)
+            width = span
+        elif abs(span - width) > 1e-9 * width:
+            raise ValueError(
+                f"cross_width_km ({width:g}), n_cross ({int(n)}) and dx_cross "
+                f"({float(dx):g}) disagree: (n_cross - 1) * dx_cross = {span:g} "
+                "km. Give any two of them.")
+        n = int(n)
+    elif dx is not None:  # (centred: as many whole steps as fit either side)
+        k = int(np.floor(0.5 * width / float(dx) * (1 + 1e-9)))
+        if k < 1:
+            raise ValueError(f"dx_cross ({float(dx):g} km) leaves fewer than 2 "
+                             f"points across cross_width_km ({width:g} km).")
+        n, width = 2 * k + 1, 2 * k * float(dx)
+    else:
+        n = int(n or info["n_cross"])
+    return width, float(centre), n, width / (n - 1)
+
+
+def _fixed_cross_axis(settings):
+    """The cross-track axis (km) fixed by settings' cross_width_km,
+    cross_centre_km and n_cross, edge to edge; None for "data"."""
+    width = settings.get("cross_width_km", "data")
+    if isinstance(width, str):
+        return None
+    centre = settings["cross_centre_km"]
+    return swath._matlab_linspace(centre - 0.5 * width, centre + 0.5 * width,
+                                  settings["n_cross"])
 
 
 def _from_dataset(ds):
@@ -365,6 +443,8 @@ def _regrid(data, flags, settings, info, extra, placeable, nearest=()):
     lat, lon = data["Lat"], data["Lon"]
     segment = data["Segment"]
     by_median = settings.get("_cross_axis", "median") != "first_scan"
+    n_cross, dx_cross = settings.get("_matlab_cross", (settings["n_cross"],
+                                                       settings["dx_cross"]))
     if not by_median:
         # (MATLAB: the first scan of the first segment that can be placed;
         # kept for the comparison with MATLAB in the tests)
@@ -376,13 +456,17 @@ def _regrid(data, flags, settings, info, extra, placeable, nearest=()):
         # else is loaded (Q14)
         cross_all = _scan_cross_distances(lat, lon)  # [cross x rows]
         cross = np.nanmedian(cross_all[:, placeable], axis=1)
-    # (dx_cross: whole steps either side of the swath's middle, one point on
-    # it, where the data are best; MATLAB, kept with "first_scan": from the
-    # edge pixel. n_cross: linspace over the range either way. like=: the
-    # axis recorded)
+    # (cross_width_km: fixed, the same whatever is loaded, so a scan grids
+    # the same alone or with others; "data": over the median scan, dx_cross:
+    # whole steps either side of the swath's middle, one point on it, where
+    # the data are best; MATLAB, kept with "first_scan": from the edge pixel.
+    # n_cross: linspace over the range either way. like=: the axis recorded)
+    fixed = _fixed_cross_axis(settings) if by_median else None
+    per_scan = fixed is not None  # (and each scan its own distances, below)
     cross_axis = (settings["cross_axis"] if settings["cross_axis"] is not None else
-                  swath.regular_axis(cross, settings["n_cross"] or info["n_cross"],
-                                     settings["dx_cross"], centred=by_median))
+                  fixed if fixed is not None else
+                  swath.regular_axis(cross, n_cross or info["n_cross"],
+                                     dx_cross, centred=by_median))
     native_rows = 360 / info["row_seconds"]  # (native rows per granule)
     parts, spacing, steps = [], (np.nan, np.nan), []
     for seg in np.unique(segment):
@@ -399,15 +483,21 @@ def _regrid(data, flags, settings, info, extra, placeable, nearest=()):
                   **{n: data[n][:, take] for n in extra if n not in nearest},
                   "_X": xyz[0], "_Y": xyz[1], "_Z": xyz[2]}
         # this segment's own cross-track distances (used to interpolate and to
-        # mark extrapolation alike)
-        seg_cross = (np.median(cross_all[:, take], axis=1) if by_median else
+        # mark extrapolation alike); a fixed axis: each scan's own, so a scan's
+        # values do not depend on the scans loaded with it
+        seg_cross = (cross_all[:, take] if per_scan else
+                     np.median(cross_all[:, take], axis=1) if by_median else
                      swath.swath_distances(lat[:, take], lon[:, take])["cross"])
-        # (a segment a little narrower than the common axis keeps its edge
-        # columns: up to one native pixel spacing at the swath's edge, so a
-        # granule's grid does not lose its edge columns, and with them its
-        # whole detrended result, because a wider granule was loaded with it)
+        # (a segment (fixed axis: a scan) a little narrower than the common axis
+        # keeps its edge columns: up to one native pixel spacing at the swath's
+        # edge, so a granule's grid does not lose its edge columns, and with
+        # them its whole detrended result, because a wider granule was loaded
+        # with it)
         edge = 0.0
-        if by_median and cross_axis.size > 1:
+        if per_scan and cross_axis.size > 1:
+            edge = np.maximum(np.abs(seg_cross[1] - seg_cross[0]),
+                              np.abs(seg_cross[-1] - seg_cross[-2]))
+        elif by_median and cross_axis.size > 1:
             spacing = np.abs(np.diff(seg_cross[np.isfinite(seg_cross)]))
             edge = float(max(spacing[0], spacing[-1])) if spacing.size else 0.0
         out = swath.regrid(lat[:, take], lon[:, take], fields, n_along=n_along,
@@ -432,19 +522,21 @@ def _regrid(data, flags, settings, info, extra, placeable, nearest=()):
         states.set_state(new_flags, unexplained, "no_observation")
         d_seg = swath.swath_distances(lat[:, take], lon[:, take])
         if out["cross_edge"].any():  # (edge value used: extrapolated)
-            edge = np.broadcast_to(out["cross_edge"].reshape(
-                (-1,) + (1,) * (new_flags.ndim - 1)), new_flags.shape)
+            near = out["cross_edge"]
+            edge = np.broadcast_to(near.reshape(
+                near.shape + (1,) * (new_flags.ndim - near.ndim)), new_flags.shape)
             states.set_state(new_flags, edge & np.isfinite(out["fields"]["Temp"]),
                              "extrapolated")
         if settings["extrapolate"]:
             # outside this segment's own distances (e.g. cross-track, where the
             # common cross axis is wider than the segment): extrapolated, where
             # there is a value
-            cross_out = ((cross_axis < np.nanmin(seg_cross))
-                         | (cross_axis > np.nanmax(seg_cross)))
+            cross_out = (out["cross_outside"] if per_scan else
+                         ((cross_axis < np.nanmin(seg_cross))
+                          | (cross_axis > np.nanmax(seg_cross)))[:, None])
             along_out = ((out["along"] < np.nanmin(d_seg["along"]))
                          | (out["along"] > np.nanmax(d_seg["along"])))
-            outside = cross_out[:, None] | along_out[None, :]
+            outside = cross_out | along_out[None, :]
             outside = np.broadcast_to(
                 outside.reshape(outside.shape + (1,) * (new_flags.ndim - 2)),
                 new_flags.shape)
@@ -471,6 +563,8 @@ def _regrid_footprints(data, flags, settings, info, extra, placeable, nearest=()
     column_used[list(info["empty_columns"])] = False
     if settings["cross_axis"] is not None:  # (like=: the axis recorded)
         cross_axis = settings["cross_axis"]
+    elif _fixed_cross_axis(settings) is not None:  # (cross_width_km: fixed)
+        cross_axis = _fixed_cross_axis(settings)
     else:
         # (each segment measured from its own track)
         cross_all = np.full(lat.shape, np.nan)
@@ -603,6 +697,8 @@ def _empty_grid(data, flags, settings, info, extra):
     empty and full results concatenate.
     """
     cross_axis = settings["cross_axis"]
+    if cross_axis is None:
+        cross_axis = _fixed_cross_axis(settings)
     n_x = (cross_axis.size if cross_axis is not None
            else settings["n_cross"] or info["n_cross"])
     for name in ("Lat", "Lon", "Time", "Temp", *extra):
@@ -789,7 +885,8 @@ def _to_dataset(ds, main, data, settings, native, note):
         "state_counts": states.counts_text(flagged),
         "grid_spacing_km": [float(spacing[1]), float(spacing[0]), float(spacing[2])],
         "geolocation": _GEOLOCATION_TEXT, "gap_fill": _fill_text(settings),
-        "gridding": gridding_attr(_NAME, settings, native)})
+        "gridding": gridding_attr(_NAME, {k: v for k, v in settings.items()
+                                          if not k.startswith("_")}, native)})
     return xr.Dataset(variables, coords=coords, attrs=attrs)
 
 

@@ -54,7 +54,9 @@ def test_channels_derived_variables_and_format(tmp_path):
     write(tmp_path, 121)
     native = load_nadir_sounders(None, "AIRS", product="2d", file_path=tmp_path,
                                  granules=[(DAY, 121)])
-    ds = grid_nadir_sounders(native)
+    # (the axis over the data: the synthetic swath, 1600 km, is narrower than
+    # the AIRS width)
+    ds = grid_nadir_sounders(native, cross_width_km="data")
     validate(ds, "swath")
     assert list(ds.channel_name.values) == list(GROUPS)
     np.testing.assert_allclose(ds.channel_wavenumber.values,

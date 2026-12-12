@@ -201,13 +201,13 @@ def test_preprocessing_attributes(limb_files, nadir_files, th_files):
 
 def test_nadir_extrapolated_only_outside_a_segments_own_coverage(tmp_path):
     # two segments (granule 54 missing); the second is narrower across track,
-    # so the common cross axis (from the first) extends beyond it
+    # so the common cross axis (from the median scan: "data") extends beyond it
     write_granule(tmp_path, 53, seconds(53))
     write_granule(tmp_path, 55, seconds(55), cross_scale=0.8)
     granules = [(D, 53), (D, 55)]
     native = load_nadir_sounders(None, "AIRS", granules=granules, file_path=tmp_path)
-    plain = grid_nadir_sounders(native)
-    ext = grid_nadir_sounders(native, extrapolate=True)
+    plain = grid_nadir_sounders(native, cross_width_km="data")
+    ext = grid_nadir_sounders(native, extrapolate=True, cross_width_km="data")
     flagged = has(ext, "temperature", "extrapolated")
     second = ext.segment.values == 2
     # without extrapolate: only the narrower segment's columns within one edge

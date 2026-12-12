@@ -130,9 +130,9 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `ds` | required | Native swath (`load_nadir_sounders`, or a model sampled there). |
-| `n_cross` | `None` | Cross-track points, edge to edge; None: 90. |
+| `n_cross` | `None` | Cross-track points, edge to edge over `cross_width_km`; None: 90. |
 | `n_along` | `None` | Along-track points per granule; None: 135. |
-| `dx_cross` | `None` | Cross-track spacing (km), axis centred; alternative to `n_cross`. |
+| `dx_cross` | `None` | Cross-track spacing (km), axis centred, whole steps within `cross_width_km`. |
 | `dx_along` | `None` | Along-track spacing (km); alternative to `n_along`. |
 | `interp_type` | `None` | Horizontal interpolation: "linear" (default) or "nearest". |
 | `extrapolate` | `None` | Extrapolate horizontally (vertical never); None: False. |
@@ -143,6 +143,8 @@ Private arguments (leading underscore) are omitted.
 | `dx` | `None` | Also return great-circle distance (km) from the previous along-track row; None: False. |
 | `dy` | `None` | Also return great-circle distance (km) from the previous cross-track point; None: False. |
 | `like` | `None` | Dataset: grid exactly as `like` was (including cross-track axis); no other option allowed. |
+| `cross_width_km` | `None` | Total cross-track axis width (km), the same whatever is loaded; any two of it, `n_cross`, `dx_cross` fix the axis; None: the instrument's (AIRS 1750, placeholder; IASI, CrIS "data"); "data": over the median loaded scan, as before. |
+| `cross_centre_km` | `None` | Axis centre (km) from the scan's middle pixel, positive towards its last pixel (CrIS: right of track); None: 0. |
 
 ### `grid_time_height`
 

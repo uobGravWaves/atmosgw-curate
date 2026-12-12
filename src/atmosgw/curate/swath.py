@@ -99,9 +99,11 @@ def regrid(lat, lon, fields, n_cross=None, n_along=None, dx_cross=None,
     cross_axis : cross-track axis (km) to share between segments (overrides
         n_cross, dx_cross).
     cross : per-scan-position cross-track distance (km) instead of the first
-        scan's.
+        scan's; [cross x along]: each scan's own (needs cross_axis), so a scan's
+        values do not depend on the other scans.
     cross_edge : km beyond the outermost positions that take the outermost value
-        instead of NaN (0, as MATLAB); only without extrapolate.
+        instead of NaN (0, as MATLAB); only without extrapolate. Per scan (an
+        array) with 2-D cross.
 
     New positions: basis lat/lon/heading interpolated along track, then a
     great-circle step at heading + 90 degrees; longitude and heading are
@@ -110,7 +112,8 @@ def regrid(lat, lon, fields, n_cross=None, n_along=None, dx_cross=None,
 
     Returns dict ``lat``, ``lon`` [n_cross x n_along], ``fields``, ``flags``,
     ``cross``, ``along`` (km), ``spacing`` (km across, km along; NaN if one
-    point), ``cross_edge`` (bool per cross point).
+    point), ``cross_edge`` (bool per cross point; with 2-D cross, per output
+    point, and ``cross_outside``: a scan used does not reach the point).
     """
     method = method.lower()
     if method not in ("linear", "nearest"):
@@ -129,6 +132,9 @@ def regrid(lat, lon, fields, n_cross=None, n_along=None, dx_cross=None,
     else:
         new_cross = np.asarray(cross_axis, dtype=float)
     new_along = regular_axis(dist["along"], n_along or lat.shape[1], dx_along)
+    per_scan = np.ndim(dist["cross"]) == 2
+    if per_scan and cross_axis is None:
+        raise ValueError("Each scan's own cross-track distances need a cross_axis.")
 
     # positions: along the basis track, then a step across at heading + 90
     def along_track(values):
@@ -148,6 +154,26 @@ def regrid(lat, lon, fields, n_cross=None, n_along=None, dx_cross=None,
     # every field, level and flag (the arithmetic of scipy's
     # RegularGridInterpolator, which this replaced for speed)
     q_cross, q_along = new_cross, new_along
+    if per_scan:  # (each scan interpolated across with its own distances)
+        if extrapolate == "nearest":
+            q_along = np.clip(q_along, dist["along"][0], dist["along"][-1])
+        along_w = _axis_weights(dist["along"], q_along, method, extrapolate == "linear")
+        scan_w, near, outside = _scan_weights(dist["cross"], new_cross, method,
+                                              extrapolate, cross_edge)
+        new_fields = {name: _apply_scan_weights(np.asarray(value, dtype=float),
+                                                scan_w, along_w)
+                      for name, value in fields.items()}
+        new_flags = (None if flags is None
+                     else _apply_scan_flags(np.asarray(flags), scan_w, along_w))
+        used = ([np.arange(n_x)], [np.ones(n_x)])
+        near, outside = (_apply_flags(m.astype(np.uint8), (used, along_w)) > 0
+                         for m in (near, outside))
+        spacing = (abs(new_cross[1] - new_cross[0]) if n_x > 1 else np.nan,
+                   abs(new_along[1] - new_along[0]) if n_a > 1 else np.nan)
+        return {"lat": np.asarray(new_lat), "lon": np.asarray(new_lon),
+                "fields": new_fields, "flags": new_flags, "cross": new_cross,
+                "along": new_along, "cross_edge": near, "cross_outside": outside,
+                "spacing": spacing}
     # cross-track queries up to cross_edge km beyond the input's edge scan
     # positions take the edge position's value (marked in "cross_edge")
     near = np.zeros(new_cross.size, dtype=bool)
@@ -468,6 +494,72 @@ def _axis_weights(grid, q, method, extrapolate):
     if not extrapolate:
         w = [np.where(outside, np.nan, wk) for wk in w]
     return idx, w
+
+
+def _scan_weights(cross, q, method, extrapolate, cross_edge, block=512):
+    """Cells and weights ([q x scans] each) of q in each scan's own increasing
+    cross-track distances cross [positions x scans], as _axis_weights; and
+    [q x scans] near (within cross_edge, per scan, of the scan's edge: the edge
+    value) and outside (beyond the scan's edge).
+    """
+    n_p, n_s = cross.shape
+    lo, hi = np.nanmin(cross, axis=0), np.nanmax(cross, axis=0)
+    query = np.broadcast_to(np.asarray(q, dtype=float)[:, None], (np.size(q), n_s))
+    outside = (query < lo) | (query > hi)
+    near = np.zeros(query.shape, dtype=bool)
+    if extrapolate is None and np.any(np.asarray(cross_edge) > 0):
+        edge = np.broadcast_to(cross_edge, (n_s,))
+        near = outside & (query >= lo - edge) & (query <= hi + edge)
+        query = np.where(near, np.clip(query, lo, hi), query)
+    if extrapolate == "nearest":
+        query = np.clip(query, lo, hi)
+    i = np.empty(query.shape, dtype=np.intp)
+    for start in range(0, n_s, block):  # (searchsorted, per scan)
+        part = slice(start, start + block)
+        i[:, part] = np.sum(cross[:, None, part] < query[None, :, part], axis=0)
+    i = np.clip(i - 1, 0, n_p - 2)
+    scans = np.arange(n_s)[None, :]
+    low = cross[i, scans]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        y = (query - low) / (cross[i + 1, scans] - low)
+    beyond = (query < lo) | (query > hi)
+    if method == "nearest":
+        idx, w = [np.where(y <= 0.5, i, i + 1)], [np.ones_like(y)]
+    else:
+        idx, w = [i, i + 1], [1 - y, y]
+    if extrapolate != "linear":
+        w = [np.where(beyond, np.nan, wk) for wk in w]
+    return (idx, w), near, outside
+
+
+def _apply_scan_weights(value, scan_w, along_w):
+    """Interpolate across each scan with its own cells and weights, then along
+    track (_apply_weights); a corner with zero weight adds nothing."""
+    ix, wx = scan_w
+    extra = (None,) * (value.ndim - 2)
+    scans = np.arange(value.shape[1])[None, :]
+    across = None
+    for a, w in zip(ix, wx, strict=True):
+        w = w[(...,) + extra]
+        with np.errstate(invalid="ignore"):
+            term = np.where(w == 0, 0.0, value[a, scans] * w)
+        across = term if across is None else across + term
+    n_x = across.shape[0]
+    return _apply_weights(across, (([np.arange(n_x)], [np.ones(n_x)]), along_w))
+
+
+def _apply_scan_flags(flags, scan_w, along_w):
+    """OR of the flags of every input point with a non-zero weight (per scan
+    across, then along track)."""
+    ix, wx = scan_w
+    extra = (None,) * (flags.ndim - 2)
+    scans = np.arange(flags.shape[1])[None, :]
+    across = np.zeros((ix[0].shape[0],) + flags.shape[1:], dtype=flags.dtype)
+    for a, w in zip(ix, wx, strict=True):
+        used = (np.nan_to_num(w) != 0)[(...,) + extra]
+        across |= np.where(used, flags[a, scans], 0).astype(flags.dtype)
+    n_x = across.shape[0]
+    return _apply_flags(across, (([np.arange(n_x)], [np.ones(n_x)]), along_w))
 
 
 def _apply_weights(value, axes, block=1024):

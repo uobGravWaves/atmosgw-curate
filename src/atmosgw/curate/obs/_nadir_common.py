@@ -33,6 +33,11 @@ GEOMETRY = {
         # missing granule leaves a 6 min gap
         "max_row_gap_seconds": 180.0,
         "row_seconds": 360 / 135, "n_cross": 90, "rows_per_granule": 135,
+        # the gridded cross-track axis: total width (km; the narrowest real
+        # scan, so every scan covers every column) and its centre's offset
+        # from the scan's middle pixel (km, towards the scan's last pixel)
+        # UNVERIFIED placeholder: set from the swath survey
+        "cross_width_km": 1750.0, "cross_centre_km": 0.0,
         "fill_gaps": "none", "regrid": "scan_lines", "empty_columns": (),
     },
     # IASI: n_cross and rows_per_granule are the regridding defaults (MATLAB
@@ -43,6 +48,9 @@ GEOMETRY = {
         "scan_width_km": 2125.0,
         "max_row_gap_seconds": 12.0,  # 1.5 scans of 8 s
         "row_seconds": 4.0, "n_cross": 90, "rows_per_granule": 135,
+        # ("data": the median width of the scans loaded, as before)
+        # UNVERIFIED placeholder: set from the swath survey
+        "cross_width_km": "data", "cross_centre_km": 0.0,
         # gaps (screened points, NaN in the files) filled along track, as
         # MATLAB fills every one (fillmissing 'nearest'); linear here, runs of
         # at most 5 along-track rows (2.5 scans) by default
@@ -59,6 +67,9 @@ GEOMETRY = {
         "scan_width_km": 2145.0,
         "max_row_gap_seconds": 12.0,  # 1.5 scans of 8 s
         "row_seconds": 8.0 / 3, "n_cross": 90, "rows_per_granule": 135,
+        # (cross-track axis from the footprint track, positive right of it)
+        # UNVERIFIED placeholder: set from the swath survey
+        "cross_width_km": "data", "cross_centre_km": 0.0,
         "fill_gaps": "none", "regrid": "footprints",
         "empty_columns": EMPTY_COLUMNS,
     },
