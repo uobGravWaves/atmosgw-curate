@@ -51,7 +51,9 @@ def read_mat(path):
     except ImportError as error:
         raise ImportError(
             f"Reading {path} needs mat-io: "
-            'pip install "atmosgw-curate[matlab]" (Python 3.11-3.13)'
+            'install the "matlab" extra (Python 3.11-3.13), e.g. pip install '
+            '"atmosgw-curate[matlab] @ git+https://github.com/uobGravWaves/'
+            'atmosgw-curate" (README, Install), or uv sync --extra matlab'
         ) from error
     try:
         contents = matio.load_from_mat(str(path))
