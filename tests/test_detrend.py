@@ -336,7 +336,7 @@ def test_native_data_refused_naming_the_gridder():
 def test_altitude_in_metres_is_refused():
     # altitude in m used to run silently as km (wang05 bands: all NaN, no message)
     ds = example_profile(wave_profiles(), Z * 1000.0)
-    with pytest.raises(ValueError, match="km.*metres"):
+    with pytest.raises(ValueError, match="km.*metres.*check_units=False"):
         detrend(ds)
     detrend(example_profile(wave_profiles(), Z), mask_tropopause_kink=False)
     detrend(ds, preset="polynomial", mask_tropopause_kink=False,

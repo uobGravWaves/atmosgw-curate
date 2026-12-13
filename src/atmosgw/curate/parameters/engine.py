@@ -423,7 +423,9 @@ def _check_plausible(n_freq, grav, temp, pres, rho):
         if lo < low or hi > high or (name == "density" and lo <= 0.0):
             what = "median" if name == "buoyancy_frequency" else "lowest"
             raise ValueError(f"{name} {what} {lo:g}, highest {hi:g}: outside the "
-                             f"plausible {low:g} to {high:g}: {hint}.")
+                             f"plausible {low:g} to {high:g}: {hint}. If the values are "
+                             "right (e.g. another planet), pass "
+                             "check_units=False.")
 
 
 def _given(value, point_dims):

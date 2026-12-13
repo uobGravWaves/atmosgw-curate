@@ -815,7 +815,8 @@ def check_altitude_km(ds):
     top = np.max(alt, initial=-np.inf, where=np.isfinite(alt))
     if top > MAX_ALTITUDE_KM:
         raise ValueError(f"altitude reaches {top:g}: it must be in km (this looks "
-                         "like metres; divide by 1000).")
+                         "like metres; divide by 1000). If it really is in km, pass "
+                         "check_units=False.")
 
 
 def _require_gridded(ds, kind):

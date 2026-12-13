@@ -360,3 +360,9 @@ def test_check_units_false_takes_another_planet():
         wave_parameters(_swath(0.01, 0.0, -0.1), **mars)
     out = wave_parameters(_swath(0.01, 0.0, -0.1), check_units=False, **mars)
     assert np.isfinite(out["potential_energy"].values).any()
+
+
+def test_unit_errors_name_the_override():
+    with pytest.raises(ValueError, match="check_units=False"):
+        wave_parameters(_swath(0.01, 0.0, -0.1), temperature=250.0, pressure=10.0,
+                        gravity=3.71)
