@@ -233,7 +233,7 @@ Without a paper:
   0.53 at 25 km and 0.21 at 15 km. Where the wave is mostly filtered out, noise takes
   over: AIRS lambda_z 15 km gives lambda_h 0.10x and `swath_2dp1` flux 3x; MLS pair k
   2-3x. Sondes: drift and ascent change nothing by more than 5 %; noise (0.2 K, 0.5 m/s
-  per sample, UNVERIFIED) shortens lambda_z and lambda_h to 0.70x (0.88x at half the
+  per sample, UNVERIFIED: assumed values) shortens lambda_z and lambda_h to 0.70x (0.88x at half the
   noise), which may explain the short sonde lambda_z above, and gives `zink01` 4-5x
   as many packets, most of them noise.
 
@@ -258,7 +258,12 @@ Faults in the Hindley23 planetary-wave MAT-files, which `detrend` does not flag:
 
 ## Synthetic and real-data checks (December 2026)
 
-Synthetic truth and real data, run for 0.16.2.
+Synthetic truth and real data, run on 11-13 December 2026 against v0.16.2 and
+its pre-release `main` (not repeated for v0.17.0; its `grid_3dp1` boost is
+checked separately above). Scripts and results are kept in a private
+repository, `corwin365/atmosgw-stress-20261211` (scripts on `main` at
+`9b04ddf`, results on branch `results` at `e2d0853`; ask C. Wright for
+access).
 
 | Area | Cases | Result |
 |---|---|---|
