@@ -103,8 +103,10 @@ settings. Worked examples: [docs/usage.md](docs/usage.md).
 
 ## Install
 
-Use Python 3.11–3.13: the `mat-io` dependency has no ready-made
-Python 3.14 builds, so pip refuses 3.14.
+Use Python 3.11 or later. Reading MATLAB `.mat` files (ACE, Hindley23
+PW files, Misc and Sampler `.mat` inputs, v7.3 sampler tracks) needs the
+`matlab` extra, whose `mat-io` dependency has ready-made builds for
+Python 3.11–3.13 only.
 
 The package is not currently on PyPI. To install the tagged release
 in a new Python environment:
@@ -123,14 +125,14 @@ With conda, make the environment with
 and `conda activate atmosgw`, then run the same `pip install`.
 
 Optional extras use pip's usual syntax,
-`"atmosgw-curate[juwavelet] @ git+..."`.
+`"atmosgw-curate[matlab] @ git+..."` (or `[matlab,juwavelet]`).
 
 Alternatively, to work directly from the repository using `uv`:
 
 ```bash
 git clone https://github.com/uobGravWaves/atmosgw-curate.git
 cd atmosgw-curate
-uv sync                    # exact versions from uv.lock
+uv sync --extra matlab     # exact versions from uv.lock
 ```
 
 For development and testing, use `uv sync --extra dev`.

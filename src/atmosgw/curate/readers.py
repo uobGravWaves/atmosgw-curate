@@ -8,7 +8,6 @@ import os
 import re
 
 import h5py
-import matio
 import netCDF4
 import numpy as np
 
@@ -45,7 +44,15 @@ def list_tree(root):
 def read_mat(path):
     """Variables of a .mat file (any version, via ``mat-io``) as a dict, in
     MATLAB shapes (row vector 1 x n); tables as DataFrame, a 1 x 1 struct as
-    a dict (recursively); struct and cell arrays as ``mat-io`` gives them."""
+    a dict (recursively); struct and cell arrays as ``mat-io`` gives them.
+    Needs the optional ``matlab`` extra."""
+    try:
+        import matio
+    except ImportError as error:
+        raise ImportError(
+            f"Reading {path} needs mat-io: "
+            'pip install "atmosgw-curate[matlab]" (Python 3.11-3.13)'
+        ) from error
     try:
         contents = matio.load_from_mat(str(path))
     except Exception as error:  # (truncated, empty or not a MAT-file)

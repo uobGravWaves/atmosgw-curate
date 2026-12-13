@@ -110,3 +110,14 @@ def test_read_mat_shapes_and_structs(tmp_path):
     np.testing.assert_array_equal(d["cube"], np.arange(24.0).reshape(2, 3, 4))
     assert isinstance(d["S"], dict) and d["S"]["a"].shape == (2, 2)
     assert not any(k.startswith("__") for k in d)
+
+
+def test_read_mat_without_mat_io_names_the_extra(tmp_path, monkeypatch):
+    import sys
+
+    import pytest
+
+    savemat(tmp_path / "a.mat", {"x": 1.0})
+    monkeypatch.setitem(sys.modules, "matio", None)
+    with pytest.raises(ImportError, match=r"atmosgw-curate\[matlab\]"):
+        read_mat(tmp_path / "a.mat")

@@ -9,9 +9,8 @@ description = "AtmosGW Curate: loading, standardising and analysing atmospheric 
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
-# 3.11: needed by mat-io (MATLAB file reader); Python 3.10 ended in October 2026
-# <3.14: mat-io 1.0.2 has wheels for 3.11-3.13 only (PyPI, 2026-12-09)
-requires-python = ">=3.11,<3.14"
+# 3.11: Python 3.10 ended in October 2026
+requires-python = ">=3.11"
 authors = [{ name = "Corwin J. Wright" }]
 keywords = ["atmospheric gravity waves", "remote sensing", "middle atmosphere", "satellite"]
 classifiers = [
@@ -28,14 +27,11 @@ dependencies = [
     # interpolation methods in matlab_compat.interp1 (1.13 is the first with
     # makima) and reading MATLAB .mat test files
     "scipy>=1.13",
-    # MATLAB .mat files of every version, including v7.3 and MATLAB tables
-    # (ACE, GNSS, PW, sampler and other MATLAB-written instrument files)
-    "mat-io>=1.0",
     # HDF5 instrument files (HIRDLS, MLS, ALOMAR)
     "h5py>=3.8",
     # netCDF instrument files (SABER, MIPAS, SOFIE)
     "netcdf4>=1.6",
-    # MATLAB tables (GNSS MetaData) as DataFrames; used directly by the readers.
+    # DataFrames, used directly by the readers.
     # 3.0: mat-io needs its string inference (failures reported with 2.2.3)
     "pandas>=3.0",
     # N-D Stockwell transform (analysis.waves), pinned to a commit of the group's
@@ -46,7 +42,11 @@ dependencies = [
 
 [project.optional-dependencies]
 # ruff pinned to a minor version: new minors add lint rules that fail CI
-dev = ["pytest", "ruff>=0.17,<0.18"]
+dev = ["pytest", "ruff>=0.17,<0.18", "mat-io>=1.0"]
+# MATLAB .mat files of every version, including v7.3 and MATLAB tables (ACE,
+# PW, Misc, sampler and other MATLAB-written files). mat-io 1.0.2 has wheels
+# for Python 3.11-3.13 only (PyPI, 2026-12-13)
+matlab = ["mat-io>=1.0"]
 # analyse_waves(engine="juwavelet"): not on PyPI, AGPL-3.0-or-later; imports numba, tqdm
 # and scipy without listing them all
 juwavelet = [
