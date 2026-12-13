@@ -99,6 +99,27 @@ open-ended.
 | MATLAB planetary-wave files `"Misc", pw_fit="hindley23", pw_mode="saved"` | any | "Hindley23" MAT-files (`matlab` extra) | `*<identifier>*yyyydddd*` below `misc_path` |
 | Sampler `"Sampler"` | any | model output in an instrument's layout (e.g. SWANS); for `sample_model` output use `to_netcdf` / `load_netcdf` | `*yyyydddd.nc` |
 
+### Models (`sample_model`: `open_era5`, `open_jawara`, `open_jra3q`, `open_merra2`)
+
+The group's daily netCDF files, made from the providers' products (ask C.
+Wright). Folders: `ERA5`, `JAWARA/regular`, `JRA-3Q/regular` and `MERRA2`
+under the data root, or `path=`. Each variable is (time, level, latitude,
+longitude); times are CF (`time`, or ERA5's newer `valid_time`); the day
+before and after are read when present. Any other regular latitude-longitude
+grid: `gw.from_dataset` ([usage.md](usage.md), "Sampling models").
+
+| Model | File name pattern | Variables, coordinates | Vertical coordinate |
+|---|---|---|---|
+| ERA5 ([Hersbach et al. 2020](https://doi.org/10.1002/qj.3803)) | `yyyy/era5_yyyydddd.nc` | `t` (or `u`, `v`), `lnsp`; `longitude`, `latitude` | 137 hybrid model levels, pressure from each column's `lnsp` (L137 coefficients in the package); `matlab_compat=True`: one fixed axis (ps 636 hPa), as MATLAB |
+| JAWARA ([Koshin et al. 2025](https://doi.org/10.1186/s40645-024-00674-3)) | `yyyy/jawara_t_yyyymmdd.nc` (hourly) | `t`; `lon`, `lat` | pressure levels, `level` in hPa; all-missing levels dropped |
+| JRA-3Q ([Kosaka et al. 2024](https://doi.org/10.2151/jmsj.2024-004)) | `yyyy/jra3q_t_yyyymmdd.nc` (6-hourly) | `t`; `lon`, `lat` | 57 pressure levels, `pressure` in Pa; all-missing levels dropped |
+| MERRA-2 ([Gelaro et al. 2017](https://doi.org/10.1175/JCLI-D-16-0758.1)) | `yyyy/merra2_t_yyyyddd.nc` | `T`, `PL`; `lon`, `lat` | 72 model levels, pressure from the stored `PL` (Pa) |
+
+JAWARA, JRA-3Q and MERRA-2 pressures whose `units` differ from those stated
+are refused. Fields are on pressure: `grid_4d` puts them at pressure
+altitudes, and the sampler measures vertical distances in standard-atmosphere
+kilometres ([matlab_differences.md](matlab_differences.md), K5).
+
 ## Per-instrument notes
 
 **ACE-FTS.** Download "complete netCDF set" under "FTS Geolocation (GLC) Data"
