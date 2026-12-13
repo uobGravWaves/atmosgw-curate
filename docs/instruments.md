@@ -13,8 +13,7 @@ Output formats: [`formats.md`](formats.md). Differences from MATLAB:
   (planetary-wave fits, `pw_mode="saved"`), AIRS has `2d` and SABER
   `orbit` (`saber_files="orbit"`); keep these apart from the instrument's own files.
 - **Layout**: any. File names are searched for anywhere below the folder (flat,
-  year folders or deeper nesting), except ALOMAR (the folder itself) and Sampler
-  MAT-files (`sample_path` itself). File names must keep the patterns below: the
+  year folders or deeper nesting), except ALOMAR (the folder itself). File names must keep the patterns below: the
   date is taken from the name.
 - **Several matches**: the newest data version in the file names is used
   (versions compare as integers: 1.40 is newer than 1.5); otherwise the first in
