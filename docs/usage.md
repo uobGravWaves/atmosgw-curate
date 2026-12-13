@@ -227,10 +227,10 @@ model_g = gw.grid_limb_sounders(model, like=obs_g)  # gridded exactly as obs_g
 AIRS is the same with `load_nadir_sounders`, `"airs-3d"` and
 `grid_nadir_sounders`.
 
-**Characterisations.** Names: `"hirdls"`, `"saber"`, `"mls"`, `"gnss"`,
+**Characterisations.** Names: `"hirdls"`, `"saber"`, `"mls"`, `"gnss"`, `"mipas"`,
 `"airs-3d"`, `"airs-2d"` (or a path to a TOML file). Limb sounders must be
 loaded with `line_of_sight=True`, which adds what orients the blob (if it
-is missing, the error says so). AIRS needs nothing extra for 3-D; AIRS 2-D
+is missing, the error says so); MIPAS needs nothing extra (track bearing). AIRS needs nothing extra for 3-D; AIRS 2-D
 needs `product="2d", channels=["4mu", "15mu_low", "15mu_high"]`, and its
 output is a kernel average of kinetic temperature (named `temperature`),
 not a brightness temperature. Widths and their sources: [instruments.md](instruments.md).
