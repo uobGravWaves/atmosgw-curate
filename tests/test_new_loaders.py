@@ -1183,9 +1183,10 @@ def test_ukmo_sondes_tsv_preferred_to_spf(tmp_path):
     assert ds.northward_wind.values[0, 0] == 2.39  # (tsv winds are already "towards")
 
 
-def write_us_sonde(path, wind=10.0, sonde=87, n=400):
+def write_us_sonde(path, wind=10.0, sonde=87, n=400, spike=None):
     """A synthetic US B-BUFR file (tables, then compressed messages): launched at
-    23:15:30 on 2020-01-31, drifting east at 10 m/s; the last 20 s descend."""
+    23:15:30 on 2020-01-31, drifting east at 10 m/s; the last 20 s descend.
+    spike: a sample whose height is 30 km and failed quality control."""
     import gzip
 
     from atmosgw.curate.obs._traj_us_sondes import _EXPECTED
@@ -1228,10 +1229,13 @@ def write_us_sonde(path, wind=10.0, sonde=87, n=400):
     temperature = 280 - 0.01 * second
     temperature[5] = np.nan
     quality = np.where(second == 7, 3.0, 0.0)
+    height_quality = 0 * ones
+    if spike is not None:
+        height[spike], height_quality[spike] = 30000.0, 3.0
     values = {23: {3: sonde * ones, 11: 40 * ones, 12: -100 * ones,
                    27: 90000 - 50 * second, 30: 50 * ones, 34: temperature + 1,
                    38: temperature, 39: quality,
-                   41: 270 * ones, 44: height},
+                   41: 270 * ones, 44: height, 45: height_quality},
               24: {22: 40 * ones, 25: -100 + np.round(second * 10 / 85180, 2),
                    28: height, 31: wind * ones, 34: 0 * ones}}
     body, sequences = b"", {}
@@ -1284,6 +1288,15 @@ def test_us_sondes(tmp_path):
         assert load_trajectories("2020-01-31", "USsondes", file_path=tmp_path,
                                  stations=station).sizes["flight"] == 1
     assert gw.list_stations("USsondes", file_path=tmp_path)["longitude"][0] == -100
+
+
+def test_us_sonde_failed_height_spike_keeps_the_ascent(tmp_path):
+    # one height that failed quality control (30 km at sample 50) does not end
+    # the ascent there; before, samples 51-379 were dropped
+    write_us_sonde(tmp_path / "2020" / "02" / "01234_2020020100.gz", spike=50)
+    ds = load_trajectories("2020-01-31", "USsondes", file_path=tmp_path)
+    assert ds.sizes == {"flight": 1, "sample": 380}
+    assert np.isnan(ds.altitude.values[0, 50])
 
 
 def test_us_sonde_winds_in_knots(tmp_path):

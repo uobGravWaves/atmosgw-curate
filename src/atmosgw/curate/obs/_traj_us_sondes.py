@@ -17,7 +17,8 @@ the NWS software; the raw messages are not read.
 - sondes of type 154 (from 2021) store winds in knots although the file says
   m s-1: the drift of the positions gives a factor of 0.51 in every such ascent
   and 1.00 in all others. Found for each ascent from its drift (recorded).
-- samples after the highest level (the descent, in some recent files) are dropped.
+- samples after the highest level that passed quality control (the descent, in
+  some recent files) are dropped; heights that failed it are left out.
 - values that failed or were deleted by quality control (codes 2, 3, 4, 7, 8;
   mostly gaps filled by interpolation) are flagged.
 
@@ -112,7 +113,9 @@ def load(settings, inst_info):
         file_list.append(os.path.basename(path))
         flights.append({
             "Lat": col["Lat"], "Lon": col["Lon"], "Time": col["time"],
-            "Alt": col["Z"] / 1000, "Pres": col["P"] / 100, "Temp": col["T"],
+            # (heights that failed quality control are left out)
+            "Alt": np.where(col["ZBad"], np.nan, col["Z"]) / 1000,
+            "Pres": col["P"] / 100, "Temp": col["T"],
             "U": col["U"], "V": col["V"], "PresBad": col["PBad"],
             "TempBad": col["TBad"], "UBad": col["UBad"], "VBad": col["VBad"],
             **{name: col[name] for name in settings["additional_vars"]},
@@ -175,9 +178,12 @@ def read_launch(path, accept=None):
         if name != "time":
             col[name] = ptu[k][1][order]
             col[f"{name}Bad"] = np.isin(ptu[k + 1][1][order], BAD_QUALITY)
-    if np.all(np.isnan(col["Z"])):
+    # the ascent ends at the highest height that passed quality control, so one
+    # failed height spike cannot cut the sounding short
+    good_z = np.where(col["ZBad"], np.nan, col["Z"])
+    if np.all(np.isnan(good_z)):
         return None
-    col = {name: value[:np.nanargmax(col["Z"]) + 1] for name, value in col.items()}
+    col = {name: value[:np.nanargmax(good_z) + 1] for name, value in col.items()}
     # GPS samples at the same times (to 0.5 s)
     n = col["time"].size
     at, same = np.zeros(n, dtype=int), np.zeros(n, dtype=bool)
