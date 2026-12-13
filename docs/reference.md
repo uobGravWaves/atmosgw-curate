@@ -27,7 +27,7 @@ Private arguments (leading underscore) are omitted.
 | `misc_path` | `None` | Misc only: folder of the files (MAT or netCDF, by extension). |
 | `misc_identifier` | `''` | Misc only: text in the file names before the date. |
 | `file_path` | `None` | Read files from this folder instead of the data root. |
-| `sample_path` | `None` | Sampler only: folder of the sampler output. |
+| `sample_path` | `None` | Sampler only: folder of netCDF day files of model output in an instrument's layout (e.g. SWANS). |
 | `instrument_qc` | `True` | Apply provider screening (MLS, SOFIE, ROMEX, Aeolus); failures flagged `instrument_flag`. |
 | `aeolus_channel` | `'rayleigh'` | Aeolus only: "rayleigh" (Rayleigh-clear) or "mie" (Mie-cloudy). |
 | `saber_files` | `'monthly'` | SABER only: "monthly" or "orbit" (per-orbit Level 2A files). |

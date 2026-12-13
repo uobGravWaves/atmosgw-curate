@@ -89,7 +89,7 @@ _STATUS_OK, _STATUS_NAN, _STATUS_ABOVE, _STATUS_BELOW = 0, 2, 3, 4
 
 
 def read_track(source):
-    """Track file (MAT v7 or v7.3) or mapping -> ``{"Track", "Weight", "Recon"}``
+    """Track file (MAT v7, or v7.3 with the ``matlab`` extra) or mapping -> ``{"Track", "Weight", "Recon"}``
     dicts of NumPy arrays with the file's classes; numeric ``Track`` and
     ``Weight`` arrays flattened column-major; ``Weight["Format"]`` str.
     """

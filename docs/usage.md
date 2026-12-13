@@ -129,9 +129,11 @@ ds = gw.load_trajectories("2025-07-09", "FAAM", sample_rate="full")   # 32 Hz
 - Nadir swaths are split into `segment`s at time gaps (AIRS 180 s; IASI and
   CrIS 12 s, so one missing scan splits); each segment is gridded on its own.
   IASI has an outlier screen on by default (`screen="rolling"`).
-- Model output in an instrument's layout (e.g. SWANS) loads with
+- Model output in an instrument's layout (e.g. SWANS netCDF day files) loads with
   `load_limb_sounders(..., "Sampler", sample_path=..., sampled_from=...)` or
-  `load_nadir_sounders(..., "AIRS", file_path=..., sampled_from=...)`.
+  `load_nadir_sounders(..., "AIRS", file_path=..., sampled_from=...)`. Output of
+  the old MATLAB sampler (`sampled_<datenum>.mat`) is no longer read. Save
+  `sample_model` output with `gw.to_netcdf` and read it back with `gw.load_netcdf`.
 - Sondes in a region: `gw.load_trajectories(day, "GLOBALsondes", lat_range=(35, 60),
   lon_range=(-10, 30))`. The launch position decides, and the whole ascent is kept.
 - `"ALLsondes"` loads every sonde set with each launch once (`source_set` says from

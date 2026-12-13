@@ -22,7 +22,8 @@ there is no route 1 for them.
 
 ### Route 1: Misc day files
 
-Write one file per day, MAT or netCDF, named
+Write one file per day, MAT or netCDF (MAT needs the `matlab` extra:
+`pip install "atmosgw-curate[matlab]"`, Python 3.11-3.13), named
 `*<identifier>*<yyyy>d<ddd>*.mat` or `.nc` (e.g. `mine_2007d001.nc`) anywhere
 below one folder, then
 
@@ -54,7 +55,8 @@ What could surprise you:
 - If a day has both a `.mat` and a `.nc` file, the first found is used, with
   a warning (attribute `multiple_matches`).
 - `pw_fit` does not work on Misc files (`"Misc"` with `pw_fit="hindley23",
-  pw_mode="saved"` reads MATLAB-made planetary-wave MAT-files instead).
+  pw_mode="saved"` reads MATLAB-made planetary-wave MAT-files instead; these
+  need the `matlab` extra).
 - For the sampler you need your own characterisation, passed as a path, and
   a line of sight (see [Sampler support](#sampler-support)): load the
   file's azimuth variable with `additional_vars`, or use the rule
