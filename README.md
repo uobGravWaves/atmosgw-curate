@@ -112,7 +112,7 @@ in a new Python environment:
 ```bash
 python -m venv atmosgw-env
 source atmosgw-env/bin/activate      # Windows: atmosgw-env\Scripts\activate
-pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.16.1"
+pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.16.2"
 ```
 
 `git` must be installed, as pip fetches both AtmosGW-Curate and
