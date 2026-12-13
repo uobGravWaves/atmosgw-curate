@@ -75,7 +75,7 @@ def test_hand_computed_energy_and_flux():
     # rho(10 hPa, 250 K) = 1000 / (287.05 * 250) = 0.01393486; kh/|m| = 0.01/0.1;
     # MF = rho Ep 0.1 x 1000 = 10.72829 mPa.
     rec = _swath(0.01, 0.0, -0.1)
-    out = wave_parameters(rec, temperature=250.0, pressure=10.0)
+    out = wave_parameters(rec, background_temperature=250.0, pressure=10.0)
     assert np.allclose(out["potential_energy"], 7.698888, rtol=RTOL)
     assert np.allclose(out["background_density"], 0.01393486, rtol=RTOL)
     assert np.allclose(out["momentum_flux"], 10.72829, rtol=1e-4)
@@ -94,7 +94,7 @@ def test_air_density_ideal_gas():
 
 def test_upward_flip():
     """m > 0 flips the whole vector; flux is unchanged by the overall sign."""
-    state = dict(temperature=250.0, pressure=10.0)
+    state = dict(background_temperature=250.0, pressure=10.0)
     up = wave_parameters(_swath(0.01, 0.005, 0.1), **state)
     down = wave_parameters(_swath(-0.01, -0.005, -0.1), **state)
     for name in ("wavenumber_zonal", "wavenumber_meridional", "wavenumber_vertical",
@@ -116,13 +116,13 @@ def test_rotation_recovers_east_north(bearings):
     f_cross = k_east * np.sin(x) + k_north * np.cos(x)
     rec = _swath(f_along, f_cross, -0.1, bearing_along=bearings[0],
                  bearing_cross=bearings[1])
-    out = wave_parameters(rec, temperature=250.0, pressure=10.0)
+    out = wave_parameters(rec, background_temperature=250.0, pressure=10.0)
     assert np.allclose(out["wavenumber_zonal"], k_east, rtol=RTOL_SPHERE)
     assert np.allclose(out["wavenumber_meridional"], k_north, rtol=RTOL_SPHERE)
     expected = np.degrees(np.arctan2(k_east, k_north)) % 360
     assert np.allclose(out["direction"], expected, atol=0.05)
     if bearings[1] - bearings[0] == 90:  # MATLAB's rotation assumes right angles
-        legacy = wave_parameters(rec, temperature=250.0, pressure=10.0,
+        legacy = wave_parameters(rec, background_temperature=250.0, pressure=10.0,
                                  matlab_compat=True)
         assert np.allclose(legacy["wavenumber_zonal"], k_east, rtol=RTOL_SPHERE)
         assert np.allclose(legacy["wavenumber_meridional"], k_north, rtol=RTOL_SPHERE)
@@ -154,7 +154,7 @@ def test_parallel_grid_directions_give_nan():
     """A degenerate grid (cross track along the along-track direction) gives
     NaN wavenumbers, not inf."""
     rec = _swath(0.01, 0.0, -0.1, bearing_along=0.0, bearing_cross=0.0)
-    out = wave_parameters(rec, temperature=250.0, pressure=10.0)
+    out = wave_parameters(rec, background_temperature=250.0, pressure=10.0)
     assert not np.isinf(out["wavenumber_zonal"].values).any()
     assert np.isnan(out["wavenumber_zonal"].values).all()
 
@@ -168,7 +168,7 @@ def test_segments_do_not_bridge():
     rec["longitude"] = (P3[:2], lon)
     rec["latitude"] = (P3[:2], lat)
     for options in (False, True):
-        out = wave_parameters(rec, temperature=250.0, pressure=10.0,
+        out = wave_parameters(rec, background_temperature=250.0, pressure=10.0,
                               matlab_compat=options)
         assert np.allclose(out["wavenumber_meridional"], 0.01,
                            rtol=RTOL_SPHERE), options
@@ -208,7 +208,7 @@ def test_end_to_end_from_analyse_waves():
 def test_swath_2d_has_no_energy_flux_or_vertical():
     with pytest.warns(UserWarning, match="potential energy"):
         out = wave_parameters(_swath(0.01, 0.0, None, preset="swath_2d"),
-                              temperature=250.0, pressure=10.0)
+                              background_temperature=250.0, pressure=10.0)
     for name in ("potential_energy", "momentum_flux", "wavenumber_vertical",
                  "vertical_wavelength"):
         assert name not in out
@@ -270,13 +270,14 @@ def test_limb_1d_energy_only_and_amplitude_choice():
 
 def test_replaceable_inputs_and_record():
     rec = _swath(0.01, 0.0, -0.1)
-    base = wave_parameters(rec, temperature=250.0, pressure=10.0)
+    base = wave_parameters(rec, background_temperature=250.0, pressure=10.0)
     n_field = np.full((9, 7, 3), 0.01)
-    half_n = wave_parameters(rec, temperature=250.0, pressure=10.0,
+    half_n = wave_parameters(rec, background_temperature=250.0, pressure=10.0,
                              buoyancy_frequency=n_field)
     assert np.allclose(half_n["potential_energy"], 4 * base["potential_energy"],
                        rtol=RTOL)
-    given_rho = wave_parameters(rec, temperature=250.0, pressure=10.0, density=1.0)
+    given_rho = wave_parameters(rec, background_temperature=250.0, pressure=10.0,
+                                density=1.0)
     assert np.allclose(given_rho["momentum_flux"],
                        base["momentum_flux"] / base["background_density"], rtol=1e-5)
     record = json.loads(half_n.attrs["parameters"])
@@ -314,14 +315,15 @@ def test_errors():
     swath = _swath(0.01, 0.0, -0.1)
     swath["amplitude_voice"] = swath["amplitude_voice"].expand_dims(wave=[1], axis=-1)
     with pytest.raises(ValueError, match="dominant wave"):
-        wave_parameters(swath, temperature=250.0, pressure=10.0, amplitude="boosted")
+        wave_parameters(swath, background_temperature=250.0, pressure=10.0,
+                        amplitude="boosted")
 
 
 @pytest.mark.parametrize("given, hint", [
     ({"buoyancy_frequency": 0.02 ** 2}, "N\\^2"),
     ({"buoyancy_frequency": 0.011 / (2 * np.pi)}, "angular"),  # tropospheric N, cyclic
     ({"gravity": 9.81e-3}, "m s-2"),
-    ({"temperature": 250.0 - 273.15}, "degC"),
+    ({"background_temperature": 250.0 - 273.15}, "degC"),
     ({"pressure": 30.0 * 100}, "not Pa"),  # (1-11 hPa in Pa pass)
     ({"density": 13.9}, "g m-3"),
     ({"density": -0.01}, "g m-3"),
@@ -329,7 +331,7 @@ def test_errors():
 def test_values_in_a_wrong_unit_are_refused(given, hint):
     # each of these gave energies or fluxes off by x1e-6 to x2500 without a message
     rec = _swath(0.01, 0.0, -0.1)
-    kw = {"temperature": 250.0, "pressure": 10.0, **given}
+    kw = {"background_temperature": 250.0, "pressure": 10.0, **given}
     with pytest.raises(ValueError, match=hint):
         wave_parameters(rec, **kw)
     rec, background = _pairs()
@@ -338,8 +340,9 @@ def test_values_in_a_wrong_unit_are_refused(given, hint):
         wave_parameters(rec, background)
     # the extremes of a real atmosphere pass (polar summer mesopause, thermosphere,
     # 1e-5 hPa near 125 km, a weakly stable layer, the surface)
-    for edge in ({"temperature": 105.0, "pressure": 1e-5, "buoyancy_frequency": 0.006},
-                 {"temperature": 450.0, "pressure": 1085.0, "density": 1.4}):
+    for edge in ({"background_temperature": 105.0, "pressure": 1e-5,
+                  "buoyancy_frequency": 0.006},
+                 {"background_temperature": 450.0, "pressure": 1085.0, "density": 1.4}):
         wave_parameters(_swath(0.01, 0.0, -0.1), **edge)
     # an N profile with a near-neutral layer passes on its median; cyclic
     # stratospheric N (0.02 / 2 pi) does not
@@ -355,7 +358,7 @@ def test_values_in_a_wrong_unit_are_refused(given, hint):
 def test_check_units_false_takes_another_planet():
     # Mars-like values (g 3.71 m s-2, T 150 K, p 5 hPa) are refused by default
     # (Earth bounds) and pass with check_units=False
-    mars = {"gravity": 3.71, "temperature": 150.0, "pressure": 5.0}
+    mars = {"gravity": 3.71, "background_temperature": 150.0, "pressure": 5.0}
     with pytest.raises(ValueError, match="gravity"):
         wave_parameters(_swath(0.01, 0.0, -0.1), **mars)
     out = wave_parameters(_swath(0.01, 0.0, -0.1), check_units=False, **mars)
@@ -364,5 +367,16 @@ def test_check_units_false_takes_another_planet():
 
 def test_unit_errors_name_the_override():
     with pytest.raises(ValueError, match="check_units=False"):
-        wave_parameters(_swath(0.01, 0.0, -0.1), temperature=250.0, pressure=10.0,
+        wave_parameters(_swath(0.01, 0.0, -0.1), background_temperature=250.0,
+                        pressure=10.0,
                         gravity=3.71)
+
+
+def test_old_temperature_name_still_works_with_a_warning():
+    rec = _swath(0.01, 0.0, -0.1)
+    new = wave_parameters(rec, background_temperature=250.0, pressure=10.0)
+    with pytest.warns(FutureWarning, match="background_temperature"):
+        old = wave_parameters(rec, temperature=250.0, pressure=10.0)
+    xr.testing.assert_identical(new, old)
+    with pytest.raises(TypeError, match="old name"):
+        wave_parameters(rec, temperature=250.0, background_temperature=250.0)

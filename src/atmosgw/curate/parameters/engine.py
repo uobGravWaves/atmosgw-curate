@@ -40,9 +40,10 @@ _N_WARNING = (
 
 def wave_parameters(records, background=None, *, var="temperature",
                     amplitude="voice", matlab_compat=False,
-                    buoyancy_frequency=None, gravity=None, temperature=None,
-                    pressure=None, density=None, shear_correction=False,
-                    max_frequency_ratio=10.0, check_units=True):
+                    buoyancy_frequency=None, gravity=None,
+                    background_temperature=None, pressure=None, density=None,
+                    shear_correction=False, max_frequency_ratio=10.0,
+                    check_units=True, temperature=None):
     """Add physical wave properties to wave records.
 
     Each quantity is computed wherever the records hold its inputs, whichever
@@ -56,7 +57,7 @@ def wave_parameters(records, background=None, *, var="temperature",
         The detrended Dataset given to ``analyse_waves``: supplies
         ``<var>_background``, ``pressure`` if present and, for band records,
         ``eastward_wind_background``/``northward_wind_background``. Not needed
-        if ``temperature`` is given.
+        if ``background_temperature`` is given.
     var : str, default "temperature"
     amplitude : {"voice", "boosted"}
         voice: ``amplitude_covarying`` (profile pairs) or ``amplitude_voice``;
@@ -66,11 +67,12 @@ def wave_parameters(records, background=None, *, var="temperature",
     matlab_compat : bool, default False
         True reproduces the MATLAB choices in Notes (not for hodograph records,
         which have no MATLAB version).
-    buoyancy_frequency, gravity, temperature, pressure, density : optional
+    buoyancy_frequency, gravity, background_temperature, pressure, density : optional
         Number, array on the records' point dimensions, or broadcastable
         DataArray. Defaults: N 0.02 rad s^-1 (angular; a placeholder: warns for band
-        records, which reach into the troposphere); g 9.81 m s^-2; temperature
-        (K) the detrender's ``<var>_background`` (never raw temperature);
+        records, which reach into the troposphere); g 9.81 m s^-2;
+        background_temperature (K) the detrender's ``<var>_background`` (the
+        background, never the raw or perturbation temperature);
         pressure (hPa) ``background.pressure`` else ``height_to_pressure``;
         density (kg m^-3) ideal gas [C-R8]. Profile pairs: mean temperature and
         geometric-mean pressure of the two profiles (matlab_compat: the
@@ -93,6 +95,8 @@ def wave_parameters(records, background=None, *, var="temperature",
         outside 0.005-0.1 rad s-1, g outside 9-10 m s-2, T outside 100-500 K,
         p outside 1e-6-1100 hPa, density outside 0-2 kg m-3). False skips
         the check (e.g. another planet); the units are still those above.
+    temperature : optional
+        Old name of ``background_temperature`` (FutureWarning).
 
     Returns
     -------
@@ -202,7 +206,15 @@ def wave_parameters(records, background=None, *, var="temperature",
 
     # background state on the records' points
     sample = _Sampler(records, background, geometry, point_dims, legacy)
-    temp = _given(temperature, point_dims)
+    if temperature is not None:  # (the old name)
+        if background_temperature is not None:
+            raise TypeError("give background_temperature only (temperature is "
+                            "its old name).")
+        warnings.warn("wave_parameters: temperature= is now background_temperature= "
+                      "(the background temperature, not the raw profile); the old "
+                      "name will be removed.", FutureWarning, stacklevel=2)
+        background_temperature = temperature
+    temp = _given(background_temperature, point_dims)
     if temp is None:
         temp = sample(f"{var}_background", geometric=False)
     pres = _given(pressure, point_dims)
@@ -333,7 +345,8 @@ def wave_parameters(records, background=None, *, var="temperature",
         "amplitude_variable": None if not has_amplitude else amp_name,
         "matlab_compat": legacy,
         "buoyancy_frequency": _describe(n_value), "gravity": _describe(g_value),
-        "temperature": "given" if temperature is not None else f"{var}_background",
+        "temperature": ("given" if background_temperature is not None
+                        else f"{var}_background"),
         "pressure": ("given" if pressure is not None else
                      "pressure of background" if background is not None
                      and "pressure" in background else "height_to_pressure(altitude)"),
@@ -396,7 +409,8 @@ _PLAUSIBLE = {
     "buoyancy_frequency": (0.005, 0.1, "N must be angular (rad s-1), not cyclic "
                            "(N/2pi) or N^2"),
     "gravity": (9.0, 10.0, "gravity must be in m s-2"),
-    "temperature": (100.0, 500.0, "temperature must be in K, not degC"),
+    "temperature": (100.0, 500.0, "the background temperature must be in K, "
+                    "not degC (and not a perturbation)"),
     "pressure": (1e-6, 1100.0, "pressure must be in hPa, not Pa"),
     "density": (0.0, 2.0, "density must be in kg m-3, not g m-3"),
 }

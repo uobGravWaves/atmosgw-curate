@@ -1526,7 +1526,7 @@ def test_axis_aligned_wave_is_one_plane_wave_in_2dp1_and_3d(ka, kc, tilt):
                 or np.allclose(got, -want, rtol=1e-5, atol=1e-12)), (preset, got)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            p = wave_parameters(w, temperature=240.0, pressure=10.0)
+            p = wave_parameters(w, background_temperature=240.0, pressure=10.0)
         flux[preset] = np.array([np.median(inside(p, n)) for n in (
             "momentum_flux_zonal", "momentum_flux_meridional")])
     lead = np.argmax(np.abs(flux["swath_3d"]))  # the wave's own direction
@@ -1772,7 +1772,7 @@ def test_swath_2dp1_link_feeds_wave_parameters_as_the_default():
         w = analyse_waves(ds, "swath_2dp1", n_scales=80, link=link)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            p = wave_parameters(w, temperature=240.0, pressure=10.0)
+            p = wave_parameters(w, background_temperature=240.0, pressure=10.0)
         flux[link] = np.array([inside(p, n) for n in (
             "momentum_flux_zonal", "momentum_flux_meridional")])
     assert np.abs(flux["level"]).min() > 0

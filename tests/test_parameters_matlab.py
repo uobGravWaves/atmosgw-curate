@@ -177,8 +177,9 @@ def test_swath_cross_track_handedness(airs_reference, granule):
     the clean rotation (both directions from the geolocation) must agree."""
     inp, out = airs_reference["In"][granule], airs_reference["Out"][granule]["D3"]
     rec = _records(inp, out, "swath_3d")
-    clean = wave_parameters(rec, temperature=250.0, pressure=3.0)
-    legacy = wave_parameters(rec, temperature=250.0, pressure=3.0, matlab_compat=True)
+    clean = wave_parameters(rec, background_temperature=250.0, pressure=3.0)
+    legacy = wave_parameters(rec, background_temperature=250.0, pressure=3.0,
+                             matlab_compat=True)
     middle = rec.sizes["cross_track"] // 2 - 1
     diff = (clean["direction"] - legacy["direction"] + 180) % 360 - 180
     assert np.abs(diff.isel(cross_track=middle)).max() < DIRECTION_MIDDLE_DEG
