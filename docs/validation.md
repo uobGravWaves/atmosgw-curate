@@ -253,6 +253,32 @@ Faults in the Hindley23 planetary-wave MAT-files, which `detrend` does not flag:
   (January 2007). The GRACILE and instrument comparisons drop profiles with a
   background outside 160-320 K or a perturbation above 35 K (0.1 % of SABER).
 
+## Stress campaign (December 2026)
+
+Curate 87de60d with ndst 75fd2e4, synthetic truth and real data on two machines;
+fixes are in this release. Scripts and full numbers: private campaign record.
+
+| Area | Cases | Result |
+|---|---|---|
+| Synthetic plane waves, packets, several waves (all presets) | ~140,000 | no defects; method limits below. grid_3dp1 matches an independent 3D+1 implementation (amplitude 3e-5) |
+| Randomised numerics (geodesy, time, interpolation, flags, detrend, parameters, sampler routes) | 4.1 M | only float conditioning (1e-7 degree from a pole, 0.2 m at antipodes, 1e-9 relative) |
+| Missing data through every stage | 13,500 | state and flag invariants hold; unflagged bridging of missing heights (limb, sondes) now marked `filled` |
+| Sampler against analytic fields | 51,000 | median 1e-11 K, p99 3e-9 K; weights at exact grid lines and a weight-table hash fixed |
+| Noise floor | 3,780 | "values" floor calibrated (false positives 1.0-1.1 % at the 99th percentile); levels without data no longer pooled; gaps between window centres now get no floor |
+| ndst and limb analysis against MATLAB (randomised) | 2,600 | ndst 1998/2000 identical (2 near-tie voices); limb: no porting differences |
+| Determinism | all families | bit-identical reruns and across machines |
+| Mutation testing | 90 mutants | 73 killed by the tests |
+| Units and 2 pi | 99 input mutations, 369 outputs | output values and units correct; inputs in a wrong unit were silently accepted: the clearest now raise |
+| AIRS gridding, several granules per call | 3 days, 2 x 160 calls | (1) a narrower granule loaded with wider ones lost its whole result: fixed by a fixed cross-track width; (2) evenly spaced along-track rows fell between scans (2 granules: amplitude 0.85, momentum flux 0.63; 3: 0.78, 0.45 of single-granule values; also in MATLAB `prep_airs_3d`): fixed by native rows. Grids now bit-identical however a day is split |
+| `link` options (grid_3dp1, swath_2dp1) | 101,000 | no errors; linked wavenumber median error 0.1-5 % |
+
+Method limits measured (synthetic, defaults): limb_1d amplitude -7 % at
+lambda_z 8 km, -23 % at 15 km; swath_3d and grid_3dp1 vertical binning
+momentum flux -8 to -45 % (median -20 %); nadir linear regridding -9 to -30 %
+amplitude at 60-110 km wavelengths; two coherent waves attributed correctly at
+only 4-7 % of swath points; S-transform segment length changes swath amplitude
+by 5-8 % between a single granule and a day.
+
 ## Sampler
 
 Evidence: `tests/sample/`, `validation/*.py`; [sampler record][HS].

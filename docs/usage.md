@@ -153,7 +153,7 @@ obs_g = gw.grid_limb_sounders(obs)                          # 18-60 km every 0.5
 obs_g = gw.grid_limb_sounders(obs, height_scale=np.arange(20, 100.5, 1), dx=True)
 airs_g = gw.grid_nadir_sounders(airs)                       # 90 x 135 per granule, 3 km levels
 airs_g = gw.grid_nadir_sounders(airs, dx_cross=20, dx_along=20)
-airs_g = gw.grid_nadir_sounders(airs, cross_width_km="data")  # axes from the loaded scans, as before v0.16.2
+airs_g = gw.grid_nadir_sounders(airs, cross_width_km="data")  # axes from the loaded scans
 th = gw.grid_time_height(gw.load_time_height("2007-06-04", "ALOMAR"))   # 300 s bins
 sondes = gw.grid_trajectories(gw.load_trajectories("2010-01-15", "DWDsondes"))
 prof = gw.to_profiles(airs_g)        # gridded swath, time-height series or sondes -> profiles
@@ -173,12 +173,10 @@ prof = gw.to_profiles(airs_g)        # gridded swath, time-height series or sond
   narrowest real swath), because swath widths vary with latitude and a granule
   is an arbitrary time chunk: a scan then grids the same alone, with its
   neighbours or in a whole day; wider scans lose their outermost sliver.
-  AIRS also keeps one row per native scan along track (`n_along="native"`).
-  Before v0.16.2 rows were spread evenly over each run of consecutive
-  granules and so fell between scans: gridding two or more granules in one
-  call damped short waves (2 granules: amplitude about 15 %, momentum flux
-  about 35 % low; 3: about 22 % and 55 %); rerun such results. IASI still
-  has evenly spaced rows: grid it one granule per call.
+  AIRS also keeps one row per native scan along track (`n_along="native"`),
+  so rows never fall between scans. IASI rows are still spread evenly over
+  each run of consecutive granules, which damps short waves when several
+  granules are gridded in one call: grid IASI one granule per call.
 - The default nadir height grid starts at the input's lowest level, so a
   loader `height_range` shifts it; give vertical ranges to the gridder.
 - `to_profiles` turns trajectories (radiosonde ascents, 0.05 km by default)
