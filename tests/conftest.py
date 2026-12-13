@@ -7,6 +7,7 @@ mark_gridded, which marks a hand-built Dataset on a regular grid as gridded,
 for the tests of what comes after the gridders (detrend, analyse_waves,
 to_profiles)."""
 
+import netCDF4
 import numpy as np
 import pytest
 from scipy.io import savemat
@@ -86,13 +87,16 @@ def syn(tmp_path_factory):
                            (1, n_lev))
         savemat(folder / f"synlon_{tag}.mat", w)
 
-        if day == 0:
+        if day == 0:  # (sampler netCDF day file, [levels x profiles])
             sampled = {"Alt": alt.T, "Lat": s["Lat"].T, "Lon": s["Lon"].T,
-                       "Time": s["Time"].T, "T": s["Temp"].T,
+                       "Time": s["Time"].T, "Temp": s["Temp"].T,
                        "Prs": height_to_pressure(alt).T,
-                       "SourceProf": np.tile(np.arange(1, n_prof + 1.0), (n_lev, 1))}
-            savemat(folder / "sampler" / f"sampled_{int(d0)}.mat",
-                    {"Sampled_Data": sampled})
+                       "ObsProf": np.tile(np.arange(1, n_prof + 1.0), (n_lev, 1))}
+            with netCDF4.Dataset(folder / "sampler" / "model-2007d001.nc", "w") as f:
+                f.createDimension("level", n_lev)
+                f.createDimension("profile", n_prof)
+                for name, value in sampled.items():
+                    f.createVariable(name, "f8", ("level", "profile"))[:] = value
     return folder
 
 

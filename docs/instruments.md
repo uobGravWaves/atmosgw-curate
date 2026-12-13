@@ -98,7 +98,7 @@ open-ended.
 | Misc `"Misc"` | any | your own MAT or netCDF day files (`Lat`, `Lon`, `Alt`, `Time`, `Temp`, optionally `Pres`; [extending.md](extending.md)) | `*<identifier>*yyyydddd*.mat` or `.nc` below `misc_path` |
 | Planetary-wave fits `"<instrument>", pw_fit="hindley23", pw_mode="saved"` | as instrument | made by `save_planetary_waves` | `<INSTRUMENT>_PWfits_yyyydddd.nc` in `pws/yyyy` |
 | MATLAB planetary-wave files `"Misc", pw_fit="hindley23", pw_mode="saved"` | any | "Hindley23" MAT-files | `*<identifier>*yyyydddd*` below `misc_path` |
-| Sampler `"Sampler"` | any | [Wright and Hindley (2018)](https://doi.org/10.5194/acp-18-13703-2018) sampler output | `sampled_<datenum>.mat`, else `*yyyydddd.nc` |
+| Sampler `"Sampler"` | any | model output in an instrument's layout (e.g. SWANS); for `sample_model` output use `to_netcdf` / `load_netcdf` | `*yyyydddd.nc` |
 
 ## Per-instrument notes
 

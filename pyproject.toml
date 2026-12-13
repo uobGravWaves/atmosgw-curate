@@ -43,8 +43,8 @@ dependencies = [
 [project.optional-dependencies]
 # ruff pinned to a minor version: new minors add lint rules that fail CI
 dev = ["pytest", "ruff>=0.17,<0.18", "mat-io>=1.0"]
-# MATLAB .mat files of every version, including v7.3 and MATLAB tables (ACE,
-# PW, Misc, sampler and other MATLAB-written files). mat-io 1.0.2 has wheels
+# MATLAB .mat files of every version, including v7.3 and MATLAB tables (PW,
+# Misc and v7.3 MATLAB sampler inputs). mat-io 1.0.2 has wheels
 # for Python 3.11-3.13 only (PyPI, 2026-12-13)
 matlab = ["mat-io>=1.0"]
 # analyse_waves(engine="juwavelet"): not on PyPI, AGPL-3.0-or-later; imports numba, tqdm

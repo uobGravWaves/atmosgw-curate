@@ -103,8 +103,8 @@ settings. Worked examples: [docs/usage.md](docs/usage.md).
 
 ## Install
 
-Use Python 3.11 or later. Reading MATLAB `.mat` files (ACE, Hindley23
-PW files, Misc and Sampler `.mat` inputs, v7.3 sampler tracks) needs the
+Use Python 3.11 or later. Reading MATLAB `.mat` files (Hindley23 PW
+files, Misc `.mat` inputs, v7.3 MATLAB sampler inputs) needs the
 `matlab` extra, whose `mat-io` dependency has ready-made builds for
 Python 3.11–3.13 only.
 

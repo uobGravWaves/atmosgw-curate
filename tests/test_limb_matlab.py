@@ -82,6 +82,7 @@ Skipped (not passed) if reference_dir is not set or the files are absent.
 import hashlib
 from pathlib import Path
 
+import netCDF4
 import numpy as np
 import pandas as pd
 import pytest
@@ -170,8 +171,10 @@ SYNTHETIC = list(synthetic_cases(Path(".")))
 
 
 @pytest.mark.parametrize("case", SYNTHETIC)
-def test_synthetic_against_matlab(reference, syn_dir, case):
+def test_synthetic_against_matlab(reference, syn_dir, case, tmp_path):
     args, options = synthetic_cases(syn_dir)[case]
+    if case == "Syn_sampler":  # (MATLAB input as a netCDF day file, as read now)
+        options = {**options, "sample_path": _sampler_as_netcdf(syn_dir, tmp_path)}
     got = _load(args, options)
     # Sampler files hold pressure, so only the others compute it from height
     tol = {} if case == "Syn_sampler" else {"Pres": ("rtol", PRESSURE_RTOL)}
@@ -536,3 +539,18 @@ def _defaults(options):
             if p.default is not inspect.Parameter.empty}
     full.update(options)
     return full
+
+
+def _sampler_as_netcdf(syn, folder):
+    """The MATLAB synthetic sampler file (sampled_<datenum>.mat, struct
+    Sampled_Data of [levels x profiles]) as the netCDF day file the Sampler
+    loader reads now (T as Temp, SourceProf as ObsProf); returns its folder."""
+    data = dict(read_mat(Path(syn) / "sampler" / "sampled_733043.mat")["Sampled_Data"])
+    data["Temp"] = data.pop("T")
+    data["ObsProf"] = data.pop("SourceProf")
+    with netCDF4.Dataset(folder / "sampled-2007d001.nc", "w") as f:
+        f.createDimension("level", np.shape(data["Lat"])[0])
+        f.createDimension("profile", np.shape(data["Lat"])[1])
+        for name, value in data.items():
+            f.createVariable(name, "f8", ("level", "profile"))[:] = value
+    return folder
