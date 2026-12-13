@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/atmosgw-curate-logo.png" alt="AtmosGW-Curate" width="49%"><img src="docs/images/atmosgw-sample-logo.png" alt="AtmosGW-Sample" width="49%">
+  <img src="docs/images/atmosgw-curate-banner.png" alt="AtmosGW-Curate" width="49%"><img src="docs/images/atmosgw-sample-banner.png" alt="AtmosGW-Sample" width="49%">
 </p>
 
 AtmosGW-Curate and AtmosGW-Sample are Python tools for curating atmospheric
