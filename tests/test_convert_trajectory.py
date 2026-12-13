@@ -203,7 +203,7 @@ def test_a_missing_sample_is_not_bridged():
 
 
 def test_levels_bridged_across_a_sample_with_no_height_are_filled():
-    # (stress D2: a height dropout was bridged with no state)
+    # (a height dropout was bridged with no state)
     z = np.array([0.10, 0.13, 0.17, 0.22, 0.26, 0.31, 0.36])
     t = lapse(z)
     z[3] = np.nan  # (0.22 km: 0.17 to 0.26 bridged)

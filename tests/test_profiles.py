@@ -177,6 +177,6 @@ def test_clip_and_mask_in_place_give_the_same_result():
 
 
 def test_interpolate_uncertainty_no_profiles():
-    # (a day with no profiles: empty, as interpolate_profiles; stress C1)
+    # (a day with no profiles: empty, as interpolate_profiles)
     alt = np.zeros((0, 5))
     assert interpolate_uncertainty(alt, alt, np.arange(10.0, 20.0)).shape == (0, 10)

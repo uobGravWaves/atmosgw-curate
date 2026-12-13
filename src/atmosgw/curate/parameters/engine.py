@@ -78,7 +78,8 @@ def wave_parameters(records, background=None, *, var="temperature",
         geometric-mean pressure of the two profiles (matlab_compat: the
         first's). Bands: means over the band's levels (pressure geometric);
         packets ("zink01"): over packet_bottom to packet_top. A finite value
-        outside N 0.005-0.1 (N: its median below 0.005), g 9-10, T 100-500 K,
+        outside N 0.005-0.1 (N: its median below 0.005), g 9-10, background
+        temperature 100-500 K,
         p 1e-6-1100 hPa or density 0-2 kg m^-3 (given or from ``background``)
         is a ValueError (wrong unit).
     shear_correction : bool, default False
@@ -92,7 +93,7 @@ def wave_parameters(records, background=None, *, var="temperature",
         (values kept). Wang et al. exclude them from means.
     check_units : bool, default True
         Refuse values clearly in a wrong unit for Earth's atmosphere (N median
-        outside 0.005-0.1 rad s-1, g outside 9-10 m s-2, background
+        below 0.005 or any value above 0.1 rad s-1, g outside 9-10 m s-2, background
         temperature outside 100-500 K, p outside 1e-6-1100 hPa, density
         outside 0-2 kg m-3). False skips the check (e.g. another planet); the
         units are still those above.
@@ -400,7 +401,7 @@ _PLAUSIBLE = {
     "buoyancy_frequency": (0.005, 0.1, "N must be angular (rad s-1), not cyclic "
                            "(N/2pi) or N^2"),
     "gravity": (9.0, 10.0, "gravity must be in m s-2"),
-    "temperature": (100.0, 500.0, "the background temperature must be in K, "
+    "background_temperature": (100.0, 500.0, "the background temperature must be in K, "
                     "not degC (and not a perturbation)"),
     "pressure": (1e-6, 1100.0, "pressure must be in hPa, not Pa"),
     "density": (0.0, 2.0, "density must be in kg m-3, not g m-3"),
@@ -411,7 +412,7 @@ def _check_plausible(n_freq, grav, temp, pres, rho):
     """ValueError naming the likely unit mistake if a finite value lies outside
     ``_PLAUSIBLE`` (NaN ignored; a density must also be above 0)."""
     for name, value in (("buoyancy_frequency", n_freq), ("gravity", grav),
-                        ("temperature", temp), ("pressure", pres),
+                        ("background_temperature", temp), ("pressure", pres),
                         ("density", rho)):
         if value is None:
             continue

@@ -143,8 +143,8 @@ Private arguments (leading underscore) are omitted.
 | `dx` | `None` | Also return great-circle distance (km) from the previous along-track row; None: False. |
 | `dy` | `None` | Also return great-circle distance (km) from the previous cross-track point; None: False. |
 | `like` | `None` | Dataset: grid exactly as `like` was (including cross-track axis); no other option allowed. |
-| `cross_width_km` | `None` | Total cross-track axis width (km), the same whatever is loaded; any two of it, `n_cross`, `dx_cross` fix the axis; None: the instrument's (narrowest real scan: AIRS 1755, IASI 2085; CrIS "data"); "data": over the median loaded scan, as before. |
-| `cross_centre_km` | `None` | Axis centre (km) from the scan's middle pixel, positive towards its last pixel (CrIS: right of track); None: 0. |
+| `cross_width_km` | `None` | Total cross-track axis width (km), the same whatever is loaded; any two of it, `n_cross`, `dx_cross` fix the axis; None: the instrument's (narrowest real scan: AIRS 1755, IASI 2085; CrIS "data"); "data": over the median loaded scan. |
+| `cross_centre_km` | `None` | Axis centre (km) from the scan's middle pixel, positive towards its last pixel (CrIS: right of track); None: the instrument's (AIRS 5.6, IASI 15.8, CrIS 0); not allowed with "data". |
 
 ### `grid_time_height`
 
@@ -263,7 +263,7 @@ Private arguments (leading underscore) are omitted.
 | `density` | `None` | Density (kg m^-3); None: ideal gas from temperature and pressure. |
 | `shear_correction` | `False` | Hodograph records: correct omega-hat/f for `shear_term` as [Hines (1989)](https://doi.org/10.1175/1520-0469(1989)046%3C0476:TMWOAA%3E2.0.CO;2) eq. 9 (theory C-R11). |
 | `max_frequency_ratio` | `10.0` | Hodograph records: omega-hat/f above this sets wave_flag bit 256; values kept. |
-| `check_units` | `True` | Refuse values clearly in a wrong unit for Earth (N median outside 0.005-0.1 rad s-1, g outside 9-10 m s-2, background temperature 100-500 K, p 1e-6-1100 hPa, density 0-2 kg m-3); False skips (e.g. another planet). |
+| `check_units` | `True` | Refuse values clearly in a wrong unit for Earth (N median below 0.005 or any value above 0.1 rad s-1, g outside 9-10 m s-2, background temperature 100-500 K, p 1e-6-1100 hPa, density 0-2 kg m-3); False skips (e.g. another planet). |
 
 ### `make_noise_floor`
 

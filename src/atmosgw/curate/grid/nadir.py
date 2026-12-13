@@ -24,9 +24,10 @@ Options (None gives the value in brackets; MATLAB name):
   new segment, so each segment stays evenly spaced.
 - ``cross_width_km`` (km, [AIRS 1755, IASI 2085; CrIS "data"]): fixed width, so a
   scan grids the same whatever else is loaded; any two of it, ``n_cross``,
-  ``dx_cross`` fix the axis; "data": over the median loaded scan (as before).
-- ``cross_centre_km`` (km, [0]): axis centre from the scan's middle pixel,
-  positive towards its last pixel (CrIS: from the track, right of it).
+  ``dx_cross`` fix the axis; "data": over the median loaded scan.
+- ``cross_centre_km`` (km, [AIRS 5.6, IASI 15.8, CrIS 0]; not with "data"):
+  axis centre from the scan's middle pixel, positive towards its last pixel
+  (CrIS: from the track, right of it).
 - ``interp_type`` (["linear"] or "nearest"; ``Interpolant``) and
   ``extrapolate`` (bool, [False]): horizontal only; vertical is linear.
 - ``height_scale`` (array, km, 3-D only; [3 km steps from the lowest native

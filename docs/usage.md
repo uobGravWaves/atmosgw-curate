@@ -174,7 +174,7 @@ prof = gw.to_profiles(airs_g)        # gridded swath, time-height series or sond
   is an arbitrary time chunk: a scan then grids the same alone, with its
   neighbours or in a whole day; wider scans lose their outermost sliver.
   AIRS also keeps one row per native scan along track (`n_along="native"`),
-  so rows never fall between scans. IASI rows are still spread evenly over
+  so rows never fall between scans. IASI rows are spread evenly over
   each run of consecutive granules, which damps short waves when several
   granules are gridded in one call: grid IASI one granule per call.
 - The default nadir height grid starts at the input's lowest level, so a
@@ -544,8 +544,9 @@ packed file therefore no longer match a gridding made before saving, and
 - `detrend` and `analyse_waves` work in index, not distance: they rely on
   the gridders' regular spacing.
 - Units are mostly not read from attributes. Values clearly in a wrong unit raise a
-  ValueError (`wave_parameters`: N by its median outside 0.005-0.1 rad/s,
-  g, T outside 100-500 K, p outside 1e-6-1100 hPa, density; `analyse_waves`,
+  ValueError (`wave_parameters`: N median below 0.005 or any value above 0.1
+  rad/s, g, background temperature outside 100-500 K, p outside 1e-6-1100 hPa,
+  density; `analyse_waves`,
   `detrend`: altitude above 1000, i.e. metres); subtler mistakes (distances
   in m, winds in km/h) are not caught. The bounds are Earth's: for another
   planet pass `check_units=False` to all three.

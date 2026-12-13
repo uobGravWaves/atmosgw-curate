@@ -345,7 +345,7 @@ def test_extrapolated_points_flagged(syn):
 
 @pytest.mark.parametrize("extrapolate", [False, True])
 def test_native_extrapolated_state_kept_with_extrapolate(tmp_path, extrapolate):
-    # (stress C2: the gridder's own extrapolation mask replaced the native one)
+    # (the gridder's own extrapolation mask replaced the native one)
     ds = _native(tmp_path)
     where = np.zeros(ds.temperature.shape, dtype=bool)
     where[0, 3] = True  # (22 km)
@@ -358,7 +358,7 @@ def test_native_extrapolated_state_kept_with_extrapolate(tmp_path, extrapolate):
 
 
 def test_heights_bridged_across_levels_with_no_height_are_filled(tmp_path):
-    # (stress D1: values interpolated across native levels whose altitude is
+    # (values interpolated across native levels whose altitude is
     # NaN had no state)
     ds = _native(tmp_path)
     ds["altitude"].values[0, 4:6] = np.nan  # (24 and 26 km: 22 to 28 bridged)

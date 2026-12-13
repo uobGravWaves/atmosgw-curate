@@ -98,7 +98,7 @@ def test_lims_parsing_and_load(tmp_path):
 
 
 def test_lims_truncated_file_warns(tmp_path):
-    # (stress G2: a file cut at a scan boundary lost its last scans silently)
+    # (a file cut at a scan boundary lost its last scans silently)
     scans = [(lims_header(10.0 + k, 20.0, k + 1, 312, 1 + k, 0, 0),
               lims_levels((226.0, 220.0, 215.0))) for k in range(3)]
     write_lims(tmp_path / "1978", "19781108", 1978, scans)

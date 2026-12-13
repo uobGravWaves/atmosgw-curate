@@ -436,7 +436,7 @@ def test_dataset_integer_times_are_refused():
 
 
 def test_dataset_x_y_units_metres_converted_others_refused():
-    # (stress S2: units "m" on x and y were taken as km)
+    # (units "m" on x and y were taken as km)
     km = gw.grid_4d(_source(), centre=(-50.0, -60.0))
     src = _source().assign_coords(x=("x", X * 1000, {"units": "m"}),
                                   y=("y", Y * 1000, {"units": "m"}))

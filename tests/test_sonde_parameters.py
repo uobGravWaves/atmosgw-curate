@@ -206,6 +206,6 @@ def test_without_pressure_or_background():
     rec, det = _wave(30.0)
     out = _run(rec, det.drop_vars(["pressure", "pressure_flag"]))
     assert np.all(np.isfinite(out["background_pressure"]))
-    given = _run(rec, None, temperature=220.0)
+    given = _run(rec, None, background_temperature=220.0)
     assert np.all(np.isfinite(given["direction"]))
     assert np.all(np.isnan(given["shear_term"]))

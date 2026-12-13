@@ -201,7 +201,7 @@ def _grid_arrays(data, masks, settings, keep_outliers=False, per_profile=(),
         masks[state] = masks[state] | reached if state in masks else reached
     bad = np.logical_or.reduce([mask for state, mask in masks.items()
                                 if states.state(state).no_value])
-    # heights bridged across native levels with no height: filled (stress D1)
+    # heights bridged across native levels with no height: filled
     bridged = _bridged_heights(alt, height_scale)
     if bridged.any():
         masks["filled"] = masks.get("filled", False) | bridged
