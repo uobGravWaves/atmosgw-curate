@@ -190,6 +190,11 @@ exactly 100 K (the retrieval forward model's lower limit) are removed as
 `outside_physical_range` as failed retrievals (inferred; removing them is
 right either way). Files: [Hoffmann (2025)](https://doi.org/10.26165/JUELICH-DATA/H2GLJ4).
 The loader's start date, 2007-05-29, is the archive's first day (`iasi_2007_149`).
+Gridding: IASI rows are still spaced evenly over each segment, so in a
+`grid_nadir_sounders` call on several consecutive granules they drift up to
+half a scan off the real scans and short waves are damped (12 granules:
+amplitude 9-18 % and momentum flux 31-55 % lower than granule by granule). Until
+this is fixed, grid one granule per call. AIRS (native rows) is not affected.
 
 **LIMS.** Files hold complete orbits and run into the next day (two start the
 day before), so the neighbouring days' files are read too.
