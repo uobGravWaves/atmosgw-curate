@@ -1,7 +1,7 @@
 # Data formats
 
-Every loader, gridder and `to_profiles` returns an `xarray.Dataset` in one of
-four named, versioned formats. The code is the specification
+Every loader, gridder, `grid_4d` and `to_profiles` returns an `xarray.Dataset`
+in one of five named, versioned formats. The code is the specification
 (`atmosgw.curate.data.formats`, `atmosgw.curate.data.states`);
 `atmosgw.curate.data.validate(ds, format)` checks a Dataset and raises with a
 list of every problem. Status: proposal; the formats may still change.
@@ -12,10 +12,13 @@ list of every problem. Status: proposal; the formats may still change.
 | `swath` | 2 (1 accepted) | `load_nadir_sounders`, `grid_nadir_sounders` | nadir sounders |
 | `time_height` | 1 | `load_time_height`, `grid_time_height` | series at one site (ALOMAR lidar) |
 | `trajectory` | 1 | `load_trajectories`, `grid_trajectories` | radiosondes, aircraft |
+| `grid_4d` | 1 (preliminary) | `grid_4d` | fields on a regular (time, x, y, level) grid: models, gridded observations |
 
-Each format has a **native** form (loader output: data where they were
-measured) and a **gridded** form (gridder output), told apart by the attribute
-`gridding`, present only on gridded data.
+The first four formats have a **native** form (loader output: data where they
+were measured) and a **gridded** form (gridder output, or `to_profiles`), told
+apart by the attribute `gridding`, present only on gridded data. `grid_4d` is
+gridded only. `analyse_waves` and `wave_parameters` output is not one of these
+formats ("Wave outputs" below).
 
 ## Conventions
 
@@ -239,8 +242,8 @@ attributes (`saber_files`, `satellite`, `sample_rate`, `aeolus_channel` ...).
 
 ### Gridding record
 
-Gridded data carry `gridding` (JSON), written by the four gridders and by
-`to_profiles` for radiosondes:
+Gridded data carry `gridding` (JSON), written by the four gridders, `grid_4d`
+and `to_profiles` for radiosondes:
 
 ```json
 {"gridder": "grid_limb_sounders", "version": 1,
@@ -253,6 +256,47 @@ a swath's cross-track axis and spacings, the gap fill); `native` the hash of
 the native latitude, longitude, time and (except 2-D swaths) altitude, and the
 shape. `like=` reuses `settings` and refuses data with another hash
 ([`usage.md`](usage.md)). `detrend` requires `gridding`.
+
+## Wave outputs
+
+`analyse_waves` returns wave records (attribute `format` "wave_record") on the
+input's point dimensions: (profile, level), (pair, level), (along_track,
+cross_track, level), (time, x, y, level), (profile, band) or (profile, packet),
+with a `wave` dimension when `n_waves` > 1. `wave_parameters` returns a copy
+with physical quantities added. `validate` does not check them; `to_netcdf`
+saves them unchecked and never packs them. Every variable, unit and flag bit:
+`help(gw.analyse_waves)`, `help(gw.wave_parameters)`; relations:
+[theory.md](theory.md).
+
+- **Flags.** The `<var>_flag` states above describe the observations; wave
+  records carry one `wave_flag` bit mask describing the analysis (filled or
+  missing input, failed tests, noise floor, `frequency_not_upward`). A failed
+  test does not set values to NaN (only `apply_noise_floor` with `mask`
+  does); select with the bits yourself.
+- **Amplitudes.** `amplitude_voice`: the S-transform voice (one scale) chosen
+  at the point, unboosted; use it to decide whether a wave is present.
+  `amplitude_boosted` (`limb_1d`, swaths, `grid_3dp1`; with `boost_factor`):
+  that voice rescaled by ndst towards the amplitude of an isolated wave, but
+  partly the envelope of everything in the row. `amplitude_covarying`
+  (`limb_pairs`, `swath_2dp1`, `grid_3dp1`): the square root of the magnitude
+  of the cospectrum of two members, the amplitude they share.
+  `wave_parameters` uses `amplitude_covarying` where present, else
+  `amplitude_voice`; `amplitude="boosted"` uses the boosted one. Energy and
+  flux go as amplitude squared.
+- **Wavevectors.** `analyse_waves` gives wavenumbers as 1/wavelength (km^-1)
+  along the data's own axes (`wavenumber_level`, `wavenumber_along_track`,
+  `wavenumber_x` ...), signs as measured. Only `swath_3d`, `swath_2dp1` and
+  `grid_3dp1` give the complete 3-D wavevector; `wave_parameters` rotates it
+  to `wavenumber_zonal`, `wavenumber_meridional` and flips it to upward
+  propagation (`wavenumber_vertical` <= 0). `limb_pairs` gives only the
+  component along the line joining the two profiles (`wavenumber_link`), so
+  its `horizontal_wavelength` is an overestimate and its `momentum_flux` a
+  lower limit [C-R6]. `limb_1d` gives only the vertical wavenumber,
+  `swath_2d` only the horizontal ones.
+- **Frequencies.** `frequency` (`grid_3dp1`) is cyclic, 1/period in s^-1,
+  ground-based. `intrinsic_frequency`, `coriolis_parameter` and
+  `buoyancy_frequency` are angular (rad s^-1); `intrinsic_frequency_ratio`
+  (sondes) is omega-hat/|f|.
 
 ## Saving
 
