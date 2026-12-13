@@ -287,6 +287,7 @@ are FWHM (Gaussian sigma = FWHM / 2.3548). When a value changes, update its
 | SABER | `SABER-TEMPERATURE-gaussian/1` | 300 / 50 | 2 | computed (`line_of_sight=True`) | [Wright and Hindley (2018)](https://doi.org/10.5194/acp-18-13703-2018) Sect. 2.5; vertical [Russell et al. (1999)](https://doi.org/10.1117/12.366382) |
 | MLS | `MLS-TEMPERATURE-gaussian/2` | 165 / 6 below 12 km, 12 above 16 km | table, 3.5-13 | file `LineOfSightAngle` | MLS v5.0x Data Quality Document, Sect. 3.22 and Table 3.22.1 (pressure rows placed at US Standard Atmosphere heights) |
 | GNSS RO | `GNSS-TEMPERATURE-gaussian/1` | 250 / 1.2 | 1.2 | file `Azim` | MATLAB `oif_mergedlimb.m`; close to [Kursinski et al. (1997)](https://doi.org/10.1029/97JD01569) |
+| MIPAS | `MIPAS-TEMPERATURE-gaussian/1` | 300 / 30 | 3 | track bearing - 180 (backward) | along inside [von Clarmann et al. (2009)](https://doi.org/10.5194/amt-2-47-2009)'s 200-350 km; across and vertical the field of view (ESA instrument description), vertical as [Kiefer et al. (2021)](https://doi.org/10.5194/amt-14-4111-2021); none checked against Oxford v1.40 or real files |
 | AIRS 3-D | `AIRS-3D-gaussian/1` | 13.5 / 13.5 at nadir, growing with slant range (22.3 x 40.9 at the edge) | table by latitude, day of year, day/night, 15-63 km | across track, away from the satellite | MATLAB `oif_airs.m`; vertical table from L. Hoffmann (ISSI Team 567), used as FWHM as [Hindley et al. (2019)](https://doi.org/10.5194/acp-19-15377-2019) |
 | AIRS 2-D | `AIRS-2D-tabulated/1` | as AIRS 3-D | tabulated weighting functions, 4 regions x 3 channel groups, 10-80 km | as AIRS 3-D | MATLAB `oif_airs_2d.m`; kernels identical to L. Hoffmann's published `kernel_clim.zip` ([doi:10.26165/JUELICH-DATA/LQAAJA](https://doi.org/10.26165/JUELICH-DATA/LQAAJA)) |
 
@@ -304,6 +305,14 @@ Caveats:
 - GNSS: `Azim` is the files' `orientation` (ray direction, transmitter to
   receiver, east of north). JPL files have none, so JPL profiles are not
   sampled.
+- MIPAS: values are not from the Oxford retrieval itself (its averaging
+  kernels were not found) and were not checked on real files. Oxford gives
+  'approx 2km at best' vertically for the 1.5 km-spaced mode (2005 on); 3 km is
+  used for both modes. Not represented: the 50-100 km displacement of the
+  temperature information towards the satellite (von Clarmann et al. 2009), the
+  growth of the along width with height, and per-level tangent positions (the
+  files give one position per profile). The line of sight is the track bearing
+  minus 180 (no file variable; load without `line_of_sight=True`).
 - HIRDLS and SABER vertical widths do not grow in the mesosphere.
 - AIRS 3-D: below 20 km the table's widths exceed 20 km, so those levels
   average most of the column (MATLAB samples only 20-60 km).

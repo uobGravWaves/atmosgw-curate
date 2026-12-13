@@ -1,0 +1,24 @@
+# MIPAS (Envisat) temperature, Oxford MORSE retrieval (v1.40, CEDA), nominal
+# mode: Gaussian weighting-volume widths and line of sight.
+# See docs/instruments.md. Bump the integer in `id` whenever a value changes.
+# Not checked against real MIPAS files yet (no day of data examined).
+id = "MIPAS-TEMPERATURE-gaussian/1"
+instrument = "MIPAS"
+product = "temperature"
+kernel = "gaussian"
+vertical_kernel = "across_line_of_sight"  # limb: the vertical sensitivity lies across the line of sight (no slant)
+
+[widths_fwhm_km]  # full width at half maximum, km
+along = 300.0     # along the horizontal line of sight
+across = 30.0     # across the line of sight
+vertical = 3.0
+
+[line_of_sight]
+rule = "track_offset"   # the files have no line-of-sight variable
+offset_degrees = 180.0  # nominal mode looks backward: line of sight = track bearing - 180
+
+[sources]
+along = "von Clarmann et al. (2009, AMT 2, 47, doi:10.5194/amt-2-47-2009), abstract: horizontal smearing (FWHM of the horizontal averaging kernels) 'varies typically between about 200 and 350 km for most species, altitudes and atmospheric conditions'; Sect. 4.2: trace-gas FWHM 210-330 km at 6 km and 315-387 km at 52 km, growing with height (not represented). 300 km is a value inside that range, chosen 2026-12-13. UNVERIFIED for temperature (the paper gives no temperature FWHM) and for the Oxford retrieval (the paper's kernels are for the full-spectral-resolution mode, 2002-07 to 2004-03, with a formal 2-D retrieval, not Oxford MORSE). Not represented: the paper's displacement of the temperature information 50-100 km from the tangent point towards the satellite (abstract, Sect. 4.1, Fig. 5); the kernel is centred on the file's profile position"
+across = "ESA MIPAS instrument description (earth.esa.int/eogateway/instruments/mipas/description, read 2026-12-13): spatial resolution 'Horizontal: 3 km x 30 km', taken as 30 km across the line of sight. The field of view, not a retrieval resolution; the page does not say which dimension is which (the 3 km is taken as the vertical field of view); FWHM not stated"
+vertical = "3 km: the vertical field of view (ESA MIPAS instrument description, 'about 3 km' vertical resolution) and the tangent-height spacing of the full-resolution nominal mode (2002-2004; Dudhia, Oxford MIPAS poster, eodg.atm.ox.ac.uk/MIPAS/meetings/dudhia_acve3_poster.pdf). Oxford (eodg.atm.ox.ac.uk/eodg/posters/2013/2013ad1.pdf): MORSE retrieves on the tangent-point grid, limb 'sampled at 1.5km spacing' (optimised-resolution mode, 2005 on) and 'the achievable vertical resolution in the L2 data is approx 2km at best'. IMK/IAA v8 temperature (Kiefer et al. 2021, AMT 14, 4111, doi:10.5194/amt-14-4111-2021, abstract): 'around 3 km for altitudes below 50 km'. UNVERIFIED for Oxford v1.40: its averaging kernels were not found (not in the CEDA files or record); the 2 km best case of the 2005-2012 mode and growth above 50 km are not represented; FWHM not stated"
+line_of_sight = "ESA MIPAS instrument description: 'Rearward viewing (within a 35 deg wide range in anti-flight direction) used for most measurements'; nominal mode taken as exactly anti-flight (track bearing - 180; the azimuth within the 35 degree range, and Earth's rotation, not checked against data). The track rule takes the bearing between consecutive profiles, so a profile after a data gap gets the bearing across the gap. The 180-degree choice does not matter for a symmetric Gaussian; it would for the displacement towards the satellite if that were represented"

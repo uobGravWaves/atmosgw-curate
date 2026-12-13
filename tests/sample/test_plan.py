@@ -147,3 +147,50 @@ def test_track_offset_across_the_dateline_uses_a_circular_mean():
     # hundredths of a degree over this track and the straddling profile's mean
     # is 5e-3 degree off the track)
     assert np.all(np.abs(azimuths) < 1.0), azimuths
+
+
+def test_mipas_plan_from_a_loaded_file_looks_backward(tmp_path):
+    # MIPAS through the reader and the shipped characterisation: one position
+    # per profile in the files, no line-of-sight variable (loaded without
+    # line_of_sight=True), so the line of sight is the track bearing - 180
+    # (rearward viewing), and the widths are those of characterisations/mipas.toml
+    import netCDF4
+
+    from atmosgw.curate.atmosphere import height_to_pressure
+    from atmosgw.curate.geodesy import km2deg, reckon
+    from atmosgw.curate.obs import load_limb_sounders
+
+    n, heights = 6, np.array([20.0, 30.0, 40.0, 50.0])
+    lat, lon = reckon(-10.0, 30.0, km2deg(500.0 * np.arange(n)), 10.0)  # NNE track
+    folder = tmp_path / "2007"
+    folder.mkdir()
+    with netCDF4.Dataset(folder / "mipas_envisat_20070102_nom_oxf_v1.40.nc",
+                         "w") as f:
+        f.createDimension("profiles", n)
+        f.createDimension("levels", heights.size)
+        for name, value in (("TEM", np.full((n, heights.size), 230.0)),
+                            ("PRE", np.tile(height_to_pressure(heights), (n, 1))),
+                            ("hgt", np.tile(heights, (n, 1)))):
+            f.createVariable(name, "f4", ("profiles", "levels"),
+                             fill_value=-999.0)[:] = value
+        for name, value in (("latitude", lat), ("longitude", lon),
+                            ("time", 1.0 + np.arange(n) / 48)):  # hours
+            f.createVariable(name, "f8", ("profiles",))[:] = value
+    obs = load_limb_sounders("2007-01-02", "MIPAS", file_path=tmp_path)
+    plan = make_plan(obs, "mipas")
+    check_plan(plan)
+    assert plan.attrs["characterisation"] == "MIPAS-TEMPERATURE-gaussian/1"
+    assert plan.attrs["line_of_sight_rule"] == "track_offset"
+    assert plan["valid"].values.all()
+    expected = np.full(n, np.nan)
+    expected[1:] = azimuth(lat[:-1], lon[:-1], lat[1:], lon[1:]) - 180.0
+    expected[:2] = expected[2]
+    got = plan["horizontal_viewing_angle"].values
+    assert np.all(got == got[:, :1])  # one azimuth per profile
+    # (tolerance 1e-4 degree: the file stores float64 positions, the reader
+    # passes them through; the bearing is recomputed from the same values)
+    np.testing.assert_allclose(got[:, 0], expected, rtol=0, atol=1e-4)
+    assert np.all(np.abs(got[:, 0] - (10.0 - 180.0)) < 1.0)  # about backward
+    for name, fwhm in (("sigma_x", 300.0), ("sigma_y", 30.0), ("sigma_z", 3.0)):
+        np.testing.assert_allclose(plan[name], fwhm / FWHM_PER_SIGMA, rtol=0,
+                                   atol=TOL)
