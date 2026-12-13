@@ -240,7 +240,8 @@ or WBAN numbers. The weather service's processed data are read: smoothed and
 screened, with gaps filled by interpolation flagged and removed
 (`keep_outliers=True` keeps them). Sondes of WMO type 154 (from 2021) store winds in
 knots although the file says m/s: converted, found from each sonde's drift.
-Descents are dropped. In about 1 % of ascents the winds stop early.
+Descents are dropped (after the highest height that passed quality control;
+heights that failed it are removed). In about 1 % of ascents the winds stop early.
 
 **Provenance.** Merged GNSS files: made by C. Wright from the profiles at
 https://gnss-ro-data.s3.amazonaws.com/. Planetary-wave files: made by C. Wright.

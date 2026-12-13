@@ -170,7 +170,7 @@ Private arguments (leading underscore) are omitted.
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `source` | required | A model field (`open_era5`, `from_dataset`, ...), a dict of them by variable name, or an `xarray.Dataset` already on a regular km grid. |
+| `source` | required | A model field (`open_era5`, `from_dataset`, ...), a dict of them by variable name, or an `xarray.Dataset` already on a regular km grid (x, y with `units` "m" are converted; other units refused). |
 | `centre` | `None` | (latitude, longitude) of x = y = 0, the tangent point; required unless the Dataset has `latitude`/`longitude` on (x, y). |
 | `x_km` | `None` | Fields: grid nodes east of the centre on the tangent plane (km). |
 | `y_km` | `None` | Fields: grid nodes north of the centre (km). |
@@ -243,7 +243,7 @@ Private arguments (leading underscore) are omitted.
 | `engine` | `'ndst'` | "ndst" or "juwavelet" (optional package; "limb_1d" and "limb_pairs" only). |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour; False uses the clean option set. |
 | `verbose` | `False` | Print progress (about every 10 %, elapsed seconds). |
-| `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`; "swath_2dp1": `link_weight_min` (0.2: levels averaged where their Gaussian weight exceeds it), `link` ("level"; "along_track" or "cross_track": that dimension linked by adjacent-step cospectra, the other two transformed, e.g. across parallel limb planes); "grid_3dp1": `link` ("time"; "level", "x" or "y": that dimension is linked by adjacent-step cospectra instead, the other three transformed; pick the worst-sampled one); swath presets and "grid_3dp1": `zero_horizontal_wavenumbers` (True; False: zero horizontal scales dropped, as MATLAB and ndst's default, which loses waves along a grid or swath axis); "swath_3d", "swath_2d": `n_batches` (groups of scales run at the same time, speed only; None: automatic); engine "juwavelet": `dj` (wavelength step, octaves); "zink01": `power_threshold`, `boundary_fraction`, `wavelengths_km`. |
+| `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`; "swath_2dp1": `link_weight_min` (0.2: levels averaged where their Gaussian weight exceeds it), `link` ("level"; "along_track" or "cross_track": that dimension linked by adjacent-step cospectra, the other two transformed, e.g. across parallel limb planes; with only 3-6 linked steps the linked wavenumber's sign, and so the direction, is unreliable); "grid_3dp1": `link` ("time"; "level", "x" or "y": that dimension is linked by adjacent-step cospectra instead, the other three transformed; pick the worst-sampled one; the period then comes from the transformed time axis, at its frequency-bin resolution); swath presets and "grid_3dp1": `zero_horizontal_wavenumbers` (True; False: zero horizontal scales dropped, as MATLAB and ndst's default, which loses waves along a grid or swath axis); "swath_3d", "swath_2d": `n_batches` (groups of scales run at the same time, speed only; None: automatic); engine "juwavelet": `dj` (wavelength step, octaves); "zink01": `power_threshold`, `boundary_fraction`, `wavelengths_km`. |
 
 ### `wave_parameters`
 
@@ -298,7 +298,7 @@ Private arguments (leading underscore) are omitted.
 | `floor_percentile` | `99.0` | Percentile (%) defining `noise_floor` and the below-floor flag. |
 | `mask` | `None` | None/False: flag only; True or a percentile: set wave quantities below it to NaN. |
 | `records` | `None` | Dataset given to `analyse_waves`; needed with `keys` or a normalised floor. |
-| `method` | `None` | Table interpolation in day, latitude, longitude: "linear" or "nearest"; None by layout. |
+| `method` | `None` | Table interpolation in day, latitude, longitude: "linear" or "nearest"; None by layout. "sliding": a point farther than the half-width from both neighbouring centres (a gap between given centres) has no floor (`no_noise_floor`). |
 
 ## Sample models
 
