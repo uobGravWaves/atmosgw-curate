@@ -4,8 +4,11 @@ Every detrend trades two errors against each other. This page defines them,
 describes the methods, explains how they were tested, gives the measured
 numbers, and says which suits which study. The numbers come from a one-month
 pilot (January 2007, real SABER, HIRDLS, GNSS-RO and ACE sampling, synthetic
-waves without noise), so treat them as provisional. The pilot scripts are not
-part of this repository.
+waves without noise), so treat them as provisional. They describe these
+conditions only: the share of a wave a method keeps depends on the sampling,
+the period and region, and on how coherent the waves are, so the numbers here
+are not correction factors for other studies (see "Which to use when"). The
+pilot scripts are not part of this repository.
 
 The answer depends on the instrument as well as the study. For SABER and
 HIRDLS at 25-60 km, the methods differ widely. For GNSS-RO at 15-35 km,
@@ -61,8 +64,8 @@ number of profiles in that fit.
 - **Weights.** Fits that weight profiles (Gaussian in latitude, height and
   time for `hindley23`; Gaussian in latitude and height within a time window
   for `ern18`) use Kish's effective sample size of the weights w (Kish 1965, *Survey Sampling*, Wiley; a book, no DOI):
-  N_eff = (Σw)² / Σw². Using N_eff here is our approximation (UNVERIFIED as a
-  published result).
+  N_eff = (Σw)² / Σw². Using N_eff here is our approximation (UNVERIFIED: an
+  unpublished derivation, checked only against our simulations).
 - **Tides in `ern18`.** The tide step fits again, per orbit leg, so its loss
   adds: kept ≈ 1 − p/N_eff − p_tide/N_tide, with p_tide = 13 (waves 0-6,
   stationary) per leg and N_tide the profiles of one leg in the 5-day tide
@@ -111,7 +114,7 @@ to `detrend(g, preset, ...)` on gridded data.
 | PWGrid | `pw_fit="pwgrid"` | a corrected version of the group's MATLAB `PWgrid` (unpublished): daily (window 1 day) mean and zonal waves 1-3, fitted to the means of 20° × 5° longitude-latitude bins at each height; bands with less than 66 % of bins filled have no fit |
 | PWGrid variants | `pw_options` `window_days` 3; `max_wave` 6 with `min_filled` 75; `max_wave` 7 with `min_filled` 85; `lon_bin` 10 | 6 and 7 waves need more filled bins than 66 % of 18 |
 | GLOFI-like settings | `pw_fit="ern18", pw_options={"max_wave": 7, "min_period_days": 1, "window_days": 28, "long_vertical_km": None}` | the wavenumber, period and window of GLOFI ([Mathew et al. 2026](https://doi.org/10.5194/amt-19-949-2026)), without GLOFI's smoothing of the fitted spectra |
-| Along-track mean | pilot scripts only | a 31-day mean in 5° × 20° bins, then a 1000 km running mean of the residual along the orbit track (needs at least 3 profiles; adapted from the abstract of Yan, Arnold and Remedios 2010, [JGR 115, D10113](https://doi.org/10.1029/2008JD011511); details UNVERIFIED) |
+| Along-track mean | pilot scripts only | a 31-day mean in 5° × 20° bins, then a 1000 km running mean of the residual along the orbit track (needs at least 3 profiles; adapted from the abstract of Yan, Arnold and Remedios 2010, [JGR 115, D10113](https://doi.org/10.1029/2008JD011511); details UNVERIFIED: the full paper not read) |
 
 </details>
 
@@ -161,7 +164,7 @@ to `detrend(g, preset, ...)` on gridded data.
   longitude at the nearest 3-hourly step. A version with waves 0-12 was also
   run: waves 7-12 add about 0.8 K RMS, about 90 % of it varying faster than
   a day, and raise the zonal fits' leakage by only 0.1-0.2 K. ERA5 is less
-  realistic above about 1 hPa (48 km; UNVERIFIED, no source given), so leakage was also scored at
+  realistic above about 1 hPa (48 km; UNVERIFIED: an assumption, no source found), so leakage was also scored at
   25-45 km.
 
 ## Results
@@ -369,18 +372,22 @@ Harder synthetic field, SABER, each part alone (RMS K; the vortex scored at
   shorter.
 - **Longer vertical wavelengths, SABER or HIRDLS at 25-60 km:** Ern
   (`pw_fit="ern18"`). Its share kept is lower than Hindley's or PWGrid's,
-  but so is its leakage. Report or correct the share removed (30-50 %). Set
+  but so is its leakage. Report the share removed (30-50 % in this pilot) and,
+  to correct for it, simulate it for your own sampling and wave population. Set
   `long_vertical_km` to `None` if vertical wavelengths near 40 km or longer
   matter; the default 40 km step lowers leakage by about 0.1 K.
 - **Longer vertical wavelengths, GNSS-RO at 15-35 km:** Hindley
   (`pw_fit="hindley23"`) or Ern; they perform about the same. With Hindley,
   use 6-hourly fits (`pw_options={"interval_hours": 6}`) in the polar
-  winter. Report or correct the share removed (about 13-45 %, depending on how coherent the waves are).
+  winter. Report the share removed (about 13-45 % in this pilot, depending on
+  how coherent the waves are) and, to correct for it, simulate it for your
+  own sampling and wave population.
 - **Background leakage matters more than amplitude (for example the polar
   winter vortex):** Ern with `min_period_days=1`, or a vertical filter. State
-  that about half the wave signal is removed.
+  that about half the wave signal is removed (in this pilot).
 - **Comparison with earlier studies:** use the published method. Report the
-  leakage and share kept from this page alongside the results.
+  leakage and share kept alongside the results: from your own simulation, or
+  from this page as an indication only.
 - **Any zonal fit:** never fit across instruments, and estimate the
   overfitting loss for your own sampling by simulation.
 
