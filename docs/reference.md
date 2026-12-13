@@ -239,13 +239,13 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `ds` | required | Output of `detrend` with `<var>_perturbation` (NaN-free: use `fill_nan="zero", fill_ends=True`). |
-| `preset` | required | "limb_1d", "limb_pairs", "swath_3d", "swath_2dp1", "swath_2d", "sonde_bands" (band-detrended radiosondes) or "zink01" (wavelet packets in radiosondes). |
+| `preset` | required | "limb_1d", "limb_pairs", "swath_3d", "swath_2dp1", "swath_2d", "grid_3dp1" (a `grid_4d` Dataset; preliminary), "sonde_bands" (band-detrended radiosondes) or "zink01" (wavelet packets in radiosondes). |
 | `var` | `None` | Detrended variable; None: "temperature". |
 | `engine` | `'ndst'` | "ndst" or "juwavelet" (optional package; "limb_1d" and "limb_pairs" only). |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour; False uses the clean option set. |
 | `verbose` | `False` | Print progress (about every 10 %, elapsed seconds). |
 | `check_units` | `True` | Refuse `altitude` above 1000 (metres for km); False skips (e.g. another planet). |
-| `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`; "swath_2dp1": `link_weight_min` (0.2: levels averaged where their Gaussian weight exceeds it), `link` ("level"; "along_track" or "cross_track": that dimension linked by adjacent-step cospectra, the other two transformed, e.g. across parallel limb planes; with only 3-6 linked steps the linked wavenumber's sign, and so the direction, is unreliable); "grid_3dp1": `link` ("time"; "level", "x" or "y": that dimension is linked by adjacent-step cospectra instead, the other three transformed; pick the worst-sampled one; the period then comes from the transformed time axis, at its frequency-bin resolution), `boost` (True: adds `amplitude_boosted` and `boost_factor`, as the swath presets); swath presets and "grid_3dp1": `zero_horizontal_wavenumbers` (True; False: zero horizontal scales dropped, as MATLAB and ndst's default, which loses waves along a grid or swath axis); "swath_3d", "swath_2d": `n_batches` (groups of scales run at the same time, speed only; None: automatic); engine "juwavelet": `dj` (wavelength step, octaves); "zink01": `power_threshold`, `boundary_fraction`, `wavelengths_km`. |
+| `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`; "swath_2dp1" and "grid_3dp1": `link_weight_min` (0.2: linked steps averaged where their Gaussian weight exceeds it); "swath_2dp1": `link` ("level"; "along_track" or "cross_track": that dimension linked by adjacent-step cospectra, the other two transformed, e.g. across parallel limb planes; with only 3-6 linked steps the linked wavenumber's sign, and so the direction, is unreliable); "grid_3dp1": `c` (0.25; one value or four: x, y, level, time), `n_scales` (1000), `min_wavelength_km`/`max_wavelength_km` (x, y, level), `link` ("time"; "level", "x" or "y": that dimension is linked by adjacent-step cospectra instead, the other three transformed; pick the worst-sampled one; the period then comes from the transformed time axis, at its frequency-bin resolution), `boost` (True: adds `amplitude_boosted` and `boost_factor`, as the swath presets); swath presets and "grid_3dp1": `zero_horizontal_wavenumbers` (True; False: zero horizontal scales dropped, as MATLAB and ndst's default, which loses waves along a grid or swath axis); "swath_3d", "swath_2d": `n_batches` (groups of scales run at the same time, speed only; None: automatic); engine "juwavelet": `dj` (wavelength step, octaves); "zink01": `power_threshold`, `boundary_fraction`, `wavelengths_km`. |
 
 ### `wave_parameters`
 
@@ -298,8 +298,8 @@ Private arguments (leading underscore) are omitted.
 | `waves` | required | "limb_pairs" output of `analyse_waves` or `wave_parameters`. |
 | `floor` | required | Output of `make_noise_floor`; spectrum and peak options must match `waves`. |
 | `null` | `'values'` | Null distribution to use: "values" or "peaks". |
-| `floor_percentile` | `99.0` | Percentile (%) defining `noise_floor` and the below-floor flag. |
-| `mask` | `None` | None/False: flag only; True or a percentile: set wave quantities below it to NaN. |
+| `floor_percentile` | `99.0` | Percentile (%) of the reported `noise_floor`; also sets the below-floor flag (bit 64) unless `mask` is a percentile. |
+| `mask` | `None` | None/False: flag only; True: set wave quantities below `floor_percentile` to NaN; a percentile: below that percentile instead, which then also sets bit 64 (so it can differ from `noise_floor`). |
 | `records` | `None` | Dataset given to `analyse_waves`; needed with `keys` or a normalised floor. |
 | `method` | `None` | Table interpolation in day, latitude, longitude: "linear" or "nearest"; None by layout. "sliding": a point farther than the half-width from both neighbouring centres (a gap between given centres) has no floor (`no_noise_floor`). |
 
