@@ -3,8 +3,16 @@
 
 One file per day, path containing ``_<yyyy><mm><dd>_nom`` (newest version
 in the name: Q19); read as ``rCDF`` (float64, -999 as NaN).
+
+A file holds the orbits that start on its day; the last one runs past midnight
+and the file gives those profiles times from 0 h again, at the end of the file
+(the next day's file does not have them). Profiles after that wrap are put on
+the next day, and the day before the start is read too (Q29). Exact repeats of
+a profile in a file (time, position and temperature; 24 on 2003-01-15, beside
+their originals) are dropped, the first copy kept.
 """
 
+import math
 import os
 import re
 
@@ -18,12 +26,14 @@ from atmosgw.curate.obs._common import (
     note,
     note_sources,
     note_version,
+    record,
 )
 from atmosgw.curate.obs._limb_tools import (
     VERSION_IN_NAME,
     conform_vars,
     loop_days,
     newest_version,
+    record_if_empty,
 )
 from atmosgw.curate.readers import read_attrs, read_netcdf
 
@@ -35,7 +45,8 @@ FILE_NAMES = {"Temp": "TEM", "Lat": "latitude", "Lon": "longitude", "Alt": "hgt"
 def load(settings, inst_info, var_names):
     """Read all days; returns (data, file_list). Arguments: see limb.py."""
     note_sources(inst_info, dict(FILE_NAMES))
-    note(inst_info, "Time", "file time: hours since the start of the file's day")
+    note(inst_info, "Time", "file time: hours since the start of the file's day; "
+                            "profiles after it wraps past midnight on the next day")
 
     def find_file(day):
         date = str(datenum_to_datetime(day))[:10].replace("-", "")
@@ -48,21 +59,23 @@ def load(settings, inst_info, var_names):
         names = [FILE_NAMES.get(n, n) for n in var_names
                  if n not in ("SourceProf", "SourceFile")]
         try:
-            working = read_netcdf(path, names)
+            working = read_netcdf(path, sorted(set(names) | {"time"}))
         except KeyError as error:
             raise KeyError(f"Variable {error} not found in {path}") from error
         note_version(inst_info, path, _version(path))
+        hours = next_day_hours(working["time"])
+        keep = first_copies(hours, working, ("latitude", "longitude", "TEM"))
         store = {}
         for name in var_names:
             if name == "Time":
-                store["Time"] = day + _column(working["time"]) / 24
+                store["Time"] = day + _column(hours[keep]) / 24
             elif name == "SourceProf":
-                n = store["Lat"].size
-                store["SourceProf"] = np.arange(1.0, n + 1)[:, None]  # 1-based
+                # 1-based row in the file
+                store["SourceProf"] = (np.flatnonzero(keep) + 1.0)[:, None]
             elif name == "SourceFile":
                 store["SourceFile"] = np.ones_like(store["SourceProf"]) * file_count
             else:
-                store[name] = _column(working[FILE_NAMES.get(name, name)])
+                store[name] = _column(working[FILE_NAMES.get(name, name)])[keep]
 
         n_lev = store["Alt"].shape[1]
         for name in ("Lat", "Lon", "Time", "SourceProf", "SourceFile"):
@@ -71,7 +84,50 @@ def load(settings, inst_info, var_names):
             store[name] = np.tile(store[name], (1, n_lev))
         return conform_vars(store, settings)
 
-    return loop_days(settings, var_names, find_file, read_file, "MIPAS", inst_info)
+    # (the day before the start: its last orbit's profiles after midnight; a
+    # missing file is recorded for requested days only, as GNSS)
+    first = math.floor(min(settings["time_range"]))
+
+    def find_requested(day):
+        path = find_file(day)
+        if path is None and day >= first:
+            record(inst_info)["files_not_found"].append(day_label(day))
+        return path
+
+    def read_requested(path, file_count, day):
+        out = read_file(path, file_count, day)
+        if day >= first:
+            record_if_empty(inst_info, path, out.get("Temp"))
+        return out
+
+    shifted = dict(settings, time_range=(min(settings["time_range"]) - 1,
+                                         max(settings["time_range"])))
+    return loop_days(shifted, var_names, find_requested, read_requested, "MIPAS")
+
+
+def next_day_hours(hours):
+    """File times (hours since the file's day) with 24 h added after each drop
+    of more than 12 h in file order (the wrap past midnight; 0 or 1 a file)."""
+    hours = np.asarray(hours, dtype=np.float64).ravel()
+    with np.errstate(invalid="ignore"):
+        drops = np.concatenate([[False], np.diff(hours) < -12.0])
+    return hours + 24.0 * np.cumsum(drops)
+
+
+def first_copies(hours, working, names):
+    """Bool per profile: False for an exact repeat of an earlier profile (same
+    time and the same values of names, NaN equal to NaN; names not read are
+    left out)."""
+    columns = [np.asarray(hours, dtype=np.float64).reshape(-1, 1)]
+    columns += [np.asarray(working[n], dtype=np.float64).reshape(len(hours), -1)
+                for n in names if n in working]
+    rows = np.ascontiguousarray(np.nan_to_num(np.hstack(columns), nan=np.inf))
+    seen, keep = set(), np.ones(len(hours), dtype=bool)
+    for i, row in enumerate(rows):
+        key = row.tobytes()
+        keep[i] = key not in seen
+        seen.add(key)
+    return keep
 
 
 def _version(path):

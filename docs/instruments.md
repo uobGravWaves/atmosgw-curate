@@ -140,6 +140,11 @@ interpolated as unit vectors, `Bend_ang` on impact height. Profiles without a
 refractivity file take the reference position at every level
 (`position_from_ref`). See the script's docstring for how to run it.
 
+**MIPAS.** Nominal-mode files only (other modes, about a fifth of days from
+2005, are not read). A file's last orbit runs past midnight; those profiles
+are put on the next day and the day before the start is read too; exact
+repeated profiles are dropped (Q29 in [matlab_differences.md](matlab_differences.md)).
+
 **Aeolus.** A "monthly" file runs past its month, so the previous month's file
 is also searched. Profiles are rebuilt from the observations (the files have no
 profile identifier). The HLOS sign (attribute `sign_convention`) was found from
