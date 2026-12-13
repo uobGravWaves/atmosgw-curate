@@ -1,10 +1,12 @@
 <p align="center">
-  <img src="docs/images/atmosgw-curate-logo.png" alt="AtmosGW-Curate" width="600">
+  <img src="docs/images/atmosgw-curate-logo.png" alt="AtmosGW-Curate" width="45%">
+  <img src="docs/images/atmosgw-sample-logo.png" alt="AtmosGW-Sample" width="45%">
 </p>
 
-AtmosGW-Curate is a set of Python tools primarily developed for atmospheric
-gravity-wave research, but with potentially broader utility in atmospheric
-science.
+AtmosGW-Curate and AtmosGW-Sample are Python tools for curating atmospheric
+observations and sampling models as the instruments see them. They are
+primarily developed for gravity-wave research, but have potentially broader
+utility in atmospheric science.
 
 `atmosgw.curate`:
 
