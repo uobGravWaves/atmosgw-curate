@@ -4,7 +4,9 @@ One worked example per stage, then what could surprise you. Every option is
 in the docstrings (`help(gw.load_limb_sounders)` and so on); formats, data
 states and attributes are in [formats.md](formats.md); the files each loader
 reads, and instrument caveats, in [instruments.md](instruments.md);
-differences from MATLAB in [matlab_differences.md](matlab_differences.md).
+differences from MATLAB in [matlab_differences.md](matlab_differences.md);
+which detrend to use, and how much of the waves each removes, in
+[choosing_a_detrend.md](choosing_a_detrend.md).
 
 ## First try
 
@@ -21,7 +23,19 @@ obs_g = gw.grid_limb_sounders(gw.load_limb_sounders("2020-01-20", "SABER"))
 d = gw.detrend(obs_g, fill_nan="zero", fill_ends=True)
 waves = gw.analyse_waves(d, "limb_1d")
 params = gw.wave_parameters(waves, d)
+
+print(params)                                      # variables, dimensions, attributes
+ep = params["potential_energy"].median("profile")  # median Ep (J kg-1) at each level
+import matplotlib.pyplot as plt                    # optional; not installed with curate
+plt.plot(ep, obs_g["altitude"][0]); plt.xlabel("Ep (J/kg)"); plt.ylabel("km"); plt.show()
 ```
+
+`wave_parameters` uses a fixed buoyancy frequency N = 0.02 s^-1 unless given
+`buoyancy_frequency=` (a number or an array). That is typical of the
+stratosphere only: in the troposphere N is nearer 0.01 s^-1, so Ep there is
+about 4x too low and lambda_h about 2x too long, and on a 4-D grid or any
+other heights it can be wrong anywhere. Only sonde records warn; the output's
+`buoyancy_frequency` says when the placeholder was used.
 
 Where every other dataset comes from: [instruments.md](instruments.md).
 
@@ -217,8 +231,8 @@ not a brightness temperature. Widths and their sources: [instruments.md](instrum
 
 **Models.** `open_era5`, `open_jawara`, `open_jra3q` and `open_merra2` read
 the group's files from the data root (or `path=`), lazily, so they need not
-fit in memory. For any other regular latitude-longitude grid, wrap an
-xarray Dataset:
+fit in memory (files and levels: [instruments.md](instruments.md), "Models").
+For any other regular latitude-longitude grid, wrap an xarray Dataset:
 `gw.from_dataset(ds, "temperature", time="time", level="plev", latitude="lat", longitude="lon")`.
 Model levels whose pressure varies by column take
 `vertical=StoredPressure(ds["P"])`
@@ -365,7 +379,26 @@ out = gw.detrend(obs_g, fill_nan="zero", fill_ends=True)  # as MATLAB before its
 - The chain and every option are recorded in each output variable's
   `detrending` attribute.
 
-## Waves and parameters (preliminary)
+## Waves and parameters
+
+Status: the limb, swath and radiosonde presets are established methods,
+checked against MATLAB and published studies ([validation.md](validation.md)),
+but their options and output names may still change. `grid_3dp1` (4-D) and the
+noise floor are preliminary: new methods, checked on synthetic data, with no
+published study reproduced.
+
+| Input | Preset | Main quantities (with `wave_parameters`) |
+|---|---|---|
+| Gridded limb profiles; time-height series or sondes via `to_profiles` | `"limb_1d"`: each profile alone; at each level the strongest wave in the vertical | amplitude, lambda_z, Ep |
+| Gridded limb profiles, all on the same heights | `"limb_pairs"`: each profile with the next along the orbit ([Alexander et al. 2008](https://doi.org/10.1029/2007JD008807)); outputs on `pair`, one shorter than `profile` | shared amplitude, lambda_z, wavenumber along the line joining the pair (lambda_h an overestimate, momentum flux a lower limit), Ep |
+| Gridded 3-D swath (AIRS, IASI) | `"swath_3d"`: 3-D transform | full 3-D wavevector, direction, lambda_h, lambda_z, Ep, zonal and meridional momentum flux |
+| Gridded 3-D swath | `"swath_2dp1"` ("2-D plus 1", MATLAB `nph_2dst_plus1`): 2-D transform of each level, lambda_z from the phase difference between the levels above and below | as `swath_3d`; lambda_z unambiguous only above 4 level spacings |
+| Gridded 3-D swath | `"swath_2d"`: each level alone (a `channel` dimension is refused) | horizontal wavelengths and direction only; no Ep or flux |
+| `grid_4d` field | `"grid_3dp1"` (preliminary): 3-D transform per time step, frequency from the phase change between steps | as `swath_3d`, plus ground-based frequency, period and phase speed; intrinsic frequency and phase speed with background winds |
+| Radiosondes detrended with `"wang05"` or `"allen95"` (with winds) | `"sonde_bands"`: one value per (profile, band) | Ep, Ek, lambda_z; from the hodograph direction, omega-hat/f, lambda_h, upward fraction ([Wang et al. 2005](https://doi.org/10.1175/JAS-3364.1)) |
+| Radiosondes detrended with `"zink01"` (with winds) | `"zink01"`: wavelet packets, one record per (profile, packet) | as `"sonde_bands"`, per packet, plus height, extent and peak power |
+
+Output variables, flags and amplitudes: [formats.md](formats.md), "Wave outputs".
 
 ```python
 d = gw.detrend(obs_g, fill_nan="zero", fill_ends=True)
@@ -400,7 +433,7 @@ g = gw.grid_4d(t, centre=(-55, -65), x_km=np.arange(-1500, 1501, 50),
 d4 = gw.detrend(g, steps=["savgol", ("smooth", {"filter": "highpass", "dim": "time",
                                                 "window": 9})])
 w4 = gw.analyse_waves(d4, "grid_3dp1")                # adds frequency (1/period, s^-1)
-p4 = gw.wave_parameters(w4, d4)                       # also period, phase_speed
+p4 = gw.wave_parameters(w4, d4, buoyancy_frequency=n) # also period, phase_speed; N as above
 ```
 
 Data already on a km grid: `gw.grid_4d(ds, centre=(lat, lon))` with `ds` on
@@ -414,28 +447,7 @@ bit 2048 `frequency_not_upward`) means downward energy, aliasing or wrong
 background winds: `direction` and phase speeds may then be reversed. The
 momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
 
-- The presets, in short:
-  - `"limb_1d"`: each profile on its own; at each level, the strongest wave in
-    the vertical.
-  - `"limb_pairs"`: each profile with the next one along the orbit ([Alexander
-    et al. 2008](https://doi.org/10.1029/2007JD008807)); their common wave at each level, with the phase difference
-    between them, which gives a horizontal wavenumber along the line joining
-    them. Outputs are on a `pair` dimension, one shorter than `profile`.
-    Every profile must be on the same heights (as `grid_limb_sounders` gives).
-  - `"swath_3d"`: 3-D transform of a gridded swath; full 3-D wavevector at
-    every point.
-  - `"swath_2dp1"` ("2-D plus 1"): 2-D horizontal transform of each level,
-    with the vertical wavenumber from the phase difference between the levels
-    above and below (MATLAB `nph_2dst_plus1`); unambiguous only for vertical
-    wavelengths above 4 level spacings.
-  - `"swath_2d"`: each level alone; horizontal wavelengths only.
-  - `"sonde_bands"`, `"zink01"`: radiosondes, below.
-- Terms used in the outputs: a *voice* is one of the S-transform's
-  wavelengths (scales), and the chosen voice is the one with the largest
-  amplitude; *boosted* amplitudes are the same voice rescaled by ndst to
-  be nearer the amplitude of an isolated wave ("Two amplitudes" below);
-  `amplitude_covarying` (pairs, `swath_2dp1`) is the square root of the magnitude of the
-  cross-spectrum of the two members, the amplitude they share. Planetary-wave
+- Planetary-wave
   fits: `"hindley23"` is the group's daily zonal-wave 1-9 fit (MATLAB
   `pw_hindley_v2`, after N. Hindley; unpublished), `"ern18"` the method of
   [Ern et al. (2018, ESSD 10, 857)](https://doi.org/10.5194/essd-10-857-2018), `"pwgrid"` a corrected version of the group's
@@ -492,15 +504,18 @@ momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
     <https://jugit.fz-juelich.de/j.ungermann/juwavelet> (FZ Jülich GitLab; no
     official GitHub mirror found). curate pins commit `28fa506`, newer than
     v01.03.00, so give that commit too.
-- `matlab_compat=True` reproduces the group's MATLAB analyses
-  (`gwanalyse_limb`, `gwanalyse_airs_3d`); `matlab_compat=False` is the clean
-  set. In `wave_parameters`, `matlab_compat=True` also restores MATLAB's single
-  centre-line bearing, wrong by up to 40 degrees at swath edges at high
-  latitude.
-- Two amplitudes: `amplitude_voice` (the chosen voice, unboosted; use it to
-  decide whether a wave is present) and `amplitude_boosted` (nearer the
-  amplitude of an isolated wave, but partly the envelope of everything in
-  the row). Energy and flux go as amplitude squared, so the choice matters.
+- `matlab_compat=True` in `analyse_waves` and `wave_parameters` restores the
+  analysis choices of the group's MATLAB (`gwanalyse_limb`,
+  `gwanalyse_airs_3d`) marked in their docstrings; in `wave_parameters` also
+  MATLAB's single centre-line bearing, wrong by up to 40 degrees at swath
+  edges at high latitude. `matlab_compat=False` is the clean set. It does not
+  undo changes earlier in the chain (loaders, gridding, planetary-wave fits:
+  [matlab_differences.md](matlab_differences.md)), nor ndst's correction of
+  the MATLAB S-transform, so swath results match MATLAB only approximately
+  ([validation.md](validation.md)).
+- Two amplitudes: decide whether a wave is present with `amplitude_voice`,
+  not `amplitude_boosted` ([formats.md](formats.md), "Wave outputs"). Energy
+  and flux go as amplitude squared, so the choice matters.
 - Nothing is set to NaN by a failed test: `wave_flag` is a bit mask.
   As MATLAB: `wp.amplitude_covarying.where(wp.wave_flag == 0)`.
 - Levels (and, for swaths, every transformed axis) must be regular and
