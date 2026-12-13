@@ -14,10 +14,14 @@ Scales: the ``n_scales`` strongest components of the 3-D power spectrum summed
 over time steps (one member of each conjugate pair, as ndst's guided mode), so
 waves steady in time (mountain waves) are found. The voices are ndst's, bit for
 bit (``tests/test_grid_4d.py``); the 3-D FFT of each step is taken once and
-every scale is transformed at all steps together. No Hilbert boosting.
+every scale is transformed at all steps together.
 ``amplitude_voice`` is the step's own voice at the chosen wavevector (not, as
 in swath_2dp1, the largest over scales), so energy and flux pair one wave's
-amplitude with its own wavevector.
+amplitude with its own wavevector. With ``boost`` (True), ``amplitude_boosted``
+is ndst's Hilbert boosting of that voice, per step, as swath_2dp1 with
+amplitude_at_peak: scaled so that the step's mean strongest-over-scales voice
+equals the step's mean envelope (the input's Hilbert amplitude), then
+sqrt(abs(scaled voice) x envelope at the point).
 
 ``link`` ("time"; or "level", "x", "y") names the dimension linked by adjacent
 cospectra, as time above; the other three are transformed (time in seconds:
@@ -55,11 +59,11 @@ DIMS = ("time", "x", "y", "level")
 ORDER = ("x", "y", "level", "time")  # of c and of the transformed dimensions
 CLEAN = {"c": 0.25, "n_scales": 1000, "min_wavelength_km": None,
          "max_wavelength_km": None, "link_weight_min": 0.2,
-         "zero_horizontal_wavenumbers": True, "link": "time"}
+         "zero_horizontal_wavenumbers": True, "link": "time", "boost": True}
 FWHM_PER_SIGMA = 2.355
 PASS_THROUGH = ("latitude", "longitude", "time", "altitude", "distance_x",
                 "distance_y")
-BYTES_PER_VALUE = 64  # held per (time, x, y, level) value, about (estimate)
+BYTES_PER_VALUE = 72  # held per (time, x, y, level) value, about (estimate)
 
 
 def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
@@ -141,7 +145,8 @@ def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
     best_abs = np.full(spec.shape, -1.0, dtype=np.float32)
     best_cospec = np.zeros(spec.shape, dtype=np.complex64)
     best_scale = np.zeros(spec.shape, dtype=np.int32)
-    own = np.zeros(spec.shape, dtype=np.float32)
+    chosen = np.zeros(spec.shape, dtype=np.complex64)  # voice at the chosen scale
+    strongest = np.zeros(spec.shape, dtype=np.float32)  # largest abs over scales
     vectors = [fft_scale_vector(n).astype(float) for n in shape]
     began = perf_counter()
     for k in range(n_s):
@@ -155,9 +160,12 @@ def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
         best_abs[better] = size[better]
         best_cospec[better] = averaged[better]
         best_scale[better] = k
-        own[better] = np.abs(voice[better])
+        chosen[better] = voice[better]
+        np.maximum(strongest, np.abs(voice), out=strongest)
         _progress(say, "scales", k + 1, n_s, began)
-    del spec
+    own = np.abs(chosen)
+    boosted = _boost(spec, chosen, strongest) if opt["boost"] else None
+    del spec, chosen, strongest
 
     has = (best_abs > 0) & linked[:, None, None, None]
     freqs = scales / (np.array(shape) * t_step)[:, None]  # 1/wavelength, km^-1
@@ -185,11 +193,19 @@ def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
         "frequency": part["time"],
         "phase_difference": dphi,
     }
+    if boosted is not None:
+        out["amplitude_boosted"] = boosted
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out["boost_factor"] = np.where(own > 0, boosted / own, np.nan)
+    kept = ("amplitude_voice", "amplitude_boosted", "boost_factor")
     for key in out:
-        if key != "amplitude_voice":
+        if key not in kept:
             out[key] = np.where(has, out[key], np.nan)
     flag = np.zeros(own.shape, dtype=np.uint16)
-    flag[~has | ~(own > 0)] |= bits["no_peak"]
+    bad = ~has | ~(own > 0)
+    if boosted is not None:
+        bad |= ~(boosted > 0)
+    flag[bad] |= bits["no_peak"]
     back = np.argsort(order)
     out = {key: np.transpose(v, back) for key, v in out.items()}
     flag = np.transpose(flag, back)
@@ -201,6 +217,19 @@ def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
 
 
 # supporting functions
+
+
+def _boost(spec, chosen, strongest):
+    """Hilbert-boosted amplitude of the chosen voices, per step (ndst's boosting,
+    normalised by the step's strongest voices as ndst normalises its A). spec:
+    the masked half-spectra, so their inverse is the input's Hilbert transform."""
+    out = np.empty(chosen.shape)
+    for t in range(chosen.shape[0]):
+        envelope = np.abs(scipy.fft.ifftn(spec[t], workers=-1)).astype(np.float64)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            scale = np.mean(envelope) / np.mean(strongest[t], dtype=np.float64)
+            out[t] = np.sqrt(np.abs(chosen[t]) * scale * envelope)
+    return out
 
 
 def _prepare(ds, var, link="time"):
@@ -252,6 +281,8 @@ def _check_options(opt, c, lo, hi):
         raise ValueError("min_wavelength_km is above max_wavelength_km.")
     if not isinstance(opt["zero_horizontal_wavenumbers"], (bool, np.bool_)):
         raise ValueError("zero_horizontal_wavenumbers must be True or False.")
+    if not isinstance(opt["boost"], (bool, np.bool_)):
+        raise ValueError("boost must be True or False.")
 
 
 def _limits(limit, dims, link, name, fill):
@@ -362,6 +393,9 @@ def _assemble(ds, var, opt, c, spacing, dt, n_s, weights, out, flag, link_step):
     descriptions = {
         "amplitude_voice": ("amplitude of this step's own voice at the chosen "
                             "wavevector, not boosted", units),
+        "amplitude_boosted": ("amplitude of this step's own voice at the chosen "
+                              "wavevector, Hilbert-boosted (ndst, per step)", units),
+        "boost_factor": ("amplitude_boosted / amplitude_voice", "1"),
         "amplitude_covarying": ("sqrt(abs(time-averaged cospectrum of adjacent "
                                 "steps)) at its peak", units),
         "wavenumber_x": ("wavenumber along x, 1/wavelength, signed (positive: "
@@ -388,7 +422,7 @@ def _assemble(ds, var, opt, c, spacing, dt, n_s, weights, out, flag, link_step):
                f"(Gaussian-averaged along {link}), so not on Fourier bins; "
                f"unambiguous only below 1 / (2 step) = 1 / (2 x {link_step:.6g} "
                f"{unit})")
-    from atmosgw.curate.analysis.waves import FLAG_BITS
+    from atmosgw.curate.analysis.waves import _BOOSTED_COMMENT, FLAG_BITS
     result = xr.Dataset()
     for key, values in out.items():
         long_name, unit = descriptions[key]
@@ -397,6 +431,8 @@ def _assemble(ds, var, opt, c, spacing, dt, n_s, weights, out, flag, link_step):
             attrs["amplitude_scaled_back"] = "no"
         if key == linked:
             attrs["comment"] = comment
+        if key == "amplitude_boosted":
+            attrs["comment"] = _BOOSTED_COMMENT
         result[key] = (DIMS, np.asarray(values, dtype=np.float32), attrs)
     result["wave_flag"] = (DIMS, flag, {
         "long_name": "wave flags (bit mask)",

@@ -112,6 +112,39 @@ def test_voices_are_ndst_voices():
                                        atol=1e-6)
 
 
+def test_boost_is_ndsts():
+    # given ndst's own strongest voice, _boost gives ndst's boosted amplitude
+    rng = np.random.default_rng(2)
+    x = rng.standard_normal((2, 8, 6, 10))
+    scales = np.array([[1.0, -2, 3], [2, 1, -1], [1, 3, 2]])
+    args = (scales, np.array([25.0, 30.0, 1.5]), np.full(3, 0.25))
+    mask = _grid_3dp1.nph_hilbertmask(x.shape[1:]).astype(np.float32)
+    spec = np.stack([hermitian_fftn(s - np.mean(s)).astype(np.complex64) * mask
+                     for s in x])
+    plain = np.stack([ndst(s, *args, "noboost")["C"] for s in x])
+    want = np.stack([ndst(s, *args)["A"] for s in x])
+    got = _grid_3dp1._boost(spec, plain, np.abs(plain))
+    np.testing.assert_allclose(got, want, rtol=1e-4)
+
+
+def test_boosted_plane_wave_and_option():
+    # off the Fourier bins the voice reads low; boosting brings it near the truth
+    g = plane_wave(1 / 170, -1 / 230, 1 / 6.5, 1 / (8 * 3600))
+    d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "x"})])
+    r = gw.analyse_waves(d, "grid_3dp1", n_scales=50)
+    assert np.median(interior(r.amplitude_voice)) < 1.96
+    np.testing.assert_allclose(np.median(interior(r.amplitude_boosted)), 2.0,
+                               rtol=0.05)
+    np.testing.assert_allclose(r.boost_factor, r.amplitude_boosted
+                               / r.amplitude_voice, rtol=1e-5)
+    assert json.loads(r.attrs["analysis"])["options"]["boost"] is True
+    p = gw.wave_parameters(r, d, amplitude="boosted")
+    assert p.attrs["parameters"]
+    off = gw.analyse_waves(d, "grid_3dp1", n_scales=50, boost=False)
+    assert "amplitude_boosted" not in off and "boost_factor" not in off
+    np.testing.assert_array_equal(off.amplitude_voice, r.amplitude_voice)
+
+
 @pytest.mark.parametrize("k, l, m, f", [
     (1 / 200, -1 / 300, 1 / 6.5, 1 / (8 * 3600)),     # phase along +(k, l, m)
     (-1 / 160, 1 / 200, 1 / 6.5, -1 / (5 * 3600)),    # f < 0
@@ -256,7 +289,7 @@ def test_missing_time_step_does_not_attenuate_its_neighbours():
     {"n_scales": 0}, {"n_scales": -5}, {"n_scales": 2.7},
     {"min_wavelength_km": 500, "max_wavelength_km": 100},
     {"min_wavelength_km": -1}, {"max_wavelength_km": 0},
-    {"zero_horizontal_wavenumbers": "no"}, {"link": "z"}, {"link": 3},
+    {"zero_horizontal_wavenumbers": "no"}, {"link": "z"}, {"link": 3}, {"boost": 1},
 ])
 def test_invalid_options_are_refused(option):
     g = plane_wave(1 / 200, -1 / 300, 1 / 6.5, 1 / (8 * 3600), n_t=3)

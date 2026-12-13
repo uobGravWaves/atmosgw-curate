@@ -61,9 +61,10 @@ def wave_parameters(records, background=None, *, var="temperature",
     var : str, default "temperature"
     amplitude : {"voice", "boosted"}
         voice: ``amplitude_covarying`` (profile pairs) or ``amplitude_voice``;
-        boosted: ``amplitude_boosted`` (``limb_1d`` and swaths with ``boost=True``,
-        single wave only; else ValueError). Energy and flux scale as amplitude
-        squared (one AIRS case: amplitudes differed by about 3x).
+        boosted: ``amplitude_boosted`` (``limb_1d``, swaths and ``grid_3dp1``
+        with ``boost=True``, single wave only; else ValueError). Energy and
+        flux scale as amplitude squared (one AIRS case: amplitudes differed by
+        about 3x).
     matlab_compat : bool, default False
         True reproduces the MATLAB choices in Notes (not for hodograph records,
         which have no MATLAB version).

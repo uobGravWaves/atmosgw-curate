@@ -178,7 +178,10 @@ Negative results and qualifications:
   in the tests): vertical wavelength and period exact across the packet;
   horizontal wavelength in bands at about 150 and 170 km about the true 166 km
   (the packet spans several Fourier bins); amplitude peak 1.4 K (0.7 of true),
-  as for compact packets in the other presets. Animations shown to Corwin, not
+  as for compact packets in the other presets. Boosted (added 2026-12-13;
+  2 K synthetic waves, interior medians): plane waves 1.00-1.07 of true
+  (unboosted 0.85-1.00), packet peak 0.90-0.92 (unboosted 0.81-0.85), white
+  noise 2.6x the unboosted amplitude. Animations shown to Corwin, not
   in the repository. On ERA5, 7 % of points had negative intrinsic frequency
   (not investigated; 1.5 degree ERA5 resolves few gravity waves).
 - `zink01` choices not stated in the papers (theory C-R12): the alternatives

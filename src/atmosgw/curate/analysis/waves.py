@@ -162,11 +162,13 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         ``link_weight_min`` (0.2), ``link`` ("time"; "level", "x", "y": that
         dimension is linked instead, its component unambiguous below 1/(2
         step), the other three transformed; pick the worst-sampled one, e.g.
-        "level" for a thin airglow layer). No boosting. Outputs on (time, x, y,
-        level): ``amplitude_voice`` (the step's voice at the chosen wavevector),
+        "level" for a thin airglow layer), ``boost`` (True). Outputs on (time,
+        x, y, level): ``amplitude_voice`` (the step's voice at the chosen
+        wavevector), ``amplitude_boosted`` and ``boost_factor`` (with ``boost``:
+        ndst's Hilbert boosting of that voice, per step),
         ``amplitude_covarying``, ``wavenumber_x``, ``wavenumber_y``,
         ``wavenumber_level`` (> 0 by construction), ``frequency``,
-        ``phase_difference``, ``wave_flag``. Holds about 64 bytes per input
+        ``phase_difference``, ``wave_flag``. Holds about 72 bytes per input
         value (``help(atmosgw.curate.analysis._grid_3dp1)``).
         ``"sonde_bands"`` (radiosondes; no S-transform, no options): one value
         per (profile, band) of a band-preset detrend (e.g. ``"wang05"``):

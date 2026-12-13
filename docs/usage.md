@@ -407,7 +407,7 @@ Data already on a km grid: `gw.grid_4d(ds, centre=(lat, lon))` with `ds` on
 (time, x, y, level). With `eastward_wind_background` and
 `northward_wind_background` in the Dataset given to `wave_parameters`
 (detrend `var="eastward_wind"` and `"northward_wind"` too), it also gives
-`intrinsic_frequency` and `intrinsic_phase_speed`. `grid_3dp1` holds about 64
+`intrinsic_frequency` and `intrinsic_phase_speed`. `grid_3dp1` holds about 72
 bytes per input value; frequencies are unambiguous below 1/(2 dt), and the
 direction assumes upward energy. A negative `intrinsic_frequency` (`wave_flag`
 bit 2048 `frequency_not_upward`) means downward energy, aliasing or wrong
