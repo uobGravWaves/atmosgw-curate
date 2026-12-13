@@ -986,7 +986,7 @@ def test_swath_options_attributes_and_errors():
                                  "scales": info["segments"][0]["scales"],
                                  "along_track_spacing_km": DXA}]
     assert info["ndst_version"] and info["atmosgw_curate_version"]
-    assert w.attrs["status"] == "new and preliminary"
+    assert w.attrs["status"] == "established; interfaces may change"
     assert json.loads(w.attrs["detrending"]) == {"variable": "temperature"}
     clean = json.loads(analyse_waves(ds, "swath_2dp1", n_scales=30).attrs["analysis"])
     assert not clean["matlab_compat"] and clean["options"]["boost"]

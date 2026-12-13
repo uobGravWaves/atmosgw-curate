@@ -1211,7 +1211,7 @@ def _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, dims):
             result.attrs[key] = ds.attrs[key]
     result.attrs.update({
         "format": "wave_record", "format_version": 1, "preset": preset,
-        "status": "new and preliminary",
+        "status": "established; interfaces may change",
         "detrending": ds[name].attrs.get("detrending", ds.attrs.get("detrending", "")),
         "analysis": json.dumps(record),
     })
@@ -2076,7 +2076,7 @@ def _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out, segments
             result.attrs[key] = ds.attrs[key]
     result.attrs.update({
         "format": "wave_record_swath", "format_version": 1, "preset": preset,
-        "status": "new and preliminary",
+        "status": "established; interfaces may change",
         "amplitude_scaled_back": "yes" if scaled else "no",
         "detrending": ds[name].attrs.get("detrending", ds.attrs.get("detrending", "")),
         "analysis": json.dumps(record),
