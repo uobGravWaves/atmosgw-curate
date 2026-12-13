@@ -334,6 +334,71 @@ def test_mipas_time_from_hours_and_values(tmp_path):
     assert ds.attrs["source_versions"] == "L2 processing version 1.40 (1 file)"
 
 
+def _mipas_file(folder, date, hours, lat, temp_offset=0.0):
+    """A synthetic Oxford MIPAS day file: profiles at hours (file order), 4
+    levels; temperature 220 + latitude / 10 + offset."""
+    folder.mkdir(exist_ok=True)
+    n = len(hours)
+    with netCDF4.Dataset(folder / f"mipas_envisat_{date}_nom_oxf_v1.40.nc", "w") as f:
+        f.createDimension("profiles", n)
+        f.createDimension("levels", 4)
+        tem = 220.0 + np.asarray(lat, float)[:, None] / 10 + temp_offset + np.zeros(4)
+        for name, value in (("TEM", tem),
+                            ("PRE", np.tile(height_to_pressure([20, 30, 40, 50]),
+                                            (n, 1))),
+                            ("hgt", np.tile([20.0, 30.0, 40.0, 50.0], (n, 1)))):
+            f.createVariable(name, "f4", ("profiles", "levels"),
+                             fill_value=-999.0)[:] = value
+        for name, value in (("latitude", lat), ("longitude", np.zeros(n)),
+                            ("time", hours)):
+            f.createVariable(name, "f4", ("profiles",))[:] = value
+
+
+def test_mipas_profiles_after_midnight_are_on_the_next_day(tmp_path):
+    # the file of 2007-01-02 ends with its last orbit's profiles after midnight,
+    # stored as 0.1 and 0.3 h after a wrap (as the real files): they belong to
+    # 2007-01-03, whose own file starts later
+    folder = tmp_path / "2007"
+    _mipas_file(folder, "20070102", [0.5, 12.0, 23.9, 0.1, 0.3],
+                [-10.0, 0.0, 10.0, 20.0, 30.0])
+    _mipas_file(folder, "20070103", [1.0, 13.0], [40.0, 50.0])
+    day2 = load_limb_sounders("2007-01-02", "MIPAS", file_path=tmp_path)
+    np.testing.assert_array_equal(day2.latitude.values[:, 0], [-10.0, 0.0, 10.0])
+    day3 = load_limb_sounders("2007-01-03", "MIPAS", file_path=tmp_path)
+    np.testing.assert_array_equal(day3.latitude.values[:, 0], [20.0, 30.0, 40.0, 50.0])
+    np.testing.assert_allclose(  # (float32 hours: within a second)
+        (_times(day3) - np.datetime64("2007-01-03", "us")) / np.timedelta64(1, "h"),
+        [0.1, 0.3, 1.0, 13.0], rtol=0, atol=1 / 3600)
+    # (the day before the start is read, but only requested days missing count)
+    assert "2007-01-01" not in str(day2.attrs)
+    # both days together: each profile once, in time order
+    both = load_limb_sounders(("2007-01-02", "2007-01-03T23:59"), "MIPAS",
+                              file_path=tmp_path)
+    np.testing.assert_array_equal(both.latitude.values[:, 0],
+                                  [-10.0, 0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
+    # a file without a wrap is unchanged
+    day3_only = load_limb_sounders("2007-01-03T12:00", "MIPAS", file_path=tmp_path)
+    assert 50.0 in day3_only.latitude.values[:, 0]
+
+
+def test_mipas_exact_repeats_dropped(tmp_path):
+    # as 2003-01-15: copies beside their originals (same time, position and
+    # temperature; the files' other variables may differ); a profile with the
+    # same time and position but another temperature is kept
+    folder = tmp_path / "2003"
+    _mipas_file(folder, "20030115", [1.0, 2.0, 2.0, 3.0, 3.0, 4.0],
+                [10.0, 20.0, 20.0, 30.0, 30.0, 40.0])
+    with netCDF4.Dataset(next(folder.glob("*.nc")), "a") as f:
+        f["TEM"][4, :] = 250.0
+    ds = load_limb_sounders("2003-01-15", "MIPAS", file_path=tmp_path,
+                            file_source=True)
+    np.testing.assert_array_equal(ds.latitude.values[:, 0],
+                                  [10.0, 20.0, 30.0, 30.0, 40.0])
+    np.testing.assert_array_equal(ds.temperature.values[2:4, 0], [223.0, 250.0])
+    # rows in the file (1-based) still name the copies kept
+    np.testing.assert_array_equal(ds.source_profile.values[:, 0], [1, 2, 4, 5, 6])
+
+
 # ------------------------------------------------------------------ SOFIE
 
 
