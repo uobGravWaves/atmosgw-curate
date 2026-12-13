@@ -195,6 +195,19 @@ def _grid_arrays(data, settings, instrument, stacklevel=1, nearest=()):
     # after the screen, before regridding; within segments of placeable scans
     note = _fill(data, flags, good, settings, instrument, stacklevel + 1)
 
+    # evenly spaced rows over several granules drift off the scans, which damps
+    # short waves (2 AIRS granules: amplitude about 15 %, momentum flux about
+    # 35 % low), so warn; native rows (AIRS default) are not affected
+    if settings["n_along"] != "native" and n_rows and "Granule" in data:
+        granule, segment = np.asarray(data["Granule"]), np.asarray(data["Segment"])
+        if any(np.unique(granule[segment == s]).size > 1 for s in np.unique(segment)):
+            warnings.warn(
+                f"{instrument}: consecutive granules are gridded together with "
+                "evenly spaced along-track rows, which fall between the real scans "
+                "and damp short waves (two AIRS granules: amplitude about 15 %, "
+                "momentum flux about 35 % low). Grid one granule per call.",
+                UserWarning, stacklevel=stacklevel + 1)
+
     # horizontal regridding, segment by segment
     spacing = [np.nan, np.nan, np.nan]
     if n_rows and _regriddable(data["Segment"], good):

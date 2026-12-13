@@ -7,9 +7,11 @@ counts, values that are passed through unchanged).
 """
 
 import json
+import warnings
 
 import netCDF4
 import numpy as np
+import pytest
 
 from atmosgw.curate.data import states, validate
 from atmosgw.curate.grid import grid_nadir_sounders
@@ -270,3 +272,18 @@ def test_screen_is_swappable(tmp_path):
     import pytest
     with pytest.raises(ValueError):
         load_nadir_sounders(None, "IASI", screen="median", **args)
+
+
+def test_evenly_spaced_rows_over_several_granules_warn(tmp_path):
+    # rows spread evenly over two joined granules fall between the scans and
+    # damp short waves; one granule per call does not warn
+    write_orbit(tmp_path, DAY_SECONDS, 180)
+    with pytest.warns(UserWarning, match="Grid one granule per call"):
+        grid_nadir_sounders(load_nadir_sounders(
+            None, "IASI", granules=[("2007-11-07", 1), ("2007-11-07", 2)],
+            file_path=tmp_path, screen="none"))
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*one granule per call")
+        grid_nadir_sounders(load_nadir_sounders(
+            None, "IASI", granules=[("2007-11-07", 1)], file_path=tmp_path,
+            screen="none"))
