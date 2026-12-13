@@ -30,12 +30,18 @@ import matplotlib.pyplot as plt                    # optional; not installed wit
 plt.plot(ep, obs_g["altitude"][0]); plt.xlabel("Ep (J/kg)"); plt.ylabel("km"); plt.show()
 ```
 
-`wave_parameters` uses a fixed buoyancy frequency N = 0.02 s^-1 unless given
-`buoyancy_frequency=` (a number or an array). That is typical of the
-stratosphere only: in the troposphere N is nearer 0.01 s^-1, so Ep there is
-about 4x too low and lambda_h about 2x too long, and on a 4-D grid or any
-other heights it can be wrong anywhere. Only sonde records warn; the output's
-`buoyancy_frequency` says when the placeholder was used.
+`wave_parameters` takes the buoyancy frequency N from the detrended
+background temperature (the same temperature as in Ep), so pass the detrended
+Dataset as `background`. N^2 is averaged over 5 km (`buoyancy_window_km`),
+or over the band or packet for sondes. Where N^2 <= 0, N, Ep and flux are
+NaN (`wave_flag` 4096). Override with `buoyancy_frequency=`: a number
+(`0.02` gives the values of v0.17 and earlier, and `matlab_compat=True` uses
+it), or an array, e.g. from a reanalysis sampled to the data:
+`gw.buoyancy_frequency(t_era5, altitude, pressure)`. Without a temperature
+background (Aeolus winds, airglow) N, Ep and flux are NaN, with a warning,
+unless you pass N. Against N = 0.02, Ep and flux change by
+(0.02/N)^2: about 0.8-0.9x in the stratosphere, 3x in the troposphere,
+1.4x in the lower mesosphere.
 
 Where every other dataset comes from: [instruments.md](instruments.md).
 
@@ -412,13 +418,12 @@ ds = gw.detrend(sondes, "wang05", skip_nan=True, fill_nan="linear", fill_max_poi
 for w in ("eastward_wind", "northward_wind"):
     ds = gw.detrend(ds, "wang05", var=w, skip_nan=True, fill_nan="linear", fill_max_points=10)
 ws = gw.analyse_waves(ds, "sonde_bands")              # one value per (profile, band)
-n = ...   # your buoyancy frequency (s^-1), a number or an array: see below
-ps = gw.wave_parameters(ws, ds, buoyancy_frequency=n)  # Ep, Ek, direction, omega/f, lambda_h, upward fraction
+ps = gw.wave_parameters(ws, ds)                        # Ep, Ek, direction, omega/f, lambda_h, upward fraction
 dz = gw.detrend(sondes, "zink01", skip_nan=True)
 for w in ("eastward_wind", "northward_wind"):
     dz = gw.detrend(dz, "zink01", var=w, skip_nan=True)
 wz = gw.analyse_waves(dz, "zink01")                   # wavelet packets, one per (profile, packet)
-pz = gw.wave_parameters(wz, dz, buoyancy_frequency=n)  # the same parameters, per packet
+pz = gw.wave_parameters(wz, dz)                        # the same parameters, per packet
 ```
 
 A field on a regular 4-D grid (preliminary): `grid_4d`, then a 3-D transform
@@ -433,7 +438,7 @@ g = gw.grid_4d(t, centre=(-55, -65), x_km=np.arange(-1500, 1501, 50),
 d4 = gw.detrend(g, steps=["savgol", ("smooth", {"filter": "highpass", "dim": "time",
                                                 "window": 9})])
 w4 = gw.analyse_waves(d4, "grid_3dp1")                # adds frequency (1/period, s^-1)
-p4 = gw.wave_parameters(w4, d4, buoyancy_frequency=n) # also period, phase_speed; N as above
+p4 = gw.wave_parameters(w4, d4)                      # also period, phase_speed
 ```
 
 Data already on a km grid: `gw.grid_4d(ds, centre=(lat, lon))` with `ds` on
@@ -461,9 +466,11 @@ momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
   covariance that resolves the 180-degree ambiguity. `wave_flag` bit 8 marks
   filled temperature or winds in the band, bit 1024 `wind_not_analysed` winds
   that are not finite throughout it (temperature results kept). `wave_parameters` turns
-  them into [Wang et al. (2005)](https://doi.org/10.1175/JAS-3364.1) parameters. **Pass a real `buoyancy_frequency`:
-  the 0.02 s^-1 default is about 2x too high in the troposphere (Ep ~4x low,
-  lambda_h ~2x long there); it warns.** omega-hat/f above
+  them into [Wang et al. (2005)](https://doi.org/10.1175/JAS-3364.1) parameters, with N from each band's
+  background as Wang et al. (a fixed N warns: 0.02 s^-1 is about 2x too high
+  in the troposphere). It adds `tropopause_altitude` (WMO lapse-rate rule)
+  and sets bit 8192 where a band contains it (common in winter in the
+  2-8.9 km band). omega-hat/f above
   `max_frequency_ratio` (10) is flagged (bit 256), not removed. Sonde Ep is
   the variance form, half the amplitude form of limb and swath records for
   one sinusoid.
@@ -476,8 +483,9 @@ momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
 
 - `analyse_waves` is signal processing only: wavenumbers as measured
   (1/wavelength, km^-1), no rotation or upward-propagation flip.
-  `wave_parameters` adds the physics from whatever inputs the records hold, using placeholder N (0.02 s^-1), g,
-  pressure and density, each replaceable by a number or array. `swath_2d`
+  `wave_parameters` adds the physics from whatever inputs the records hold,
+  using N from the background, g 9.81, and pressure and density from the
+  data, each replaceable by a number or array. `swath_2d`
   gets no potential energy or momentum flux (no vertical wavenumber), with a
   warning.
 - `swath_2d` takes the same `(along_track, cross_track, level)` swath as

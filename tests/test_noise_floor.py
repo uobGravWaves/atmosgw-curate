@@ -564,7 +564,8 @@ def test_apply_mask_threshold_and_wave_parameters(known_floor, pair_waves):
     assert not bit(apply_noise_floor(waves, known_floor, mask=50.0), 64).any()
     assert bit(apply_noise_floor(waves, known_floor), 64).all()
     # wave_parameters output: wave quantities masked, backgrounds not
-    physical = wave_parameters(waves, background_temperature=250.0)
+    physical = wave_parameters(waves, background_temperature=250.0,
+                               buoyancy_frequency=0.02)
     masked = apply_noise_floor(physical, known_floor, mask=True)
     for name in ("momentum_flux", "potential_energy", "vertical_wavelength",
                  "horizontal_wavelength", "amplitude_covarying"):

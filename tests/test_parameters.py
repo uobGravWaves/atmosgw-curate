@@ -13,7 +13,15 @@ import xarray as xr
 
 from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.geodesy import km2deg, reckon
-from atmosgw.curate.parameters import air_density, wave_parameters
+from atmosgw.curate.parameters import air_density
+from atmosgw.curate.parameters import wave_parameters as _wave_parameters
+
+
+def wave_parameters(*args, **kw):
+    """These tests check everything but N, so they fix it (N from the
+    background: tests/test_buoyancy.py)."""
+    kw.setdefault("buoyancy_frequency", 0.02)
+    return _wave_parameters(*args, **kw)
 
 P3 = ("along_track", "cross_track", "level")
 RTOL = 1e-6

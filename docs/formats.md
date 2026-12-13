@@ -270,7 +270,8 @@ saves them unchecked and never packs them. Every variable, unit and flag bit:
 
 - **Flags.** The `<var>_flag` states above describe the observations; wave
   records carry one `wave_flag` bit mask describing the analysis (filled or
-  missing input, failed tests, noise floor, `frequency_not_upward`). A failed
+  missing input, failed tests, noise floor, `frequency_not_upward`,
+  `unstable_background` 4096, `band_contains_tropopause` 8192). A failed
   test does not set values to NaN (only `apply_noise_floor` with `mask`
   does); select with the bits yourself.
 - **Amplitudes.** `amplitude_voice`: the S-transform voice (one scale) chosen

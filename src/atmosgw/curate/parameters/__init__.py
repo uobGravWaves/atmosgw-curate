@@ -7,7 +7,10 @@ from atmosgw.curate.parameters.background import (
     BUOYANCY_FREQUENCY,
     GRAVITY,
     air_density,
+    buoyancy_frequency,
+    find_tropopause,
 )
 from atmosgw.curate.parameters.engine import wave_parameters
 
-__all__ = ["BUOYANCY_FREQUENCY", "GRAVITY", "air_density", "wave_parameters"]
+__all__ = ["BUOYANCY_FREQUENCY", "GRAVITY", "air_density", "buoyancy_frequency",
+           "find_tropopause", "wave_parameters"]

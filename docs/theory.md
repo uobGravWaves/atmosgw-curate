@@ -144,6 +144,22 @@ f is 1/period (ground-based), unambiguous for |f| < 1/(2 dt); k, l, m are 1/wave
 - Used in: `analysis/_grid_3dp1.py`, `parameters/engine.py` (`_add_frequency`).
 - Also swath_2dp1 with `link="along_track"` or `"cross_track"`: the same adjacent-step cospectra along that dimension, with 2-D transforms over the other two, give its wavenumber (unambiguous below 1/(2 step)).
 
+### C-R14 Buoyancy frequency from the background temperature
+
+    N^2 = (g / T) (dT/dz + g / c_p)                         (height form)
+    N^2 = g^2 / (R_d T) (kappa - d ln T / d ln p)           (pressure form)
+
+kappa = R_d / c_p = 2/7, R_d 287.05 J kg^-1 K^-1, g 9.81 m s^-2. The pressure form is the height form with the hydrostatic dz = -R_d T / (g p) dp, so it needs no geometric height: used where pressure is measured or retrieved, or the heights are pressure altitudes (grid_4d); the height form where pressure was estimated from height or is absent. T is the detrender's background (the same T as in Ep). Centred differences, one-sided at ends and gaps. N^2 (not N, since Ep goes as 1/N^2) is averaged over 5 km (point records; UNVERIFIED choice: cuts the N ripple from a 10 km wave left in the background to about 0.6 of its size), or over the band (Wang et al.: N "calculated directly from the data", band-averaged) or packet; N^2 <= 0 gives NaN and wave_flag 4096.
+
+- Source: practice in [Wang et al. (2005)](https://doi.org/10.1175/JAS-3364.1), Sect. 2b (from the data, band-averaged); [Tsuda et al. (2000)](https://doi.org/10.1029/1999jd901005) (each GPS/MET profile, three-point differences); [Wright et al. (2016)](https://doi.org/10.5194/amt-9-877-2016), Sect. 4 (instrument temperature and pressure, ECMWF in gaps). Formula: standard dry-air static stability (e.g. [Fritts and Alexander, 2003](https://doi.org/10.1029/2001RG000106)).
+- Used in: `parameters/background.py` (`buoyancy_frequency`), `parameters/engine.py` (`_background_n`).
+
+### C-R15 Lapse-rate tropopause
+
+The lowest height (searched 5-20 km) at which -dT/dz falls to 2 K/km and the mean lapse rate from there to every level within 2 km above stays at or below 2 K/km (the WMO 1957 definition). The crossing is interpolated linearly between half levels; the 2-km test uses the levels present. UNVERIFIED implementation (ours; [Reichler et al. (2003)](https://doi.org/10.1029/2003GL018240) give a gridded-data version in pressure).
+
+- Used in: `parameters/background.py` (`find_tropopause`); `wave_parameters` adds `tropopause_altitude` and wave_flag 8192 to sonde band records.
+
 ## Sampler relations
 
 ### S-R1 Gaussian response of a plane wave

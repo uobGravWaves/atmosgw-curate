@@ -25,6 +25,8 @@ from atmosgw.curate.parameters.hodograph import (
     hodograph_parameters,
 )
 
+UNSTABLE = 4096  # wave_flag bit: background N^2 <= 0 (N and what uses it NaN)
+SPANS_TROPOPAUSE = 8192  # wave_flag bit: a sonde band contains the tropopause
 NOT_UPWARD = 2048  # wave_flag bit: grid_3dp1 intrinsic frequency < 0 after the
 # upward flip: downward energy, aliasing or wrong background winds. The flux
 # (k_h/|m| after the flip = -k_h/m raw) is flip-invariant, so its sign stands;
@@ -32,10 +34,11 @@ NOT_UPWARD = 2048  # wave_flag bit: grid_3dp1 intrinsic frequency < 0 after the
 
 _AMPLITUDES = ("amplitude_voice", "amplitude_covarying", "amplitude_boosted")
 _N_WARNING = (
-    "buoyancy_frequency is the fixed placeholder 0.02 s-1, not from the data. "
+    "buoyancy_frequency is the fixed 0.02 s-1, not from the data. "
     "In the troposphere N is nearer 0.01 s-1, so there potential_energy is about "
-    "4x too low and horizontal_wavelength about 2x too long. Pass "
-    "buoyancy_frequency= (e.g. from a background model) to use real values.")
+    "4x too low and horizontal_wavelength about 2x too long. Leave "
+    "buoyancy_frequency at its default (from the background temperature) or "
+    "pass your own values.")
 
 
 def wave_parameters(records, background=None, *, var="temperature",
@@ -43,7 +46,7 @@ def wave_parameters(records, background=None, *, var="temperature",
                     buoyancy_frequency=None, gravity=None,
                     background_temperature=None, pressure=None, density=None,
                     shear_correction=False, max_frequency_ratio=10.0,
-                    check_units=True):
+                    check_units=True, buoyancy_window_km=bg.BUOYANCY_WINDOW_KM):
     """Add physical wave properties to wave records.
 
     Each quantity is computed wherever the records hold its inputs, whichever
@@ -68,10 +71,23 @@ def wave_parameters(records, background=None, *, var="temperature",
     matlab_compat : bool, default False
         True reproduces the MATLAB choices in Notes (not for hodograph records,
         which have no MATLAB version).
-    buoyancy_frequency, gravity, background_temperature, pressure, density : optional
+    buoyancy_frequency : None, "background", number, array or DataArray
+        N, angular (rad s^-1). None: "background", or 0.02 with
+        ``matlab_compat=True``. "background": from ``background``'s
+        ``<var>_background`` [C-R14]: pressure form where ``pressure`` is
+        measured or retrieved (or the heights are pressure altitudes), height
+        form where it was estimated from height or is absent; N^2 averaged
+        over ``buoyancy_window_km`` (point records), the band (sonde_bands)
+        or the packet (zink01), then over the two profiles (pairs); NaN and
+        wave_flag bit 4096 where that N^2 <= 0. A number or array overrides
+        it (0.02: the values before v0.18; a reanalysis: ``buoyancy_frequency()``
+        in ``parameters.background``); a fixed number warns for band records.
+    buoyancy_window_km : float, default 5
+        Vertical averaging of N^2 from the background (point records), at
+        least 3 levels; 0: none. UNVERIFIED choice (ours).
+    gravity, background_temperature, pressure, density : optional
         Number, array on the records' point dimensions, or broadcastable
-        DataArray. Defaults: N 0.02 rad s^-1 (angular; a placeholder: warns for band
-        records, which reach into the troposphere); g 9.81 m s^-2;
+        DataArray. Defaults: g 9.81 m s^-2;
         background_temperature (K) the detrender's ``<var>_background`` (the
         background, never the raw or perturbation temperature);
         pressure (hPa) ``background.pressure`` else ``height_to_pressure``;
@@ -104,7 +120,10 @@ def wave_parameters(records, background=None, *, var="temperature",
     xarray.Dataset
         Copy of ``records`` plus (float32) ``background_temperature`` (K),
         ``background_pressure`` (hPa), ``background_density`` (kg m^-3),
-        ``buoyancy_frequency`` (rad s^-1), and, from the inputs present:
+        ``buoyancy_frequency`` (rad s^-1); band records (sonde_bands) with the
+        temperature in ``background`` also ``tropopause_altitude`` (km, WMO
+        lapse-rate [C-R15]) and wave_flag bit 8192 where a band contains it;
+        and, from the inputs present:
 
         ===========================  ============================================
         input                        adds
@@ -199,10 +218,17 @@ def wave_parameters(records, background=None, *, var="temperature",
     geometry = ("pairs" if "pair" in point_dims else
                 "bands" if "band" in point_dims or "packet" in point_dims
                 else "points")
-    n_default = buoyancy_frequency is None
-    n_value = bg.BUOYANCY_FREQUENCY if n_default else buoyancy_frequency
+    n_mode = buoyancy_frequency
+    if n_mode is None:
+        n_mode = bg.BUOYANCY_FREQUENCY if legacy else "background"
+    from_background = isinstance(n_mode, str)
+    if from_background and n_mode != "background":
+        raise ValueError('buoyancy_frequency must be None, "background", a number '
+                         f'or an array, not {n_mode!r}')
+    n_fixed = not from_background and np.ndim(n_mode) == 0 and not isinstance(
+        n_mode, xr.DataArray)
     g_value = bg.GRAVITY if gravity is None else gravity
-    if n_default and geometry == "bands":
+    if n_fixed and geometry == "bands":
         warnings.warn(_N_WARNING, UserWarning, stacklevel=2)
 
     # background state on the records' points
@@ -223,10 +249,16 @@ def wave_parameters(records, background=None, *, var="temperature",
     if rho is None:
         rho = xr.apply_ufunc(bg.air_density, pres, temp,
                              kwargs={"gas_constant": gas_constant})
-    n_freq = _given(n_value, point_dims)
     grav = _given(g_value, point_dims)
+    unstable = None
+    if from_background:
+        n_freq, unstable, n_how = _background_n(
+            records, background, var, geometry, point_dims, legacy, g_value,
+            gas_constant, float(buoyancy_window_km))
+    else:
+        n_freq = _given(n_mode, point_dims)
     if check_units:
-        _check_plausible(n_freq, grav, temp, pres,
+        _check_plausible(None if from_background else n_freq, grav, temp, pres,
                          None if density is None else rho)
 
     out = records.copy()
@@ -236,8 +268,14 @@ def wave_parameters(records, background=None, *, var="temperature",
     out["background_density"] = _f32(_on(rho, points), "kg m-3")
     out["buoyancy_frequency"] = _f32(
         _on(n_freq, points), "rad s-1",
-        "fixed placeholder 0.02 s-1, not from the data" if n_default else None)
-    n_note = "; N is the 0.02 s-1 placeholder" if n_default else ""
+        n_how if from_background else
+        f"fixed {float(n_mode):g} rad s-1, not from the data" if n_fixed else "given")
+    n_note = f"; N is a fixed {float(n_mode):g} rad s-1" if n_fixed else ""
+    if unstable is not None:
+        _add_flags(out, xr.where(unstable, UNSTABLE, 0),
+                   ((UNSTABLE, "unstable_background"),))
+    if geometry == "bands" and "band" in point_dims:
+        _add_tropopause(out, records, background, var)
 
     # energy [C-R6]: amplitude form, variance form (Wang et al. eq. 2)
     has_m = "wavenumber_level" in records
@@ -337,7 +375,12 @@ def wave_parameters(records, background=None, *, var="temperature",
         "amplitude": amplitude,
         "amplitude_variable": None if not has_amplitude else amp_name,
         "matlab_compat": legacy,
-        "buoyancy_frequency": _describe(n_value), "gravity": _describe(g_value),
+        "buoyancy_frequency": (f"{var}_background, N^2 averaged over "
+                               + (f"{float(buoyancy_window_km):g} km"
+                                  if geometry != "bands" else "the band or "
+                                  "packet") + " [C-R14]"
+                               if from_background else _describe(n_mode)),
+        "gravity": _describe(g_value),
         "temperature": ("given" if background_temperature is not None
                         else f"{var}_background"),
         "pressure": ("given" if pressure is not None else
@@ -357,6 +400,96 @@ def wave_parameters(records, background=None, *, var="temperature",
                       direction="upward energy assumed")
     out.attrs["parameters"] = json.dumps(record)
     return out
+
+
+def _background_n(records, background, var, geometry, point_dims, legacy,
+                  gravity, gas_constant, window_km):
+    """(N on the records' points, N^2 <= 0 mask, comment) from the detrended
+    Dataset's background temperature [C-R14]."""
+    from atmosgw.curate.analysis.detrend import _heights
+    from atmosgw.curate.data import states
+
+    name = f"{var}_background"
+    if background is None or name not in background:
+        raise ValueError(
+            f'buoyancy_frequency="background" (the default) needs the detrended '
+            f"Dataset holding {name} as `background`; or pass buoyancy_frequency= "
+            "(a number such as 0.02, or values from a reanalysis: "
+            "parameters.background.buoyancy_frequency)")
+    field = background[name].astype(float)
+    units = field.attrs.get("units")
+    if units not in (None, "K"):  # (e.g. airglow emission, winds): no N
+        warnings.warn(
+            f"{name} is in {units}, not K: buoyancy_frequency and what uses it "
+            "(potential energy, momentum flux, hodograph horizontal wavelength) "
+            "are NaN. Pass buoyancy_frequency= (e.g. a reanalysis temperature "
+            "sampled to these points, through gw.buoyancy_frequency) for them.",
+            UserWarning, stacklevel=3)
+        return np.nan, None, f"NaN: {name} is in {units}, not a temperature"
+    if "level" not in field.dims:
+        raise ValueError(f"{name} has no level dimension: N needs profiles; "
+                         "pass buoyancy_frequency=")
+    dims = field.dims
+    axis = dims.index("level")
+    altitude = _heights(background, dims)
+    pres, use_p, form = None, None, "height form"
+    # pressure estimated from height: the height is the measurement, so the
+    # height form; grid_4d heights are pressure altitudes (pressure exact).
+    # Pressure-height data with estimated pressure (none known in the readers)
+    # would take the height form: the N^2 lapse term off by T_std/T, ~1-3 % of
+    # N^2 in the stratosphere.
+    pressure_altitude = "pressure altitude" in (
+        str(background.attrs.get("altitude_comment", ""))
+        + str(background["altitude"].attrs.get("comment", ""))).lower()
+    if "pressure" in background or pressure_altitude:
+        pres = (np.asarray(background["pressure"].broadcast_like(field)
+                           .transpose(*dims).values, dtype=float)
+                if "pressure" in background else height_to_pressure(altitude))
+        use_p = np.isfinite(pres)
+        if not pressure_altitude and "pressure_flag" in background:
+            flag = background["pressure_flag"].broadcast_like(field).transpose(*dims)
+            use_p &= ~states.has_state(np.asarray(flag.values), "derived")
+        share = float(np.mean(use_p[np.isfinite(field.values)])) if np.any(
+            np.isfinite(field.values)) else 0.0
+        form = ("pressure form" if share == 1.0 else "height form" if share == 0.0
+                else f"pressure form at {100 * share:.0f} % of points, height "
+                     "form elsewhere")
+    g = float(gravity) if np.ndim(gravity) == 0 and not isinstance(
+        gravity, xr.DataArray) else bg.GRAVITY
+    n2 = bg.buoyancy_frequency_squared(field.values, altitude, pres, use_p,
+                                       axis=axis, gravity=g,
+                                       gas_constant=gas_constant)
+    how = f"from {name} [C-R14], {form}"
+    if geometry != "bands" and window_km > 0:
+        n2 = bg.smooth_levels(n2, altitude, window_km, axis=axis)
+        how += f", N^2 averaged over {window_km:g} km"
+    elif geometry == "bands":
+        how += ", N^2 averaged over the band or packet"
+    work = background.assign(_buoyancy_n2=(dims, n2))
+    n2 = _Sampler(records, work, geometry, point_dims, legacy)(
+        "_buoyancy_n2", geometric=False)
+    unstable = np.isfinite(n2) & (n2 <= 0)
+    n_freq = np.sqrt(n2.where(n2 > 0))
+    return n_freq, unstable, how + "; NaN where N^2 <= 0 (wave_flag 4096)"
+
+
+def _add_tropopause(out, records, background, var):
+    """Band records: tropopause_altitude per profile [C-R15] from the raw
+    temperature, and wave_flag bit 8192 where a band contains it."""
+    from atmosgw.curate.analysis.detrend import _heights
+
+    if background is None or var not in background or "profile" not in out.dims:
+        return
+    t = background[var].astype(float).transpose("profile", "level")
+    alt = _heights(background, ("profile", "level"))
+    tp = bg.find_tropopause(alt, t.values)
+    out["tropopause_altitude"] = _f32(
+        xr.DataArray(tp, dims=("profile",)), "km",
+        "WMO lapse-rate tropopause of the profile's temperature, 5-20 km [C-R15]")
+    inside = ((records["band_bottom"] < out["tropopause_altitude"])
+              & (out["tropopause_altitude"] < records["band_top"]))
+    _add_flags(out, xr.where(inside, SPANS_TROPOPAUSE, 0),
+               ((SPANS_TROPOPAUSE, "band_contains_tropopause"),))
 
 
 def _amplitude_name(records, amplitude):

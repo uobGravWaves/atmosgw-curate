@@ -85,7 +85,8 @@ def test_frequency_wavelength_energy_and_upward_fraction(lat):
                                rtol=1e-5)
     np.testing.assert_allclose(out["kinetic_energy"], 0.5 * rec["wind_variance"],
                                rtol=1e-6)
-    assert np.all(out["wave_flag"] == 0)
+    # (8192: the isothermal test profile's WMO tropopause is at 5 km, in band 1)
+    assert np.all(out["wave_flag"] & ~np.uint16(8192) == 0)
     assert "momentum_flux" not in out
 
 
@@ -121,12 +122,12 @@ def test_high_frequency_flagged_not_removed():
         "high_frequency") == 1
 
 
-def test_placeholder_n_warns_and_is_recorded():
+def test_fixed_n_warns_and_is_recorded():
     rec, det = _wave(30.0)
-    with pytest.warns(UserWarning, match="placeholder"):
-        out = wave_parameters(rec, det)
-    assert "placeholder" in out["potential_energy"].attrs["comment"]
-    assert "placeholder" in out["buoyancy_frequency"].attrs["comment"]
+    with pytest.warns(UserWarning, match="fixed 0.02"):
+        out = wave_parameters(rec, det, buoyancy_frequency=0.02)
+    assert "fixed 0.02" in out["potential_energy"].attrs["comment"]
+    assert "fixed 0.02" in out["buoyancy_frequency"].attrs["comment"]
     np.testing.assert_allclose(out["buoyancy_frequency"], 0.02)
 
 
@@ -209,3 +210,16 @@ def test_without_pressure_or_background():
     given = _run(rec, None, background_temperature=220.0)
     assert np.all(np.isfinite(given["direction"]))
     assert np.all(np.isnan(given["shear_term"]))
+
+
+def test_n_from_the_band_background_and_tropopause():
+    """Default N: from the band's fitted background T (isothermal 220 K), and
+    the WMO tropopause of an isothermal profile is its lowest test height."""
+    rec, det = _wave(30.0)
+    out = wave_parameters(rec, det)
+    exact = 9.81 / np.sqrt(287.05 / (2 / 7) * 220.0)
+    np.testing.assert_allclose(out["buoyancy_frequency"], exact, rtol=0.01)
+    assert "band" in out["buoyancy_frequency"].attrs["comment"]
+    np.testing.assert_allclose(out["tropopause_altitude"], 5.0, atol=0.1)
+    spans = (out["wave_flag"].values & 8192) != 0
+    assert spans[0, 0] and not spans[0, 1]

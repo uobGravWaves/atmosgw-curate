@@ -256,7 +256,7 @@ Private arguments (leading underscore) are omitted.
 | `var` | `'temperature'` | Detrended variable whose `<var>_background` is used. |
 | `amplitude` | `'voice'` | "voice" (`amplitude_covarying`/`amplitude_voice`) or "boosted" (`amplitude_boosted`). |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour. |
-| `buoyancy_frequency` | `None` | Buoyancy frequency N (s^-1); None: 0.02, a placeholder (warns for band records: tropospheric Ep ~4x low). |
+| `buoyancy_frequency` | `None` | N (rad s^-1). None: `"background"` (from `<var>_background`, theory C-R14; a background not in K, e.g. airglow, gives NaN N with a warning), or 0.02 with `matlab_compat=True`. A number or array overrides it (a fixed number warns for band records). |
 | `gravity` | `None` | Gravitational acceleration (m s^-2); None: 9.81. |
 | `background_temperature` | `None` | Background temperature (K; never the raw or perturbation temperature); None: `<var>_background` of `background`. |
 | `pressure` | `None` | Pressure (hPa); None: `background.pressure`, else from altitude. |
@@ -264,6 +264,20 @@ Private arguments (leading underscore) are omitted.
 | `shear_correction` | `False` | Hodograph records: correct omega-hat/f for `shear_term` as [Hines (1989)](https://doi.org/10.1175/1520-0469(1989)046%3C0476:TMWOAA%3E2.0.CO;2) eq. 9 (theory C-R11). |
 | `max_frequency_ratio` | `10.0` | Hodograph records: omega-hat/f above this sets wave_flag bit 256; values kept. |
 | `check_units` | `True` | Refuse values clearly in a wrong unit for Earth (N median below 0.005 or any value above 0.1 rad s-1, g outside 9-10 m s-2, background temperature 100-500 K, p 1e-6-1100 hPa, density 0-2 kg m-3); False skips (e.g. another planet). |
+| `buoyancy_window_km` | `5.0` | N^2 from the background averaged over this height (point and pair records; at least 3 levels); 0: none. |
+
+### `buoyancy_frequency`
+
+N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled to the data, for `wave_parameters(buoyancy_frequency=)`. NaN where N^2 <= 0.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `temperature` | required | DataArray (K) with dimension `dim`. |
+| `altitude` | required | Heights (km), broadcastable; geometric unless `pressure` is given. |
+| `pressure` | `None` | Pressure (hPa): the pressure form (no geometric height needed; right for pressure-altitude grids). None: the height form. |
+| `dim` | `'level'` | Vertical dimension. |
+| `window_km` | `5.0` | N^2 averaged over this height (at least 3 levels) before the square root; 0: none. |
+| `gravity` | `9.81` | m s^-2. |
 
 ### `make_noise_floor`
 

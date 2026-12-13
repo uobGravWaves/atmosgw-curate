@@ -31,7 +31,7 @@ from atmosgw.curate.obs import (
     load_trajectories,
     save_planetary_waves,
 )
-from atmosgw.curate.parameters import wave_parameters
+from atmosgw.curate.parameters import buoyancy_frequency, wave_parameters
 from atmosgw.sample.auto_fine_grid import choose_fine_grid
 from atmosgw.sample.characterisation import find_characterisation, read_characterisation
 from atmosgw.sample.fields import (
@@ -58,7 +58,7 @@ __all__ = [
     "grid_trajectories", "grid_4d",
     "to_profiles", "to_netcdf", "load_netcdf",
     "detrend", "analyse_waves", "make_noise_floor", "apply_noise_floor",
-    "wave_parameters",
+    "wave_parameters", "buoyancy_frequency",
     "sample_model",
     "open_model", "open_era5", "open_jawara", "open_jra3q", "open_merra2",
     "from_dataset", "synthetic_field", "PlaneWave", "field_on_grid",
