@@ -42,7 +42,7 @@ def wave_parameters(records, background=None, *, var="temperature",
                     amplitude="voice", matlab_compat=False,
                     buoyancy_frequency=None, gravity=None, temperature=None,
                     pressure=None, density=None, shear_correction=False,
-                    max_frequency_ratio=10.0):
+                    max_frequency_ratio=10.0, check_units=True):
     """Add physical wave properties to wave records.
 
     Each quantity is computed wherever the records hold its inputs, whichever
@@ -88,6 +88,11 @@ def wave_parameters(records, background=None, *, var="temperature",
     max_frequency_ratio : float, default 10
         Hodograph records: omega-hat/|f| above this sets wave_flag bit 256
         (values kept). Wang et al. exclude them from means.
+    check_units : bool, default True
+        Refuse values clearly in a wrong unit for Earth's atmosphere (N median
+        outside 0.005-0.1 rad s-1, g outside 9-10 m s-2, T outside 100-500 K,
+        p outside 1e-6-1100 hPa, density outside 0-2 kg m-3). False skips
+        the check (e.g. another planet); the units are still those above.
 
     Returns
     -------
@@ -215,7 +220,9 @@ def wave_parameters(records, background=None, *, var="temperature",
                              kwargs={"gas_constant": gas_constant})
     n_freq = _given(n_value, point_dims)
     grav = _given(g_value, point_dims)
-    _check_plausible(n_freq, grav, temp, pres, None if density is None else rho)
+    if check_units:
+        _check_plausible(n_freq, grav, temp, pres,
+                         None if density is None else rho)
 
     out = records.copy()
     points = wave.isel(wave=0, drop=True) if "wave" in wave.dims else wave

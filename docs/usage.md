@@ -547,7 +547,8 @@ packed file therefore no longer match a gridding made before saving, and
   ValueError (`wave_parameters`: N by its median outside 0.005-0.1 rad/s,
   g, T outside 100-500 K, p outside 1e-6-1100 hPa, density; `analyse_waves`,
   `detrend`: altitude above 1000, i.e. metres); subtler mistakes (distances
-  in m, winds in km/h) are not caught.
+  in m, winds in km/h) are not caught. The bounds are Earth's: for another
+  planet pass `check_units=False` to all three.
 - A measurement is sampled wherever its geolocation is valid, whatever the
   observed temperature; the gridded model takes NaN from the points the
   loader removed (through the kept `pressure_flag`), not from other gaps in

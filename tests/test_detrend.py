@@ -339,6 +339,8 @@ def test_altitude_in_metres_is_refused():
     with pytest.raises(ValueError, match="km.*metres"):
         detrend(ds)
     detrend(example_profile(wave_profiles(), Z), mask_tropopause_kink=False)
+    detrend(ds, preset="polynomial", mask_tropopause_kink=False,
+            check_units=False)  # (not checked)
 
 
 def test_gridded_time_height_series():

@@ -350,3 +350,13 @@ def test_values_in_a_wrong_unit_are_refused(given, hint):
         "temperature_background"].copy(data=n))
     with pytest.raises(ValueError, match="cyclic"):
         wave_parameters(rec, background, buoyancy_frequency=0.02 / (2 * np.pi))
+
+
+def test_check_units_false_takes_another_planet():
+    # Mars-like values (g 3.71 m s-2, T 150 K, p 5 hPa) are refused by default
+    # (Earth bounds) and pass with check_units=False
+    mars = {"gravity": 3.71, "temperature": 150.0, "pressure": 5.0}
+    with pytest.raises(ValueError, match="gravity"):
+        wave_parameters(_swath(0.01, 0.0, -0.1), **mars)
+    out = wave_parameters(_swath(0.01, 0.0, -0.1), check_units=False, **mars)
+    assert np.isfinite(out["potential_energy"].values).any()

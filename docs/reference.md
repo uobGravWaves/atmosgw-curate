@@ -229,6 +229,7 @@ Private arguments (leading underscore) are omitted.
 | `fill_max_points` | `None` | Leave runs longer than this many NaN unfilled; None: no limit. |
 | `fill_ends` | `False` | With `fill_nan`: also set the perturbation to 0 beyond each row's first and last value. |
 | `verbose` | `False` | Print progress and timings. |
+| `check_units` | `True` | Refuse `altitude` above 1000 (metres for km); False skips (e.g. another planet). |
 | `**params` | — | Override the preset: `filter` ("highpass"/"lowpass"), `order`, `dim`, `window` ("all", sliding length, km bands, or dict by dimension), `kernel` ("box"/"gaussian"), `sigma` (Gaussian sd as a fraction of the half-width, 0.65), `min_points`; "pw": `outlier_removal`; "zink01": `order`, `wavelengths_km`, `bottom_km`, `min_levels` (40, UNVERIFIED: fewer levels above `bottom_km` are not filtered; `analyse_waves` "zink01" always needs 40). |
 
 ## Waves and parameters
@@ -243,6 +244,7 @@ Private arguments (leading underscore) are omitted.
 | `engine` | `'ndst'` | "ndst" or "juwavelet" (optional package; "limb_1d" and "limb_pairs" only). |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour; False uses the clean option set. |
 | `verbose` | `False` | Print progress (about every 10 %, elapsed seconds). |
+| `check_units` | `True` | Refuse `altitude` above 1000 (metres for km); False skips (e.g. another planet). |
 | `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`; "swath_2dp1": `link_weight_min` (0.2: levels averaged where their Gaussian weight exceeds it), `link` ("level"; "along_track" or "cross_track": that dimension linked by adjacent-step cospectra, the other two transformed, e.g. across parallel limb planes; with only 3-6 linked steps the linked wavenumber's sign, and so the direction, is unreliable); "grid_3dp1": `link` ("time"; "level", "x" or "y": that dimension is linked by adjacent-step cospectra instead, the other three transformed; pick the worst-sampled one; the period then comes from the transformed time axis, at its frequency-bin resolution); swath presets and "grid_3dp1": `zero_horizontal_wavenumbers` (True; False: zero horizontal scales dropped, as MATLAB and ndst's default, which loses waves along a grid or swath axis); "swath_3d", "swath_2d": `n_batches` (groups of scales run at the same time, speed only; None: automatic); engine "juwavelet": `dj` (wavelength step, octaves); "zink01": `power_threshold`, `boundary_fraction`, `wavelengths_km`. |
 
 ### `wave_parameters`
@@ -261,6 +263,7 @@ Private arguments (leading underscore) are omitted.
 | `density` | `None` | Density (kg m^-3); None: ideal gas from temperature and pressure. |
 | `shear_correction` | `False` | Hodograph records: correct omega-hat/f for `shear_term` as [Hines (1989)](https://doi.org/10.1175/1520-0469(1989)046%3C0476:TMWOAA%3E2.0.CO;2) eq. 9 (theory C-R11). |
 | `max_frequency_ratio` | `10.0` | Hodograph records: omega-hat/f above this sets wave_flag bit 256; values kept. |
+| `check_units` | `True` | Refuse values clearly in a wrong unit for Earth (N median outside 0.005-0.1 rad s-1, g outside 9-10 m s-2, T 100-500 K, p 1e-6-1100 hPa, density 0-2 kg m-3); False skips (e.g. another planet). |
 
 ### `make_noise_floor`
 

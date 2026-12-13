@@ -221,6 +221,8 @@ def test_altitude_in_metres_is_refused(preset):
     with pytest.raises(ValueError, match="km.*metres"):
         analyse_waves(make(waves([0, 0]), altitude=alt), preset)
     analyse_waves(make(waves([0, 0]), altitude=alt / 1000.0 + 70.0), "limb_1d")
+    if preset == "limb_1d":  # (check_units=False: not checked)
+        analyse_waves(make(waves([0, 0]), altitude=alt), preset, check_units=False)
 
 
 def test_pairs_need_one_height_grid():

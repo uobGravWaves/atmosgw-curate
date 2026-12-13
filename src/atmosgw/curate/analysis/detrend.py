@@ -112,7 +112,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
             mask_tropopause_kink=None, tropopause_kink_km=None,
             mask_half_width_km=2.0, tropopause_kink_options=None, overwrite=False,
             keep_steps=False, fill_nan=None, fill_dim=None, fill_max_points=None,
-            fill_ends=False, verbose=False, **params):
+            fill_ends=False, verbose=False, check_units=True, **params):
     """Add ``<var>_perturbation`` and ``<var>_background`` to a copy of ``ds``.
 
     ``ds`` must be gridded (have the ``gridding`` attribute of a gridder or
@@ -254,6 +254,9 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         Also return ``<var>_perturbation_step<k>`` after each step k (1-based).
     verbose : bool, default False
         Print progress and timings.
+    check_units : bool, default True
+        Refuse an ``altitude`` reaching above 1000 (metres given for km).
+        False skips the check.
 
     Returns
     -------
@@ -291,7 +294,8 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         raise ValueError(f"detrend needs a Dataset from a loader; its 'format' "
                          f"attribute is {kind!r}.")
     _require_gridded(ds, kind)
-    check_altitude_km(ds)
+    if check_units:
+        check_altitude_km(ds)
     if fill_nan not in (None, "linear", "zero"):
         raise ValueError(f"fill_nan is {fill_nan!r}; it must be None, 'linear' or "
                          "'zero'.")

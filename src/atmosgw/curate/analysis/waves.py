@@ -103,7 +103,7 @@ VERBOSE_LEVELS_MAX_SEGMENTS = 5  # verbose: progress over levels up to this many
 
 
 def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
-                  verbose=False, **options):
+                  verbose=False, check_units=True, **options):
     """Dominant waves in detrended limb profiles or nadir swaths (PRELIMINARY).
 
     Returns a new Dataset; the input is not altered.
@@ -201,6 +201,9 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         ``c`` and ``scales`` are refused.
     verbose : bool, default False
         Print progress (about every 10 %, elapsed seconds); not recorded.
+    check_units : bool, default True
+        Refuse an ``altitude`` reaching above 1000 (metres given for km).
+        False skips the check.
     matlab_compat : bool, default False
         True reproduces MATLAB (``gwanalyse_limb``, ``gwanalyse_airs_3d``) as far
         as the format allows; False is the clean set.
@@ -391,7 +394,8 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         raise TypeError("matlab_compat must be True or False.")
     if engine not in ("ndst", "juwavelet"):
         raise ValueError(f"engine is {engine!r}; use 'ndst' or 'juwavelet'.")
-    check_altitude_km(ds)
+    if check_units:
+        check_altitude_km(ds)
     juwavelet = engine == "juwavelet"
     if juwavelet:
         juwavelet_engine.check(preset, matlab_compat, options)
