@@ -20,6 +20,7 @@ utility in atmospheric science.
     - Radiosondes: Met Office, DWD, BAS, US (NOAA NCEI), Ny-Ålesund and the
       global ECMWF archive.
     - Aircraft: FAAM and IAGOS (including MOZAIC).
+    - Superpressure balloons: Loon.
   - **Time-height series (`time_height`)**
     - Ground-based lidar: ALOMAR. 
   - **Swaths (`swath`)**

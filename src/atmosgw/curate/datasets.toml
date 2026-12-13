@@ -53,6 +53,9 @@ raw = "sondes/USsondes"
 [datasets.FAAM]
 raw = "FAAM"
 
+[datasets.Loon]
+raw = "Loon"
+
 [datasets.GLOBALsondes]
 raw = "sondes/GLOBALsondes"
 

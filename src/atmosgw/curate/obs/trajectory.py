@@ -1,5 +1,5 @@
-"""Load in-situ measurements along a path (radiosondes, aircraft) in the trajectory
-format.
+"""Load in-situ measurements along a path (radiosondes, aircraft, balloons) in the
+trajectory format.
 
 ``load_trajectories(time_range, instrument, **options)`` -> ``xarray.Dataset``
 with one row per flight (``flight``) and its samples in path order
@@ -8,11 +8,12 @@ with one row per flight (``flight``) and its samples in path order
 docs/instruments.md.
 
 time_range : one time (that day) or two (start, end), as for
-    ``load_limb_sounders``; a flight is selected by its start time.
+    ``load_limb_sounders``; a flight is selected by its start time (Loon: any
+    balloon aloft in the range, cut to the samples in it).
 instrument : "DWDsondes", "UKMOsondes", "USsondes", "GLOBALsondes",
-    "BASsondes", "NYAsondes", "IAGOS" or "FAAM" (any case); or "ALLsondes", every
-    sonde set with each launch once (``source_set``: where from; the national
-    sets are preferred, see ``obs/_traj_all_sondes.py``).
+    "BASsondes", "NYAsondes", "IAGOS", "FAAM" or "Loon" (any case); or
+    "ALLsondes", every sonde set with each launch once (``source_set``: where
+    from; the national sets are preferred, see ``obs/_traj_all_sondes.py``).
 lat_range, lon_range : (min, max), (west, east) degrees, as for
     ``load_limb_sounders``, default the whole globe. Whole flights are kept:
     sondes launched inside the box (not those that drift into it), aircraft
@@ -30,20 +31,21 @@ keep_outliers : bool, False. Keep values removed as bad (states still set;
     (MOZAIC temperatures: our check against the aircraft's), FAAM non-zero
     flags and US sonde quality codes give ``instrument_flag``.
 additional_vars : extra per-sample file variables, as read (e.g. DWD
-    ``AE_RF``, ``AE_TD``; UKMO and US ``RH``; IAGOS ``O3_P1``; FAAM ``TAT_ND_R``; none
-    for ALLsondes).
+    ``AE_RF``, ``AE_TD``; UKMO and US ``RH``; IAGOS ``O3_P1``; FAAM ``TAT_ND_R``;
+    Loon ``acs``, ``is_daytime``; none for ALLsondes).
 file_source : bool, False. Also return ``source_file``, ``original_files``.
 file_path : folder to read from (default: data root).
 verbose, date_warning : as for ``load_limb_sounders``.
 
 Output: float64 ``latitude``, ``longitude``, ``time`` (datetime64[us]),
-``altitude`` (km; sondes geopotential, for Ny-Alesund not stated; IAGOS/FAAM
+``altitude`` (km; sondes geopotential, for Ny-Alesund not stated; IAGOS/FAAM/Loon
 GPS, IAGOS barometric where no GPS), ``pressure``, ``temperature``, winds
-(``upward_wind`` FAAM only) with flags; per flight ``flight_id``,
-``platform_id``, ``platform_name``, ``platform_type``, ``start_time`` (DWD
-``reference_time``; IAGOS airports, ``temperature_source``, ``altitude_source``;
-ALLsondes ``source_set``). ``product`` is "sounding" (sondes) or "flight". DWD
-file-field meanings are inferred (see ``obs/_traj_dwd_sondes.py``).
+(``upward_wind`` FAAM only; Loon: balloon velocity) with flags; per flight
+``flight_id``, ``platform_id``, ``platform_name``, ``platform_type``,
+``start_time`` (DWD ``reference_time``; IAGOS airports, ``temperature_source``,
+``altitude_source``; ALLsondes ``source_set``). ``product`` is "sounding"
+(sondes) or "flight". DWD file-field meanings are inferred (see
+``obs/_traj_dwd_sondes.py``); Loon details in ``obs/_traj_loon.py``.
 
 >>> ds = load_trajectories("2020-01-07", "DWDsondes",  # doctest: +SKIP
 ...                        stations="Greifswald")
@@ -64,6 +66,7 @@ from atmosgw.curate.obs import (
     _traj_faam,
     _traj_global_sondes,
     _traj_iagos,
+    _traj_loon,
     _traj_nya_sondes,
     _traj_ukmo_sondes,
     _traj_us_sondes,
@@ -174,6 +177,16 @@ INSTRUMENTS = {
              "not_in_files": (),
              "per_flight": {**_AIRCRAFT_TEXT},
              "flight_times": {}, "options": ("sample_rate",)},
+    # (first and last samples of the Zenodo dataset: August 2011, May 2021)
+    "Loon": {"time_range": (datenum(2011, 8, 1), datenum(2021, 6, 1)),
+             "reader": _traj_loon, "product": "flight",
+             "variables": ("Pres", "Temp", "U", "V"),
+             "not_in_files": (), "not_measured": ("upward_wind",),
+             "per_flight": {"flight_id": "flight identifier, as in the files",
+                            "platform_id": "flight identifier, as in the files",
+                            "platform_name": "balloon",
+                            "platform_type": "balloon class (dataset README)"},
+             "flight_times": {}, "options": ()},
 }
 
 # reader names -> output names and attributes

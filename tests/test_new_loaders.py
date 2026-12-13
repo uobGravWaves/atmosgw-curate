@@ -1498,3 +1498,39 @@ def test_line_of_sight_option(tmp_path):
     with pytest.raises(ValueError, match="line_of_sight"):
         prepare("ACE", line_of_sight=True)
     assert prepare("SABER", line_of_sight=True, pw_fit="hindley23")["saber_los"]
+
+
+# ------------------------------------------------------------------- Loon
+
+
+def test_loon_segments_across_files(tmp_path):
+    import gzip
+    head = ("flight_id,time,latitude,longitude,altitude,temperature,pressure,"
+            "acs,velocity_u,velocity_v\n")
+    row = "{},{},-20.5,{},18000.0,{},70.25,0,5.0,\n"
+    # LN-1 crosses the quarter boundary (its 2021-04-01T00:00 sample in both
+    # files); P-2 is only in Q1
+    q1 = [row.format("LN-1", f"2021-03-31T23:{m:02d}:00.000Z", 170.0, 200 + m / 100)
+          for m in (58, 59)] + [row.format("LN-1", "2021-04-01T00:00:00.000Z", 170.0,
+                                           201.0)]
+    q1 += [row.format("P-2", "2021-03-31T12:00:00.000Z", 190.0, 210.0)]
+    q2 = [row.format("LN-1", f"2021-04-01T00:{m:02d}:00.000Z", -179.5, 201 + m)
+          for m in (0, 1)]
+    with gzip.open(tmp_path / "loon-flights-2021Q1.csv.gz", "wt") as f:
+        f.write(head + "".join(q1))
+    with gzip.open(tmp_path / "loon-flights-2021Q2.csv.gz", "wt") as f:
+        f.write(head + "".join(q2))
+    ds = load_trajectories(("2021-03-31T23:59", "2021-04-02"), "Loon",
+                           file_path=tmp_path, additional_vars=["acs"])
+    validate(ds, "trajectory")
+    assert list(ds.flight_id.values) == ["LN-1"] and ds.sizes["sample"] == 3
+    np.testing.assert_allclose(ds.temperature.values[0], [200.59, 201.0, 202.0])
+    assert ds.altitude.values[0, 0] == pytest.approx(18.0)
+    assert ds.pressure.values[0, 0] == 70.25 and ds.eastward_wind.values[0, 0] == 5.0
+    assert np.all(np.isnan(ds.northward_wind.values[0]))  # (empty field)
+    assert str(ds.start_time.values[0])[:19] == "2021-03-31T23:59:00"
+    assert ds.longitude.values[0, 2] == -179.5 and ds.acs.values[0, 0] == 0.0
+    assert ds.platform_type.values[0].startswith("Loon")
+    both = load_trajectories("2021-03-31", "Loon", file_path=tmp_path)
+    assert list(both.flight_id.values) == ["P-2", "LN-1"]
+    assert both.platform_type.values[0].startswith("Plover")

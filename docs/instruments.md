@@ -84,6 +84,12 @@ open-ended.
 | FAAM `"FAAM"` | 2004-03-01 on | core data v005 ([CEDA](https://catalogue.ceda.ac.uk/uuid/affe775e8d8890a4556aec5bc4e0b45c/)) | `core_faam_<yyyymmdd>_v<nnn>_r<rev>_<flight>.nc` |
 | IAGOS `"IAGOS"` ([Petzold et al. 2015](https://doi.org/10.3402/tellusb.v67.28452)) | 1994-08-01 on | L2 time series (incl. MOZAIC), zipped or not ([IAGOS](https://www.iagos.org/iagos-data/)) | `IAGOS_timeseries_<yyyymmddHHMMSS><nn>[_L2_<v>].nc[4]` |
 
+### Balloons (`load_trajectories`)
+
+| Instrument | Dates | Product / version checked | File name pattern |
+|---|---|---|---|
+| Loon `"Loon"` | 2011-08 to 2021-05 | Loon Stratospheric Sensor Data, CSV ([Rhodes and Candido 2021](https://doi.org/10.5281/zenodo.5119968)) | `loon-flights-<yyyy>Q<n>.csv.gz`, `loon-flights-<yyyy>-<yyyy>.csv.gz` |
+
 ### Ground-based lidar (`load_time_height` or `load_limb_sounders`)
 
 | Instrument | Dates | Product / version checked | File name pattern |
@@ -218,6 +224,16 @@ grid one granule per call. AIRS (native rows) is not affected.
 
 **LIMS.** Files hold complete orbits and run into the next day (two start the
 day before), so the neighbouring days' files are read too.
+
+**Loon.** The CSV files are read, not the netCDF copies (these pack
+temperature to 1.4 K and pressure to 1.55 hPa steps). A request returns every
+balloon aloft in the time range, cut to the samples in it; `start_time` is the
+first of them, not the launch. Altitude and pressure are at the payload (GPS,
+geometric). Winds are the balloon's GPS velocity over 6 minutes (NaN while a
+propeller was on). Temperature is not corrected for solar heating and reads
+high in daylight (stated uncertainty 5 K by day, 2 K by night): `is_daytime`
+via `additional_vars`. There is no temperature before 2017 (and little in
+2017 Q1). Flights include ascent and descent. Each file read takes 10-60 s.
 
 **Met Office radiosondes** (`UKMOsondes`). Folders `<yyyy>/<station>/` (CEDA's own
 layout also works, more slowly). 2 s samples; temperature to 0.1 K (0.01 K in the
