@@ -25,7 +25,7 @@ from atmosgw.curate.parameters.hodograph import (
     hodograph_parameters,
 )
 
-UNSTABLE = 4096  # wave_flag bit: background N^2 <= 0 (N and what uses it NaN)
+UNSTABLE = 4096  # wave_flag bit: background N < 0.005 (N and what uses it NaN)
 SPANS_TROPOPAUSE = 8192  # wave_flag bit: a sonde band contains the tropopause
 NOT_UPWARD = 2048  # wave_flag bit: grid_3dp1 intrinsic frequency < 0 after the
 # upward flip: downward energy, aliasing or wrong background winds. The flux
@@ -79,7 +79,8 @@ def wave_parameters(records, background=None, *, var="temperature",
         form where it was estimated from height or is absent; N^2 averaged
         over ``buoyancy_window_km`` (point records), the band (sonde_bands)
         or the packet (zink01), then over the two profiles (pairs); NaN and
-        wave_flag bit 4096 where that N^2 <= 0. A number or array overrides
+        wave_flag bit 4096 where that N < 0.005 rad s^-1 (unstable or near
+        neutral: Ep ~ 1/N^2 would blow up). A number or array overrides
         it (0.02: the values before v0.18; a reanalysis: ``buoyancy_frequency()``
         in ``parameters.background``); a fixed number warns for band records.
     buoyancy_window_km : float, default 5
@@ -404,7 +405,7 @@ def wave_parameters(records, background=None, *, var="temperature",
 
 def _background_n(records, background, var, geometry, point_dims, legacy,
                   gravity, gas_constant, window_km):
-    """(N on the records' points, N^2 <= 0 mask, comment) from the detrended
+    """(N on the records' points, N < 0.005 mask, comment) from the detrended
     Dataset's background temperature [C-R14]."""
     from atmosgw.curate.analysis.detrend import _heights
     from atmosgw.curate.data import states
@@ -468,9 +469,11 @@ def _background_n(records, background, var, geometry, point_dims, legacy,
     work = background.assign(_buoyancy_n2=(dims, n2))
     n2 = _Sampler(records, work, geometry, point_dims, legacy)(
         "_buoyancy_n2", geometric=False)
-    unstable = np.isfinite(n2) & (n2 <= 0)
-    n_freq = np.sqrt(n2.where(n2 > 0))
-    return n_freq, unstable, how + "; NaN where N^2 <= 0 (wave_flag 4096)"
+    floor = bg.MIN_BUOYANCY_FREQUENCY ** 2
+    unstable = np.isfinite(n2) & (n2 < floor)
+    n_freq = np.sqrt(n2.where(n2 >= floor))
+    return n_freq, unstable, how + (f"; NaN where N < {bg.MIN_BUOYANCY_FREQUENCY:g} "
+                                    "rad s-1 (wave_flag 4096)")
 
 
 def _add_tropopause(out, records, background, var):

@@ -33,8 +33,8 @@ plt.plot(ep, obs_g["altitude"][0]); plt.xlabel("Ep (J/kg)"); plt.ylabel("km"); p
 `wave_parameters` takes the buoyancy frequency N from the detrended
 background temperature (the same temperature as in Ep), so pass the detrended
 Dataset as `background`. N^2 is averaged over 5 km (`buoyancy_window_km`),
-or over the band or packet for sondes. Where N^2 <= 0, N, Ep and flux are
-NaN (`wave_flag` 4096). Override with `buoyancy_frequency=`: a number
+or over the band or packet for sondes. Where N < 0.005 rad s^-1 (unstable or near
+neutral), N, Ep and flux are NaN (`wave_flag` 4096). Override with `buoyancy_frequency=`: a number
 (`0.02` gives the values of v0.17 and earlier, and `matlab_compat=True` uses
 it), or an array, e.g. from a reanalysis sampled to the data:
 `gw.buoyancy_frequency(t_era5, altitude, pressure)`. Without a temperature

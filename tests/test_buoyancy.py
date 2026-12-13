@@ -174,6 +174,26 @@ def test_unstable_background_is_nan_and_flagged():
     assert "unstable_background" in out["wave_flag"].attrs["flag_meanings"]
 
 
+def test_near_neutral_background_is_nan_given_n_is_kept():
+    """N just above 0 (lapse a hair below dry adiabatic) would give an
+    enormous Ep: below 0.005 rad s-1 it is NaN and flagged; a given N stays."""
+    t = np.tile(_layered_t(Z), (2, 1))
+    gamma = G / CP * 1e3 - 0.01  # K/km: N about 0.002 rad s-1
+    t[1, 80:100] = t[1, 80] - gamma * (Z[80:100] - Z[80])
+    rec, background = _limb(t)
+    out = wave_parameters(rec, background, buoyancy_window_km=0)
+    bad = (out["wave_flag"] & 4096) != 0
+    assert bad[1].sum() >= 15 and not bad[0].any()
+    assert np.all(np.isnan(out["potential_energy"].values[bad.values]))
+    assert np.nanmax(out["potential_energy"]) < 1e3
+    given = wave_parameters(rec, background, buoyancy_frequency=0.003,
+                            check_units=False)
+    np.testing.assert_allclose(given["buoyancy_frequency"], 0.003, rtol=1e-6)
+    n = buoyancy_frequency(xr.DataArray(t, dims=("profile", "level")), Z,
+                           window_km=0)
+    assert np.isnan(n.values[1, 85]) and np.isfinite(n.values[0, 85])
+
+
 def test_refusals():
     t = np.tile(_layered_t(Z), (1, 1))
     rec, background = _limb(t)

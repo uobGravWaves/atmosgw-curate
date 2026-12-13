@@ -13,6 +13,8 @@ GRAVITY = 9.81  # m s^-2
 GAS_CONSTANT_DRY_AIR = 287.05  # J kg^-1 K^-1, R* / M0 of [C-R1]
 GAS_CONSTANT_DRY_AIR_LEGACY = 286.9  # J kg^-1 K^-1, as cjw_airdensity.m
 KAPPA = 2.0 / 7.0  # R_d / c_p, dry air (ideal diatomic gas)
+MIN_BUOYANCY_FREQUENCY = 0.005  # rad s^-1: N from data below this is NaN (near-
+# neutral layers would give Ep ~ 1/N^2 without bound); the unit check's floor
 BUOYANCY_WINDOW_KM = 5.0  # N^2 running mean, UNVERIFIED (ours; no paper gives one)
 
 
@@ -114,7 +116,8 @@ def buoyancy_frequency(temperature, altitude, pressure=None, *, dim="level",
     window_km : N^2 is averaged over this many km (at least 3 levels) before
         the square root; 0 for none.
 
-    NaN where N^2 <= 0 (unstable or neutral) or the input is missing.
+    NaN where N < 0.005 rad s^-1 (unstable, neutral or near-neutral) or the
+    input is missing.
     """
     import xarray as xr  # (kept out of the module's import time)
 
@@ -134,7 +137,8 @@ def buoyancy_frequency(temperature, altitude, pressure=None, *, dim="level",
     if window_km:
         n2 = smooth_levels(n2, z, window_km, axis=axis)
     with np.errstate(invalid="ignore"):
-        n = np.where(n2 > 0, np.sqrt(np.where(n2 > 0, n2, 1.0)), np.nan)
+        ok = n2 >= MIN_BUOYANCY_FREQUENCY ** 2
+        n = np.where(ok, np.sqrt(np.where(ok, n2, 1.0)), np.nan)
     return t.copy(data=n).assign_attrs(
         units="rad s-1", long_name="buoyancy frequency",
         comment=f"from temperature, {'pressure' if p is not None else 'height'} "

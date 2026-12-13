@@ -268,7 +268,7 @@ Private arguments (leading underscore) are omitted.
 
 ### `buoyancy_frequency`
 
-N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled to the data, for `wave_parameters(buoyancy_frequency=)`. NaN where N^2 <= 0.
+N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled to the data, for `wave_parameters(buoyancy_frequency=)`. NaN where N < 0.005 rad s^-1.
 
 | Argument | Default | Meaning |
 |---|---|---|
