@@ -151,9 +151,9 @@ def test_swath_against_wave_properties(airs_reference, granule, route, preset):
     inp, out = airs_reference["In"][granule], airs_reference["Out"][granule][route]
     rec = _records(inp, out, preset)
     fixed = wave_parameters(rec, amplitude="boosted", matlab_compat=True,
-                            temperature=250.0, pressure=3.0)
+                            background_temperature=250.0, pressure=3.0)
     profile = wave_parameters(rec, amplitude="boosted", matlab_compat=True,
-                              temperature=250.0)
+                              background_temperature=250.0)
     for name, key in (("wavenumber_zonal", "k"), ("wavenumber_meridional", "l")):
         want = _along_first(out["Fixed"][key])
         worst = np.max(np.abs(fixed[name].values - want))
