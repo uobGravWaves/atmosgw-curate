@@ -5,7 +5,8 @@ Two helpers in `matlab/` call curate through MATLAB's Python interface:
 `gw_struct` turns a Dataset into a MATLAB struct. Everything else (options,
 outputs, caveats) is as in the Python docs.
 
-Tested on MATLAB R2024b (Linux) only.
+Tested on MATLAB R2024b (Linux) only. R2023b and R2024a should also work
+with Python 3.11, but are untested; earlier releases cannot (below).
 
 ## One-off setup
 
@@ -24,8 +25,11 @@ Tested on MATLAB R2024b (Linux) only.
 
 Points that can bite:
 
-- **Version.** curate needs Python 3.11 or later. MATLAB supports Python 3.12
-  from R2024b, so older MATLABs will not work.
+- **Version.** curate needs Python 3.11 or later. MATLAB supports Python 3.11
+  from R2023b and 3.12 from R2024b
+  ([MathWorks' table](https://www.mathworks.com/support/requirements/python-compatibility.html));
+  R2023a and earlier will not work. Choose a Python your MATLAB release
+  supports (and 3.11-3.13 if you need the `matlab` extra).
 - **Out of process is required.** In process, MATLAB's own HDF5/netCDF
   libraries clash with h5py and netCDF4.
 - **After updating curate**, run `terminate(pyenv)`; otherwise MATLAB keeps

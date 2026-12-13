@@ -22,8 +22,10 @@ there is no route 1 for them.
 
 ### Route 1: Misc day files
 
-Write one file per day, MAT or netCDF (MAT needs the `matlab` extra:
-`pip install "atmosgw-curate[matlab]"`, Python 3.11-3.13), named
+Write one file per day, MAT or netCDF (MAT needs the `matlab` extra,
+Python 3.11-3.13; curate is not on PyPI, so install it from GitHub as in the
+[README](../README.md#install), with `"atmosgw-curate[matlab] @ git+..."`, or run
+`uv sync --extra matlab` in a clone), named
 `*<identifier>*<yyyy>d<ddd>*.mat` or `.nc` (e.g. `mine_2007d001.nc`) anywhere
 below one folder, then
 
@@ -56,7 +58,7 @@ What could surprise you:
   a warning (attribute `multiple_matches`).
 - `pw_fit` does not work on Misc files (`"Misc"` with `pw_fit="hindley23",
   pw_mode="saved"` reads MATLAB-made planetary-wave MAT-files instead; these
-  need the `matlab` extra).
+  need the `matlab` extra, installed as above).
 - For the sampler you need your own characterisation, passed as a path, and
   a line of sight (see [Sampler support](#sampler-support)): load the
   file's azimuth variable with `additional_vars`, or use the rule

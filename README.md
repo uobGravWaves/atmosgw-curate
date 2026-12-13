@@ -94,7 +94,7 @@ All functions are `gw.<name>` after `import atmosgw as gw`. Loaded, gridded
 and detrended Datasets, and `analyse_waves` / `wave_parameters` output, can be
 saved and reloaded with `gw.to_netcdf` / `gw.load_netcdf`.
 
-From MATLAB (R2024b or later): `gw_call` in `matlab/` runs any function above
+From MATLAB (tested on R2024b; R2023b or later should work): `gw_call` in `matlab/` runs any function above
 and `gw_struct` turns a Dataset into a struct. Setup, an example and the
 surprises: [docs/matlab.md](docs/matlab.md).
 
@@ -163,7 +163,7 @@ Lookup rules: `help(atmosgw.curate.paths)`.
 | How to run each step, and what may surprise you | [docs/usage.md](docs/usage.md) |
 | Every argument, one line each | [docs/reference.md](docs/reference.md) |
 | Every option, output variable and attribute in full | Docstrings: `help(gw.load_limb_sounders)`, `help(gw.sample_model)` ... |
-| Files each loader reads; instrument caveats; sampler characterisations | [docs/instruments.md](docs/instruments.md) |
+| Files each loader reads; model files; instrument caveats; sampler characterisations | [docs/instruments.md](docs/instruments.md) |
 | Data formats, variables, units, data states, `like=`, saving | [docs/formats.md](docs/formats.md) |
 | Calling AtmosGW-Curate from MATLAB | [docs/matlab.md](docs/matlab.md) |
 | Differences from MATLAB, and known limitations | [docs/matlab_differences.md](docs/matlab_differences.md) |
