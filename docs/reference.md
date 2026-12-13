@@ -263,8 +263,7 @@ Private arguments (leading underscore) are omitted.
 | `density` | `None` | Density (kg m^-3); None: ideal gas from temperature and pressure. |
 | `shear_correction` | `False` | Hodograph records: correct omega-hat/f for `shear_term` as [Hines (1989)](https://doi.org/10.1175/1520-0469(1989)046%3C0476:TMWOAA%3E2.0.CO;2) eq. 9 (theory C-R11). |
 | `max_frequency_ratio` | `10.0` | Hodograph records: omega-hat/f above this sets wave_flag bit 256; values kept. |
-| `check_units` | `True` | Refuse values clearly in a wrong unit for Earth (N median outside 0.005-0.1 rad s-1, g outside 9-10 m s-2, T 100-500 K, p 1e-6-1100 hPa, density 0-2 kg m-3); False skips (e.g. another planet). |
-| `temperature` | `None` | Old name of `background_temperature` (FutureWarning). |
+| `check_units` | `True` | Refuse values clearly in a wrong unit for Earth (N median outside 0.005-0.1 rad s-1, g outside 9-10 m s-2, background temperature 100-500 K, p 1e-6-1100 hPa, density 0-2 kg m-3); False skips (e.g. another planet). |
 
 ### `make_noise_floor`
 

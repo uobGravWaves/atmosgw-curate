@@ -372,11 +372,7 @@ def test_unit_errors_name_the_override():
                         gravity=3.71)
 
 
-def test_old_temperature_name_still_works_with_a_warning():
-    rec = _swath(0.01, 0.0, -0.1)
-    new = wave_parameters(rec, background_temperature=250.0, pressure=10.0)
-    with pytest.warns(FutureWarning, match="background_temperature"):
-        old = wave_parameters(rec, temperature=250.0, pressure=10.0)
-    xr.testing.assert_identical(new, old)
-    with pytest.raises(TypeError, match="old name"):
-        wave_parameters(rec, temperature=250.0, background_temperature=250.0)
+def test_old_temperature_name_is_refused():
+    # renamed background_temperature (the background, not the raw profile)
+    with pytest.raises(TypeError, match="temperature"):
+        wave_parameters(_swath(0.01, 0.0, -0.1), temperature=250.0, pressure=10.0)

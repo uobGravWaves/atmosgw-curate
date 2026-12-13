@@ -43,7 +43,7 @@ def wave_parameters(records, background=None, *, var="temperature",
                     buoyancy_frequency=None, gravity=None,
                     background_temperature=None, pressure=None, density=None,
                     shear_correction=False, max_frequency_ratio=10.0,
-                    check_units=True, temperature=None):
+                    check_units=True):
     """Add physical wave properties to wave records.
 
     Each quantity is computed wherever the records hold its inputs, whichever
@@ -92,11 +92,10 @@ def wave_parameters(records, background=None, *, var="temperature",
         (values kept). Wang et al. exclude them from means.
     check_units : bool, default True
         Refuse values clearly in a wrong unit for Earth's atmosphere (N median
-        outside 0.005-0.1 rad s-1, g outside 9-10 m s-2, T outside 100-500 K,
-        p outside 1e-6-1100 hPa, density outside 0-2 kg m-3). False skips
-        the check (e.g. another planet); the units are still those above.
-    temperature : optional
-        Old name of ``background_temperature`` (FutureWarning).
+        outside 0.005-0.1 rad s-1, g outside 9-10 m s-2, background
+        temperature outside 100-500 K, p outside 1e-6-1100 hPa, density
+        outside 0-2 kg m-3). False skips the check (e.g. another planet); the
+        units are still those above.
 
     Returns
     -------
@@ -206,14 +205,6 @@ def wave_parameters(records, background=None, *, var="temperature",
 
     # background state on the records' points
     sample = _Sampler(records, background, geometry, point_dims, legacy)
-    if temperature is not None:  # (the old name)
-        if background_temperature is not None:
-            raise TypeError("give background_temperature only (temperature is "
-                            "its old name).")
-        warnings.warn("wave_parameters: temperature= is now background_temperature= "
-                      "(the background temperature, not the raw profile); the old "
-                      "name will be removed.", FutureWarning, stacklevel=2)
-        background_temperature = temperature
     temp = _given(background_temperature, point_dims)
     if temp is None:
         temp = sample(f"{var}_background", geometric=False)
