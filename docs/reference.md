@@ -526,5 +526,5 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `name` | required | Path, file name or id (e.g. "HIRDLS-TEMPERATURE-gaussian/2"). |
+| `name` | required | Path, file name or id (e.g. "HIRDLS-TEMPERATURE-gaussian/3"). |
 | `folder` | `None` | Folder to search first; None: the checkout's `characterisations/`. |

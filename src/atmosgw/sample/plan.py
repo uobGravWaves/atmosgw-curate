@@ -2,7 +2,7 @@
 its blob is (``make_plan``).
 
 >>> from atmosgw.sample.plan import make_plan  # doctest: +SKIP
->>> plan = make_plan(obs, "HIRDLS-TEMPERATURE-gaussian/2")  # doctest: +SKIP
+>>> plan = make_plan(obs, "HIRDLS-TEMPERATURE-gaussian/3")  # doctest: +SKIP
 """
 
 import json

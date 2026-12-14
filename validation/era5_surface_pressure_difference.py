@@ -61,7 +61,7 @@ def main():
     result = {}
     for label, option in (("real", False), ("fixed", True)):
         field = open_era5(span, matlab_compat=option)
-        out = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/2", method="auto",
+        out = sample_model(obs, field, "HIRDLS-TEMPERATURE-gaussian/3", method="auto",
                            fine_grid=fine_grid)
         result[label] = out["temperature"].values.astype(np.float64)
     alt = obs["altitude"].values

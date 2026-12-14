@@ -3,7 +3,7 @@ Instrument characterisation files (TOML; values: docs/instruments.md).
 Widths are FWHM (km); "along_line_of_sight" horizontal widths are at nadir.
 Schema (keys required unless marked)::
 
-    id = "HIRDLS-TEMPERATURE-gaussian/2"   # ^[A-Za-z0-9_.-]+/\\d+$
+    id = "HIRDLS-TEMPERATURE-gaussian/3"   # ^[A-Za-z0-9_.-]+/\\d+$
     instrument = "HIRDLS"
     product = "temperature"
     kernel = "gaussian"      # or "tabulated" (with kernel_file)

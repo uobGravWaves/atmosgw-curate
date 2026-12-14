@@ -299,9 +299,9 @@ are FWHM (Gaussian sigma = FWHM / 2.3548). When a value changes, update its
 
 | Instrument | `id` | Along / across (km) | Vertical (km) | Line of sight | Source |
 |---|---|---|---|---|---|
-| HIRDLS | `HIRDLS-TEMPERATURE-gaussian/2` | 200 / 20 | 1 | file `ViewDirectionAtNominalAltitude` | [Wright and Hindley (2018, ACP 18, 13703)](https://doi.org/10.5194/acp-18-13703-2018) Sect. 2.4; vertical an averaging-kernel FWHM ([Khosravi et al. 2009](https://doi.org/10.1029/2009JD011937)); MATLAB used 150 km along |
+| HIRDLS | `HIRDLS-TEMPERATURE-gaussian/3` | 200 / 20 | table, 1 to 55 km, 2.85 at 80 km | file `ViewDirectionAtNominalAltitude` | [Wright and Hindley (2018, ACP 18, 13703)](https://doi.org/10.5194/acp-18-13703-2018) Sect. 2.4; vertical an averaging-kernel FWHM ([Khosravi et al. 2009](https://doi.org/10.1029/2009JD011937); HIRDLS V7 Data Quality Document, Fig. 5.1.1, above 55 km); MATLAB used 150 km along |
 | SABER | `SABER-TEMPERATURE-gaussian/1` | 300 / 50 | 2 | computed (`line_of_sight=True`) | [Wright and Hindley (2018)](https://doi.org/10.5194/acp-18-13703-2018) Sect. 2.5; vertical [Russell et al. (1999)](https://doi.org/10.1117/12.366382) |
-| MLS | `MLS-TEMPERATURE-gaussian/2` | 165 / 6 below 12 km, 12 above 16 km | table, 3.5-13 | file `LineOfSightAngle` | MLS v5.0x Data Quality Document, Sect. 3.22 and Table 3.22.1 (pressure rows placed at US Standard Atmosphere heights) |
+| MLS | `MLS-TEMPERATURE-gaussian/3` | 165 to 0.1 hPa (about 66 km), rising to 370 at 0.00022 hPa / 6 below 12 km, 12 above 16 km | table, 3.5-13 | file `LineOfSightAngle` | MLS v5.0x Data Quality Document, Sect. 3.22 and Table 3.22.1 (pressure rows placed at US Standard Atmosphere heights) |
 | GNSS RO | `GNSS-TEMPERATURE-gaussian/1` | 250 / 1.2 | 1.2 | file `Azim` | MATLAB `oif_mergedlimb.m`; close to [Kursinski et al. (1997)](https://doi.org/10.1029/97JD01569) |
 | AIRS 3-D | `AIRS-3D-gaussian/1` | 13.5 / 13.5 at nadir, growing with slant range (22.3 x 40.9 at the edge) | table by latitude, day of year, day/night, 15-63 km | across track, away from the satellite | MATLAB `oif_airs.m`; vertical table from L. Hoffmann (ISSI Team 567), used as FWHM as [Hindley et al. (2019)](https://doi.org/10.5194/acp-19-15377-2019) |
 | AIRS 2-D | `AIRS-2D-tabulated/1` | as AIRS 3-D | tabulated weighting functions, 4 regions x 3 channel groups, 10-80 km | as AIRS 3-D | MATLAB `oif_airs_2d.m`; kernels identical to L. Hoffmann's published `kernel_clim.zip` ([doi:10.26165/JUELICH-DATA/LQAAJA](https://doi.org/10.26165/JUELICH-DATA/LQAAJA)) |
@@ -315,12 +315,17 @@ Caveats:
   communication.
 - MLS: `LineOfSightAngle` is the forward orbit direction, clockwise from
   north (checked against the track on 2007-01-01: within 0.6 degrees once Earth's
-  rotation is removed; not found in MLS documentation); the
-  along width's growth above about 65 km is not represented.
+  rotation is removed; not found in MLS documentation).
 - GNSS: `Azim` is the files' `orientation` (ray direction, transmitter to
   receiver, east of north). JPL files have none, so JPL profiles are not
   sampled.
-- HIRDLS and SABER vertical widths do not grow in the mesosphere.
+- HIRDLS: the vertical widths above 55 km are read off the two example
+  profiles of the V7 Data Quality Document's Fig. 5.1.1 (to about 0.1 km;
+  UNVERIFIED for other latitudes and seasons).
+- SABER: the vertical width is 2 km at all heights; no source found gives
+  its growth in the mesosphere (Russell et al. 1999 and
+  [Remsberg et al. 2008](https://doi.org/10.1029/2008JD010013) give about 2 km
+  with no height dependence).
 - AIRS 3-D: below 20 km the table's widths exceed 20 km, so those levels
   average most of the column (MATLAB samples only 20-60 km).
 - AIRS tables (`airs-3d-resolution.nc`, `airs-2d-kernels.nc`) are the group's

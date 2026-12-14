@@ -55,9 +55,9 @@ from atmosgw.sample.output import sample_model
 from atmosgw.sample.plan import make_plan
 
 DAY = "2007-01-01"
-CHAR = {"HIRDLS": "HIRDLS-TEMPERATURE-gaussian/2",
+CHAR = {"HIRDLS": "HIRDLS-TEMPERATURE-gaussian/3",
         "SABER": "SABER-TEMPERATURE-gaussian/1",
-        "MLS": "MLS-TEMPERATURE-gaussian/2"}
+        "MLS": "MLS-TEMPERATURE-gaussian/3"}
 MODELS = {"era5": {}, "era5 matlab": {"matlab_compat": True}, "jawara": {},
           "jra3q": {}, "merra2": {}}
 STRIDE = {"merra2": 40}
