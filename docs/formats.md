@@ -260,7 +260,7 @@ shape. `like=` reuses `settings` and refuses data with another hash
 ## Wave outputs
 
 `analyse_waves` returns wave records (attribute `format` "wave_record") on the
-input's point dimensions: (profile, level), (pair, level), (along_track,
+input's point dimensions: (profile, level), (pair, level), (group, level), (along_track,
 cross_track, level), (time, x, y, level), (profile, band) or (profile, packet),
 with a `wave` dimension when `n_waves` > 1. `wave_parameters` returns a copy
 with physical quantities added. `validate` does not check them; `to_netcdf`
@@ -271,7 +271,8 @@ saves them unchecked and never packs them. Every variable, unit and flag bit:
 - **Flags.** The `<var>_flag` states above describe the observations; wave
   records carry one `wave_flag` bit mask describing the analysis (filled or
   missing input, failed tests, noise floor, `frequency_not_upward`,
-  `unstable_background` 4096, `band_contains_tropopause` 8192). A failed
+  `unstable_background` 4096, `band_contains_tropopause` 8192;
+  `limb_triplets`: `inconsistent_group` 16384, `ill_conditioned` 32768). A failed
   test does not set values to NaN (only `apply_noise_floor` with `mask`
   does); select with the bits yourself.
 - **Amplitudes.** `amplitude_voice`: the S-transform voice (one scale) chosen

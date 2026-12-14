@@ -239,13 +239,38 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `ds` | required | Output of `detrend` with `<var>_perturbation` (NaN-free: use `fill_nan="zero", fill_ends=True`). |
-| `preset` | required | "limb_1d", "limb_pairs", "swath_3d", "swath_2dp1", "swath_2d", "grid_3dp1" (a `grid_4d` Dataset; preliminary), "sonde_bands" (band-detrended radiosondes) or "zink01" (wavelet packets in radiosondes). |
+| `preset` | required | "limb_1d", "limb_pairs", "limb_triplets" (groups of 3+ nearby profiles, one or several instruments; preliminary), "swath_3d", "swath_2dp1", "swath_2d", "grid_3dp1" (a `grid_4d` Dataset; preliminary), "sonde_bands" (band-detrended radiosondes) or "zink01" (wavelet packets in radiosondes). |
 | `var` | `None` | Detrended variable; None: "temperature". |
 | `engine` | `'ndst'` | "ndst" or "juwavelet" (optional package; "limb_1d" and "limb_pairs" only). |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour; False uses the clean option set. |
 | `verbose` | `False` | Print progress (about every 10 %, elapsed seconds). |
 | `check_units` | `True` | Refuse `altitude` above 1000 (metres for km); False skips (e.g. another planet). |
-| `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`; "swath_2dp1" and "grid_3dp1": `link_weight_min` (0.2: linked steps averaged where their Gaussian weight exceeds it); "swath_2dp1": `link` ("level"; "along_track" or "cross_track": that dimension linked by adjacent-step cospectra, the other two transformed, e.g. across parallel limb planes; with only 3-6 linked steps the linked wavenumber's sign, and so the direction, is unreliable); "grid_3dp1": `c` (0.25; one value or four: x, y, level, time), `n_scales` (1000), `min_wavelength_km`/`max_wavelength_km` (x, y, level), `link` ("time"; "level", "x" or "y": that dimension is linked by adjacent-step cospectra instead, the other three transformed; pick the worst-sampled one; the period then comes from the transformed time axis, at its frequency-bin resolution), `boost` (True: adds `amplitude_boosted` and `boost_factor`, as the swath presets); swath presets and "grid_3dp1": `zero_horizontal_wavenumbers` (True; False: zero horizontal scales dropped, as MATLAB and ndst's default, which loses waves along a grid or swath axis); "swath_3d", "swath_2d": `n_batches` (groups of scales run at the same time, speed only; None: automatic); engine "juwavelet": `dj` (wavelength step, octaves); "zink01": `power_threshold`, `boundary_fraction`, `wavelengths_km`. |
+| `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`; "swath_2dp1" and "grid_3dp1": `link_weight_min` (0.2: linked steps averaged where their Gaussian weight exceeds it); "swath_2dp1": `link` ("level"; "along_track" or "cross_track": that dimension linked by adjacent-step cospectra, the other two transformed, e.g. across parallel limb planes; with only 3-6 linked steps the linked wavenumber's sign, and so the direction, is unreliable); "grid_3dp1": `c` (0.25; one value or four: x, y, level, time), `n_scales` (1000), `min_wavelength_km`/`max_wavelength_km` (x, y, level), `link` ("time"; "level", "x" or "y": that dimension is linked by adjacent-step cospectra instead, the other three transformed; pick the worst-sampled one; the period then comes from the transformed time axis, at its frequency-bin resolution), `boost` (True: adds `amplitude_boosted` and `boost_factor`, as the swath presets); swath presets and "grid_3dp1": `zero_horizontal_wavenumbers` (True; False: zero horizontal scales dropped, as MATLAB and ndst's default, which loses waves along a grid or swath axis); "swath_3d", "swath_2d": `n_batches` (groups of scales run at the same time, speed only; None: automatic); engine "juwavelet": `dj` (wavelength step, octaves); "limb_triplets": the selection options of `find_profile_groups` (`select`, `max_distance_km`, `max_time_s`, `min_separation_km`, `min_angle_deg`, `reference_height_km`, `reuse`, `group_size`, `track_instrument`) or `groups` (your own (group, member) array of 1-based profile positions), `wave_match` ("cospectrum": one scale for all members from their summed cospectra; "per_profile": each member's own strongest scale, flagged where their wavelengths differ by more than `max_wavelength_difference_km`, 2), `max_residual_deg` (groups of 4+: flag a larger phase misfit; None), `phase_error_deg` (17: per-pair phase error for the wavenumber uncertainties, Schmidt et al. 2016's RO budget), and the `limb_pairs` options `c`, `pad`, `scales`, wavelength limits, `taper`, `check_link`, `min_fraction`, `min_phase_cycles`; "zink01": `power_threshold`, `boundary_fraction`, `wavelengths_km`. |
+
+### `find_profile_groups`
+
+Groups of nearby profiles for "limb_triplets" (positions at `reference_height_km`; the analysis rechecks every level). Returns `profile_index` on (group, member), 1-based.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `ds` | required | A profile Dataset; "anchor" also needs `instrument` on `profile` (`combine_profiles`). |
+| `select` | `'cluster'` | "cluster": any `group_size` profiles all within the limits ([Faber et al. 2013](https://doi.org/10.5194/amt-6-3169-2013), [Schmidt et al. 2016](https://doi.org/10.1002/2015JD024135)). "anchor": each profile not of `track_instrument` with the nearest track profile and its neighbours before and after ([Alexander 2015](https://doi.org/10.1002/2015GL065234)): two triplets, or one group of 4. |
+| `max_distance_km` | `None` | Largest member separation; None: 250 (cluster) or 300 (anchor). |
+| `max_time_s` | `None` | Largest member time difference; None: 900 (cluster) or 1200 (anchor). |
+| `min_separation_km` | `None` | Smallest member separation: a number, a function of latitude, or "schmidt16" (70 + 30 cos(2 lat) km). None: "schmidt16" (cluster) or 0 (anchor). |
+| `min_angle_deg` | `20.0` | Smallest interior angle (groups of 4+: of their best triangle). UNVERIFIED choice. |
+| `reference_height_km` | `30.0` | Height of the positions used to select. |
+| `reuse` | `None` | False: each profile in one group at most, best-conditioned first. None: False (cluster) or True (anchor). |
+| `group_size` | `3` | Members per group (anchor: 3 or 4). Groups of 4+ give a least-squares fit with a `fit_residual`. |
+| `track_instrument` | `None` | anchor: the fixed-track instrument; None: the only one that is not GNSS. |
+
+### `combine_profiles`
+
+Several profile Datasets, each loaded, gridded (same `height_scale`) and detrended on its own, as one for "limb_triplets". Adds `instrument` on `profile`; keeps the variables all share (`dropped_variables` lists the rest); the perturbation's `detrending` becomes a JSON object by instrument.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `datasets` | required | List of detrended profile Datasets. |
 
 ### `wave_parameters`
 
@@ -254,7 +279,7 @@ Private arguments (leading underscore) are omitted.
 | `records` | required | Output of `analyse_waves`; each quantity is computed where its inputs are present. |
 | `background` | `None` | The detrended Dataset given to `analyse_waves` (background temperature, pressure; band records also the wind backgrounds). |
 | `var` | `'temperature'` | Detrended variable whose `<var>_background` is used. |
-| `amplitude` | `'voice'` | "voice" (`amplitude_covarying`/`amplitude_voice`) or "boosted" (`amplitude_boosted`). |
+| `amplitude` | `'voice'` | "voice" (`amplitude_covarying`/`amplitude_voice`) or "boosted" (`amplitude_boosted`); "limb_triplets" records also "amplitude_covarying_max" (largest member-pair covariance, as [Alexander 2015](https://doi.org/10.1002/2015GL065234)) or "amplitude_voice_max" (largest member, as [Schmidt et al. 2016](https://doi.org/10.1002/2015JD024135)). |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour. |
 | `buoyancy_frequency` | `None` | N (rad s^-1). None: `"background"` (from `<var>_background`, theory C-R14; a background not in K, e.g. airglow, gives NaN N with a warning), or 0.02 with `matlab_compat=True`. A number or array overrides it (a fixed number warns for band records). |
 | `gravity` | `None` | Gravitational acceleration (m s^-2); None: 9.81. |

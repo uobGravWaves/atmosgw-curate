@@ -12,7 +12,9 @@ from atmosgw.curate import __version__
 from atmosgw.curate.analysis import (
     analyse_waves,
     apply_noise_floor,
+    combine_profiles,
     detrend,
+    find_profile_groups,
     make_noise_floor,
 )
 from atmosgw.curate.data import load_netcdf, to_netcdf, to_profiles
@@ -58,6 +60,7 @@ __all__ = [
     "grid_trajectories", "grid_4d",
     "to_profiles", "to_netcdf", "load_netcdf",
     "detrend", "analyse_waves", "make_noise_floor", "apply_noise_floor",
+    "find_profile_groups", "combine_profiles",
     "wave_parameters", "buoyancy_frequency",
     "sample_model",
     "open_model", "open_era5", "open_jawara", "open_jra3q", "open_merra2",

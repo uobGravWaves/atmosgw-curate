@@ -13,6 +13,7 @@ output names and the horizontal-wavenumber, vertical and phase-difference
 signs are proposals.
 """
 
+import itertools
 import json
 import os
 import warnings
@@ -46,7 +47,8 @@ from atmosgw.curate.geodesy import haversine
 
 LIMB_PRESETS = ("limb_1d", "limb_pairs")
 SWATH_PRESETS = ("swath_3d", "swath_2dp1", "swath_2d")
-PRESETS = LIMB_PRESETS + SWATH_PRESETS + ("grid_3dp1", "sonde_bands", "zink01")
+PRESETS = LIMB_PRESETS + SWATH_PRESETS + ("grid_3dp1", "sonde_bands", "zink01",
+                                         "limb_triplets")
 # the coordinates giving the spacing along the swath dimensions
 _SPACING_COORDS = {"cross_track": "distance_cross", "along_track": "distance_along"}
 
@@ -131,6 +133,13 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         outputs on (pair, level), ``pair`` of length ``profile - 1`` with the
         pair's midpoint (mean of unit vectors; longitude in (-180, 180]) and mean
         time and altitude as coordinates.
+        ``"limb_triplets"`` (PRELIMINARY): groups of 3+ nearby profiles (one
+        instrument, or several joined by ``combine_profiles`` after each was
+        detrended); members from ``find_profile_groups`` (its options are
+        accepted here) or ``groups=``; one voice per level (``wave_match``) and
+        the horizontal wavevector ``wavenumber_east``/``_north`` fitted to the
+        members' phases [C-R16]; outputs on (group, level); wave_flag bits
+        16384 inconsistent_group, 32768 ill_conditioned; MATLAB mode refused.
         ``"swath_3d"``: 3-D transform at the ``n_scales`` strongest 3-D Fourier
         components; dominant voice at every point.
         ``"swath_2dp1"`` (nph_2dst_plus1.m): horizontal wavevectors from the 3-D
@@ -411,6 +420,11 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
             raise ValueError("grid_3dp1 has no MATLAB version and runs on ndst "
                              "only.")
         return analyse_grid_3dp1(ds, var, options, _BIT, say)
+    if preset == "limb_triplets":
+        if matlab_compat or juwavelet:
+            raise ValueError("limb_triplets has no MATLAB version and runs on ndst "
+                             "only.")
+        return _analyse_triplets(ds, var or "temperature", options, say, start)
     set_name = "legacy" if matlab_compat else "default"
     opt = _resolve_options(preset, set_name, options)
     if juwavelet:
@@ -1054,6 +1068,148 @@ def _pair_peaks(cospectrum, opt):
         search[0] = np.nan  # never chosen
     # one wave: the first maximum on ties, as MATLAB max
     return size, _choose_peaks(search, n_waves, opt["peak_rule"])
+
+
+# supporting functions: limb_triplets (groups of 3+ profiles; analysis/_groups.py)
+
+_GROUP_DESCRIPTIONS = {
+    "amplitude_voice": ("amplitude of each member's voice at the chosen wave, not "
+                        "boosted", None),
+    "amplitude_covarying": ("geometric mean of the members' voice amplitudes", None),
+    "amplitude_covarying_max": ("largest sqrt(abs(S_a conj(S_b))) over member "
+                                "pairs (Alexander 2015: the larger arm)", None),
+    "amplitude_voice_max": ("largest member voice amplitude (Schmidt et al. "
+                            "2016)", None),
+    "wavenumber_level": ("vertical wavenumber, 1/wavelength, positive by "
+                         "construction (per_profile: 1 / mean member wavelength)",
+                         "km-1"),
+    "phase": ("phase of each member's voice", "rad"),
+    "wavenumber_east": ("eastward wavenumber fitted to the members' phases, "
+                        "1/wavelength, relative to a positive wavenumber_level "
+                        "[C-R16]", "km-1"),
+    "wavenumber_north": ("northward wavenumber, as wavenumber_east", "km-1"),
+    "wavenumber_east_uncertainty": ("1-sigma of wavenumber_east from "
+                                    "phase_error_deg [C-R16]", "km-1"),
+    "wavenumber_north_uncertainty": ("1-sigma of wavenumber_north", "km-1"),
+    "wavenumber_horizontal_uncertainty": ("1-sigma of the horizontal "
+                                          "wavenumber magnitude", "km-1"),
+    "separation": ("great-circle distance of each member pair", "km"),
+    "time_difference": ("time of the later minus the earlier-listed member of "
+                        "each pair", "s"),
+    "unwrapped_baselines": ("member pairs whose fitted phase change exceeds pi "
+                            "(the smallest-|k| solution needed a whole cycle "
+                            "added; normal for obtuse triangles)", "1"),
+    "smallest_angle": ("smallest interior angle of the members' triangle "
+                       "(groups of 4+: of their best triangle)", "degrees"),
+    "latitude": ("latitude of the members' centroid", "degrees_north"),
+    "longitude": ("longitude of the members' centroid", "degrees_east"),
+    "altitude": ("mean altitude of the members", "km"),
+    "wavelength_spread": ("largest minus smallest member vertical wavelength "
+                          "(wave_match per_profile)", "km"),
+    "fit_residual": ("rms over member pairs of the phase misfit of the fitted "
+                     "wavevector (groups of 4+)", "degrees"),
+    "wavenumber_east_subsets": ("wavenumber_east of each triplet within the "
+                                "group", "km-1"),
+    "wavenumber_north_subsets": ("wavenumber_north of each triplet within the "
+                                 "group", "km-1"),
+}
+
+
+def _analyse_triplets(ds, var, options, say, start):
+    """limb_triplets (see analyse_waves): groups of 3+ profiles."""
+    from atmosgw.curate.analysis import _groups
+
+    options = dict(options)
+    group_opt = _groups.resolve_group_options(options)
+    options.pop("boost", None)  # (no boosted amplitude for groups)
+    opt = _resolve_options("limb_pairs", "default", options)
+    if opt["n_waves"] != 1 or opt["full_spectrum"]:
+        raise ValueError("limb_triplets finds one wave per level, without "
+                         "full_spectrum.")
+    opt.update(group_opt, boost=False)
+    data = _prepare(ds, var, True)
+    n_prof, n_lev = data["tp"].shape
+    _taper(data, opt, "default")
+    scales = _choose_voices(opt, data["tp"].shape[1])
+    say(f"--> Analysing waves: limb_triplets on {var}, {n_prof} profiles x "
+        f"{n_lev} levels, {scales.size} scales")
+
+    def transform(i):
+        return _transform(data["tp"][i], data["dz"][i], scales, opt, False,
+                          data["core"], data["count"])
+
+    def choose(size):
+        size = np.asarray(size, dtype=np.float64).copy()
+        if opt["drop_first_scale"]:
+            size[0] = np.nan
+        return _choose_peaks(size, 1, opt["peak_rule"])[0]
+
+    out, groups = _groups.analyse_groups(data, scales, opt, ds, transform, choose,
+                                         say)
+    name = f"{var}_perturbation"
+    units = ds[name].attrs.get("units", "")
+    n_grp, size = groups.shape
+    result = xr.Dataset()
+    for key, values in out.items():
+        if key == "wave_flag":
+            bits = FLAG_BITS + _groups.GROUP_BITS
+            result[key] = (("group", "level"), values, {
+                "long_name": "wave flags (bit mask)",
+                "flag_masks": np.array([b for _, b in bits], dtype=FLAG_DTYPE),
+                "flag_meanings": " ".join(n for n, _ in bits),
+                "comment": "values are kept, not set to NaN, where a test fails"})
+            continue
+        if key == "time":
+            result[key] = (("group", "level"), values)
+            continue
+        extra = {"separation": "member_pair", "time_difference": "member_pair",
+                 "amplitude_voice": "member", "phase": "member",
+                 "wavenumber_east_subsets": "subset",
+                 "wavenumber_north_subsets": "subset"}.get(key)
+        dims = ("group", "level") + ((extra,) if extra else ())
+        long_name, unit = _GROUP_DESCRIPTIONS[key]
+        attrs = {"long_name": long_name, "units": units if unit is None else unit}
+        if key.startswith("amplitude"):
+            attrs["amplitude_kind"] = "voice"
+        dtype = np.float64 if key in ("latitude", "longitude", "altitude") \
+            else np.float32
+        result[key] = (dims, np.asarray(values, dtype=dtype), attrs)
+    result["profile_index"] = (("group", "member"), groups + 1, {
+        "long_name": "members of each group, 1-based positions in the input"})
+    pairs = list(itertools.combinations(range(1, size + 1), 2))
+    result["member_pair_a"] = (("member_pair",), np.array([a for a, _ in pairs]),
+                               {"long_name": "first member of each pair"})
+    result["member_pair_b"] = (("member_pair",), np.array([b for _, b in pairs]),
+                               {"long_name": "second member of each pair"})
+    if "instrument" in ds:
+        inst = np.asarray(ds["instrument"].values).astype(str)
+        mix = ["+".join(sorted(inst[g])) for g in groups] if n_grp else []
+        result["instruments"] = (("group",), np.array(mix, dtype=object), {
+            "long_name": "instruments of the members, sorted"})
+    record = {
+        "preset": "limb_triplets", "matlab_compat": False,
+        "options": _groups._jsonable({k: (v.tolist() if isinstance(v, np.ndarray)
+                                          else v) for k, v in opt.items()}),
+        "variable": var, "scales_used": [float(scales[0]), float(scales[-1]),
+                                         int(scales.size)],
+        "group_size": int(size), "n_groups": int(n_grp),
+        "sign_note": "wavenumber_east/north are relative to a positive "
+                     "wavenumber_level (positive-frequency voices); "
+                     "wave_parameters assumes upward propagation [C-R7]",
+        "ndst_commit": _ndst_commit(), "atmosgw_curate_version": __version__,
+    }
+    for key in ("instrument", "product", "characterisation", "data", "time_range",
+                "source"):
+        if key in ds.attrs:
+            result.attrs[key] = ds.attrs[key]
+    result.attrs.update({
+        "format": "wave_record", "format_version": 1, "preset": "limb_triplets",
+        "status": "PRELIMINARY",
+        "detrending": ds[name].attrs.get("detrending", ds.attrs.get("detrending", "")),
+        "analysis": json.dumps(record),
+    })
+    say(f"--> Wave analysis done in {perf_counter() - start:.1f} s")
+    return result
 
 
 def _midpoint(lat1, lon1, lat2, lon2):

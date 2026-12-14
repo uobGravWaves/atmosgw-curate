@@ -217,6 +217,7 @@ def wave_parameters(records, background=None, *, var="temperature",
         wave = records[amp_name].astype(float)
     point_dims = tuple(d for d in wave.dims if d != "wave")
     geometry = ("pairs" if "pair" in point_dims else
+                "groups" if "group" in point_dims else
                 "bands" if "band" in point_dims or "packet" in point_dims
                 else "points")
     n_mode = buoyancy_frequency
@@ -317,8 +318,14 @@ def wave_parameters(records, background=None, *, var="temperature",
                 "limit [C-R6]")
 
     grid = "wavenumber_x" in records
-    if "wavenumber_along_track" in records or grid:
-        k_east, k_north = _rotate_grid(records) if grid else _rotate(records, legacy)
+    fitted = "wavenumber_east" in records  # (limb_triplets)
+    if "wavenumber_along_track" in records or grid or fitted:
+        if fitted:
+            k_east = records["wavenumber_east"].astype(float)
+            k_north = records["wavenumber_north"].astype(float)
+        else:
+            k_east, k_north = (_rotate_grid(records) if grid
+                               else _rotate(records, legacy))
         if has_m:
             upward = True
             flip = xr.where(m_grid > 0, -1.0, 1.0)
@@ -498,8 +505,13 @@ def _add_tropopause(out, records, background, var):
 def _amplitude_name(records, amplitude):
     """The records' variable for the chosen amplitude."""
     if amplitude == "voice":
-        pairs = "pair" in records.dims
+        pairs = "pair" in records.dims or "group" in records.dims
         return "amplitude_covarying" if pairs else "amplitude_voice"
+    if amplitude in ("amplitude_covarying_max", "amplitude_voice_max"):
+        if amplitude not in records:
+            raise ValueError(f"these records hold no {amplitude} (limb_triplets "
+                             "only)")
+        return amplitude
     if amplitude != "boosted":
         raise ValueError(
             f'amplitude must be "voice" or "boosted", not {amplitude!r}')
@@ -605,6 +617,13 @@ class _Sampler:
         if self.geometry == "bands":
             reduce = _geometric_mean if geometric else np.mean
             return self._bands(values, reduce)
+        if self.geometry == "groups":  # mean over the members (1-based indices)
+            members = values[self.records["profile_index"].values - 1]
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                group = (np.exp(np.mean(np.log(members), axis=1)) if geometric
+                         else np.mean(members, axis=1))
+            return xr.DataArray(group, dims=("group", "level"))
         first = values[self.records["profile_a"].values - 1]  # 1-based indices
         if self.legacy:
             return xr.DataArray(first, dims=("pair", "level"))

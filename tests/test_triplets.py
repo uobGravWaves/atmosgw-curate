@@ -1,0 +1,241 @@
+"""limb_triplets (analysis/_groups.py): known answers on synthetic plane waves.
+
+Setup as tests/test_waves.py: 101 levels every 0.5 km, Lz on scale 12 exactly.
+Profiles sit at given latitudes/longitudes; the wave is A cos(2 pi (k x + l y
++ m z) + 0.3) with x, y the local east/north distances (km).
+
+Tolerances (measured 2026-12-14, then rounded up): the fitted (k, l) of a clean
+plane wave are within 1e-3 relative on levels 30-70 (observed 5.4e-4: the
+transform's phase errors near the ends, as PHASE_ATOL in test_waves.py, and the
+flat x-y used to make the wave against the centroid's tangent plane); the
+covarying amplitude within RETAIN of test_waves.py.
+"""
+
+import json
+
+import numpy as np
+import pytest
+import xarray as xr
+
+import atmosgw as gw
+from atmosgw.curate.analysis._groups import (
+    ILL_CONDITIONED,
+    INCONSISTENT,
+    find_profile_groups,
+    schmidt16_min_separation,
+)
+from atmosgw.curate.data import states
+
+PL = ("profile", "level")
+N_LEV = 101
+DZ = 0.5
+Z = 15 + DZ * np.arange(N_LEV)
+LZ = (N_LEV + 40) * DZ / 12
+KM_PER_DEG = 6371.0 * np.pi / 180
+MID = slice(30, 70)
+RTOL = 1e-3
+RETAIN = (0.985, 1.0001)
+K, L = 1 / 400, -1 / 600
+TRIANGLE = dict(lat=[0, 1.0, 0.3], lon=[0, 0.2, 1.2], t=[0, 100, 200])
+
+
+def make(lat, lon, t, k=K, l=L,  # noqa: E741
+         tilt=1, amplitude=2.0, noise=0.0, instrument=None,
+         seed=0, shift=0.0):
+    lat, lon = np.asarray(lat, float), np.asarray(lon, float)
+    n = lat.size
+    x = lon * KM_PER_DEG * np.cos(np.deg2rad(lat.mean()))
+    y = lat * KM_PER_DEG
+    rng = np.random.default_rng(seed)
+    pert = amplitude * np.cos(2 * np.pi * (k * x[:, None] + l * y[:, None]
+                                           + tilt * Z[None] / LZ) + 0.3
+                           + np.asarray(shift, float).reshape(-1, 1))
+    pert = pert + noise * rng.standard_normal(pert.shape)
+    flag = states.new_flags(pert.shape)
+    t0 = np.datetime64("2007-01-01T00:00:00", "us")
+    times = t0 + (np.asarray(t, float) * 1e6).astype("timedelta64[us]")
+    ds = xr.Dataset({
+        "latitude": (PL, np.repeat(lat[:, None], N_LEV, 1)),
+        "longitude": (PL, np.repeat(lon[:, None], N_LEV, 1)),
+        "time": (PL, np.repeat(times[:, None], N_LEV, 1)),
+        "altitude": (PL, np.broadcast_to(Z, (n, N_LEV)).copy()),
+        "temperature_perturbation": (PL, pert, {
+            "units": "K", "detrending": json.dumps({"variable": "temperature"})}),
+        "temperature_perturbation_flag": (PL, flag, states.flag_attrs()),
+    })
+    ds.attrs["format"] = "profile"
+    if instrument is not None:
+        ds["instrument"] = ("profile", np.asarray(instrument))
+    return ds
+
+
+def run(ds, **options):
+    options.setdefault("min_separation_km", 0)
+    return gw.analyse_waves(ds, "limb_triplets", **options)
+
+
+def test_plane_wave_vector_amplitude_and_flags():
+    w = run(make(**TRIANGLE))
+    assert w.sizes["group"] == 1 and w.sizes["member"] == 3
+    assert np.allclose(w["wavenumber_east"].values[0, MID], K, rtol=RTOL)
+    assert np.allclose(w["wavenumber_north"].values[0, MID], L, rtol=RTOL)
+    a = w["amplitude_covarying"].values[0, MID] / 2.0
+    assert RETAIN[0] < a.min() and a.max() < RETAIN[1]
+    assert w["wave_flag"].values[0, MID].max() == 0
+    assert w["profile_index"].values.tolist() == [[1, 2, 3]]
+    sigma = w["wavenumber_horizontal_uncertainty"].values[0, MID]
+    assert np.all(sigma > 0) and np.all(sigma < np.hypot(K, L))
+
+
+@pytest.mark.parametrize("tilt", [1, -1])
+def test_upward_assumption_sets_the_direction(tilt):
+    """Phase rising with height (tilt 1) is a wave with m > 0 as measured; the
+    upward assumption flips it to m < 0, so the horizontal vector flips too."""
+    ds = make(**TRIANGLE, tilt=tilt)
+    w = run(ds)
+    bg = ds.assign(temperature_background=(PL, np.full(ds["altitude"].shape, 220.)))
+    p = gw.wave_parameters(w, bg)
+    kz = p["wavenumber_zonal"].values[0, MID]
+    assert np.allclose(kz, -tilt * K, rtol=RTOL)
+    assert np.all(p["wavenumber_vertical"].values[0, MID] < 0)
+    assert np.allclose(p["horizontal_wavelength"].values[0, MID],
+                       1 / np.hypot(K, L), rtol=RTOL)
+    assert np.all(np.sign(p["momentum_flux_zonal"].values[0, MID]) == -tilt)
+
+
+def test_group_of_four_fit_residual_and_subsets():
+    ds = make([0, 1.0, 0.3, 0.8], [0, 0.2, 1.2, 1.0], [0, 100, 200, 300])
+    w = run(ds, group_size=4)
+    assert np.allclose(w["wavenumber_east"].values[0, MID], K, rtol=RTOL)
+    assert np.nanmax(w["fit_residual"].values[0, MID]) < 1.0  # degrees
+    assert w.sizes["subset"] == 4
+    # (skinnier triangles: observed 2.7e-3)
+    assert np.allclose(w["wavenumber_east_subsets"].values[0, MID], K, rtol=5e-3)
+    # a fourth profile 90 degrees out of phase with the plane wave: a residual
+    # (observed 53 degrees; 52 from the leverage of a least-squares plane), flagged
+    bad = make([0, 1.0, 0.3, 0.8], [0, 0.2, 1.2, 1.0], [0, 100, 200, 300],
+               shift=[0, 0, 0, np.pi / 2])
+    wb = run(bad, group_size=4, max_residual_deg=10)
+    assert np.nanmin(wb["fit_residual"].values[0, MID]) > 10
+    assert np.all(wb["wave_flag"].values[0, MID] & INCONSISTENT)
+
+
+def test_obtuse_triangle_takes_the_unwrapped_solution():
+    """Phases wrapped on one baseline (lambda_h 300 km, baseline 200 km): of the
+    solutions that fit, the smallest |k| is the true wave (Faber et al. 2013
+    discard the inconsistent one); the baseline is counted."""
+    lat = np.array([0.0, 0.0, 0.27])
+    lon = np.array([0.0, 200 / KM_PER_DEG, 100 / KM_PER_DEG])
+    w = run(make(lat, lon, [0, 60, 120], k=1 / 300, l=0.0), min_angle_deg=0)
+    assert np.allclose(w["wavenumber_east"].values[0, MID], 1 / 300, rtol=RTOL)
+    assert np.allclose(w["wavenumber_north"].values[0, MID], 0, atol=1e-5)
+    assert np.all(w["unwrapped_baselines"].values[0, MID] == 1)
+
+
+def test_collinear_and_small_angle_groups():
+    ds = make([0, 0.5, 1.0], [0, 0.5, 1.0], [0, 60, 120])
+    assert find_profile_groups(ds, min_separation_km=0).sizes["group"] == 0
+    w = run(ds, groups=[[1, 2, 3]])
+    assert np.all(w["wave_flag"].values[0] & ILL_CONDITIONED)  # flagged, kept
+
+
+def test_cluster_selection_limits_and_reuse():
+    # two triangles sharing no profile, a far profile, a late profile
+    lat = [0, 1.0, 0.3, 10, 11, 10.3, 40, 0.5]
+    lon = [0, 0.2, 1.2, 0, 0.2, 1.2, 0, 0.5]
+    t = [0, 100, 200, 0, 100, 200, 0, 5000]
+    ds = make(lat, lon, t)
+    g = find_profile_groups(ds, min_separation_km=0)
+    assert sorted(map(sorted, g.values.tolist())) == [[1, 2, 3], [4, 5, 6]]
+    # within the time limit the 8th profile adds triangles; reuse keeps them all
+    g2 = find_profile_groups(ds, min_separation_km=0, max_time_s=6000)
+    g3 = find_profile_groups(ds, min_separation_km=0, max_time_s=6000, reuse=True)
+    assert g3.sizes["group"] > g2.sizes["group"]
+    used = g2.values.ravel()
+    assert used.size == np.unique(used).size  # disjoint by default
+    # Schmidt's spacing removes members closer than 70 + 30 cos(2 lat) km
+    assert schmidt16_min_separation(0) == pytest.approx(100.0)
+    near = make([0, 0.5, 0.15], [0, 0.1, 0.6], [0, 60, 120])
+    assert find_profile_groups(near).sizes["group"] == 0
+    assert find_profile_groups(near, min_separation_km=0).sizes["group"] == 1
+
+
+def test_anchor_mode_two_triplets_or_one_group_of_four():
+    """Track profiles along a meridian 1 deg apart, one RO profile beside the
+    middle one: two triplets (before, after) or one group of four."""
+    lat = [0, 1, 2, 3, 4, 2.1]
+    lon = [0, 0, 0, 0, 0, 1.5]
+    t = [0, 15, 30, 45, 60, 600]
+    inst = ["HIRDLS"] * 5 + ["GNSS"]
+    ds = make(lat, lon, t, instrument=inst)
+    g3 = find_profile_groups(ds, select="anchor")
+    assert sorted(map(sorted, g3.values.tolist())) == [[2, 3, 6], [3, 4, 6]]
+    g4 = find_profile_groups(ds, select="anchor", group_size=4)
+    assert sorted(g4.values[0].tolist()) == [2, 3, 4, 6]
+    w = gw.analyse_waves(ds, "limb_triplets", select="anchor")
+    assert np.allclose(w["wavenumber_east"].values[:, MID], K, rtol=RTOL)
+    assert w["instruments"].values.tolist() == ["GNSS+HIRDLS+HIRDLS"] * 2
+    with pytest.raises(ValueError, match="instrument"):
+        find_profile_groups(make(lat, lon, t), select="anchor")
+
+
+def test_per_profile_wave_match():
+    w = run(make(**TRIANGLE), wave_match="per_profile")
+    assert np.allclose(w["wavenumber_east"].values[0, MID], K, rtol=RTOL)
+    assert np.nanmax(w["wavelength_spread"].values[0, MID]) == 0
+    # members on different vertical wavelengths: flagged inconsistent
+    ds = make(**TRIANGLE)
+    ds["temperature_perturbation"][2] = 2.0 * np.cos(2 * np.pi * Z / (LZ * 2))
+    wm = run(ds, wave_match="per_profile")
+    assert np.all(wm["wave_flag"].values[0, MID] & INCONSISTENT)
+
+
+def test_combine_profiles():
+    a = make([0, 1.0], [0, 0.2], [0, 100])
+    a.attrs["instrument"] = "HIRDLS"
+    b = make([0.3], [1.2], [200])
+    b.attrs["instrument"] = "GNSS"
+    b["extra"] = (PL, np.zeros((1, N_LEV)))
+    c = gw.combine_profiles([a, b])
+    assert c.sizes["profile"] == 3
+    assert c["instrument"].values.tolist() == ["HIRDLS", "HIRDLS", "GNSS"]
+    assert "extra" not in c and c.attrs["dropped_variables"] == "extra"
+    assert set(json.loads(c["temperature_perturbation"].attrs["detrending"])) == {
+        "HIRDLS", "GNSS"}
+    w = run(c)
+    assert np.allclose(w["wavenumber_east"].values[0, MID], K, rtol=RTOL)
+    bad = b.assign(altitude=b["altitude"] + 0.25)
+    with pytest.raises(ValueError, match="one height grid"):
+        gw.combine_profiles([a, bad])
+
+
+def test_amplitude_choice_in_wave_parameters():
+    ds = make(**TRIANGLE)
+    bg = ds.assign(temperature_background=(PL, np.full(ds["altitude"].shape, 220.)))
+    w = run(ds)
+    p = gw.wave_parameters(w, bg, amplitude="amplitude_voice_max")
+    q = gw.wave_parameters(w, bg)
+    assert np.all(p["potential_energy"].values[0, MID]
+                  >= q["potential_energy"].values[0, MID])
+
+
+def test_options_and_errors():
+    ds = make(**TRIANGLE)
+    with pytest.raises(ValueError, match="MATLAB"):
+        gw.analyse_waves(ds, "limb_triplets", matlab_compat=True)
+    with pytest.raises(ValueError, match="select"):
+        run(ds, select="nearest")
+    with pytest.raises(ValueError, match="group_size"):
+        run(ds, group_size=2)
+    with pytest.raises(ValueError, match="unknown option"):
+        run(ds, banana=1)
+    with pytest.raises(ValueError, match="groups"):
+        run(ds, groups=[[1, 2, 9]])
+    info = json.loads(run(ds).attrs["analysis"])
+    assert info["options"]["max_distance_km"] == 250.0
+    assert info["options"]["min_separation_km"] == 0
+    info = json.loads(gw.analyse_waves(make(**TRIANGLE, instrument=["A", "A", "GNSS"]),
+                                       "limb_triplets", select="anchor",
+                                       min_angle_deg=0).attrs["analysis"])
+    assert info["options"]["max_distance_km"] == 300.0
+    assert info["options"]["max_time_s"] == 1200.0

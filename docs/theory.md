@@ -160,6 +160,17 @@ The lowest height (searched 5-20 km) at which -dT/dz falls to 2 K/km and the mea
 
 - Used in: `parameters/background.py` (`find_tropopause`); `wave_parameters` adds `tropopause_altitude` and wave_flag 8192 to sonde band records.
 
+### C-R16 Horizontal wavevector from groups of profiles (limb_triplets)
+
+Each member i of a group, at local east/north position (x_i, y_i) (km, from the members' centroid at that level), has the phase phi_i of the voice chosen for the group. For one plane wave
+
+    phi_j - phi_i = 2 pi (k (x_j - x_i) + l (y_j - y_i))   (mod 2 pi)
+
+Three members fix (k, l) up to whole cycles on each baseline; the code takes the smallest |k| of those solutions, so no member is a preferred reference (Faber et al. instead solve from each member in turn and discard inconsistent results, which arise for obtuse triangles). Four or more: of the subsets' solutions, the one with the fewest pairs wrapped past pi, then the smallest misfit, refined by least squares; `fit_residual` is the rms misfit over all pairs. With one shared voice the three differences of a triplet close exactly, so a triplet has no internal consistency check; groups of 4+ do (one degree of freedom for 4). Uncertainty: an independent phase error sigma_p = phase_error_deg / sqrt(2) per member, cov = sigma_p^2 (A^T A)^-1 with rows of A [1, 2 pi x_i, 2 pi y_i]. As for pairs, a wavelength shorter than twice a baseline aliases. (k, l) are relative to a positive vertical wavenumber; `wave_parameters` applies C-R7.
+
+- Source: [Faber, A., Llamedo, P., Schmidt, T., de la Torre, A., and Wickert, J.: On the determination of gravity wave momentum flux from GPS radio occultation data](https://doi.org/10.5194/amt-6-3169-2013), Atmos. Meas. Tech., 6, 3169-3180, 2013, Sects. 2-3, eq. 4; [Schmidt, T., Alexander, P., and de la Torre, A.: Stratospheric gravity wave momentum flux from radio occultations](https://doi.org/10.1002/2015JD024135), J. Geophys. Res., 121, 4443-4467, 2016, Sects. 2-4, eqs. 4, 9-10 (limits 250 km, 15 min; minimum spacing; 17 deg phase budget); [Alexander, M. J.: Global and seasonal variations in three-dimensional gravity wave momentum flux from satellite limb-sounding temperatures](https://doi.org/10.1002/2015GL065234), Geophys. Res. Lett., 42, 6860-6867, 2015, Sect. 2.3 (one RO and two adjacent HIRDLS profiles; 300 km, 20 min). The smallest-|k| rule, the group-of-4+ fit and the uncertainty are derived here (UNVERIFIED).
+- Used in: `analysis/_groups.py`.
+
 ## Sampler relations
 
 ### S-R1 Gaussian response of a plane wave
