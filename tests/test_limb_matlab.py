@@ -59,6 +59,9 @@ Deliberate differences from MATLAB since 0.5.1 (docs/matlab_differences.md; the 
 release that reproduces MATLAB is 0.5.1): the MATLAB output of the affected
 cases is changed as documented before the comparison (_python_changes):
 ACE pressure x 1013.25 (Q9), and tolerances for the float32 file read now.
+MIPAS (Q29): the rows after the file's midnight wrap (dated 24 h early by
+MATLAB; now on the next day) and exact repeats are dropped from the MATLAB
+output (_mipas_rows); there is no 2007-01-01 file, so no rows are added.
 GNSS cases are skipped: since 2026-12-09 Python reads only the netCDF GNSS
 files (scripts/make_gnss_ro.py), and the reference was made from the old
 MAT-files. Syn_lon_origz:
@@ -283,6 +286,8 @@ def test_real_data_against_matlab(reference, case):
             options = {**options, "mls_height": "pressure"}
         got = _load(args, options)
         want = _q12_rows(want, options)
+        if dataset == "MIPAS":
+            want = _mipas_rows(want)
     assert_same_as_matlab(got, want, tol)
 
 
@@ -441,6 +446,26 @@ def _q12_rows(want, options):
         out["dx"] = np.array(out["dx"], dtype=float)
         out["dx"][moved] = 6371.0 * 2 * np.arctan2(np.sqrt(h), np.sqrt(1 - h))
     return out
+
+
+def _mipas_rows(want):
+    """The MATLAB MIPAS rows Python keeps (Q29): those before the file's
+    midnight wrap (a drop of more than 12 h in time, in file order), without
+    exact repeats (same time, position and temperature). Rows Python adds from
+    the previous day's file are not in MATLAB's output (none for 2007-01-02)."""
+    time = np.nanmax(np.asarray(want["Time"], float), axis=1)
+    drops = np.concatenate([[False], np.diff(time) < -0.5])
+    keep = np.cumsum(drops) == 0
+    seen = set()
+    for i in np.flatnonzero(keep):
+        row = np.hstack([np.asarray(want[n], float)[i] for n in ("Time", "Lat", "Lon",
+                                                                    "Temp")])
+        key = np.nan_to_num(row, nan=np.inf).tobytes()
+        keep[i] = key not in seen
+        seen.add(key)
+    rows = np.flatnonzero(keep)
+    return {k: (np.asarray(v)[rows] if k != "OriginalFiles" else v)
+            for k, v in want.items()}
 
 
 def _python_changes(dataset, args, options, want, tol):
