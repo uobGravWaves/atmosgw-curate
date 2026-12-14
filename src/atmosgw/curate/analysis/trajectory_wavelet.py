@@ -4,20 +4,21 @@ along a balloon flight or an aircraft leg, as complex wavelet coefficients per
 energies are ``wave_parameters`` (``parameters.trajectory``) [C-R17], [C-R18].
 
 Balloons (quasi-Lagrangian; Loon) follow Green et al. (2024,
-https://doi.org/10.1029/2023JD039927), Sect. 2: passive-drift segments (altitude
-control and propeller off) of at least 2 days; GPS spikes removed (a jump of
-over 2 m s-1 in u or v, or 100 m in altitude, reversed at the next sample, is
-set to the previous value); a regular 2-minute grid (cubic); altitude linearly
-detrended per segment, its centred time difference the balloon's vertical
-velocity (isopycnal: ``wave_parameters`` scales it to isentropes); u, v
-linearly detrended per segment (Green et al. do not say how; UNVERIFIED);
-periods 10 min to 1 day; coefficients of w below 3x the noise of a 2.5 m GPS
-altitude error zeroed; 2 h removed at each segment end. Green et al. removed
-78 non-GW altitude jumps by hand; here a segment is cut where the 6 h means
-before and after a sample differ by over 100 m, and 1 h either side dropped
-(our rule, UNVERIFIED; shorter windows fired on large real waves). Gaps over
-``max_gap_s`` (15 min, UNVERIFIED) end a segment; shorter ones, and samples
-with missing values, are bridged by the cubic.
+https://doi.org/10.1029/2023JD039927), Sect. 2, and their published notebooks
+(2_data_gaps, 5_interptime_processing, calculate_segment_fluxes; Google Drive
+folder "momentum_flux_paper" given in the paper): passive-drift segments
+(``acs`` and ``propeller_on`` zero) of at least 2 days, dropped if over 20 %
+of their u, v or altitude is missing; GPS spikes removed (a jump of over 2 m
+s-1 in u or v, or 100 m in altitude, reversed at the next sample, is set to
+the previous value); non-isopycnal motion cut as in their notebook 2: where
+the 1 h running-mean altitude changes faster than 1000 m in 4 h, and within 2 h
+either side its range exceeds 1000 m, those samples are dropped; a regular
+2-minute grid (PCHIP, across any gap); altitude, u and v linearly detrended
+per segment, the centred time difference of altitude the balloon's vertical
+velocity (isopycnal: ``wave_parameters`` scales it to isentropes); periods 10
+min to 1 day; coefficients of w below 3x the noise of a 2.5 m GPS altitude
+error zeroed; 2 h removed at each segment end. Not repeated: their 78 hand-made
+cuts and their screen of u and v against noise (under 5 % on fluxes here).
 
 Aircraft (FAAM, IAGOS: fast platforms, so the signal is spatial): straight
 and level legs (heading of 5 km chords within 2 degrees, altitude within 30 m
@@ -41,7 +42,7 @@ import numpy as np
 import xarray as xr
 from ndst import ndst
 from scipy.integrate import quad
-from scipy.interpolate import CubicSpline
+from scipy.interpolate import PchipInterpolator
 
 from atmosgw.curate import __version__
 from atmosgw.curate.geodesy import azimuth, haversine
@@ -52,9 +53,9 @@ VOICES_PER_OCTAVE = 8
 COSPECTRUM_K2 = quad(lambda x: np.exp(-(x - OMEGA0) ** 2) / x, 1e-6, 40.0,
                      limit=200)[0]
 BALLOON = {"step_s": 120.0, "min_period_s": 600.0, "max_period_s": 86400.0,
-           "min_segment_s": 2 * 86400.0, "max_gap_s": 900.0, "edge_s": 7200.0,
-           "wind_spike": 2.0, "altitude_spike_m": 100.0,
-           "altitude_jump_m": 100.0, "jump_window_s": 21600.0, "jump_cut_s": 3600.0,
+           "min_segment_s": 2 * 86400.0, "max_gap_s": np.inf, "edge_s": 7200.0,
+           "max_missing_fraction": 0.2, "wind_spike": 2.0, "altitude_spike_m": 100.0,
+           "jump_m": 1000.0, "jump_time_s": 4 * 3600.0, "jump_mean_s": 3600.0,
            "altitude_noise_m": 2.5, "noise_factor": 3.0}
 AIRCRAFT = {"step_km": 1.0, "min_wavelength_km": 5.0, "max_wavelength_km": 200.0,
             "min_leg_km": 50.0, "max_heading_change": 2.0,
@@ -115,11 +116,18 @@ def _balloons(ds, opt, say):
         for name in ("acs", "propeller_on"):
             if name in f:
                 passive &= np.asarray(f[name].values, dtype=float) == 0
-        ok = passive & np.isfinite(t) & np.isfinite(x["altitude"])
+        ok = np.isfinite(x["altitude"])
         for n in ("latitude", "longitude", *WINDS):
             ok &= np.isfinite(x[n])
         segments = []
-        for run in _runs(ok, passive, t, float(opt["max_gap_s"])):
+        for run in _runs(passive & np.isfinite(t), passive, t,
+                         float(opt["max_gap_s"])):
+            # (Green et al.: a segment with over 20 % missing u, v or altitude
+            # dropped; the rest bridged)
+            if (1 - ok[run].mean() > opt["max_missing_fraction"]
+                    or ok[run].sum() < 4):
+                continue
+            run = run[ok[run]]
             if t[run][-1] - t[run][0] < opt["min_segment_s"]:
                 continue
             raw = {n: v[run].copy() for n, v in x.items()}
@@ -189,13 +197,14 @@ def _despike(x, threshold):
 
 
 def _regrid_time(t, raw, step):
-    """Values on a regular grid of step s inside [t0, t1]: cubic (altitude, winds),
-    linear (positions, pressure, temperature)."""
+    """Values on a regular grid of step s inside [t0, t1]: PCHIP (altitude, winds;
+    Green et al.: no overshoots, unlike a cubic spline), linear (positions,
+    pressure, temperature)."""
     gt = np.arange(np.ceil(t[0] / step) * step, t[-1] + 1e-6, step)
     out = {}
     for n, v in raw.items():
         if n in ("altitude", *WINDS):
-            out[n] = CubicSpline(t, v)(gt)
+            out[n] = PchipInterpolator(t, v)(gt)
         elif n == "longitude":
             out[n] = (np.interp(gt, t, np.rad2deg(np.unwrap(np.deg2rad(v)))) + 180) \
                 % 360 - 180
@@ -207,22 +216,30 @@ def _regrid_time(t, raw, step):
 
 
 def _cut_jumps(alt_km, step, opt):
-    """Slices left after cutting non-GW altitude jumps: where the means of the
-    6 h before and after a sample differ by over altitude_jump_m, jump_cut_s
-    either side is dropped (our rule, UNVERIFIED; 6 h windows so that waves of
-    up to about 6 h period average out and do not trigger it)."""
-    n = int(round(opt["jump_window_s"] / step))
-    cut = int(round(opt["jump_cut_s"] / step))
+    """Slices left after cutting non-isopycnal motion (Green et al., notebook 2,
+    flag_largedz): the jump_mean_s running mean of altitude; runs of samples where
+    its rate exceeds jump_m per jump_time_s, widened by jump_time_s / 2 either
+    side, are dropped if the running mean's range over them exceeds jump_m."""
     z = alt_km * 1e3
-    if z.size <= 2 * n:
+    n = max(int(round(opt["jump_mean_s"] / step)) // 2 * 2 + 1, 3)  # (odd)
+    if z.size < 2 * n:
         return [slice(0, z.size)]
+    # (running mean; shorter windows at the ends, as theirs)
     c = np.concatenate([[0.0], np.cumsum(z)])
-    i = np.arange(n, z.size - n)
-    before = (c[i] - c[i - n]) / n
-    after = (c[i + n] - c[i]) / n
+    i = np.arange(z.size)
+    lo = np.maximum(i - n // 2, 0)
+    hi = np.minimum(i + n // 2 + 1, z.size)
+    mean = (c[hi] - c[lo]) / (hi - lo)
+    rate = np.gradient(mean, step)
+    limit = opt["jump_m"] / opt["jump_time_s"]
+    sign = np.where(rate > limit, 1, np.where(rate < -limit, -1, 0))
+    half = int(round(opt["jump_time_s"] / 2 / step))
     bad = np.zeros(z.size, dtype=bool)
-    for j in i[np.abs(after - before) > opt["altitude_jump_m"]]:
-        bad[max(j - cut, 0):j + cut] = True
+    edges = np.flatnonzero(np.diff(np.r_[0, sign != 0, 0].astype(int)))
+    for a, b in zip(edges[::2], edges[1::2]):
+        w0, w1 = max(a - half, 0), min(b + half, z.size)
+        if np.ptp(mean[w0:w1]) > opt["jump_m"]:
+            bad[w0:w1] = True
     edges = np.flatnonzero(np.diff(np.r_[0, (~bad).astype(int), 0]))
     return [slice(int(a), int(b)) for a, b in zip(edges[::2], edges[1::2])]
 
