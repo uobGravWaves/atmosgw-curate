@@ -171,6 +171,26 @@ Three members fix (k, l) up to whole cycles on each baseline; the code takes the
 - Source: [Faber, A., Llamedo, P., Schmidt, T., de la Torre, A., and Wickert, J.: On the determination of gravity wave momentum flux from GPS radio occultation data](https://doi.org/10.5194/amt-6-3169-2013), Atmos. Meas. Tech., 6, 3169-3180, 2013, Sects. 2-3, eq. 4; [Schmidt, T., Alexander, P., and de la Torre, A.: Stratospheric gravity wave momentum flux from radio occultations](https://doi.org/10.1002/2015JD024135), J. Geophys. Res., 121, 4443-4467, 2016, Sects. 2-4, eqs. 4, 9-10 (limits 250 km, 15 min; minimum spacing; 17 deg phase budget); [Alexander, M. J.: Global and seasonal variations in three-dimensional gravity wave momentum flux from satellite limb-sounding temperatures](https://doi.org/10.1002/2015GL065234), Geophys. Res. Lett., 42, 6860-6867, 2015, Sect. 2.3 (one RO and two adjacent HIRDLS profiles; 300 km, 20 min). The smallest-|k| rule, the group-of-4+ fit and the uncertainty are derived here (UNVERIFIED).
 - Used in: `analysis/_groups.py`.
 
+### C-R17 Momentum flux from wavelet cospectra along a trajectory (trajectory_wavelet)
+
+    <u'w'>_+ = sum_j max(Re(W_u,j W_w,j*), 0) dln / (2 K2),   <u'w'>_- likewise with min
+    K2 = integral of exp(-(x - omega0)^2) / x dx,   omega0 = 4,   dln = ln(2) / 8
+    flux_east = rho <u'w'>_+,   flux_west = rho <u'w'>_-   (v for north, south)
+
+W are analytic Morlet coefficients (ndst at c = omega0 / (2 pi), normalised so a sinusoid of amplitude A has |W| = A at its voice); for u = A cos, w = B cos(+phi) the sum gives A B cos(phi) / 2 (tests, within 5 %). Balloons: scales from 10 min to min(1 day, 2 pi / |f|), per sample; w is the isopycnal velocity times C-R18's factor; rho is the segment mean of p / (R_d T) (C-R8). Positive coefficients are eastward (northward) flux, negative westward (southward), assuming upward propagation. Sub-bands: equal steps in ln(period) between the sample's limits (Green et al. Sect. 6). Aircraft: wavelengths 5-200 km along straight and level legs, measured w, no factor, cone of influence 0.93 wavelengths from leg ends set to NaN.
+
+- Source: [Green, B., Sheshadri, A., Alexander, M. J., Bramberger, M., and Lott, F.: Gravity wave momentum fluxes estimated from Project Loon balloon data](https://doi.org/10.1029/2023JD039927), J. Geophys. Res. Atmos., 129, e2023JD039927, 2024, Sect. 2 (read in the revised manuscript on the author's site; Morlet omega0 = 4, periods, positive/negative split, 3x noise screen, 2-minute cubic regrid, 2 h edges, segment-mean density); sign split first in [Corcos et al. (2021)](https://doi.org/10.1029/2021JD035165), Sect. 5.3; weighted scale sum as [Torrence and Compo (1998)](https://doi.org/10.1175/1520-0477(1998)079<0061:APGTWA>2.0.CO;2), eq. 24. K2 for this normalisation is derived here (checked by the tests). UNVERIFIED: the automatic non-GW altitude-jump rule, the 15-minute gap limit, the u, v detrend and the aircraft leg and band choices (`analysis/trajectory_wavelet.py`).
+- Used in: `analysis/trajectory_wavelet.py`, `parameters/trajectory.py`.
+
+### C-R18 Balloon vertical motion to isentrope displacement
+
+    F = zeta_theta / zeta_rho = (g / R_d + dT/dz) / (g / c_p + dT/dz)
+
+An adiabatic displacement zeta_theta of isentropes changes density by rho' = zeta_theta rho N^2 / g; a superpressure balloon follows isopycnals, displaced by zeta_rho = -rho' / (d rho / dz) with (1/rho) d rho / dz = -(g / (R_d T) + (dT/dz) / T) (hydrostatic ideal gas). Hence F above; for an isothermal layer F = c_p / R_d = 3.5. The balloon's w (from linearly detrended GPS altitude) is multiplied by the segment mean of F. dT/dz from nearby profiles (`colocated_profiles`, e.g. GNSS RO within 1 day, 2.5 degrees latitude and 60 degrees longitude, as Green et al. with COSMIC).
+
+- Source: Green et al. (2024, above), Sect. 2 ("typically 3-4", citing [Vincent and Alexander (2020)](https://doi.org/10.1029/2020JD032779), eqs. 6-7, not read: UNVERIFIED that the form matches). The derivation is ours.
+- Used in: `parameters/trajectory.py`.
+
 ## Sampler relations
 
 ### S-R1 Gaussian response of a plane wave

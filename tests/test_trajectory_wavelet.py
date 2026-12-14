@@ -1,0 +1,98 @@
+"""Known-answer tests for the "trajectory_wavelet" preset and its
+wave_parameters (synthetic balloon and aircraft tracks). Tolerance: 5 % of the
+sinusoid's flux (the wavelet's finite bandwidth and the 2-minute regrid),
+away from segment ends."""
+
+import numpy as np
+import pytest
+import xarray as xr
+
+from atmosgw.curate.analysis import analyse_waves
+from atmosgw.curate.parameters import background as bg
+from atmosgw.curate.parameters import wave_parameters
+
+
+def track(n, step_s, instrument, lat, lon, alt_km, u, v, w=None, temp=210.0,
+          pres=70.0):
+    t = np.datetime64("2019-01-01T00:00:00", "us") + (
+        np.arange(n) * step_s * 1e6).astype("timedelta64[us]")
+    ts = ("flight", "sample")
+    data = {"eastward_wind": (ts, u[None]), "northward_wind": (ts, v[None]),
+            "temperature": (ts, np.full((1, n), temp)),
+            "pressure": (ts, np.full((1, n), pres)),
+            "acs": (ts, np.zeros((1, n))), "propeller_on": (ts, np.zeros((1, n)))}
+    if w is not None:
+        data["upward_wind"] = (ts, w[None])
+    return xr.Dataset(data, coords={
+        "time": (ts, t[None]), "latitude": (ts, np.broadcast_to(lat, n)[None]),
+        "longitude": (ts, np.broadcast_to(lon, n)[None]),
+        "altitude": (ts, alt_km[None])},
+        attrs={"format": "trajectory", "instrument": instrument})
+
+
+def test_balloon_flux_known_answer():
+    n, step = 5 * 1440, 60.0  # 5 days at 1 min
+    t = np.arange(n) * step
+    period, a, b, phase = 7200.0, 2.0, 0.03, 0.5  # s, m/s, m/s (isopycnal w), rad
+    om = 2 * np.pi / period
+    zeta = b / om * np.sin(om * t + phase)  # w = b cos(om t + phase)
+    ds = track(n, step, "Loon", -45.0, 10.0 + t * 1e-5, 18.0 + zeta / 1e3,
+               10.0 + a * np.cos(om * t), np.zeros(n))
+    rec = analyse_waves(ds, "trajectory_wavelet")
+    assert rec.attrs["platform"] == "balloon"
+    par = wave_parameters(rec, temperature_gradient=0.0)
+    factor = bg.GAS_CONSTANT_DRY_AIR / bg.KAPPA / bg.GAS_CONSTANT_DRY_AIR  # c_p/R
+    rho = 70e2 / (bg.GAS_CONSTANT_DRY_AIR * 210.0)
+    expected = rho * factor * a * b * np.cos(phase) / 2 * 1e3  # mPa
+    zonal = par.momentum_flux_zonal.values[0]
+    good = np.isfinite(zonal)
+    assert good.sum() > 0.8 * n / 2  # (2 h trimmed each end, 2-minute grid)
+    np.testing.assert_allclose(np.median(zonal[good]), expected, rtol=0.05)
+    assert np.nanmax(np.abs(par.momentum_flux_west.values)) < 0.05 * expected
+    assert float(np.nanmedian(par.isentrope_factor)) == pytest.approx(3.5, rel=1e-6)
+    bands = np.nansum(par.momentum_flux_east_band.values[0], -1)
+    np.testing.assert_allclose(bands[good], par.momentum_flux_east.values[0][good],
+                               rtol=1e-5)
+    # kinetic energy: 1/2 <u'^2> = a^2 / 4
+    np.testing.assert_allclose(np.nanmedian(par.kinetic_energy), a ** 2 / 4, rtol=0.05)
+    # (westward when w is in antiphase)
+    ds2 = ds.copy()
+    ds2["altitude"] = (("flight", "sample"), (18.0 - zeta / 1e3)[None])
+    par2 = wave_parameters(analyse_waves(ds2, "trajectory_wavelet"),
+                           temperature_gradient=0.0)
+    np.testing.assert_allclose(np.nanmedian(par2.momentum_flux_zonal), -expected,
+                               rtol=0.05)
+    with pytest.raises(ValueError, match="temperature_gradient"):
+        wave_parameters(rec)
+
+
+def test_balloon_manoeuvre_and_short_segments():
+    n, step = 3 * 1440, 60.0
+    t = np.arange(n) * step
+    ds = track(n, step, "Loon", 30.0, 0.0, 18.0 + 0 * t, np.sin(t / 3000),
+               np.zeros(n))
+    ds["acs"][0, 1440:1500] = 1  # (splits 3 days into two under 2 days)
+    rec = analyse_waves(ds, "trajectory_wavelet")
+    assert int(rec.segment.max()) == 0 if rec.sizes["sample"] > 1 else True
+    ds["acs"][0, 1440:1500] = 0
+    rec = analyse_waves(ds, "trajectory_wavelet")
+    assert int(rec.segment.max()) == 1
+
+
+def test_aircraft_flux_known_answer():
+    n, step_km, speed = 4000, 0.1, 150.0  # 400 km leg at 0.1 km
+    x = np.arange(n) * step_km
+    lat = 50.0 + x / 111.2  # due north
+    lam, a, b, phase = 20.0, 3.0, 1.0, 0.3
+    k = 2 * np.pi / lam
+    ds = track(n, step_km * 1e3 / speed, "FAAM", lat, -3.0, np.full(n, 10.0),
+               a * np.cos(k * x), np.zeros(n), w=b * np.cos(k * x + phase),
+               temp=220.0, pres=250.0)
+    rec = analyse_waves(ds, "trajectory_wavelet")
+    assert rec.attrs["platform"] == "aircraft" and int(rec.segment.max()) == 1
+    par = wave_parameters(rec)
+    rho = 250e2 / (bg.GAS_CONSTANT_DRY_AIR * 220.0)
+    expected = rho * a * b * np.cos(phase) / 2 * 1e3
+    mid = (rec.distance.values[0] > 100) & (rec.distance.values[0] < 300)
+    np.testing.assert_allclose(np.median(par.momentum_flux_zonal.values[0][mid]),
+                               expected, rtol=0.05)

@@ -404,6 +404,7 @@ published study reproduced.
 | `grid_4d` field | `"grid_3dp1"` (preliminary): 3-D transform per time step, frequency from the phase change between steps | as `swath_3d`, plus ground-based frequency, period and phase speed; intrinsic frequency and phase speed with background winds |
 | Radiosondes detrended with `"wang05"` or `"allen95"` (with winds) | `"sonde_bands"`: one value per (profile, band) | Ep, Ek, lambda_z; from the hodograph direction, omega-hat/f, lambda_h, upward fraction ([Wang et al. 2005](https://doi.org/10.1175/JAS-3364.1)) |
 | Radiosondes detrended with `"zink01"` (with winds) | `"zink01"`: wavelet packets, one record per (profile, packet) | as `"sonde_bands"`, per packet, plus height, extent and peak power |
+| Balloon or aircraft trajectories as loaded (Loon with `additional_vars=["acs", "propeller_on"]`; FAAM; IAGOS) | `"trajectory_wavelet"`: Morlet coefficients of u', v', w' along passive-drift segments (balloons, after [Green et al. 2024](https://doi.org/10.1029/2023JD039927)) or level legs (aircraft) | eastward, westward, northward and southward momentum flux per sample and sub-band (balloons need `temperature_gradient`, e.g. from `colocated_profiles` with GNSS RO), Ek; IAGOS (no w): Ek and T' variance only |
 
 Output variables, flags and amplitudes: [formats.md](formats.md), "Wave outputs".
 

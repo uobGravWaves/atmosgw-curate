@@ -42,13 +42,14 @@ from atmosgw.curate.analysis.detrend import (
 )
 from atmosgw.curate.analysis.sonde_bands import analyse_sonde_bands
 from atmosgw.curate.analysis.sonde_packets import analyse_sonde_packets
+from atmosgw.curate.analysis.trajectory_wavelet import analyse_trajectory_wavelet
 from atmosgw.curate.data import states
 from atmosgw.curate.geodesy import haversine
 
 LIMB_PRESETS = ("limb_1d", "limb_pairs")
 SWATH_PRESETS = ("swath_3d", "swath_2dp1", "swath_2d")
 PRESETS = LIMB_PRESETS + SWATH_PRESETS + ("grid_3dp1", "sonde_bands", "zink01",
-                                         "limb_triplets")
+                                         "limb_triplets", "trajectory_wavelet")
 # the coordinates giving the spacing along the swath dimensions
 _SPACING_COORDS = {"cross_track": "distance_cross", "along_track": "distance_along"}
 
@@ -195,6 +196,15 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         ``power_threshold`` (0.01 m2 s-2), ``boundary_fraction`` (0.25),
         ``wavelengths_km`` (450 m x 2^(i/8), i < 40)
         (``help(atmosgw.curate.analysis.sonde_packets)``, [C-R12]).
+        ``"trajectory_wavelet"`` (balloons, aircraft; a trajectory Dataset as
+        loaded, not detrended): u', v', w' (and aircraft T') as complex Morlet
+        coefficients on (flight, sample, scale) over passive-drift segments
+        (balloons, after Green et al. 2024,
+        https://doi.org/10.1029/2023JD039927) or straight and level legs
+        (aircraft); fluxes and energies from ``wave_parameters``. Options
+        ``platform`` ("balloon" for Loon, else "aircraft") and those in
+        ``help(atmosgw.curate.analysis.trajectory_wavelet)`` ([C-R17]).
+        Balloons need ``additional_vars=["acs", "propeller_on"]`` loaded.
         Swaths: each along-track segment (run of equal ``segment``) is
         transformed on its own; transforms run in MATLAB axis order (cross,
         along, level), so ndst's F1/F2/F3 and tie rules are MATLAB's; options
@@ -415,6 +425,11 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         return analyse_sonde_bands(ds, var, bool(matlab_compat), say, options)
     if preset == "zink01":
         return analyse_sonde_packets(ds, var, bool(matlab_compat), say, options)
+    if preset == "trajectory_wavelet":
+        if matlab_compat or juwavelet:
+            raise ValueError("trajectory_wavelet has no MATLAB version and runs on "
+                             "ndst only.")
+        return analyse_trajectory_wavelet(ds, dict(options), say)
     if preset == "grid_3dp1":
         if matlab_compat or juwavelet:
             raise ValueError("grid_3dp1 has no MATLAB version and runs on ndst "

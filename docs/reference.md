@@ -239,7 +239,7 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `ds` | required | Output of `detrend` with `<var>_perturbation` (NaN-free: use `fill_nan="zero", fill_ends=True`). |
-| `preset` | required | "limb_1d", "limb_pairs", "limb_triplets" (groups of 3+ nearby profiles, one or several instruments), "swath_3d", "swath_2dp1", "swath_2d", "grid_3dp1" (a `grid_4d` Dataset; preliminary), "sonde_bands" (band-detrended radiosondes) or "zink01" (wavelet packets in radiosondes). |
+| `preset` | required | "limb_1d", "limb_pairs", "limb_triplets" (groups of 3+ nearby profiles, one or several instruments), "swath_3d", "swath_2dp1", "swath_2d", "grid_3dp1" (a `grid_4d` Dataset; preliminary), "sonde_bands" (band-detrended radiosondes), "zink01" (wavelet packets in radiosondes) or "trajectory_wavelet" (balloons and aircraft, a trajectory Dataset as loaded; options in `help(atmosgw.curate.analysis.trajectory_wavelet)`). |
 | `var` | `None` | Detrended variable; None: "temperature". |
 | `engine` | `'ndst'` | "ndst" or "juwavelet" (optional package; "limb_1d" and "limb_pairs" only). |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour; False uses the clean option set. |
@@ -290,6 +290,9 @@ Several profile Datasets, each loaded, gridded (same `height_scale`) and detrend
 | `max_frequency_ratio` | `10.0` | Hodograph records: omega-hat/f above this sets wave_flag bit 256; values kept. |
 | `check_units` | `True` | Refuse values clearly in a wrong unit for Earth (N median below 0.005 or any value above 0.1 rad s-1, g outside 9-10 m s-2, background temperature 100-500 K, p 1e-6-1100 hPa, density 0-2 kg m-3); False skips (e.g. another planet). |
 | `buoyancy_window_km` | `5.0` | N^2 from the background averaged over this height (point and pair records; at least 3 levels); 0: none. |
+| `temperature_gradient` | `None` | "trajectory_wavelet" balloons only, required: dT/dz at the balloon (K/km; number or (flight, sample) DataArray, e.g. from `parameters.trajectory.colocated_profiles` with GNSS RO), for the isentrope factor (theory C-R18). |
+| `n_bands` | `3` | "trajectory_wavelet": flux sub-bands, equal steps in log(scale) (Green et al. 2024 Sect. 6). |
+| `pseudo_momentum` | `False` | "trajectory_wavelet" balloons: multiply by (1 - f^2/omega^2). |
 
 ### `buoyancy_frequency`
 

@@ -24,6 +24,7 @@ from atmosgw.curate.parameters.hodograph import (
     NO_FREQUENCY,
     hodograph_parameters,
 )
+from atmosgw.curate.parameters.trajectory import trajectory_parameters
 
 UNSTABLE = 4096  # wave_flag bit: background N < 0.005 (N and what uses it NaN)
 SPANS_TROPOPAUSE = 8192  # wave_flag bit: a sonde band contains the tropopause
@@ -46,7 +47,8 @@ def wave_parameters(records, background=None, *, var="temperature",
                     buoyancy_frequency=None, gravity=None,
                     background_temperature=None, pressure=None, density=None,
                     shear_correction=False, max_frequency_ratio=10.0,
-                    check_units=True, buoyancy_window_km=bg.BUOYANCY_WINDOW_KM):
+                    check_units=True, buoyancy_window_km=bg.BUOYANCY_WINDOW_KM,
+                    temperature_gradient=None, n_bands=3, pseudo_momentum=False):
     """Add physical wave properties to wave records.
 
     Each quantity is computed wherever the records hold its inputs, whichever
@@ -109,6 +111,17 @@ def wave_parameters(records, background=None, *, var="temperature",
     max_frequency_ratio : float, default 10
         Hodograph records: omega-hat/|f| above this sets wave_flag bit 256
         (values kept). Wang et al. exclude them from means.
+    temperature_gradient, n_bands, pseudo_momentum : trajectory_wavelet only
+        dT/dz at the balloon (K/km; number or (flight, sample) DataArray, e.g.
+        from ``parameters.trajectory.colocated_profiles``), needed for balloons
+        to scale their vertical motion to isentropes [C-R18]; flux sub-bands
+        (3, Green et al. 2024 Sect. 6); multiply by (1 - f^2/omega^2).
+        Trajectory records give ``momentum_flux_east``/``_west``/``_north``/
+        ``_south`` (and ``_band``), ``momentum_flux_zonal``/``_meridional``,
+        ``momentum_flux`` (mPa), ``kinetic_energy``, ``background_density``,
+        ``isentrope_factor`` (balloons), ``temperature_perturbation_variance``
+        (aircraft) [C-R17]; ``background_temperature``, ``pressure`` and
+        ``density`` replace the measured values.
     check_units : bool, default True
         Refuse values clearly in a wrong unit for Earth's atmosphere (N median
         below 0.005 or any value above 0.1 rad s-1, g outside 9-10 m s-2, background
@@ -197,6 +210,14 @@ def wave_parameters(records, background=None, *, var="temperature",
     """
     if not isinstance(matlab_compat, (bool, np.bool_)):
         raise TypeError("matlab_compat must be True or False.")
+    if records.attrs.get("preset") == "trajectory_wavelet":
+        if matlab_compat:
+            raise ValueError("trajectory_wavelet records have no MATLAB version.")
+        return trajectory_parameters(
+            records, temperature_gradient=temperature_gradient,
+            background_temperature=background_temperature, pressure=pressure,
+            density=density, gravity=gravity, n_bands=n_bands,
+            pseudo_momentum=pseudo_momentum, check_units=check_units)
     legacy = bool(matlab_compat)
     has_amplitude = any(name in records for name in _AMPLITUDES)
     has_variance = "temperature_variance" in records

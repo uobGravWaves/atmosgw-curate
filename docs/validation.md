@@ -285,6 +285,20 @@ Faults in the Hindley23 planetary-wave MAT-files, which `detrend` does not flag:
   (January 2007). The GRACILE and instrument comparisons drop profiles with a
   background outside 160-320 K or a perturbation above 35 K (0.1 % of SABER).
 
+- **Loon momentum flux (trajectory_wavelet) against [Green et al. 2024](https://doi.org/10.1029/2023JD039927)**
+  (2026-12-14; numbers from their revised manuscript, Sect. 3 and Table 1).
+  2013-2021, GNSS RO for dT/dz and T: 3,209 balloon-days (theirs about 5,245;
+  manoeuvres break more of our 2017-2021 segments). Area-weighted means of
+  5x10 degree cell means, ours vs theirs (mPa): zonal 30-60 S -1.39 vs -2.51,
+  30-60 N -0.44 vs -0.62, 15 S-15 N -0.21 vs -0.28; meridional SH 0.21 vs 0.24,
+  NH 0.00 vs 0.01. Signs and the map pattern (Andes and Southern Ocean
+  maxima, North Atlantic 5-10 mPa) agree; magnitudes are 25-45 % low over all
+  years, but 2014 Q3 alone (a third of our data) gives Southern Ocean (40-65 S)
+  east 2.07, west -4.38 mPa against their 1.95, -3.57, so the gap is mostly
+  which segments are kept, not the flux method. Without the 3x noise screen
+  fluxes change by under 5 %. Isentrope factor median 3.2 (5-95 %:
+  2.7-3.6; theirs "typically 3-4"). Synthetic sinusoids give the flux to 5 %.
+
 ## Synthetic and real-data checks (December 2026)
 
 Synthetic truth and real data, run on 11-13 December 2026 against v0.16.2 and
