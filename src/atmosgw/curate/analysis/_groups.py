@@ -1,5 +1,5 @@
 """limb_triplets: horizontal wavevectors from groups of three or more nearby
-limb profiles (PRELIMINARY), and the helpers around it: ``find_profile_groups``
+limb profiles, and the helpers around it: ``find_profile_groups``
 (which profiles form a group) and ``combine_profiles`` (several instruments,
 each detrended on its own, in one profile Dataset).
 
@@ -35,9 +35,17 @@ MODE_DEFAULTS = {
 }
 # a judgement (UNVERIFIED): Faber et al. (2013) say only "non-collinear"
 MIN_ANGLE_DEG = 20.0
-# Schmidt et al. (2016) Sect. 3.3: phase error of a pair from line of sight
-# (about 12 deg) and time (about 5 deg), RO only
-PHASE_ERROR_DEG = 17.0
+# subsets of groups of 4+ with a smaller angle are not reported (judgement: three
+# profiles along one limb track are within about 1 deg of a line)
+MIN_SUBSET_ANGLE_DEG = 5.0
+# phase error of a pair: Schmidt et al. (2016) Sect. 3.3 give 17 deg for RO (line
+# of sight about 12, time about 5); 24 so the 3-member subsets of HIRDLS+GNSS
+# groups of 4 scatter as predicted (median; 2007, docs/validation.md)
+PHASE_ERROR_DEG = 24.0
+# added in quadrature for groups of more than one instrument: mean phase offsets
+# of HIRDLS, MLS and SABER against GNSS of 7.6-9.7 deg at 20-35 km (pairs within
+# 150 km and 20 min, 2007; docs/validation.md)
+MIXED_PHASE_ERROR_DEG = 8.0
 
 GROUP_OPTIONS = {
     "select": "cluster", "max_distance_km": None, "max_time_s": None,
@@ -48,6 +56,7 @@ GROUP_OPTIONS = {
 ANALYSIS_OPTIONS = {
     "wave_match": "cospectrum", "max_wavelength_difference_km": 2.0,
     "max_residual_deg": None, "phase_error_deg": PHASE_ERROR_DEG,
+    "mixed_phase_error_deg": MIXED_PHASE_ERROR_DEG,
 }
 # wave_flag bits of this preset (shared bits from waves.FLAG_BITS);
 # 64..8192 are taken by the noise floor, wave_parameters and sonde_bands
@@ -261,10 +270,18 @@ def analyse_groups(data, scales, opt, ds, transform, choose, say):
     cache = {}
     level = np.arange(n_lev)
     began = perf_counter()
-    sigma_p = np.deg2rad(float(opt["phase_error_deg"])) / np.sqrt(2)
+    # per-member phase error: a pair's over sqrt(2); groups of more than one
+    # instrument add mixed_phase_error_deg in quadrature (instrument altitude offsets)
+    sigma_one = np.deg2rad(float(opt["phase_error_deg"])) / np.sqrt(2)
+    sigma_mixed = np.deg2rad(np.hypot(float(opt["phase_error_deg"]),
+                                      float(opt["mixed_phase_error_deg"]))) / np.sqrt(2)
+    inst = (np.asarray(ds["instrument"].values).astype(str) if "instrument" in ds
+            else None)
     min_sep = _min_separation_function(opt)
     for g in range(n_grp):
         idx = groups[g]
+        mixed = inst is not None and np.unique(inst[idx]).size > 1
+        sigma_p = sigma_mixed if mixed else sigma_one
         if n_grp and (g + 1) % 1000 == 0:
             say(f"    group {g + 1} of {n_grp} ({perf_counter() - began:.0f} s)")
         # geometry at every level: centroid, local east/north (km), checks
@@ -281,6 +298,11 @@ def analyse_groups(data, scales, opt, ds, transform, choose, say):
             out["time_difference"][g, :, p] = t_s[idx[b]] - t_s[idx[a]]
         angle = _best_angle(x, y)
         out["smallest_angle"][g] = angle
+        # subsets near collinear (e.g. three profiles along one track): no
+        # meaningful wavevector, so not reported (they still compete as candidates)
+        with np.errstate(invalid="ignore"):
+            sub_ok = [_triangle_min_angle(x[list(t)], y[list(t)])
+                      >= MIN_SUBSET_ANGLE_DEG for t in subsets]
         missing = data["missing"][idx].any(axis=0)
         flag[g, missing] |= _BIT["input_missing_or_filled"]
         sep, dt = out["separation"][g], out["time_difference"][g]
@@ -354,8 +376,11 @@ def analyse_groups(data, scales, opt, ds, transform, choose, say):
                 flag[g, j] |= _BIT["phase_difference_too_small"]
             if subsets:
                 out["fit_residual"][g, j] = residual
-                out["wavenumber_east_subsets"][g, j] = sub[:, 0]
-                out["wavenumber_north_subsets"][g, j] = sub[:, 1]
+                keep = np.array([ok[j] for ok in sub_ok])
+                out["wavenumber_east_subsets"][g, j] = np.where(keep, sub[:, 0],
+                                                                np.nan)
+                out["wavenumber_north_subsets"][g, j] = np.where(keep, sub[:, 1],
+                                                                 np.nan)
                 if opt["max_residual_deg"] is not None and \
                         residual > opt["max_residual_deg"]:
                     flag[g, j] |= INCONSISTENT
@@ -373,8 +398,9 @@ def resolve_group_options(given):
                          f"{' or '.join(map(repr, WAVE_MATCHES))}.")
     if not float(analysis["max_wavelength_difference_km"]) >= 0:
         raise ValueError("max_wavelength_difference_km must be 0 or more.")
-    if not float(analysis["phase_error_deg"]) >= 0:
-        raise ValueError("phase_error_deg must be 0 or more.")
+    for key in ("phase_error_deg", "mixed_phase_error_deg"):
+        if not float(analysis[key]) >= 0:
+            raise ValueError(f"{key} must be 0 or more.")
     sel = _group_options({k: given.pop(k, v) for k, v in GROUP_OPTIONS.items()})
     return {**sel, **analysis}
 

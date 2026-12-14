@@ -209,6 +209,45 @@ def test_combine_profiles():
         gw.combine_profiles([a, bad])
 
 
+def test_collinear_subset_not_reported():
+    """Anchor group of 4: the three track profiles lie on a line, so that subset
+    has no wavevector; the group's own is unchanged."""
+    lat = [0, 1, 2, 3, 4, 2.1]
+    lon = [0, 0, 0, 0, 0, 1.5]
+    # (a 440 km group: a wave longer than twice that, so nothing aliases)
+    k, l = 1 / 1500, 1 / 3000  # noqa: E741
+    ds = make(lat, lon, [0, 15, 30, 45, 60, 600], k=k, l=l,
+              instrument=["HIRDLS"] * 5 + ["GNSS"])
+    w = run(ds, select="anchor", group_size=4)
+    sub = w["wavenumber_east_subsets"].values[0, MID]
+    track_only = [s for s, m in enumerate([(0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)])
+                  if 0 not in m]
+    assert np.isnan(sub[:, track_only]).all()
+    assert np.isfinite(np.delete(sub, track_only, axis=1)).all()
+    assert np.allclose(w["wavenumber_east"].values[0, MID], k, rtol=5e-3)
+
+
+def test_mixed_instrument_phase_error():
+    """Groups of more than one instrument add mixed_phase_error_deg (8) to the
+    pair phase error (24) in quadrature; the wavevector itself is unchanged."""
+    one = run(make(**TRIANGLE, instrument=["GNSS"] * 3))
+    mix = run(make(**TRIANGLE, instrument=["GNSS", "GNSS", "HIRDLS"]))
+    s1 = one["wavenumber_horizontal_uncertainty"].values[0, MID]
+    s2 = mix["wavenumber_horizontal_uncertainty"].values[0, MID]
+    assert np.allclose(s2 / s1, np.hypot(24, 8) / 24, rtol=1e-6)
+    # the uncertainty scales with the phase error (Schmidt et al. 2016: 17)
+    lit = run(make(**TRIANGLE, instrument=["GNSS"] * 3), phase_error_deg=17)
+    assert np.allclose(lit["wavenumber_horizontal_uncertainty"].values[0, MID] / s1,
+                       17 / 24, rtol=1e-6)
+    assert np.array_equal(one["wavenumber_east"].values, mix["wavenumber_east"].values)
+    off = run(make(**TRIANGLE, instrument=["GNSS", "GNSS", "HIRDLS"]),
+              mixed_phase_error_deg=0)
+    assert np.allclose(off["wavenumber_horizontal_uncertainty"].values[0, MID], s1,
+                       rtol=1e-6)
+    with pytest.raises(ValueError, match="mixed_phase_error_deg"):
+        run(make(**TRIANGLE), mixed_phase_error_deg=-1)
+
+
 def test_amplitude_choice_in_wave_parameters():
     ds = make(**TRIANGLE)
     bg = ds.assign(temperature_background=(PL, np.full(ds["altitude"].shape, 220.)))

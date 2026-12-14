@@ -133,7 +133,7 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         outputs on (pair, level), ``pair`` of length ``profile - 1`` with the
         pair's midpoint (mean of unit vectors; longitude in (-180, 180]) and mean
         time and altitude as coordinates.
-        ``"limb_triplets"`` (PRELIMINARY): groups of 3+ nearby profiles (one
+        ``"limb_triplets"``: groups of 3+ nearby profiles (one
         instrument, or several joined by ``combine_profiles`` after each was
         detrended); members from ``find_profile_groups`` (its options are
         accepted here) or ``groups=``; one voice per level (``wave_match``) and
@@ -1089,7 +1089,9 @@ _GROUP_DESCRIPTIONS = {
                         "[C-R16]", "km-1"),
     "wavenumber_north": ("northward wavenumber, as wavenumber_east", "km-1"),
     "wavenumber_east_uncertainty": ("1-sigma of wavenumber_east from "
-                                    "phase_error_deg [C-R16]", "km-1"),
+                                    "phase_error_deg (and mixed_phase_error_deg "
+                                    "for groups of several instruments) [C-R16]",
+                                    "km-1"),
     "wavenumber_north_uncertainty": ("1-sigma of wavenumber_north", "km-1"),
     "wavenumber_horizontal_uncertainty": ("1-sigma of the horizontal "
                                           "wavenumber magnitude", "km-1"),
@@ -1204,7 +1206,7 @@ def _analyse_triplets(ds, var, options, say, start):
             result.attrs[key] = ds.attrs[key]
     result.attrs.update({
         "format": "wave_record", "format_version": 1, "preset": "limb_triplets",
-        "status": "PRELIMINARY",
+        "status": "established; interfaces may change",
         "detrending": ds[name].attrs.get("detrending", ds.attrs.get("detrending", "")),
         "analysis": json.dumps(record),
     })
