@@ -706,23 +706,32 @@ def _anchor(lat, lon, t_s, instrument, opt):
                   np.concatenate([t_s[track], t_s[anchors]]),
                   opt["max_distance_km"], opt["max_time_s"])
     tree = cKDTree(pts[:track.size])
-    _, near = tree.query(pts[track.size:], k=1,
+    # candidates within both limits (the 4-D query weighs time in), then the
+    # nearest in distance alone, as Alexander (2015)
+    _, near = tree.query(pts[track.size:], k=min(16, track.size),
                          distance_upper_bound=np.sqrt(2) * opt["max_distance_km"]
                          * 1.001)
+    near = near.reshape(anchors.size, -1)
     found = []
-    for a, n in zip(anchors, near):
-        if n >= track.size:
+    for a, row in zip(anchors, near):
+        row = row[row < track.size]
+        if row.size == 0:
             continue
-        # nearest in distance (the 4-D query weighs time in; recheck in 2-D)
+        cand = track[row]
+        ok = _close(lat, lon, t_s, np.full(cand.size, a), cand, opt)
+        if not ok.any():
+            continue
+        dist = haversine(lat[a], lon[a], lat[cand], lon[cand])
+        n = row[ok][np.argmin(dist[ok])]
         c = track[n]
-        if not _close(lat, lon, t_s, np.array([a]), np.array([c]), opt)[0]:
-            continue
         side = []
         for m in (n - 1, n + 1):
             if 0 <= m < track.size:
                 side.append(track[m])
+        # (a repeated track profile is not its own neighbour)
         side = [s for s in side if _close(lat, lon, t_s, np.array([s, s]),
-                                          np.array([a, c]), opt).all()]
+                                          np.array([a, c]), opt).all()
+                and haversine(lat[s], lon[s], lat[c], lon[c]) > 0]
         if size == 3:
             found += [[a, c, s] for s in side]
         elif len(side) == 2:
