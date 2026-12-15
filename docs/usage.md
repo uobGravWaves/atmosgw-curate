@@ -324,16 +324,11 @@ prof = gw.to_profiles(airs_g)        # gridded swath, time-height series or sond
 
 ## Sampling models
 
-`sample_model` answers: what would this instrument have measured if the
-atmosphere were the model? Each measurement becomes the model averaged over
-the instrument's weighting volume (a 3-D Gaussian "blob" whose widths come
-from a characterisation file). The result has the observations' format, so
-the rest of the pipeline treats it exactly like real data.
-
-Three inputs: the observations (native, straight from the loader), a model
-field, and the instrument's characterisation name.
-
-Example: [A model as the instrument sees it](#a-model-as-the-instrument-sees-it).
+`sample_model(obs, model, characterisation)` gives what the instrument
+would have measured if the atmosphere were the model: each measurement
+becomes the model averaged over the instrument's weighting volume (a 3-D
+Gaussian "blob"), in the observations' format. Pass the observations native,
+as loaded. Example: [A model as the instrument sees it](#a-model-as-the-instrument-sees-it).
 
 **Characterisations.** Names: `"hirdls"`, `"saber"`, `"mls"`, `"gnss"`, `"mipas"`,
 `"airs-3d"`, `"airs-2d"` (or a path to a TOML file). Limb sounders must be
@@ -361,12 +356,10 @@ measurement. A measurement outside the model's time span or domain is NaN.
 **Usually left alone:** `method="auto"` picks the fastest exact method;
 node counts are chosen automatically to 0.01 K rms; `time="nearest"` (or
 `"linear"`); `matlab_compat=True` reproduces the MATLAB sampler (slow; limb
-only). Details: `help(gw.sample_model)`. The automatic counts are chosen from
-a subsample of the call's own measurements, so the same profile sampled in a
-different request (a day alone, or within a month) can get other counts and
-values differing within the tolerance (up to 0.016 K seen, 2026-12-11). For
-bit-identical results across runs, pass the counts recorded in the output's
-options as `fine_grid`.
+only). The counts are chosen from a subsample of the call's own measurements,
+so the same profile sampled in another request can differ within the
+tolerance (up to 0.016 K seen): for bit-identical reruns pass the counts
+recorded in the output's options as `fine_grid`.
 
 **Alternative (limb only; swaths must be native):** gridded observations may be
 passed instead; they are sampled at their grid points and the result is already
@@ -584,13 +577,11 @@ momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
   granules, e.g. `d3.isel(along_track=d3["granule"].values == 5)`; segments over
   10,000 km warn. `swath_3d` and `swath_2d` use up to 8 cores and 2 GB for batches of
   scales: set `n_batches=1` when running several copies at once (same results).
-- `engine="juwavelet"` is about 1.6x faster than ndst on limb profiles, but is
-  1-D only (`limb_1d`, `limb_pairs`): swaths are refused, as 3-D would be about
-  100x slower and less accurate at practical settings. At the same wavelengths
-  the two agree to 0.1 % in amplitude. The speed comes mostly from its coarser
-  default wavelengths (`dj=1/8` octave), so a wave between two of them can be up
-  to 4 % off in amplitude and wavenumber. Separate install (AGPL-3.0-or-later),
-  in the clone: `uv sync --extra dev --extra juwavelet`.
+- `engine="juwavelet"` (`limb_1d`, `limb_pairs` only) is about 1.6x faster
+  than ndst, mostly from its coarser default wavelengths (`dj=1/8` octave): a
+  wave between two of them can be up to 4 % off in amplitude and wavenumber. At
+  the same wavelengths the two agree to 0.1 %. Separate install
+  (AGPL-3.0-or-later), in the clone: `uv sync --extra dev --extra juwavelet`.
   <a id="juwavelet"></a>If you use it, cite:
   - Paper: Ungermann, J. and Reichert, R.: [JuWavelet - continuous wavelet
     transform and S transform for wave analysis](https://doi.org/10.5194/gmd-18-8613-2025),
