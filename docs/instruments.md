@@ -265,7 +265,7 @@ beyond the heights its sources cover; checked here to within a few metres
 not stated (about 15 m apart at 20 km there). A temperature of 0.0 without humidity
 or wind is a fill value.
 
-**Campaign radiosondes** (group use; not in `ALLsondes`). `TEAMXsondes`: TEAMx,
+**Campaign radiosondes** (group use; in `ALLsondes`, after the other sets). `TEAMXsondes`: TEAMx,
 Sterzing, 27 Jan-27 Feb 2025, `sondes/TEAMXsondes/**/Sonde_YYYYMMDD-HHMM{a,b}.nc`;
 `a` and `b` are two sondes launched together by two groups, each its own flight.
 `STRATNAVsondes`: STRAT-NAV, Llanbedr, from 29 Nov 2026, Vaisala MW41 archives

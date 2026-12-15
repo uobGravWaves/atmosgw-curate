@@ -5,8 +5,10 @@ Each set in ``SETS`` whose folder exists is read by its own reader. A launch wit
 20 minutes and 10 km of one already taken from another set is the same launch and is
 left out (in eight days of 2015-2024 nearly all pairs were within 1 minute and 1 km).
 ``SETS`` is in order of preference: the national sets, so that a station's record
-does not change source when the global set begins; then the global set; last
-Ny-Alesund, whose own record is interpolated to 50-100 m. ``source_set`` says where
+does not change source when the global set begins; then the global set; then
+Ny-Alesund, whose own record is interpolated to 50-100 m; last the campaign sets
+(TEAMx, STRAT-NAV). Repeats are only looked for between sets, so sondes launched
+together within one campaign all stay. ``source_set`` says where
 each flight is from. Precision, sampling and smoothing differ between sets, and the
 stations change over time.
 
@@ -23,6 +25,8 @@ from atmosgw.curate.obs import (
     _traj_dwd_sondes,
     _traj_global_sondes,
     _traj_nya_sondes,
+    _traj_stratnav_sondes,
+    _traj_teamx_sondes,
     _traj_ukmo_sondes,
     _traj_us_sondes,
 )
@@ -32,8 +36,11 @@ from atmosgw.curate.paths import dataset_dir
 
 SETS = {"USsondes": _traj_us_sondes, "UKMOsondes": _traj_ukmo_sondes,
         "DWDsondes": _traj_dwd_sondes, "BASsondes": _traj_ukmo_sondes,
-        "GLOBALsondes": _traj_global_sondes, "NYAsondes": _traj_nya_sondes}
-NYA_NAMES = {"01004", "ny-alesund"}
+        "GLOBALsondes": _traj_global_sondes, "NYAsondes": _traj_nya_sondes,
+        "TEAMXsondes": _traj_teamx_sondes, "STRATNAVsondes": _traj_stratnav_sondes}
+# sets of one station, whose readers take no stations: the names they answer to
+ONE_STATION = {"NYAsondes": {"01004", "ny-alesund"}, "TEAMXsondes": {"sterzing"},
+               "STRATNAVsondes": {"llanbedr"}}
 SAME_MINUTES, SAME_KM = 20, 10
 
 
@@ -49,7 +56,8 @@ def load(settings, inst_info):
     flights, file_list, repeats, missing_stations = [], [], {}, None
     wanted = _station_filter(settings.get("stations"))
     for name, reader in SETS.items():
-        if name == "NYAsondes" and wanted is not None and not wanted & NYA_NAMES:
+        if (name in ONE_STATION and wanted is not None
+                and not wanted & ONE_STATION[name]):
             continue  # (its reader takes no stations)
         if settings["file_path"] is not None:
             path = os.path.join(str(settings["file_path"]), name)
@@ -65,8 +73,8 @@ def load(settings, inst_info):
         own = record(info)
         absent = {t for t in own["files_not_found"] if t.startswith("station ")}
         if wanted is not None:
-            absent = absent if name != "NYAsondes" else {
-                f"station {w}" for w in wanted - NYA_NAMES}
+            absent = absent if name not in ONE_STATION else {
+                f"station {w}" for w in wanted - ONE_STATION[name]}
             missing_stations = (absent if missing_stations is None
                                 else missing_stations & absent)
         for key in ("multiple_matches", "files_without_data"):

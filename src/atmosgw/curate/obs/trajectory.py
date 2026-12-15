@@ -14,7 +14,7 @@ instrument : "DWDsondes", "UKMOsondes", "USsondes", "GLOBALsondes",
     "BASsondes", "NYAsondes", "IAGOS", "FAAM" or "Loon" (any case); or
     "ALLsondes", every sonde set with each launch once (``source_set``: where
     from; the national sets are preferred, see ``obs/_traj_all_sondes.py``).
-    Campaign sets, not in ALLsondes: "TEAMXsondes", "STRATNAVsondes".
+    Campaign sets (also in ALLsondes): "TEAMXsondes", "STRATNAVsondes".
 lat_range, lon_range : (min, max), (west, east) degrees, as for
     ``load_limb_sounders``, default the whole globe. Whole flights are kept:
     sondes launched inside the box (not those that drift into it), aircraft
@@ -151,7 +151,7 @@ INSTRUMENTS = {
                   "variables": ("Pres", "Temp", "U", "V"),
                   "not_in_files": (), "not_measured": ("upward_wind",),
                   "per_flight": _SONDE_TEXT, "flight_times": {}, "options": ()},
-    # campaign sets (not in ALLsondes): TEAMx Sterzing 2025, STRAT-NAV Llanbedr 2026
+    # campaign sets (also in ALLsondes): TEAMx Sterzing 2025, STRAT-NAV Llanbedr 2026
     "TEAMXsondes": {"time_range": (datenum(2025, 1, 27), datenum(2025, 2, 28)),
                     "reader": _traj_teamx_sondes, "product": "sounding",
                     "variables": ("Pres", "Temp", "U", "V"),
