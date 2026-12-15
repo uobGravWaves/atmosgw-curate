@@ -265,6 +265,14 @@ beyond the heights its sources cover; checked here to within a few metres
 not stated (about 15 m apart at 20 km there). A temperature of 0.0 without humidity
 or wind is a fill value.
 
+**Campaign radiosondes** (group use; not in `ALLsondes`). `TEAMXsondes`: TEAMx,
+Sterzing, 27 Jan-27 Feb 2025, `sondes/TEAMXsondes/**/Sonde_YYYYMMDD-HHMM{a,b}.nc`;
+`a` and `b` are two sondes launched together by two groups, each its own flight.
+`STRATNAVsondes`: STRAT-NAV, Llanbedr, from 29 Nov 2026, Vaisala MW41 archives
+`sondes/STRATNAVsondes/**/*.digicora`; failed or very short soundings are skipped
+and copies of one sonde give one flight. Both: 1 s ascents, geopotential heights,
+descents dropped. Details in `obs/_traj_teamx_sondes.py`, `obs/_traj_stratnav_sondes.py`.
+
 **ROMEX.** `altitude` is geometric height; the files do not say so (inferred
 from hypsometric and ERA5 checks, [`validation.md`](validation.md)). About 0.1 %
 of profiles not marked `is_bad` exceed 330 K above 30 km; left as distributed.
