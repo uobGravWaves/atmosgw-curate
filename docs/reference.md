@@ -266,7 +266,7 @@ Groups of nearby profiles for "limb_triplets" (positions at `reference_height_km
 
 ### `combine_profiles`
 
-Several profile Datasets, each loaded, gridded (same `height_scale`) and detrended on its own, as one for "limb_triplets". Adds `instrument` on `profile`; keeps the variables all share (`dropped_variables` lists the rest); the perturbation's `detrending` becomes a JSON object by instrument.
+Several profile Datasets, each loaded, gridded (same `height_scale`) and detrended on its own, as one for "limb_triplets". Adds `instrument` on `profile`; keeps the variables all share (`dropped_variables` lists the rest); the perturbation's `detrending` becomes a JSON object by instrument. Attributes are kept only where every input has the same; each input's own are in `instrument_attributes` (JSON by instrument), on the Dataset and on any variable whose attributes differ (`origin` then "mixed"). With `file_source=True` in every input, `original_files` lists all their files and `source_file` points into it.
 
 | Argument | Default | Meaning |
 |---|---|---|

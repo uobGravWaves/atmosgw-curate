@@ -12,10 +12,12 @@ covarying amplitude within RETAIN of test_waves.py.
 """
 
 import json
+import warnings
 
 import numpy as np
 import pytest
 import xarray as xr
+from test_limb_gnss_ace import _ace_netcdf
 
 import atmosgw as gw
 from atmosgw.curate.analysis._groups import (
@@ -24,7 +26,7 @@ from atmosgw.curate.analysis._groups import (
     find_profile_groups,
     schmidt16_min_separation,
 )
-from atmosgw.curate.data import states
+from atmosgw.curate.data import states, validate
 
 PL = ("profile", "level")
 N_LEV = 101
@@ -207,6 +209,74 @@ def test_combine_profiles():
     bad = b.assign(altitude=b["altitude"] + 0.25)
     with pytest.raises(ValueError, match="one height grid"):
         gw.combine_profiles([a, bad])
+
+
+def test_combine_profiles_keeps_each_instruments_provenance(syn, tmp_path):
+    """Two loads (synthetic Misc files over two days and an ACE file), each with
+    file_source: attributes of one are not passed off as the whole's, and every
+    profile maps back to its own file."""
+    _ace_netcdf(tmp_path / "ACEFTS_L2_v5p3_GLC.nc", hours=(23.5, 12.0, 1.0))
+    heights = np.arange(20, 40.5, 0.5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        raw = [gw.load_limb_sounders(["2007-01-01", "2007-01-02"], "Misc",
+                                     misc_path=syn, misc_identifier="synlin",
+                                     file_source=True),
+               gw.load_limb_sounders("2007-01-01", "ACE", file_path=tmp_path,
+                                     file_source=True)]
+        ins = [gw.detrend(gw.grid_limb_sounders(d, height_scale=heights))
+               for d in raw]
+    c = gw.combine_profiles(ins)
+    validate(c, "profile")
+    assert c["instrument"].values.tolist() == ["Misc"] * 16 + ["ACE"] * 2
+    # files: one list, each profile's index pointing to its own file
+    assert c.original_files.values.tolist() == [
+        "synlin_2007d001.mat", "synlin_2007d002.mat", "ACEFTS_L2_v5p3_GLC.nc"]
+    assert c.original_file_version.values.tolist() == [
+        *ins[0].original_file_version.values, *ins[1].original_file_version.values]
+    mine = np.concatenate([d.original_files.values[
+        d.source_file.values[:, 0].astype(int) - 1] for d in ins])
+    assert c.original_files.values[c.source_file.values[:, 0].astype(int) - 1
+                                   ].tolist() == mine.tolist()
+    assert c.source_file.values[:, 0].tolist() == [1] * 8 + [2] * 8 + [3] * 2
+    np.testing.assert_array_equal(c.source_profile.values, np.concatenate(
+        [d.source_profile.values for d in ins]))
+    # attributes: shared ones kept, the rest per instrument
+    assert c.attrs["instrument"] == "Misc+ACE"
+    assert c.attrs["source"] == ins[0].attrs["source"]
+    assert c.attrs["characterisation"] == "combined/0"
+    for name in ("files_read", "options", "source_versions"):
+        assert ins[0].attrs[name] != ins[1].attrs[name]
+        assert name not in c.attrs or "differs" in c.attrs[name]
+    assert c.attrs["time_range"] == (ins[0].attrs["time_range"].split(" to ")[0]
+                                     + " to "
+                                     + ins[0].attrs["time_range"].split(" to ")[1])
+    per = json.loads(c.attrs["instrument_attributes"])
+    assert list(per) == ["Misc", "ACE"]
+    for key, d in zip(per, ins):
+        for name in ("characterisation", "files_read", "options", "gridding",
+                     "time_range", "state_counts"):
+            assert per[key][name] == d.attrs[name]
+    assert json.loads(c.attrs["gridding"])["native"]["combined_from"] == [
+        "Misc", "ACE"]
+    # variables' own attributes (Misc pressure estimated, ACE's from the file)
+    assert c.pressure.attrs["origin"] == "mixed"
+    assert c.pressure.attrs["units"] == "hPa"
+    per = json.loads(c.pressure.attrs["instrument_attributes"])
+    assert [per[k]["origin"] for k in per] == ["derived", "retrieved"]
+    # the same instrument twice: kept apart, files not confused
+    twice = gw.combine_profiles([ins[1], ins[1]])
+    assert list(json.loads(twice.attrs["instrument_attributes"])) == [
+        "ACE", "ACE (input 2)"]
+    assert twice.source_file.values[:, 0].tolist() == [1, 1, 2, 2]
+    assert twice.original_files.size == 2
+    # without file_source in one input: no source indices at all
+    plain = gw.detrend(gw.grid_limb_sounders(
+        raw[1].drop_vars(["source_file", "source_profile",
+                          "original_files", "original_file_version"]),
+        height_scale=heights))
+    mixed = gw.combine_profiles([ins[0], plain])
+    assert "source_file" not in mixed and "original_files" not in mixed.coords
 
 
 def test_collinear_subset_not_reported():

@@ -20,7 +20,10 @@ import numpy as np
 import xarray as xr
 from scipy.spatial import cKDTree
 
+from atmosgw.curate.data import states
+from atmosgw.curate.data.formats import COMMON_ATTRS
 from atmosgw.curate.geodesy import EARTH_RADIUS_KM, azimuth, haversine
+from atmosgw.curate.grid._common import gridding_attr, read_gridding
 
 SELECTS = ("cluster", "anchor")
 WAVE_MATCHES = ("cospectrum", "per_profile")
@@ -162,7 +165,15 @@ def combine_profiles(datasets):
     ``height_scale``). Variables not in every Dataset are dropped (listed in the
     ``dropped_variables`` attribute). Adds ``instrument`` on ``profile`` (from
     each Dataset's ``instrument`` attribute or variable); the perturbation's
-    ``detrending`` attribute becomes a JSON object by instrument.
+    ``detrending`` attribute becomes a JSON object by instrument, and so does
+    ``instrument_attributes``, which holds each input's own attributes. Only
+    attributes identical in every input are kept as they are; ``time_range``,
+    ``availability``, ``state_counts`` and ``gridding`` are made for the
+    whole, and the other format attributes that differ read "differs by
+    instrument" (variables' own attributes likewise: ``origin`` "mixed", the
+    inputs' in the variable's ``instrument_attributes``). With ``file_source``,
+    ``original_files`` lists every input's files and ``source_file`` points
+    into it.
     """
     datasets = list(datasets)
     if len(datasets) < 1:
@@ -182,33 +193,132 @@ def combine_profiles(datasets):
                              "instrument with grid_limb_sounders and the same "
                              "height_scale first.")
     names = [_instrument_names(d) for d in datasets]
+    keys = _input_keys(names)
     common = set.intersection(*(set(d.data_vars) for d in datasets)) - {"instrument"}
+    # source files: only if every input can say which file each profile came from
+    files = all("original_files" in d.coords for d in datasets)
+    if not files:
+        common -= {"source_file", "source_profile"}
     dropped = sorted(set().union(*(set(d.data_vars) for d in datasets))
                      - common - {"instrument"})
-    parts = []
+    parts, offset = [], 0
     for d, inst in zip(datasets, names):
         part = d[sorted(common)]
         part = part.drop_vars([c for c in part.coords if "profile" in
                                part[c].dims and c != "level"], errors="ignore")
+        if files and "source_file" in part:  # (1-based into the joined list)
+            part["source_file"] = part["source_file"] + offset
+            offset += d.sizes["file"]
         part["instrument"] = ("profile", inst)
         parts.append(part)
     out = xr.concat(parts, dim="profile", data_vars="all", coords="minimal",
                     compat="override", combine_attrs="override")
-    out.attrs = dict(datasets[0].attrs)
-    out.attrs["instrument"] = "+".join(dict.fromkeys(np.concatenate(names)))
-    out.attrs["combined_from"] = json.dumps([d.attrs.get("instrument", "")
-                                             for d in datasets])
+    if files and "source_file" in out:
+        out = out.assign_coords(original_files=xr.concat(
+            [d["original_files"] for d in datasets], dim="file"))
+        if all("original_file_version" in d.coords for d in datasets):
+            out = out.assign_coords(original_file_version=xr.concat(
+                [d["original_file_version"] for d in datasets], dim="file"))
+    out.attrs = _combined_attrs(datasets, names, keys, out)
+    for name in out.variables:  # (variables' own attributes, the same way)
+        every = [d[name].attrs for d in datasets if name in d.variables]
+        if len(every) == len(datasets) and not all(
+                _same_attrs(a, every[0]) for a in every[1:]):
+            attrs = {k: v for k, v in every[0].items()
+                     if all(k in a and _same(a[k], v) for a in every)}
+            if "origin" in every[0]:
+                attrs["origin"] = "mixed"
+            attrs["instrument_attributes"] = json.dumps(
+                dict(zip(keys, every)), default=_plain)
+            out[name].attrs = attrs
     if dropped:
         out.attrs["dropped_variables"] = " ".join(dropped)
     for name in out.data_vars:
         if name.endswith("_perturbation"):
-            per = {}
-            for d, inst in zip(datasets, names):
-                key = "+".join(dict.fromkeys(inst))
-                per[key] = d[name].attrs.get(
-                    "detrending", d.attrs.get("detrending", ""))
+            per = {key: d[name].attrs.get("detrending", d.attrs.get("detrending", ""))
+                   for d, key in zip(datasets, keys)}
             out[name].attrs["detrending"] = json.dumps(per)
     return out
+
+
+DIFFERS = "differs by instrument: see instrument_attributes"
+
+
+def _input_keys(names):
+    """One key per input: its instruments joined by '+', '(input n)' added if
+    two inputs have the same."""
+    keys = []
+    for i, inst in enumerate(names):
+        key = "+".join(dict.fromkeys(inst))
+        keys.append(f"{key} (input {i + 1})" if key in keys else key)
+    return keys
+
+
+def _same(a, b):
+    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+        return np.array_equal(np.asarray(a), np.asarray(b))
+    try:
+        return bool(a == b) and type(a) is type(b)
+    except (TypeError, ValueError):
+        return False
+
+
+def _same_attrs(a, b):
+    return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+
+
+def _plain(value):
+    """numpy values as JSON ones."""
+    if hasattr(value, "tolist"):
+        return value.tolist()
+    return str(value)
+
+
+def _combined_attrs(datasets, names, keys, out):
+    """The combined Dataset's attributes (see combine_profiles)."""
+    every = [dict(d.attrs) for d in datasets]
+    attrs = {}
+    for name in dict.fromkeys(k for a in every for k in a):
+        if all(name in a and _same(a[name], every[0][name]) for a in every):
+            attrs[name] = every[0][name]
+    attrs["instrument"] = "+".join(dict.fromkeys(np.concatenate(names)))
+    # the whole time span (each 'first to last', ISO text)
+    spans = [str(a.get("time_range", "")).split(" to ") for a in every]
+    if all(len(s) == 2 for s in spans):
+        attrs["time_range"] = (f"{min(s[0] for s in spans)} to "
+                               f"{max(s[1] for s in spans)}")
+    # availability of what the whole does not hold: as the inputs say if they
+    # agree, otherwise not provided
+    listed = [states.parse_availability(a.get("availability", "")) for a in every]
+    merged = {}
+    for name in dict.fromkeys(k for m in listed for k in m):
+        if name in out.variables:
+            continue
+        found = {m.get(name, "present") for m in listed}
+        merged[name] = found.pop() if len(found) == 1 else "not_provided"
+    merged.update({name: "not_provided" for d in datasets for name in d.data_vars
+                   if name not in out.variables and name not in merged})
+    attrs["availability"] = states.format_availability(merged)
+    attrs["state_counts"] = states.counts_text(
+        {n[:-5]: out[n].values for n in out.data_vars
+         if n.endswith("_flag") and n[:-5] in out.data_vars})
+    if "gridding" not in attrs and all("gridding" in a for a in every):
+        records = [read_gridding(d) for d in datasets]
+        common = {k: v for k, v in records[0]["settings"].items()
+                  if all(k in r["settings"] and r["settings"][k] == v
+                         for r in records)}
+        native = {"combined_from": keys}
+        outliers = {r["native"].get("keep_outliers") for r in records}
+        if len(outliers) == 1:
+            native["keep_outliers"] = outliers.pop()
+        attrs["gridding"] = gridding_attr(records[0]["gridder"], common, native)
+    for name in COMMON_ATTRS:
+        if name not in attrs and any(name in a for a in every):
+            attrs[name] = "combined/0" if name == "characterisation" else DIFFERS
+    attrs["combined_from"] = json.dumps([a.get("instrument", "") for a in every])
+    attrs["instrument_attributes"] = json.dumps(
+        dict(zip(keys, every)), default=_plain)
+    return attrs
 
 
 # the analysis (called by analyse_waves)
