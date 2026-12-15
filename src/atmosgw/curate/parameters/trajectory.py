@@ -2,7 +2,7 @@
 momentum flux from wavelet cospectra [C-R17], the balloon's isopycnal vertical
 velocity scaled to isentropes [C-R18], kinetic energy and temperature variance.
 After Green et al. (2024, https://doi.org/10.1029/2023JD039927), Sect. 2.
-New (no MATLAB version); PRELIMINARY.
+New (no MATLAB version); established; interfaces may change.
 
 ``colocated_profiles`` gives the background temperature and its gradient at
 the balloon from nearby profiles (e.g. GNSS RO, as Green et al. used COSMIC).
@@ -109,6 +109,8 @@ def trajectory_parameters(records, *, temperature_gradient=None,
     total = {}
     if "upward_velocity" in wavelet:
         ww = np.conj(wavelet["upward_velocity"]) * factor[..., None]
+        # (no w here, e.g. a long gap in an aircraft's w: NaN, not zero flux)
+        missing_flux = missing | ~np.isfinite(ww).any(axis=-1)
         for comp, name in (("eastward_wind", ("east", "west")),
                            ("northward_wind", ("north", "south"))):
             co = (wavelet[comp] * ww).real * weight * pseudo
@@ -116,12 +118,12 @@ def trajectory_parameters(records, *, temperature_gradient=None,
             for sign, label in ((1, name[0]), (-1, name[1])):
                 part = np.where(sign * co > 0, co, 0.0)
                 flux = rho * np.nansum(part, axis=-1) * 1e3  # mPa
-                flux[missing] = np.nan
+                flux[missing_flux] = np.nan
                 total[label] = flux
                 per_band = np.stack([rho * np.nansum(np.where(band == b, part, 0.0),
                                                      axis=-1) * 1e3
                                      for b in range(n_bands)], axis=-1)
-                per_band[missing] = np.nan
+                per_band[missing_flux] = np.nan
                 out[f"momentum_flux_{label}"] = (ts, flux.astype(np.float32), {
                     "units": "mPa", "comment": f"sum of the {label}ward (sign "
                     f"{'+' if sign > 0 else '-'}) cospectrum coefficients; upward "

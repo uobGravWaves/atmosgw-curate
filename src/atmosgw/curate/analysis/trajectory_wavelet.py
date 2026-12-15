@@ -23,7 +23,10 @@ cuts and their screen of u and v against noise (under 5 % on fluxes here).
 Aircraft (FAAM, IAGOS: fast platforms, so the signal is spatial): straight
 and level legs (heading of 5 km chords within 2 degrees, altitude within 30 m
 of the leg's start; at least 50 km; UNVERIFIED thresholds), a regular 1 km
-distance grid (linear), each variable linearly detrended per leg, wavelengths
+distance grid (linear, bridging gaps in a variable of up to ``max_gap_km``,
+2 km, UNVERIFIED; a longer gap splits that variable's leg into pieces
+analysed on their own if at least ``min_leg_km`` long, else NaN, so patchy w
+is not filled across), each piece linearly detrended, wavelengths
 5-200 km (UNVERIFIED band), coefficients within the cone of influence
 (0.93 x wavelength of a leg end, Torrence and Compo 1998 Sect. 3g for the
 omega0 = 4 Morlet) set to NaN. w is FAAM's measured ``upward_wind``; IAGOS has
@@ -32,7 +35,8 @@ none (variances only).
 The transform is ndst at c = omega0 / (2 pi), omega0 = 4 (Green et al.): its
 1-D voice is an analytic Morlet, normalised so that a sinusoid of amplitude A
 has |W| = A at its voice (as ``zink01``). Scales are 8 per octave.
-New (no MATLAB version); PRELIMINARY.
+New (no MATLAB version); established (balloons checked sample by sample
+against Green et al.'s own fluxes, docs/validation.md); interfaces may change.
 """
 
 import json
@@ -58,7 +62,7 @@ BALLOON = {"step_s": 120.0, "min_period_s": 600.0, "max_period_s": 86400.0,
            "jump_m": 1000.0, "jump_time_s": 4 * 3600.0, "jump_mean_s": 3600.0,
            "altitude_noise_m": 2.5, "noise_factor": 3.0}
 AIRCRAFT = {"step_km": 1.0, "min_wavelength_km": 5.0, "max_wavelength_km": 200.0,
-            "min_leg_km": 50.0, "max_heading_change": 2.0,
+            "min_leg_km": 50.0, "max_gap_km": 2.0, "max_heading_change": 2.0,
             "max_altitude_change_m": 30.0, "chord_km": 5.0}
 BALLOON_INSTRUMENTS = ("Loon",)
 COI_PER_WAVELENGTH = np.sqrt(2) * (OMEGA0 + np.sqrt(2 + OMEGA0 ** 2)) / (4 * np.pi)
@@ -279,20 +283,25 @@ def _aircraft(ds, opt, say):
                 for n in ("pressure", "temperature", *names):
                     v = (np.asarray(f[n].values, dtype=float)[sel] if n in f
                          else np.full(sel.size, np.nan))
-                    good = np.isfinite(v)
-                    g[n] = (np.interp(gd, dd[good], v[good]) if good.sum() > 1
-                            else np.full(gd.shape, np.nan))
+                    g[n] = _fill_short_gaps(gd, dd, v, opt["max_gap_km"])
                 coef = {}
                 for n in names:
-                    if np.all(np.isfinite(g[n])):
-                        key = "upward_velocity" if n == "upward_wind" else n
-                        coef[key] = _transform(_detrend(g[n]), step, lengths)
-                # (cone of influence: NaN within 0.93 wavelength of a leg end)
-                pos = gd - gd[0]
-                near = np.minimum(pos, pos[-1] - pos)[None, :] < (
-                    COI_PER_WAVELENGTH * lengths[:, None])
-                for c in coef.values():
-                    c[near] = np.nan
+                    key = "upward_velocity" if n == "upward_wind" else n
+                    c = np.full((lengths.size, gd.size), np.nan + 0j)
+                    # (each run of data without a long gap on its own, if long
+                    # enough; cone of influence: NaN within 0.93 wavelength of
+                    # a run end)
+                    for run in _finite_runs(g[n]):
+                        pos = gd[run] - gd[run][0]
+                        if pos[-1] < opt["min_leg_km"]:
+                            continue
+                        part = _transform(_detrend(g[n][run]), step, lengths)
+                        near = np.minimum(pos, pos[-1] - pos)[None, :] < (
+                            COI_PER_WAVELENGTH * lengths[:, None])
+                        part[near] = np.nan
+                        c[:, run] = part
+                    if np.isfinite(c).any():
+                        coef[key] = c
                 n_leg += 1
                 flight.append(dict(time=g["time"], segment=len(flight) + 1,
                                    keep=np.ones(gd.size, dtype=bool), coef=coef,
@@ -305,6 +314,25 @@ def _aircraft(ds, opt, say):
     scale = ("wavelength", lengths, {"units": "km", "long_name": "Morlet "
                                      "wavelength of the voice, along track"})
     return _assemble(ds, out, scale, "aircraft", opt, step, "km")
+
+
+def _fill_short_gaps(gd, dd, v, max_gap):
+    """v (at distances dd) on the grid gd, linear; NaN inside gaps between good
+    samples longer than max_gap (km) and outside the good samples."""
+    good = np.isfinite(v)
+    if good.sum() < 2:
+        return np.full(gd.shape, np.nan)
+    x, y = dd[good], v[good]
+    out = np.interp(gd, x, y, left=np.nan, right=np.nan)
+    j = np.clip(np.searchsorted(x, gd), 1, x.size - 1)
+    out[(x[j] - x[j - 1]) > max_gap] = np.nan
+    return out
+
+
+def _finite_runs(v):
+    """Slices of consecutive finite values."""
+    edges = np.flatnonzero(np.diff(np.r_[0, np.isfinite(v).astype(int), 0]))
+    return [slice(int(a), int(b)) for a, b in zip(edges[::2], edges[1::2])]
 
 
 def _legs(d, lat, lon, alt, opt):
@@ -444,6 +472,7 @@ def _assemble(ds, flights, scale, platform, opt, step, step_units):
             result[name] = ds[name]
     result.attrs.update({
         "format": "wave_record", "preset": "trajectory_wavelet",
+        "status": "established; interfaces may change",
         "platform": platform, "instrument": ds.attrs.get("instrument", ""),
         "analysis": json.dumps({
             "preset": "trajectory_wavelet", "platform": platform,

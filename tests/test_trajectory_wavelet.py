@@ -106,3 +106,19 @@ def test_aircraft_flux_known_answer():
     mid = (rec.distance.values[0] > 100) & (rec.distance.values[0] < 300)
     np.testing.assert_allclose(np.median(par.momentum_flux_zonal.values[0][mid]),
                                expected, rtol=0.05)
+    # a 20 km gap in w (over max_gap_km) is not filled: no flux there, and the
+    # pieces either side (190 km each) still give the right flux mid-piece
+    gap = (x > 190) & (x < 210)
+    ds["upward_wind"][0, gap] = np.nan
+    rec = analyse_waves(ds, "trajectory_wavelet")
+    par = wave_parameters(rec)
+    d = rec.distance.values[0]
+    zonal = par.momentum_flux_zonal.values[0]
+    assert np.all(np.isnan(zonal[(d > 192) & (d < 208)]))
+    np.testing.assert_allclose(np.nanmedian(zonal[(d > 60) & (d < 130)]), expected,
+                               rtol=0.05)
+    # a short gap (1 km) is bridged
+    ds["upward_wind"][0, :] = b * np.cos(k * x + phase)
+    ds["upward_wind"][0, (x > 200) & (x < 201)] = np.nan
+    par = wave_parameters(analyse_waves(ds, "trajectory_wavelet"))
+    assert np.all(np.isfinite(par.momentum_flux_zonal.values[0][mid]))
