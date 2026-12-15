@@ -99,31 +99,49 @@ def trajectory_parameters(records, *, temperature_gradient=None,
         out["isentrope_factor"] = (ts, factor.astype(np.float32), {
             "units": "1", "comment": "isentrope over isopycnal displacement, segment "
             "mean [C-R18]"})
-    wavelet = {n: records[f"wavelet_{n}"].values.astype(np.complex128)
+    nan_coef = np.full(use.shape, np.nan + 0j)
+    wavelet = {n: (records[f"wavelet_{n}"].values.astype(np.complex128)
+                   if f"wavelet_{n}" in records else nan_coef)
                for n in ("eastward_wind", "northward_wind", "upward_velocity",
-                         "temperature") if f"wavelet_{n}" in records}
+                         "temperature")}
     # (no factor or density, e.g. no nearby profiles: NaN, not zero flux)
-    missing = ((records["wave_flag"].values > 0)
-               | ~np.isfinite(wavelet["eastward_wind"]).any(axis=-1)
-               | ~np.isfinite(factor) | ~np.isfinite(rho))
+    missing = ((records["wave_flag"].values > 0) | ~np.isfinite(factor)
+               | ~np.isfinite(rho))
+
+    def available(*names):
+        """Scales used where every named coefficient is finite."""
+        ok = use.copy()
+        for n in names:
+            ok &= np.isfinite(wavelet[n])
+        return ok
+
+    def summed(values, ok):
+        """Sum over the available scales; NaN where none is available (missing
+        data are not zero power or flux)."""
+        out = np.sum(np.where(ok, values, 0.0), axis=-1)
+        out[missing | ~ok.any(axis=-1)] = np.nan
+        return out
+
     total = {}
-    if "upward_velocity" in wavelet:
+    if "wavelet_upward_velocity" in records:
         ww = np.conj(wavelet["upward_velocity"]) * factor[..., None]
-        # (no w here, e.g. a long gap in an aircraft's w: NaN, not zero flux)
-        missing_flux = missing | ~np.isfinite(ww).any(axis=-1)
+        both = available("eastward_wind", "northward_wind", "upward_velocity")
+        with np.errstate(invalid="ignore", divide="ignore"):
+            fraction = both.sum(axis=-1) / use.sum(axis=-1)
+        out["momentum_flux_scale_fraction"] = (ts, fraction.astype(np.float32), {
+            "units": "1", "comment": "fraction of the scales used where u, v and w "
+            "coefficients all exist (below 1 near leg or segment ends, from the cone "
+            "of influence: the flux there is a sum over fewer scales)"})
         for comp, name in (("eastward_wind", ("east", "west")),
                            ("northward_wind", ("north", "south"))):
+            ok = available(comp, "upward_velocity")
             co = (wavelet[comp] * ww).real * weight * pseudo
-            co = np.where(use, co, 0.0)
             for sign, label in ((1, name[0]), (-1, name[1])):
                 part = np.where(sign * co > 0, co, 0.0)
-                flux = rho * np.nansum(part, axis=-1) * 1e3  # mPa
-                flux[missing_flux] = np.nan
+                flux = rho * summed(part, ok) * 1e3  # mPa
                 total[label] = flux
-                per_band = np.stack([rho * np.nansum(np.where(band == b, part, 0.0),
-                                                     axis=-1) * 1e3
+                per_band = np.stack([rho * summed(part, ok & (band == b)) * 1e3
                                      for b in range(n_bands)], axis=-1)
-                per_band[missing_flux] = np.nan
                 out[f"momentum_flux_{label}"] = (ts, flux.astype(np.float32), {
                     "units": "mPa", "comment": f"sum of the {label}ward (sign "
                     f"{'+' if sign > 0 else '-'}) cospectrum coefficients; upward "
@@ -140,14 +158,12 @@ def trajectory_parameters(records, *, temperature_gradient=None,
         out["momentum_flux"] = (ts, np.hypot(zonal, merid).astype(np.float32),
                                 {"units": "mPa", "comment": "magnitude"})
     power = sum(np.abs(wavelet[n]) ** 2 for n in ("eastward_wind", "northward_wind"))
-    ke = 0.5 * np.nansum(np.where(use, power, 0.0), axis=-1) * weight
-    ke[missing] = np.nan
+    ke = 0.5 * summed(power, available("eastward_wind", "northward_wind")) * weight
     out["kinetic_energy"] = (ts, ke.astype(np.float32), {
         "units": "J kg-1", "comment": "1/2 (u'^2 + v'^2) over the scales used"})
-    if "temperature" in wavelet:
-        tv = np.nansum(np.where(use, np.abs(wavelet["temperature"]) ** 2, 0.0),
-                       axis=-1) * weight
-        tv[missing] = np.nan
+    if "wavelet_temperature" in records:
+        tv = summed(np.abs(wavelet["temperature"]) ** 2,
+                    available("temperature")) * weight
         out["temperature_perturbation_variance"] = (ts, tv.astype(np.float32), {
             "units": "K2", "comment": "T'^2 over the scales used"})
     out = out.assign_coords(band=np.arange(1, n_bands + 1))

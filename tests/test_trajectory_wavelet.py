@@ -3,6 +3,8 @@ wave_parameters (synthetic balloon and aircraft tracks). Tolerance: 5 % of the
 sinusoid's flux (the wavelet's finite bandwidth and the 2-minute regrid),
 away from segment ends."""
 
+import json
+
 import numpy as np
 import pytest
 import xarray as xr
@@ -73,7 +75,7 @@ def test_balloon_manoeuvre_and_short_segments():
                np.zeros(n))
     ds["acs"][0, 1440:1500] = 1  # (splits 3 days into two under 2 days)
     rec = analyse_waves(ds, "trajectory_wavelet")
-    assert int(rec.segment.max()) == 0 if rec.sizes["sample"] > 1 else True
+    assert not np.any(rec.segment.values > 0)
     ds["acs"][0, 1440:1500] = 0
     rec = analyse_waves(ds, "trajectory_wavelet")
     assert int(rec.segment.max()) == 1
@@ -122,3 +124,65 @@ def test_aircraft_flux_known_answer():
     ds["upward_wind"][0, (x > 200) & (x < 201)] = np.nan
     par = wave_parameters(analyse_waves(ds, "trajectory_wavelet"))
     assert np.all(np.isfinite(par.momentum_flux_zonal.values[0][mid]))
+
+
+def test_aircraft_gaps_give_nan_not_zero():
+    # a 400 km leg with u, v, w and T waves; a 20 km gap in one variable at a
+    # time: the quantities that need it are NaN there (not zero), the others
+    # keep their values
+    n, step_km, speed = 4000, 0.1, 150.0
+    x = np.arange(n) * step_km
+    k = 2 * np.pi / 20.0
+    ds = track(n, step_km * 1e3 / speed, "FAAM", 50.0 + x / 111.2, -3.0,
+               np.full(n, 10.0), 3.0 * np.cos(k * x), 2.0 * np.sin(k * x),
+               w=np.cos(k * x + 0.3), temp=220.0, pres=250.0)
+    ds["temperature"][0, :] = 220.0 + np.cos(k * x)
+    gap = (x > 190) & (x < 210)
+
+    def run(name):
+        d = ds.copy(deep=True)
+        if name:
+            d[name][0, gap] = np.nan
+        rec = analyse_waves(d, "trajectory_wavelet")
+        dist = rec.distance.values[0]
+        return wave_parameters(rec), (dist > 192) & (dist < 208), (
+            dist > 60) & (dist < 130)
+
+    full, _, _ = run(None)
+    # provenance carried as the other presets
+    ds.attrs.update(options='{"instrument": "FAAM"}', files_read="core_faam_x.nc")
+    rec = analyse_waves(ds, "trajectory_wavelet")
+    info = json.loads(rec.attrs["analysis"])
+    assert rec.attrs["format_version"] == 1
+    assert rec.attrs["load_options"] == '{"instrument": "FAAM"}'
+    assert rec.attrs["files_read"] == "core_faam_x.nc"
+    assert "ndst_commit" in info and "atmosgw_curate_version" in info
+    assert "eastward_wind" in info["input_variables"]
+    for name, gone, kept in (
+            ("eastward_wind", ("momentum_flux_east", "momentum_flux_west",
+                               "kinetic_energy"),
+             ("momentum_flux_north", "momentum_flux_south",
+              "temperature_perturbation_variance")),
+            ("northward_wind", ("momentum_flux_north", "momentum_flux_south",
+                                "kinetic_energy"),
+             ("momentum_flux_east", "momentum_flux_west",
+              "temperature_perturbation_variance")),
+            ("temperature", ("temperature_perturbation_variance",),
+             ("momentum_flux_east", "kinetic_energy"))):
+        par, in_gap, away = run(name)
+        for q in gone:
+            assert np.all(np.isnan(par[q].values[0][in_gap])), (name, q)
+            assert np.all(np.isfinite(par[q].values[0][away])), (name, q)
+        for q in kept:
+            assert np.all(np.isfinite(par[q].values[0][in_gap])), (name, q)
+    # complete data: kinetic energy a^2/4 + b^2/4, T' variance 1/2
+    mid = (full.distance.values[0] > 100) & (full.distance.values[0] < 300)
+    np.testing.assert_allclose(np.median(full.kinetic_energy.values[0][mid]),
+                               (9 + 4) / 4, rtol=0.05)
+    np.testing.assert_allclose(
+        np.median(full.temperature_perturbation_variance.values[0][mid]), 0.5,
+        rtol=0.05)
+    # (every scale, up to 200 km, only beyond 186 km from both ends)
+    centre = np.abs(full.distance.values[0] - 200) < 5
+    np.testing.assert_allclose(full.momentum_flux_scale_fraction.values[0][centre], 1.0)
+    assert full.momentum_flux_scale_fraction.values[0][mid].min() < 1

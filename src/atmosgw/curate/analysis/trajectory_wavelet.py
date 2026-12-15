@@ -41,6 +41,7 @@ against Green et al.'s own fluxes, docs/validation.md); interfaces may change.
 
 import json
 import warnings
+from importlib.metadata import PackageNotFoundError, version
 
 import numpy as np
 import xarray as xr
@@ -470,8 +471,29 @@ def _assemble(ds, flights, scale, platform, opt, step, step_units):
     for name in ("flight_id", "platform_id", "platform_name"):
         if name in ds and ds[name].dims == ("flight",):
             result[name] = ds[name]
+    # provenance as the other presets: the loader's record carried over (as
+    # loaded: instrument ... multiple_matches; its call arguments as
+    # load_options), the input variables' attributes, ndst's version and commit
+    from atmosgw.curate.analysis.waves import _ndst_commit
+    try:
+        ndst_version = version("ndst")
+    except PackageNotFoundError:
+        ndst_version = None
+    for key in ("instrument", "product", "characterisation", "data", "preprocessing",
+                "time_range", "source", "files_read", "source_versions",
+                "files_not_found", "files_without_data", "multiple_matches"):
+        if key in ds.attrs:
+            result.attrs[key] = ds.attrs[key]
+    if "options" in ds.attrs:
+        result.attrs["load_options"] = ds.attrs["options"]
+    inputs = {n: {k: (v.tolist() if isinstance(v, np.ndarray) else
+                      v if isinstance(v, (str, int, float, bool)) else str(v))
+                  for k, v in ds[n].attrs.items()}
+              for n in ("latitude", "longitude", "time", "altitude", "pressure",
+                        "temperature", *WINDS, "upward_wind", "acs", "propeller_on")
+              if n in ds}
     result.attrs.update({
-        "format": "wave_record", "preset": "trajectory_wavelet",
+        "format": "wave_record", "format_version": 1, "preset": "trajectory_wavelet",
         "status": "established; interfaces may change",
         "platform": platform, "instrument": ds.attrs.get("instrument", ""),
         "analysis": json.dumps({
@@ -481,6 +503,9 @@ def _assemble(ds, flights, scale, platform, opt, step, step_units):
             "cospectrum_k2": COSPECTRUM_K2,
             "dln_scale": float(np.log(2) / VOICES_PER_OCTAVE),
             **{k: float(v) for k, v in opt.items()},
+            "input_variables": inputs,
+            "ndst_version": ndst_version, "ndst_commit": _ndst_commit(),
+            "atmosgw_curate_version": __version__,
             "curate_version": __version__}),
         "comment": "Complex coefficients (complex64; to_netcdf stores them as "
                    "_real and _imag parts). Cospectra, flux and energies: "
