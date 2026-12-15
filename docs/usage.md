@@ -18,7 +18,7 @@ caveats: [instruments.md](instruments.md). Which detrend to use:
 | Limb profiles | planetary waves fitted and removed (`pw_fit`) | [Planetary waves](#planetary-wave-background) |
 | Nadir swaths (AIRS, IASI) | 3-D, 2-D+1 or 2-D transform (`swath_*`) | [Swaths](#swaths-swath_3d) |
 | Radiosondes | height bands or wavelet packets (`sonde_bands`, `zink01`) | [Radiosondes](#radiosondes-sonde_bands-zink01) |
-| Balloons, aircraft | momentum flux along the path (`trajectory_wavelet`, preliminary) | [Balloons and aircraft](#balloons-and-aircraft-trajectory_wavelet) |
+| Balloons, aircraft | momentum flux along the path (`trajectory_wavelet`) | [Balloons and aircraft](#balloons-and-aircraft-trajectory_wavelet) |
 | Model fields on a 4-D grid | frequency from successive time steps (`grid_3dp1`, preliminary) | [4-D grids](#4-d-grids-grid_3dp1) |
 | A model, as an instrument sees it | any of the above | [Model as observed](#a-model-as-the-instrument-sees-it) |
 | Limb pairs | noise floor (preliminary) | [Noise floor](#noise-floor-preliminary) |
@@ -124,7 +124,7 @@ pz = gw.wave_parameters(gw.analyse_waves(dz, "zink01"), dz)
 
 ### Balloons and aircraft (trajectory_wavelet)
 
-Preliminary. Records stay on the trajectory as loaded, not detrended or gridded.
+Records stay on the trajectory as loaded, not detrended or gridded.
 
 ```python
 from atmosgw.curate.parameters.trajectory import colocated_profiles
@@ -492,8 +492,9 @@ out = gw.detrend(obs_g, fill_nan="zero", fill_ends=True)  # as MATLAB before its
 
 Status: the limb, swath and radiosonde presets are established, checked
 against MATLAB and published studies ([validation.md](validation.md)), but
-their options and output names may still change. `grid_3dp1`,
-`trajectory_wavelet` and the noise floor are preliminary.
+their options and output names may still change. `trajectory_wavelet` is
+established too (balloons checked against Green et al. 2024 sample by sample).
+`grid_3dp1` and the noise floor are preliminary.
 
 | Input | Preset | Main quantities (with `wave_parameters`) |
 |---|---|---|

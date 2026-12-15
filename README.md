@@ -62,9 +62,8 @@ gridding, sampling and detrending functionality is intended for research
 use, although interfaces and data formats may still change. Wave
 analysis and parameter retrieval have been validated against published
 studies ([docs/validation.md](docs/validation.md)); their interfaces may
-also change. Noise-floor estimation, 4-D grid analysis and balloon and
-aircraft momentum flux (`trajectory_wavelet`) remain preliminary, as do some
-of the newer gridders.
+also change. Noise-floor estimation and 4-D grid analysis remain
+preliminary, as do some of the newer gridders.
 
 **Examples:** one short example per kind of data and analysis is at the top
 of [docs/usage.md](docs/usage.md#examples).

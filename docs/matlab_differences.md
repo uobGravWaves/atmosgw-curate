@@ -77,5 +77,5 @@ Reference: `sampling_core_v3.m` and `common/gaussian_blob.m`, corwin365/Model-Sa
 - Automatic node counts are estimated on a 2 % subsample, not guaranteed per measurement.
 - `memory_budget` excludes plan, weight table, `fixed_mask` and results.
 - `time="linear"` costs twice "nearest" and smears moving phase fronts; a changed surface pressure invalidates dependent weight-table rows [S-R9].
-- The data formats may still change, as may the options and outputs of `analyse_waves` and `wave_parameters`; `grid_3dp1`, `trajectory_wavelet`, the noise floor, `grid_time_height` and `grid_trajectories` are preliminary.
+- The data formats may still change, as may the options and outputs of `analyse_waves` and `wave_parameters`; `grid_3dp1`, the noise floor, `grid_time_height` and `grid_trajectories` are preliminary.
 - Not bit-checked in `matlab_compat=True`: float32 tracks, single-precision arithmetic to the last bit, `griddedInterpolant` NaN and pole behaviour.

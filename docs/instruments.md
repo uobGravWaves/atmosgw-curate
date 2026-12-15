@@ -18,8 +18,8 @@ gives: [usage.md, Waves and parameters](usage.md#waves-and-parameters).
 | Nadir 2-D brightness temperature (AIRS, CrIS), one channel | `swath_2d` | `"polynomial"` |
 | 4-D grids (`grid_4d`: models, gridded observations) | `grid_3dp1` (preliminary) | no default: give `steps` |
 | Radiosondes (`to_profiles`) | `sonde_bands`; `zink01`; `limb_1d` | `"wang05"` or `"allen95"`; `"zink01"`; `"savgol"` (5 km) |
-| Balloons (Loon) | `trajectory_wavelet` (preliminary) | none: as loaded |
-| Aircraft (FAAM, IAGOS) | `trajectory_wavelet` (preliminary; IAGOS no flux) | none: as loaded |
+| Balloons (Loon) | `trajectory_wavelet` | none: as loaded |
+| Aircraft (FAAM, IAGOS) | `trajectory_wavelet` (IAGOS no flux) | none: as loaded |
 
 ## Where the loaders look
 
