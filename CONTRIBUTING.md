@@ -48,8 +48,10 @@ the job, no new layers, tooling or process unless agreed.
   `reference_dir` in the settings file, `help(atmosgw.curate.paths)`) and skip
   without them; a skip is not a pass. Run the full suite with data before any
   commit that could change numbers. State the tolerance in numerical tests.
-- Commit straight to `main` in small commits. CI (Linux and Windows) runs on
-  every push. No releases or tags unless agreed; users install from the
+- Every change, code or documentation, goes to `main` through a pull request
+  (no direct pushes, maintainers included). CI (Linux and Windows) must pass
+  before merging. Report problems as GitHub issues. No releases or tags unless
+  agreed; users install from the
   latest tag (now `v0.18.0`, in the README), developers from `main`.
   Don't commit data, large reference outputs or environments.
 
