@@ -1534,3 +1534,116 @@ def test_loon_segments_across_files(tmp_path):
     both = load_trajectories("2021-03-31", "Loon", file_path=tmp_path)
     assert list(both.flight_id.values) == ["P-2", "LN-1"]
     assert both.platform_type.values[0].startswith("Plover")
+
+
+def rocket_file(path, soundings):
+    """A SPARC rocketsonde file (NWRA layout, as ncc-gel-ven-wallops.nc): each
+    sounding a dict of per-sounding values and ``rows`` (altitude m, T degrees C,
+    observation type, direction, speed, uwind, vwind, vwind_corrected)."""
+    rows = [r for s in soundings for r in s["rows"]]
+    with netCDF4.Dataset(path, "w", format="NETCDF3_CLASSIC") as nc:
+        nc.createDimension("characters", 3)
+        nc.createDimension("observation", None)
+        nc.createDimension("layers", 10)
+        nc.createDimension("sounding", 5)
+        for name in ("data_source", "year", "month", "day", "hour", "minute",
+                     "thermodynamic_correction_method", "wind_correction_method"):
+            nc.createVariable(name, "i2", ("sounding",))[:] = -32767
+        for name in ("observation_begin_number", "observation_end_number",
+                     "station"):
+            nc.createVariable(name, "i4", ("sounding",))[:] = 0
+        nc.createVariable("thermodynamic_sensor_code", "S1",
+                          ("sounding", "characters"))[:] = np.array(
+                              [list("000")] * 5, dtype="S1")
+        for name in ("bottom_questionable_thermodynamic_layer",
+                     "top_questionable_thermodynamic_layer",
+                     "bottom_questionable_wind_layer", "top_questionable_wind_layer"):
+            nc.createVariable(name, "f4", ("sounding", "layers"))[:] = 888888
+        level = {n: nc.createVariable(n, t, ("observation",)) for n, t in (
+            ("altitude", "f4"), ("pressure", "f4"), ("temperature", "f4"),
+            ("polar_wind_direction", "i2"), ("polar_wind_speed", "i2"),
+            ("density", "f4"), ("fall_velocity", "f4"),
+            ("temperature_correction", "f4"), ("speed_of_sound", "i2"),
+            ("observation_type", "i2"), ("uwind", "f4"), ("vwind", "f4"),
+            ("vwind_corrected", "f4"), ("sounding_number", "i4"))}
+        n = 0
+        for k, s in enumerate(soundings):
+            for name in ("year", "month", "day", "hour", "minute", "station",
+                         "thermodynamic_correction_method"):
+                nc[name][k] = s[name]
+            nc["thermodynamic_sensor_code"][k] = np.array(list(s["sensor"]),
+                                                          dtype="S1")
+            for name, value in s.get("layers", {}).items():
+                nc[name][k, 0] = value
+            nc["observation_begin_number"][k] = n + 1
+            nc["observation_end_number"][k] = n + len(s["rows"])
+            n += len(s["rows"])
+        z, t, kind, dd, ff, u, v, vc = (np.array(c, dtype=float) for c in zip(*rows))
+        level["altitude"][:] = z
+        level["temperature"][:] = t
+        level["observation_type"][:] = kind
+        level["polar_wind_direction"][:] = dd
+        level["polar_wind_speed"][:] = ff
+        level["uwind"][:] = u
+        level["vwind"][:] = v
+        level["vwind_corrected"][:] = vc
+        level["pressure"][:] = np.where(kind == 50, 10.0, 1.0)
+        level["temperature_correction"][:] = np.where(kind == 50, 777777, 0)
+        for name in ("density", "fall_velocity", "speed_of_sound"):
+            level[name][:] = 7777 if name == "speed_of_sound" else 777777
+        level["sounding_number"][:] = 1
+
+
+def test_rocketsondes(tmp_path):
+    # rows of the Wallops sounding of 1979-01-03 15:49 (SPARC file, checked
+    # 2026-12-15), cut down: rawinsonde base (type 50), rocket (30) with a
+    # constant-pressure level (40) between, a range-excluded temperature
+    wallops = [
+        (0.0, -7.6, 50, 290, 12, 12, -4, 777777),
+        (26350.0, -50.9, 50, 270, 33, 33, 0, 777777),
+        (31000.0, -55.0, 30, 273, 40, 40, 2, -2),
+        (31150.0, -51.0, 40, 272, 41, 41, 2, -2),
+        (32000.0, -42.0, 30, 271, 43, 43, 1, -1),
+        (33000.0, -47.0, 30, 270, 46, 46, 0, 0),
+        (46940.0, -16.0, 40, 256, 89, 87, -21, 21),
+        (47000.0, -16.0, 30, 256, 87, 85, -20, 20),
+        (71000.0, 999990, 30, 254, 50, 47, -14, 14),
+        (72000.0, -46.0, 30, 8888, 8888, 888888, 888888, 888888)]
+    base = {"year": 1979, "month": 1, "day": 3, "hour": 15, "minute": 49,
+            "station": 72402, "thermodynamic_correction_method": 1, "sensor": "051",
+            "layers": {"bottom_questionable_thermodynamic_layer": 31500,
+                       "top_questionable_thermodynamic_layer": 32500}}
+    later = dict(base, day=7, hour=16, minute=32, sensor="010", layers={},
+                 rows=[(30000.0, -50.0, 30, 270, 10, 10, 0, 0),
+                       (31000.0, -49.0, 30, 270, 10, 10, 0, 0)])
+    other = dict(later, day=3, station=91366, rows=later["rows"])
+    rocket_file(tmp_path / "ncc-gel-ven-wallops.nc", [dict(base, rows=wallops), later])
+    rocket_file(tmp_path / "ncc-gel-ven-kwaj.nc", [other])
+    ds = load_trajectories("1979-01-03", "Rocketsondes", file_path=tmp_path,
+                           additional_vars=["observation_type"])
+    validate(ds, "trajectory")
+    assert list(ds.platform_name.values) == ["Wallops Island", "Kwajalein"]
+    assert list(ds.platform_id.values) == ["72402", "91366"]
+    assert ds.platform_type.values[0] == "051"
+    wal = ds.isel(flight=0)
+    np.testing.assert_allclose(wal.altitude.values[:6],
+                               [31, 32, 33, 47, 71, 72])
+    np.testing.assert_array_equal(wal.observation_type.values[:6], 30)
+    # 32 km in the questionable layer; 71 km range-excluded; whole-degree C
+    np.testing.assert_allclose(wal.temperature.values[:6],
+                               [218.15, np.nan, 226.15, 257.15, np.nan, 227.15])
+    assert wal.temperature_flag.values[1] != 0
+    # winds from the polar pair: u as uwind, v as vwind_corrected
+    angle = np.deg2rad(76)
+    np.testing.assert_allclose(wal.eastward_wind.values[3], 87 * np.sin(angle))
+    np.testing.assert_allclose(wal.northward_wind.values[3], 87 * np.cos(angle))
+    assert np.isnan(wal.eastward_wind.values[5])
+    assert wal.latitude.values[0] == 38 and wal.longitude.values[0] == -75
+    assert str(wal.time.values[5])[:16] == "1979-01-03T15:49"
+    kept = load_trajectories("1979-01-03", "Rocketsondes", file_path=tmp_path,
+                             keep_outliers=True, stations="wallops island")
+    assert kept.sizes["flight"] == 1
+    np.testing.assert_allclose(kept.temperature.values[0, 1], 231.15)
+    week = load_trajectories(["1979-01-01", "1979-01-08"], "Rocketsondes",
+                             file_path=tmp_path, stations=72402)
+    assert list(week.platform_type.values) == ["051", "010"]

@@ -11,10 +11,13 @@ time_range : one time (that day) or two (start, end), as for
     ``load_limb_sounders``; a flight is selected by its start time (Loon: any
     balloon aloft in the range, cut to the samples in it).
 instrument : "DWDsondes", "UKMOsondes", "USsondes", "GLOBALsondes",
-    "BASsondes", "NYAsondes", "IAGOS", "FAAM" or "Loon" (any case); or
+    "BASsondes", "NYAsondes", "Rocketsondes", "IAGOS", "FAAM" or "Loon" (any
+    case); or
     "ALLsondes", every sonde set with each launch once (``source_set``: where
     from; the national sets are preferred, see ``obs/_traj_all_sondes.py``).
     Campaign sets (also in ALLsondes): "TEAMXsondes", "STRATNAVsondes".
+    "Rocketsondes" (historical meteorological rockets, 1959-1992, rocket
+    levels only, about 20-90 km, GEOMETRIC heights) is not in ALLsondes.
 lat_range, lon_range : (min, max), (west, east) degrees, as for
     ``load_limb_sounders``, default the whole globe. Whole flights are kept:
     sondes launched inside the box (not those that drift into it), aircraft
@@ -39,7 +42,8 @@ file_path : folder to read from (default: data root).
 verbose, date_warning : as for ``load_limb_sounders``.
 
 Output: float64 ``latitude``, ``longitude``, ``time`` (datetime64[us]),
-``altitude`` (km; sondes geopotential, for Ny-Alesund not stated; IAGOS/FAAM/Loon
+``altitude`` (km; sondes geopotential, for Ny-Alesund not stated, rocketsondes
+geometric; IAGOS/FAAM/Loon
 GPS, IAGOS barometric where no GPS), ``pressure``, ``temperature``, winds
 (``upward_wind`` FAAM only; Loon: balloon velocity) with flags; per flight
 ``flight_id``, ``platform_id``, ``platform_name``, ``platform_type``,
@@ -69,6 +73,7 @@ from atmosgw.curate.obs import (
     _traj_iagos,
     _traj_loon,
     _traj_nya_sondes,
+    _traj_rocketsondes,
     _traj_stratnav_sondes,
     _traj_teamx_sondes,
     _traj_ukmo_sondes,
@@ -169,6 +174,16 @@ INSTRUMENTS = {
                   "not_in_files": (), "not_measured": ("upward_wind",),
                   "per_flight": _SONDE_TEXT, "flight_times": {},
                   "options": ("stations",)},
+    # SPARC rocketsonde archive (README station table: 1959 White Sands to
+    # 1992 Kwajalein)
+    "Rocketsondes": {"time_range": (datenum(1959, 1, 1), datenum(1993, 1, 1)),
+                     "reader": _traj_rocketsondes, "product": "sounding",
+                     "variables": ("Pres", "Temp", "U", "V"),
+                     "not_in_files": (), "not_measured": ("upward_wind",),
+                     "per_flight": {**_SONDE_TEXT,
+                                    "platform_type": "thermodynamic sensor code "
+                                                     "(README header)"},
+                     "flight_times": {}, "options": ("stations",)},
     "USsondes": {"time_range": (datenum(2005, 8, 1), _FAR),
                  "reader": _traj_us_sondes, "product": "sounding",
                  "variables": ("Pres", "Temp", "U", "V"),
