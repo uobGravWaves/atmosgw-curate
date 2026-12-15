@@ -65,18 +65,17 @@ pp = gw.wave_parameters(wp, d)           # also lambda_h (an overestimate), mome
 
 ```python
 heights = np.arange(15, 40.5, 0.5)     # every member on the same heights
-gnss = gw.detrend(gw.grid_limb_sounders(gw.load_limb_sounders("2007-01-15", "GNSS"),
-                                        height_scale=heights),
-                  fill_nan="zero", fill_ends=True)
-wg = gw.analyse_waves(gnss, "limb_triplets")          # "cluster": any 3 close profiles
-pg = gw.wave_parameters(wg, gnss)                     # direction, lambda_h, zonal and meridional flux
+def prep(instrument):
+    obs = gw.load_limb_sounders("2007-01-15", instrument)
+    return gw.detrend(gw.grid_limb_sounders(obs, height_scale=heights),
+                      fill_nan="zero", fill_ends=True)
 
-hirdls = gw.detrend(gw.grid_limb_sounders(gw.load_limb_sounders("2007-01-15", "HIRDLS"),
-                                          height_scale=heights),
-                    fill_nan="zero", fill_ends=True)
-both = gw.combine_profiles([hirdls, gnss])
-wa = gw.analyse_waves(both, "limb_triplets", select="anchor")  # each GNSS profile with HIRDLS's track
-pa = gw.wave_parameters(wa, both)
+both = gw.combine_profiles([prep("HIRDLS"), prep("GNSS")])
+wa = gw.analyse_waves(both, "limb_triplets", select="anchor")  # GNSS profiles with HIRDLS's track
+pa = gw.wave_parameters(wa, both)      # direction, lambda_h, zonal and meridional flux
+
+# GNSS alone: gw.analyse_waves(prep("GNSS"), "limb_triplets") ("cluster", the default).
+# Clusters are rare at the default limits (0.2-2.5 a day; validation.md): use months.
 ```
 
 Screen `horizontal_wavelength` (e.g. 100-8000 km) before averaging fluxes:
@@ -130,10 +129,10 @@ Preliminary. Records stay on the trajectory as loaded, not detrended or gridded.
 ```python
 from atmosgw.curate.parameters.trajectory import colocated_profiles
 
-loon = gw.load_trajectories(("2019-01-01", "2019-01-31"), "Loon",
+loon = gw.load_trajectories(("2020-01-01", "2020-01-31"), "Loon",
                             additional_vars=["acs", "propeller_on"])  # to find passive drift
 w = gw.analyse_waves(loon, "trajectory_wavelet")
-gnss = gw.load_limb_sounders(("2018-12-31", "2019-02-01"), "GNSS")
+gnss = gw.load_limb_sounders(("2019-12-31", "2020-02-01"), "GNSS")
 t_bg, dtdz = colocated_profiles(w, gnss)        # background T and dT/dz at the balloon
 p = gw.wave_parameters(w, background_temperature=t_bg,
                       temperature_gradient=dtdz)   # east, west, north, south flux; Ek
@@ -165,7 +164,8 @@ The model is sampled where the instrument measured, then gridded exactly as
 the observations, so both go through the same pipeline.
 
 ```python
-obs = gw.load_limb_sounders("2020-01-20", "SABER", line_of_sight=True)  # the sampler needs the line of sight
+obs = gw.load_limb_sounders(["2020-01-20T00:00", "2020-01-20T03:00"], "SABER",
+                            line_of_sight=True)   # the sampler needs the line of sight
 model = gw.sample_model(obs, gw.open_era5(obs), "saber")            # where SABER measured
 obs_g = gw.grid_limb_sounders(obs)
 model_g = gw.grid_limb_sounders(model, like=obs_g)                   # exactly as obs_g
@@ -175,8 +175,9 @@ for ds in (obs_g, model_g):
     params = gw.wave_parameters(gw.analyse_waves(d, "limb_1d"), d)
 ```
 
-AIRS is the same with `load_nadir_sounders`, `"airs-3d"` and
-`grid_nadir_sounders`. Details: [Sampling models](#sampling-models).
+Sampling is slow: a whole day of SABER took over 30 minutes on a busy
+machine, so start with a few hours. AIRS is the same with
+`load_nadir_sounders`, `"airs-3d"` and `grid_nadir_sounders`. Details: [Sampling models](#sampling-models).
 
 ## Times
 
