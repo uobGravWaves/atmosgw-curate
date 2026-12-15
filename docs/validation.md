@@ -291,7 +291,8 @@ Without a paper:
   temperatures gives the files' own perturbations to 1e-5 K (2003-2011, every
   10th day).
 
-Faults in the Hindley23 planetary-wave MAT-files, which `detrend` does not flag:
+Faults in the Hindley23 planetary-wave MAT-files (no longer read since v0.18.0;
+kept here for results made from them):
 
 - GNSS, 2001-2023: longitudes 180 degrees wrong on many levels (made with the
   MATLAB loader before its fix of 2026-11-22), so planetary waves of up to 20 K

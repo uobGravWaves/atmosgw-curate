@@ -58,15 +58,18 @@ AtmosGW-Curate, and all their main functions are accessible through:
 import atmosgw as gw
 ```
 
-**Status:** Under active development (0.x). The established loading,
+**Status:** v0.18.0 is the release candidate for v1.0. Unless problems
+turn up in use, v1.0 will have the same interfaces and data formats, so please
+report anything that looks wrong or awkward now. The established loading,
 gridding, sampling and detrending functionality is intended for research
-use, although interfaces and data formats may still change. Wave
+use. Wave
 analysis and parameter retrieval have been validated against published
 studies ([docs/validation.md](docs/validation.md)); their interfaces may
 also change. Balloon momentum flux (`trajectory_wavelet`) matches a
 published study sample by sample; its aircraft analysis has been run on one
 FAAM campaign only, with no published comparison. Noise-floor estimation and
-4-D grid analysis remain preliminary, as do some of the newer gridders.
+4-D grid analysis remain preliminary, as do some of the newer gridders; these
+may still change after v1.0.
 
 **Examples:** one short example per kind of data and analysis is at the top
 of [docs/usage.md](docs/usage.md#examples).
