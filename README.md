@@ -62,8 +62,12 @@ gridding, sampling and detrending functionality is intended for research
 use, although interfaces and data formats may still change. Wave
 analysis and parameter retrieval have been validated against published
 studies ([docs/validation.md](docs/validation.md)); their interfaces may
-also change. Noise-floor estimation and 4-D grid analysis remain preliminary, as do
-some of the newer gridders.
+also change. Noise-floor estimation, 4-D grid analysis and balloon and
+aircraft momentum flux (`trajectory_wavelet`) remain preliminary, as do some
+of the newer gridders.
+
+**Examples:** one short example per kind of data and analysis is at the top
+of [docs/usage.md](docs/usage.md#examples).
 
 ## Workflow
 
@@ -101,12 +105,12 @@ surprises: [docs/matlab.md](docs/matlab.md).
 
 For model-observation comparisons, the model is normally sampled where
 the instrument measured, then gridded with the observations' own
-settings. Worked examples: [docs/usage.md](docs/usage.md).
+settings ([example](docs/usage.md#a-model-as-the-instrument-sees-it)).
 
 ## Install
 
-Use Python 3.11 or later. Reading MATLAB `.mat` files (Hindley23 PW
-files, Misc `.mat` inputs, v7.3 MATLAB sampler inputs) needs the
+Use Python 3.11 or later. Reading MATLAB `.mat` files (MATLAB-made
+planetary-wave files, Misc `.mat` inputs, v7.3 MATLAB sampler inputs) needs the
 `matlab` extra, whose `mat-io` dependency has ready-made builds for
 Python 3.11–3.13 only.
 
@@ -161,6 +165,7 @@ Lookup rules: `help(atmosgw.curate.paths)`.
 
 | Need | Look in |
 |---|---|
+| Short examples, one per kind of data and analysis | [docs/usage.md](docs/usage.md#examples) |
 | How to run each step, and what may surprise you | [docs/usage.md](docs/usage.md) |
 | Every argument, one line each | [docs/reference.md](docs/reference.md) |
 | Every option, output variable and attribute in full | Docstrings: `help(gw.load_limb_sounders)`, `help(gw.sample_model)` ... |

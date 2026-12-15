@@ -10,7 +10,7 @@ Changed in MATLAB too, so no longer differences (sizes in the [history](history.
 |---|---|---|---|
 | Q9 | GNSS pressure is in hPa (MATLAB: Pa until 2026-12-09; both now). ACE pressure is in hPa (MATLAB: atm until 2026-12-07; both now). | Factor 100 (GNSS), 1013 (ACE); pressure only. | historical |
 | Q10 | GNSS: positions, times and fill values were fixed here for the old MAT-files. Since 2026-12-09 both languages read `merged_ro_yyyy_ddd.nc` from `scripts/make_gnss_ro.py`, which has these right at source; Python no longer reads the MAT-files. | Old files: times off by up to an hour; 2007-01-01, 30 S-30 N: 2,727 profiles, then 1,100. | historical |
-| Q11 | GNSS: one copy per occultation (finest native level spacing, `PTRes`), now in the netCDF files for both languages. | 2007-01-01: 4,700 profiles in the old file, 3,212 in the new. | historical |
+| Q11 | GNSS: one copy per occultation (per-level positions preferred, then the finest native level spacing, `PTRes`), now in the netCDF files for both languages. | 2007-01-01: 4,700 profiles in the old file, 3,212 in the new. | historical |
 | Q12 | Box selection: a profile needs one level with both coordinates inside; `lon_range=(170, -170)` crosses the dateline. | SABER, longitude -1 to 1: 1 of 13 profiles was from the dateline. | historical |
 | Q13 | Bad file points are found before interpolation, so they are not blended into plausible values; longitudes outside -180 to 360 are `bad_geolocation`. | One GNSS point in the real-data cases checked. | `keep_outliers=True` keeps values (states still set) |
 | Q14 | Regridded nadir swaths: values placed at their native pixels (attribute `geolocation`); scans under 0.5 or over 1.5 times the nominal width are `bad_geolocation`; partial granules get proportional rows; a box starts a new `segment` where rows were left out. | AIRS positions moved by a median 19 km, up to 72 km; temperatures median 0.007 K, max 1.1 K. | historical |
@@ -77,5 +77,5 @@ Reference: `sampling_core_v3.m` and `common/gaussian_blob.m`, corwin365/Model-Sa
 - Automatic node counts are estimated on a 2 % subsample, not guaranteed per measurement.
 - `memory_budget` excludes plan, weight table, `fixed_mask` and results.
 - `time="linear"` costs twice "nearest" and smears moving phase fronts; a changed surface pressure invalidates dependent weight-table rows [S-R9].
-- The data formats may still change, as may the options and outputs of `analyse_waves` and `wave_parameters`; `grid_3dp1`, the noise floor, `grid_time_height` and `grid_trajectories` are preliminary.
+- The data formats may still change, as may the options and outputs of `analyse_waves` and `wave_parameters`; `grid_3dp1`, `trajectory_wavelet`, the noise floor, `grid_time_height` and `grid_trajectories` are preliminary.
 - Not bit-checked in `matlab_compat=True`: float32 tracks, single-precision arithmetic to the last bit, `griddedInterpolant` NaN and pole behaviour.

@@ -194,7 +194,9 @@ Negative results and qualifications:
 ## Against published results
 
 v0.14.0 to af8da47, `matlab_compat=False`, Hindley23 planetary-wave files where
-the paper removed planetary waves. Paper values are mostly read from figures, so
+the paper removed planetary waves. Their default N was 0.02 rad s^-1 (now N
+from the background: usage.md, "Waves and parameters"); a row may have set its
+own. Paper values are mostly read from figures, so
 agreement is approximate. Not pass/fail.
 
 | Paper | Data | Agrees | Differs (explanations untested unless numbers are given) |

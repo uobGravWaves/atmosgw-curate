@@ -134,11 +134,12 @@ kilometres ([matlab_differences.md](matlab_differences.md), K5).
 
 **GNSS.** Daily files made by `scripts/make_gnss_ro.py` from the AWS open data
 (`data` "preprocessed"): every centre's profiles interpolated onto 0-40 km every
-0.2 km, one copy per occultation (finest native level spacing, `PTRes`),
+0.2 km, one copy per occultation,
 pressure in hPa, times from each file's `refTime`, longitude and azimuth
-interpolated as unit vectors, `Bend_ang` on impact height. Profiles without a
-refractivity file take the reference position at every level
-(`position_from_ref`). See the script's docstring for how to run it.
+interpolated as unit vectors, `Bend_ang` on impact height. Of several copies
+of an occultation, one with per-level positions is preferred, then the finest
+native level spacing (`PTRes`). Profiles without a refractivity file take the
+reference position at every level (flagged `position_estimated`). See the script's docstring for how to run it.
 
 **MIPAS.** Nominal-mode files only (other modes, about a fifth of days from
 2005, are not read). A file's last orbit runs past midnight; those profiles

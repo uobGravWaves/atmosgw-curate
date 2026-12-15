@@ -1,28 +1,50 @@
 # Usage
 
-One worked example per stage, then what could surprise you. Every option is
-in the docstrings (`help(gw.load_limb_sounders)` and so on); formats, data
-states and attributes are in [formats.md](formats.md); the files each loader
-reads, and instrument caveats, in [instruments.md](instruments.md);
-differences from MATLAB in [matlab_differences.md](matlab_differences.md);
-which detrend to use, and how much of the waves each removes, in
-[choosing_a_detrend.md](choosing_a_detrend.md).
+Short examples first, one per kind of data and analysis; then, stage by
+stage, what could surprise you. Every argument: [reference.md](reference.md)
+and the docstrings (`help(gw.detrend)` ...). Formats, data states and
+attributes: [formats.md](formats.md). Files each loader reads, and instrument
+caveats: [instruments.md](instruments.md). Which detrend to use:
+[choosing_a_detrend.md](choosing_a_detrend.md). From MATLAB:
+[matlab.md](matlab.md).
 
-## First try
+## Examples
 
-Nothing runs without data. The quickest public start is one month of SABER,
-with no registration: download e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc`
-(about 0.9 GB) from <https://data.gats-inc.com/saber/custom/Temp_O3_H2O/v2.0/>
-into `<your data folder>/SABER/raw/`, set the data folder (README, "Data
-root"), and run:
+| Data | Analysis | Example |
+|---|---|---|
+| Limb profiles (SABER, HIRDLS, MLS, GNSS ...) | each profile alone (`limb_1d`) | [First try](#first-try-limb_1d) |
+| Limb profiles | adjacent pairs along the orbit (`limb_pairs`) | [Pairs](#pairs-limb_pairs) |
+| Limb profiles, one instrument or several | groups of 3+ nearby profiles (`limb_triplets`) | [Groups](#groups-of-profiles-limb_triplets) |
+| Limb profiles | planetary waves fitted and removed (`pw_fit`) | [Planetary waves](#planetary-wave-background) |
+| Nadir swaths (AIRS, IASI) | 3-D, 2-D+1 or 2-D transform (`swath_*`) | [Swaths](#swaths-swath_3d) |
+| Radiosondes | height bands or wavelet packets (`sonde_bands`, `zink01`) | [Radiosondes](#radiosondes-sonde_bands-zink01) |
+| Balloons, aircraft | momentum flux along the path (`trajectory_wavelet`, preliminary) | [Balloons and aircraft](#balloons-and-aircraft-trajectory_wavelet) |
+| Model fields on a 4-D grid | frequency from successive time steps (`grid_3dp1`, preliminary) | [4-D grids](#4-d-grids-grid_3dp1) |
+| A model, as an instrument sees it | any of the above | [Model as observed](#a-model-as-the-instrument-sees-it) |
+| Limb pairs | noise floor (preliminary) | [Noise floor](#noise-floor-preliminary) |
+| Any of the above | save and reload | [Saving](#saving) |
+
+Each example needs that instrument's files under the data root (README,
+"Data root"; files: [instruments.md](instruments.md)) and starts with
 
 ```python
+import numpy as np
 import atmosgw as gw
+```
 
-obs_g = gw.grid_limb_sounders(gw.load_limb_sounders("2020-01-20", "SABER"))
-d = gw.detrend(obs_g, fill_nan="zero", fill_ends=True)
-waves = gw.analyse_waves(d, "limb_1d")
-params = gw.wave_parameters(waves, d)
+### First try (limb_1d)
+
+The quickest public start is one month of SABER, with no registration:
+download e.g. `SABER_Temp_O3_H2O_January2020_v2.0.nc` (about 0.9 GB) from
+<https://data.gats-inc.com/saber/custom/Temp_O3_H2O/v2.0/> into
+`<your data folder>/SABER/raw/`, set the data folder, and run:
+
+```python
+obs = gw.load_limb_sounders("2020-01-20", "SABER")     # native levels
+obs_g = gw.grid_limb_sounders(obs)                     # 18-60 km every 0.5 km
+d = gw.detrend(obs_g, fill_nan="zero", fill_ends=True) # Savitzky-Golay, 18 km
+waves = gw.analyse_waves(d, "limb_1d")                 # strongest wave per (profile, level)
+params = gw.wave_parameters(waves, d)                  # amplitude, lambda_z, Ep
 
 print(params)                                      # variables, dimensions, attributes
 ep = params["potential_energy"].median("profile")  # median Ep (J kg-1) at each level
@@ -30,50 +52,131 @@ import matplotlib.pyplot as plt                    # optional; not installed wit
 plt.plot(ep, obs_g["altitude"][0]); plt.xlabel("Ep (J/kg)"); plt.ylabel("km"); plt.show()
 ```
 
-`wave_parameters` takes the buoyancy frequency N from the detrended
-background temperature (the same temperature as in Ep), so pass the detrended
-Dataset as `background`. N^2 is averaged over 5 km (`buoyancy_window_km`),
-or over the band or packet for sondes. Where N < 0.005 rad s^-1 (unstable or near
-neutral), N, Ep and flux are NaN (`wave_flag` 4096). Override with `buoyancy_frequency=`: a number
-(`0.02` gives the values of v0.17 and earlier, and `matlab_compat=True` uses
-it), or an array, e.g. from a reanalysis sampled to the data:
-`gw.buoyancy_frequency(t_era5, altitude, pressure)`. Without a temperature
-background (Aeolus winds, airglow) N, Ep and flux are NaN, with a warning,
-unless you pass N. Against N = 0.02, Ep and flux change by
-(0.02/N)^2: about 0.8-0.9x in the stratosphere, 3x in the troposphere,
-1.4x in the lower mesosphere.
-
-Where every other dataset comes from: [instruments.md](instruments.md).
-
-## The pipeline
+### Pairs (limb_pairs)
 
 ```python
-import atmosgw as gw
+d = gw.detrend(gw.grid_limb_sounders(gw.load_limb_sounders("2007-01-01", "HIRDLS")),
+               fill_nan="zero", fill_ends=True)
+wp = gw.analyse_waves(d, "limb_pairs")   # each profile with the next, on a `pair` dimension
+pp = gw.wave_parameters(wp, d)           # also lambda_h (an overestimate), momentum flux (a lower limit)
+```
 
-obs = gw.load_limb_sounders("2020-01-20", "SABER", line_of_sight=True)  # native levels
-# line_of_sight=True adds the line-of-sight direction, which the sampler
-# needs to orient the instrument's weighting volume
+### Groups of profiles (limb_triplets)
+
+```python
+heights = np.arange(15, 40.5, 0.5)     # every member on the same heights
+gnss = gw.detrend(gw.grid_limb_sounders(gw.load_limb_sounders("2007-01-15", "GNSS"),
+                                        height_scale=heights),
+                  fill_nan="zero", fill_ends=True)
+wg = gw.analyse_waves(gnss, "limb_triplets")          # "cluster": any 3 close profiles
+pg = gw.wave_parameters(wg, gnss)                     # direction, lambda_h, zonal and meridional flux
+
+hirdls = gw.detrend(gw.grid_limb_sounders(gw.load_limb_sounders("2007-01-15", "HIRDLS"),
+                                          height_scale=heights),
+                    fill_nan="zero", fill_ends=True)
+both = gw.combine_profiles([hirdls, gnss])
+wa = gw.analyse_waves(both, "limb_triplets", select="anchor")  # each GNSS profile with HIRDLS's track
+pa = gw.wave_parameters(wa, both)
+```
+
+Screen `horizontal_wavelength` (e.g. 100-8000 km) before averaging fluxes:
+a few very short ones dominate the mean.
+
+### Planetary-wave background
+
+```python
+obs = gw.load_limb_sounders("2007-01-01", "SABER", pw_fit="hindley23")  # or "ern18", "pwgrid"
+d = gw.detrend(gw.grid_limb_sounders(obs), fill_nan="zero", fill_ends=True)  # "pw" for such data
+waves = gw.analyse_waves(d, "limb_1d")
+```
+
+Fits for long periods can be saved once and then read:
+`gw.save_planetary_waves(("2007-01-01", "2007-01-31"), "SABER")`, then load
+with `pw_mode="saved"` ("hindley23" only).
+
+### Swaths (swath_3d)
+
+```python
+airs = gw.load_nadir_sounders(None, "AIRS", granules=[("2007-01-01", 5)])  # one granule
+airs_g = gw.grid_nadir_sounders(airs)                       # 90 x 135, 3 km levels
+d3 = gw.detrend(airs_g, fill_nan="zero", fill_ends=True)    # 4th-order polynomial across track
+w3 = gw.analyse_waves(d3, "swath_3d")                       # or "swath_2dp1", "swath_2d"
+p3 = gw.wave_parameters(w3, d3)                             # lambda_h, lambda_z, direction, Ep, flux
+```
+
+### Radiosondes (sonde_bands, zink01)
+
+```python
+sondes = gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes"))  # 0.05 km levels
+
+# Wang et al. (2005): one record per (profile, band), 2-8.9 and 18-24.9 km
+ds = gw.detrend(sondes, "wang05", skip_nan=True, fill_nan="linear", fill_max_points=10)
+for w in ("eastward_wind", "northward_wind"):
+    ds = gw.detrend(ds, "wang05", var=w, skip_nan=True, fill_nan="linear", fill_max_points=10)
+ws = gw.analyse_waves(ds, "sonde_bands")
+ps = gw.wave_parameters(ws, ds)          # Ep, Ek, lambda_z, direction, omega/f, lambda_h, upward fraction
+
+# Zink and Vincent (2001): wavelet packets above 12 km, one record per (profile, packet)
+dz = gw.detrend(sondes, "zink01", skip_nan=True)
+for w in ("eastward_wind", "northward_wind"):
+    dz = gw.detrend(dz, "zink01", var=w, skip_nan=True)
+pz = gw.wave_parameters(gw.analyse_waves(dz, "zink01"), dz)
+```
+
+### Balloons and aircraft (trajectory_wavelet)
+
+Preliminary. Records stay on the trajectory as loaded, not detrended or gridded.
+
+```python
+from atmosgw.curate.parameters.trajectory import colocated_profiles
+
+loon = gw.load_trajectories(("2019-01-01", "2019-01-31"), "Loon",
+                            additional_vars=["acs", "propeller_on"])  # to find passive drift
+w = gw.analyse_waves(loon, "trajectory_wavelet")
+gnss = gw.load_limb_sounders(("2018-12-31", "2019-02-01"), "GNSS")
+t_bg, dtdz = colocated_profiles(w, gnss)        # background T and dT/dz at the balloon
+p = gw.wave_parameters(w, background_temperature=t_bg,
+                      temperature_gradient=dtdz)   # east, west, north, south flux; Ek
+
+faam = gw.load_trajectories("2025-07-09", "FAAM")      # aircraft: level legs, no gradient needed
+pf = gw.wave_parameters(gw.analyse_waves(faam, "trajectory_wavelet"))
+```
+
+### 4-D grids (grid_3dp1)
+
+Preliminary. A 3-D transform at each time step, with the frequency from the
+phase change between steps.
+
+```python
+t = gw.open_era5(("2007-01-10", "2007-01-13"))       # or gw.from_dataset(your_ds)
+g = gw.grid_4d(t, centre=(-55, -65), x_km=np.arange(-1500, 1501, 50),
+               y_km=np.arange(-1000, 1001, 50), altitude_km=np.arange(20, 50.1, 1.5))
+# no default detrend for 4-D data: e.g. vertical Savitzky-Golay, then a running
+# mean over 9 time steps removed (filter="highpass" on an order-0 window)
+d4 = gw.detrend(g, steps=["savgol", ("smooth", {"filter": "highpass", "dim": "time",
+                                                "window": 9})])
+w4 = gw.analyse_waves(d4, "grid_3dp1")                # adds frequency (1/period, s^-1)
+p4 = gw.wave_parameters(w4, d4)                       # also period, phase_speed
+```
+
+### A model as the instrument sees it
+
+The model is sampled where the instrument measured, then gridded exactly as
+the observations, so both go through the same pipeline.
+
+```python
+obs = gw.load_limb_sounders("2020-01-20", "SABER", line_of_sight=True)  # the sampler needs the line of sight
 model = gw.sample_model(obs, gw.open_era5(obs), "saber")            # where SABER measured
-obs_g = gw.grid_limb_sounders(obs)                                   # 18-60 km every 0.5 km
+obs_g = gw.grid_limb_sounders(obs)
 model_g = gw.grid_limb_sounders(model, like=obs_g)                   # exactly as obs_g
 
 for ds in (obs_g, model_g):
     d = gw.detrend(ds, fill_nan="zero", fill_ends=True)
-    waves = gw.analyse_waves(d, "limb_1d")
-    params = gw.wave_parameters(waves, d)
+    params = gw.wave_parameters(gw.analyse_waves(d, "limb_1d"), d)
 ```
 
-Loaders (`load_*`) return the data as measured, on native levels and pixels,
-with bad points removed and flagged; they never grid. Gridders (`grid_*`,
-named after the loaders) put them on regular grids, which `detrend` and
-`analyse_waves` require.
-
-| Loader | Gridder | Format, dims |
-|---|---|---|
-| `load_limb_sounders` | `grid_limb_sounders` | profile (profile, level) |
-| `load_nadir_sounders` | `grid_nadir_sounders` | swath (along_track, cross_track, level) |
-| `load_time_height` | `grid_time_height` (preliminary) | time_height (time, level) |
-| `load_trajectories` | `grid_trajectories` (preliminary) | trajectory (flight, sample) |
+AIRS is the same with `load_nadir_sounders`, `"airs-3d"` and
+`grid_nadir_sounders`. Details: [Sampling models](#sampling-models).
 
 ## Times
 
@@ -94,9 +197,19 @@ dates such as "2022-01-34".
 
 ## Loading
 
-```python
-import numpy as np
+Loaders (`load_*`) return the data as measured, on native levels and pixels,
+with bad points removed and flagged; they never grid. Gridders (`grid_*`,
+named after the loaders) put them on regular grids, which `detrend` and
+`analyse_waves` require.
 
+| Loader | Gridder | Format, dims |
+|---|---|---|
+| `load_limb_sounders` | `grid_limb_sounders` | profile (profile, level) |
+| `load_nadir_sounders` | `grid_nadir_sounders` | swath (along_track, cross_track, level) |
+| `load_time_height` | `grid_time_height` (preliminary) | time_height (time, level) |
+| `load_trajectories` | `grid_trajectories` (preliminary) | trajectory (flight, sample) |
+
+```python
 # limb: (profile, level) on each profile's own heights
 ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", height_range=(20, 80))
 ds = gw.load_limb_sounders("2007-01-01", "SABER", lat_range=(-30, 30), file_source=True)
@@ -107,15 +220,6 @@ ds = gw.load_limb_sounders("2007-01-01", "SABER", lat_range=(-30, 30), file_sour
 ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", pw_fit="hindley23")   # fitted now
 gw.save_planetary_waves(("2007-01-01", "2007-01-31"), "HIRDLS")          # or once, to files
 ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", pw_fit="hindley23", pw_mode="saved")
-#   pw_options={"fwhm": (4, 2, 1), "interval_hours": 24}: window (degrees latitude, km,
-#   days) and time between fits; the same for saving and loading
-ds = gw.load_limb_sounders("2007-01-01", "SABER", pw_fit="ern18")   # Ern et al. 2018
-#   31-day longitude-time fit of zonal waves 0-6, tides by orbit leg, then the strongest
-#   >= 40 km vertical oscillation per profile; reads +-16 days, so slow (minutes a day).
-#   Live only. GNSS: pw_options={"tides": False}. Options: _limb_ernfit.DEFAULTS
-ds = gw.load_limb_sounders("2007-01-01", "SABER", pw_fit="pwgrid")
-#   mean and zonal waves 1-3 fitted daily to 20 x 5 degree bins (MATLAB PWgrid,
-#   corrected). Live only. Options: _limb_gridfit.DEFAULTS
 
 # nadir: native pixels; AIRS and IASI 3-D keep 20-60 km by default
 ds = gw.load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T02:00"], "AIRS")
@@ -144,6 +248,19 @@ ds = gw.load_trajectories("2025-07-09", "FAAM", sample_rate="full")   # 32 Hz
 - `lat_range`, `lon_range` select on native positions: limb keeps profiles
   with any level in the box, nadir along-track rows with any pixel in it,
   trajectories whole sonde ascents launched in it or aircraft flights that enter it.
+- Planetary-wave fits (`pw_fit`): `"hindley23"`, the group's daily
+  zonal-wave 1-9 fit (MATLAB `pw_hindley_v2`, after N. Hindley; unpublished;
+  `pw_options={"fwhm": (4, 2, 1), "interval_hours": 24}`: window in degrees
+  latitude, km and days, and time between fits, the same for saving and
+  loading). `"ern18"`, after [Ern et al. (2018)](https://doi.org/10.5194/essd-10-857-2018):
+  a 31-day longitude-time fit of zonal waves 0-6 with tides by orbit leg, then
+  the strongest >= 40 km vertical oscillation per profile; it reads +-16 days,
+  so takes minutes a day; GNSS needs `pw_options={"tides": False}`.
+  `"pwgrid"`: mean and zonal waves 1-3 fitted daily to 20 x 5 degree bins
+  (MATLAB `PWgrid`, corrected). Only `"hindley23"` can be saved. Every fit also
+  removes some gravity-wave signal: of random-phase 1 K waves on SABER
+  sampling (2007-01-20, 25-60 km), `"pwgrid"` keeps 0.91, `"hindley23"` 0.77,
+  `"ern18"` 0.69. Trade-offs: [choosing_a_detrend.md](choosing_a_detrend.md).
 - Aeolus gives winds (`hlos_wind`), mostly below 18 km, so grid it with your
   own `height_scale`, e.g. `np.arange(0, 25.5, 0.5)`.
 - Nadir swaths are split into `segment`s at time gaps (AIRS 180 s; IASI and
@@ -216,16 +333,7 @@ the rest of the pipeline treats it exactly like real data.
 Three inputs: the observations (native, straight from the loader), a model
 field, and the instrument's characterisation name.
 
-```python
-obs = gw.load_limb_sounders("2020-01-20", "SABER", line_of_sight=True)
-era5 = gw.open_era5(obs)                            # the ERA5 days obs needs, read lazily
-model = gw.sample_model(obs, era5, "saber")
-obs_g = gw.grid_limb_sounders(obs)
-model_g = gw.grid_limb_sounders(model, like=obs_g)  # gridded exactly as obs_g
-```
-
-AIRS is the same with `load_nadir_sounders`, `"airs-3d"` and
-`grid_nadir_sounders`.
+Example: [A model as the instrument sees it](#a-model-as-the-instrument-sees-it).
 
 **Characterisations.** Names: `"hirdls"`, `"saber"`, `"mls"`, `"gnss"`, `"mipas"`,
 `"airs-3d"`, `"airs-2d"` (or a path to a TOML file). Limb sounders must be
@@ -296,6 +404,7 @@ temperature and winds) for the same observations and model grid, build the
 weights once:
 
 ```python
+era5 = gw.open_era5(obs)
 plan = gw.make_plan(obs, "saber")
 table = gw.build_weights(plan, era5, fixed_mask=gw.mask_from_field(era5))
 gw.save_weights(table, "saber_20200120_era5_weights.nc")    # includes the plan
@@ -387,63 +496,41 @@ out = gw.detrend(obs_g, fill_nan="zero", fill_ends=True)  # as MATLAB before its
 
 ## Waves and parameters
 
-Status: the limb, swath and radiosonde presets are established methods,
-checked against MATLAB and published studies ([validation.md](validation.md)),
-but their options and output names may still change. `grid_3dp1` (4-D) and the
-noise floor are preliminary: new methods, checked on synthetic data, with no
-published study reproduced.
+Status: the limb, swath and radiosonde presets are established, checked
+against MATLAB and published studies ([validation.md](validation.md)), but
+their options and output names may still change. `grid_3dp1`,
+`trajectory_wavelet` and the noise floor are preliminary.
 
 | Input | Preset | Main quantities (with `wave_parameters`) |
 |---|---|---|
 | Gridded limb profiles; time-height series or sondes via `to_profiles` | `"limb_1d"`: each profile alone; at each level the strongest wave in the vertical | amplitude, lambda_z, Ep |
-| Gridded limb profiles, all on the same heights | `"limb_pairs"`: each profile with the next along the orbit ([Alexander et al. 2008](https://doi.org/10.1029/2007JD008807)); outputs on `pair`, one shorter than `profile` | shared amplitude, lambda_z, wavenumber along the line joining the pair (lambda_h an overestimate, momentum flux a lower limit), Ep |
-| Gridded limb profiles on the same heights, one instrument or several (`gw.combine_profiles`, each detrended first) | `"limb_triplets"`: groups of 3+ nearby profiles (`gw.find_profile_groups`: "cluster", any close profiles, e.g. GNSS-RO; "anchor", a fixed-track sounder plus another instrument); outputs on `group` | full horizontal wavevector from the members' phases, so direction, lambda_h, zonal and meridional momentum flux (upward propagation assumed, C-R7), lambda_z, Ep; groups of 4+ also a fit residual. Mixed-instrument groups carry the instruments' height offsets (a few hundred metres; validation.md) as extra phase error, uncorrected. Mean fluxes are dominated by a few very short lambda_h groups: screen lambda_h (e.g. 100-8000 km) before averaging |
+| Gridded limb profiles, all on the same heights | `"limb_pairs"`: each profile with the next along the orbit ([Alexander et al. 2008](https://doi.org/10.1029/2007JD008807)); on `pair`, one shorter than `profile` | shared amplitude, lambda_z, wavenumber along the line joining the pair (lambda_h an overestimate, momentum flux a lower limit), Ep |
+| Gridded limb profiles on the same heights, one instrument or several (`gw.combine_profiles`, each detrended first) | `"limb_triplets"`: groups of 3+ nearby profiles (`gw.find_profile_groups`: `"cluster"`, any close profiles, e.g. GNSS-RO; `"anchor"`, a fixed-track sounder plus another instrument); on `group` | horizontal wavevector from the members' phases, so direction, lambda_h, zonal and meridional momentum flux; lambda_z, Ep; groups of 4+ also a fit residual |
 | Gridded 3-D swath (AIRS, IASI) | `"swath_3d"`: 3-D transform | full 3-D wavevector, direction, lambda_h, lambda_z, Ep, zonal and meridional momentum flux |
-| Gridded 3-D swath | `"swath_2dp1"` ("2-D plus 1", MATLAB `nph_2dst_plus1`): 2-D transform of each level, lambda_z from the phase difference between the levels above and below | as `swath_3d`; lambda_z unambiguous only above 4 level spacings |
-| Gridded 3-D swath | `"swath_2d"`: each level alone (a `channel` dimension is refused) | horizontal wavelengths and direction only; no Ep or flux |
-| `grid_4d` field | `"grid_3dp1"` (preliminary): 3-D transform per time step, frequency from the phase change between steps | as `swath_3d`, plus ground-based frequency, period and phase speed; intrinsic frequency and phase speed with background winds |
+| Gridded 3-D swath | `"swath_2dp1"` (MATLAB `nph_2dst_plus1`): 2-D transform of each level, lambda_z from the phase difference between the levels above and below | as `swath_3d`; lambda_z unambiguous only above 4 level spacings |
+| Gridded 3-D swath | `"swath_2d"`: each level alone (a `channel` dimension is refused) | horizontal wavelengths and direction only; no Ep or flux (a warning) |
+| `grid_4d` field | `"grid_3dp1"`: 3-D transform per time step, frequency from the phase change between steps | as `swath_3d`, plus ground-based frequency, period and phase speed; intrinsic ones with background winds |
 | Radiosondes detrended with `"wang05"` or `"allen95"` (with winds) | `"sonde_bands"`: one value per (profile, band) | Ep, Ek, lambda_z; from the hodograph direction, omega-hat/f, lambda_h, upward fraction ([Wang et al. 2005](https://doi.org/10.1175/JAS-3364.1)) |
 | Radiosondes detrended with `"zink01"` (with winds) | `"zink01"`: wavelet packets, one record per (profile, packet) | as `"sonde_bands"`, per packet, plus height, extent and peak power |
-| Balloon or aircraft trajectories as loaded (Loon with `additional_vars=["acs", "propeller_on"]`; FAAM; IAGOS) | `"trajectory_wavelet"`: Morlet coefficients of u', v', w' along passive-drift segments (balloons, after [Green et al. 2024](https://doi.org/10.1029/2023JD039927)) or level legs (aircraft) | eastward, westward, northward and southward momentum flux per sample and sub-band (balloons need `temperature_gradient`, e.g. from `colocated_profiles` with GNSS RO), Ek; IAGOS (no w): Ek and T' variance only |
+| Balloon or aircraft trajectories as loaded (Loon with `additional_vars=["acs", "propeller_on"]`; FAAM; IAGOS) | `"trajectory_wavelet"`: Morlet transform of u', v', w' along passive-drift segments (balloons, after [Green et al. 2024](https://doi.org/10.1029/2023JD039927)) or level legs (aircraft); on (flight, sample, scale) | eastward, westward, northward and southward momentum flux per sample and sub-band, Ek; IAGOS (no w): Ek and T' variance only |
 
-Output variables, flags and amplitudes: [formats.md](formats.md), "Wave outputs".
+Output variables, flags and amplitudes: [formats.md](formats.md), "Wave
+outputs". Code: [Examples](#examples).
 
-```python
-d = gw.detrend(obs_g, fill_nan="zero", fill_ends=True)
-w1 = gw.analyse_waves(d, "limb_1d")                   # dominant wave per (profile, level)
-wp = gw.analyse_waves(d, "limb_pairs")                # adjacent profiles, on a pair dimension
-d3 = gw.detrend(airs_g, fill_nan="zero", fill_ends=True)
-w3 = gw.analyse_waves(d3, "swath_3d")                 # also "swath_2dp1", "swath_2d"
-p = gw.wave_parameters(w3, d3)                        # wavelengths, direction, Ep, momentum flux
-p = gw.wave_parameters(w3, d3, amplitude="boosted")
-ds = gw.detrend(sondes, "wang05", skip_nan=True, fill_nan="linear", fill_max_points=10)
-for w in ("eastward_wind", "northward_wind"):
-    ds = gw.detrend(ds, "wang05", var=w, skip_nan=True, fill_nan="linear", fill_max_points=10)
-ws = gw.analyse_waves(ds, "sonde_bands")              # one value per (profile, band)
-ps = gw.wave_parameters(ws, ds)                        # Ep, Ek, direction, omega/f, lambda_h, upward fraction
-dz = gw.detrend(sondes, "zink01", skip_nan=True)
-for w in ("eastward_wind", "northward_wind"):
-    dz = gw.detrend(dz, "zink01", var=w, skip_nan=True)
-wz = gw.analyse_waves(dz, "zink01")                   # wavelet packets, one per (profile, packet)
-pz = gw.wave_parameters(wz, dz)                        # the same parameters, per packet
-```
+**Buoyancy frequency.** `wave_parameters` takes N from the detrended
+background temperature (the same temperature as in Ep), so pass the detrended
+Dataset as its second argument. N^2 is averaged over 5 km
+(`buoyancy_window_km`), or over the band or packet for sondes. Where N < 0.005
+rad s^-1 (unstable or near neutral), N, Ep and flux are NaN (`wave_flag`
+4096). Without a temperature background (Aeolus winds, airglow) they are NaN,
+with a warning. Override with `buoyancy_frequency=`: a number (`0.02` gives
+the values of v0.17 and earlier, as `matlab_compat=True` does) or an array,
+e.g. from a reanalysis sampled to the data:
+`gw.buoyancy_frequency(t_era5, altitude, pressure)`. Against N = 0.02, Ep and
+flux change by (0.02/N)^2: about 0.8-0.9x in the stratosphere, 3x in the
+troposphere, 1.4x in the lower mesosphere.
 
-A field on a regular 4-D grid (preliminary): `grid_4d`, then a 3-D transform
-at each time step with the frequency from the phase change between steps.
-
-```python
-t = gw.open_era5(("2007-01-10", "2007-01-13"))       # or gw.from_dataset(your_ds)
-g = gw.grid_4d(t, centre=(-55, -65), x_km=np.arange(-1500, 1501, 50),
-               y_km=np.arange(-1000, 1001, 50), altitude_km=np.arange(20, 50.1, 1.5))
-# no default detrend for 4-D data: e.g. vertical Savitzky-Golay, then a running
-# mean over 9 time steps removed (filter="highpass" on an order-0 window)
-d4 = gw.detrend(g, steps=["savgol", ("smooth", {"filter": "highpass", "dim": "time",
-                                                "window": 9})])
-w4 = gw.analyse_waves(d4, "grid_3dp1")                # adds frequency (1/period, s^-1)
-p4 = gw.wave_parameters(w4, d4)                      # also period, phase_speed
-```
-
-Data already on a km grid: `gw.grid_4d(ds, centre=(lat, lon))` with `ds` on
+**4-D grids.** Data already on a km grid: `gw.grid_4d(ds, centre=(lat, lon))` with `ds` on
 (time, x, y, level). With `eastward_wind_background` and
 `northward_wind_background` in the Dataset given to `wave_parameters`
 (detrend `var="eastward_wind"` and `"northward_wind"` too), it also gives
@@ -454,13 +541,17 @@ bit 2048 `frequency_not_upward`) means downward energy, aliasing or wrong
 background winds: `direction` and phase speeds may then be reversed. The
 momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
 
-- Planetary-wave
-  fits: `"hindley23"` is the group's daily zonal-wave 1-9 fit (MATLAB
-  `pw_hindley_v2`, after N. Hindley; unpublished), `"ern18"` the method of
-  [Ern et al. (2018, ESSD 10, 857)](https://doi.org/10.5194/essd-10-857-2018), `"pwgrid"` a corrected version of the group's
-  binned wave 1-3 fit (MATLAB `PWgrid`). Every fit also removes some gravity-wave
-  signal: of random-phase 1 K waves on SABER sampling (2007-01-20, 25-60 km),
-  `"pwgrid"` keeps 0.91, `"hindley23"` 0.77, `"ern18"` 0.69.
+- `"limb_triplets"` assumes upward propagation [C-R7]. Mixed-instrument
+  groups carry the instruments' height offsets (a few hundred metres;
+  [validation.md](validation.md)) as extra phase error, uncorrected. Mean
+  fluxes are dominated by a few groups with very short lambda_h: screen
+  `horizontal_wavelength` (e.g. 100-8000 km) before averaging.
+- `"trajectory_wavelet"` balloons need `temperature_gradient` (dT/dz at the
+  balloon, e.g. from
+  `atmosgw.curate.parameters.trajectory.colocated_profiles` with GNSS RO);
+  take the background temperature from the same profiles, as
+  [Green et al. (2024)](https://doi.org/10.1029/2023JD039927) and
+  [validation.md](validation.md) do (Loon temperatures read high in daylight). Segment and leg rules: `help(atmosgw.curate.analysis.trajectory_wavelet)`.
 - `"sonde_bands"` (radiosondes) gives, per band, the normalised temperature
   variance (for Ep) and the energy-weighted mean vertical wavenumber; with
   winds also the Stokes parameters, degree of polarisation, hodograph axis
@@ -487,12 +578,7 @@ momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
   (1/wavelength, km^-1), no rotation or upward-propagation flip.
   `wave_parameters` adds the physics from whatever inputs the records hold,
   using N from the background, g 9.81, and pressure and density from the
-  data, each replaceable by a number or array. `swath_2d`
-  gets no potential energy or momentum flux (no vertical wavenumber), with a
-  warning.
-- `swath_2d` takes the same `(along_track, cross_track, level)` swath as
-  `swath_3d` and analyses each level as an independent horizontal slice; a
-  brightness-temperature swath with a `channel` dimension is refused.
+  data, each replaceable by a number or array.
 - Swaths are transformed as given, each unbroken along-track segment in one pass
   (a whole IASI day can be one segment), and share `n_scales` (1000) over it. Loop over
   granules, e.g. `d3.isel(along_track=d3["granule"].values == 5)`; segments over
@@ -524,8 +610,10 @@ momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
   the MATLAB S-transform, so swath results match MATLAB only approximately
   ([validation.md](validation.md)).
 - Two amplitudes: decide whether a wave is present with `amplitude_voice`,
-  not `amplitude_boosted` ([formats.md](formats.md), "Wave outputs"). Energy
-  and flux go as amplitude squared, so the choice matters.
+  not `amplitude_boosted` ([formats.md](formats.md), "Wave outputs").
+  `wave_parameters(..., amplitude="boosted")` (`limb_1d`, swaths, `grid_3dp1`)
+  uses the boosted one; energy and flux go as amplitude squared, so the
+  choice matters.
 - Nothing is set to NaN by a failed test: `wave_flag` is a bit mask.
   As MATLAB: `wp.amplitude_covarying.where(wp.wave_flag == 0)`.
 - Levels (and, for swaths, every transformed axis) must be regular and
@@ -566,8 +654,9 @@ packed file therefore no longer match a gridding made before saving, and
 
 - Limb data keep the files' type (mostly float64); nadir data are float32.
 - GNSS files (`merged_ro_yyyy_ddd.nc`, made by `scripts/make_gnss_ro.py` from
-  the AWS open data) hold one copy of each occultation, from the centre with
-  the finest native levels.
+  the AWS open data) hold one copy of each occultation, preferring a copy with
+  per-level positions, then the finest native levels. Profiles placed at their
+  reference point are flagged `position_estimated`.
 - `detrend` and `analyse_waves` work in index, not distance: they rely on
   the gridders' regular spacing.
 - Units are mostly not read from attributes. Values clearly in a wrong unit raise a

@@ -11,7 +11,7 @@ list of every problem. Status: proposal; the formats may still change.
 | `profile` | 3 (1, 2 accepted) | `load_limb_sounders`, `grid_limb_sounders`, `to_profiles` | limb sounders, occultation, lidar, Aeolus winds |
 | `swath` | 2 (1 accepted) | `load_nadir_sounders`, `grid_nadir_sounders` | nadir sounders |
 | `time_height` | 1 | `load_time_height`, `grid_time_height` | series at one site (ALOMAR lidar) |
-| `trajectory` | 1 | `load_trajectories`, `grid_trajectories` | radiosondes, aircraft |
+| `trajectory` | 1 | `load_trajectories`, `grid_trajectories` | radiosondes, aircraft, balloons |
 | `grid_4d` | 1 (preliminary) | `grid_4d` | fields on a regular (time, x, y, level) grid: models, gridded observations |
 
 The first four formats have a **native** form (loader output: data where they
@@ -261,7 +261,8 @@ shape. `like=` reuses `settings` and refuses data with another hash
 
 `analyse_waves` returns wave records (attribute `format` "wave_record") on the
 input's point dimensions: (profile, level), (pair, level), (group, level), (along_track,
-cross_track, level), (time, x, y, level), (profile, band) or (profile, packet),
+cross_track, level), (time, x, y, level), (profile, band), (profile, packet) or
+(flight, sample, scale),
 with a `wave` dimension when `n_waves` > 1. `wave_parameters` returns a copy
 with physical quantities added. `validate` does not check them; `to_netcdf`
 saves them unchecked and never packs them. Every variable, unit and flag bit:
@@ -293,7 +294,9 @@ saves them unchecked and never packs them. Every variable, unit and flag bit:
   propagation (`wavenumber_vertical` <= 0). `limb_pairs` gives only the
   component along the line joining the two profiles (`wavenumber_link`), so
   its `horizontal_wavelength` is an overestimate and its `momentum_flux` a
-  lower limit [C-R6]. `limb_1d` gives only the vertical wavenumber,
+  lower limit [C-R6]. `limb_triplets` fits the horizontal wavevector
+  (`wavenumber_east`, `wavenumber_north`) to the members' phases. `limb_1d`
+  gives only the vertical wavenumber,
   `swath_2d` only the horizontal ones.
 - **Frequencies.** `frequency` (`grid_3dp1`) is cyclic, 1/period in s^-1,
   ground-based. `intrinsic_frequency`, `coriolis_parameter` and
