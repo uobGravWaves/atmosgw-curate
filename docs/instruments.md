@@ -19,7 +19,7 @@ gives: [usage.md, Waves and parameters](usage.md#waves-and-parameters).
 | 4-D grids (`grid_4d`: models, gridded observations) | `grid_3dp1` (preliminary) | no default: give `steps` |
 | Radiosondes (`to_profiles`) | `sonde_bands`; `zink01`; `limb_1d` | `"wang05"` or `"allen95"`; `"zink01"`; `"savgol"` (5 km) |
 | Balloons (Loon) | `trajectory_wavelet` | none: as loaded |
-| Aircraft (FAAM, IAGOS) | `trajectory_wavelet` (IAGOS no flux) | none: as loaded |
+| Aircraft (FAAM, IAGOS) | `trajectory_wavelet` (no published comparison yet; IAGOS no flux) | none: as loaded |
 
 ## Where the loaders look
 

@@ -28,6 +28,7 @@ formats ("Wave outputs" below).
   how heights not in the files were found). Pressure hPa, temperature K, winds
   m s-1.
 - No value is NaN, always with a state saying why; no fill values in outputs.
+  (Wave records flag differently: "Wave outputs" below.)
 - Types: data variables float32 (profile, time_height and trajectory also
   accept float64, keeping loaded values exactly); coordinates float64; flags
   uint16. Analysis functions compute in float64 and return float32.
@@ -275,9 +276,12 @@ and joined again by `load_netcdf`. Every variable, unit and flag bit:
   records carry one `wave_flag` bit mask describing the analysis (filled or
   missing input, failed tests, noise floor, `frequency_not_upward`,
   `unstable_background` 4096, `band_contains_tropopause` 8192;
-  `limb_triplets`: `inconsistent_group` 16384, `ill_conditioned` 32768). A failed
-  test does not set values to NaN (only `apply_noise_floor` with `mask`
-  does); select with the bits yourself.
+  `limb_triplets`: `inconsistent_group` 16384, `ill_conditioned` 32768), not one
+  flag per variable. A failed test does not set values to NaN; select with the
+  bits yourself. Exceptions: `apply_noise_floor` with `mask`; N, Ep and flux
+  where the background N is below 0.005 rad s^-1 (bit 4096); and
+  `trajectory_wavelet`, whose quantities are NaN outside analysed segments or
+  legs and where an input is missing (e.g. no w: no flux).
 - **Amplitudes.** `amplitude_voice`: the S-transform voice (one scale) chosen
   at the point, unboosted; use it to decide whether a wave is present.
   `amplitude_boosted` (`limb_1d`, swaths, `grid_3dp1`; with `boost_factor`):
@@ -290,13 +294,13 @@ and joined again by `load_netcdf`. Every variable, unit and flag bit:
   flux go as amplitude squared.
 - **Wavevectors.** `analyse_waves` gives wavenumbers as 1/wavelength (km^-1)
   along the data's own axes (`wavenumber_level`, `wavenumber_along_track`,
-  `wavenumber_x` ...), signs as measured. Only `swath_3d`, `swath_2dp1` and
-  `grid_3dp1` give the complete 3-D wavevector; `wave_parameters` rotates it
-  to `wavenumber_zonal`, `wavenumber_meridional` and flips it to upward
-  propagation (`wavenumber_vertical` <= 0). `limb_pairs` gives only the
+  `wavenumber_x` ...), signs as measured. `swath_3d`, `swath_2dp1`,
+  `grid_3dp1` and `limb_triplets` give the complete 3-D wavevector;
+  `wave_parameters` rotates it to `wavenumber_zonal`, `wavenumber_meridional`
+  and flips it to upward propagation (`wavenumber_vertical` <= 0). `limb_pairs` gives only the
   component along the line joining the two profiles (`wavenumber_link`), so
   its `horizontal_wavelength` is an overestimate and its `momentum_flux` a
-  lower limit [C-R6]. `limb_triplets` fits the horizontal wavevector
+  lower limit [C-R6]. `limb_triplets` fits its horizontal components
   (`wavenumber_east`, `wavenumber_north`) to the members' phases. `limb_1d`
   gives only the vertical wavenumber,
   `swath_2d` only the horizontal ones.

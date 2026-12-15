@@ -33,8 +33,9 @@ utility in atmospheric science.
 - Detrends them.
 - Detects and characterises atmospheric waves within them.
 
-Every data value carries a flag recording why it is missing or how it was
-obtained, and every Dataset records how it was made.
+Every loaded or gridded data value carries a flag recording why it is
+missing or how it was obtained; wave analysis results carry one bit mask per
+record instead. Every Dataset records how it was made.
 
 `atmosgw.sample` samples model fields approximately as the instruments
 observe them, based on [Wright and Hindley (2018)](https://doi.org/10.5194/acp-18-13703-2018).
@@ -62,8 +63,10 @@ gridding, sampling and detrending functionality is intended for research
 use, although interfaces and data formats may still change. Wave
 analysis and parameter retrieval have been validated against published
 studies ([docs/validation.md](docs/validation.md)); their interfaces may
-also change. Noise-floor estimation and 4-D grid analysis remain
-preliminary, as do some of the newer gridders.
+also change. Balloon momentum flux (`trajectory_wavelet`) matches a
+published study sample by sample; its aircraft analysis has been run on one
+FAAM campaign only, with no published comparison. Noise-floor estimation and
+4-D grid analysis remain preliminary, as do some of the newer gridders.
 
 **Examples:** one short example per kind of data and analysis is at the top
 of [docs/usage.md](docs/usage.md#examples).
@@ -95,8 +98,9 @@ Dashed lines indicate optional or alternative processing steps, where
 supported by the data format and analysis method.
 
 All functions are `gw.<name>` after `import atmosgw as gw`. Loaded, gridded
-and detrended Datasets, and `analyse_waves` / `wave_parameters` output, can be
-saved and reloaded with `gw.to_netcdf` / `gw.load_netcdf`.
+and detrended Datasets, and `analyse_waves` / `wave_parameters` output
+(complex `trajectory_wavelet` coefficients as real and imaginary parts), can
+be saved and reloaded with `gw.to_netcdf` / `gw.load_netcdf`.
 
 From MATLAB (tested on R2024b; R2023b or later should work): `gw_call` in `matlab/` runs any function above
 and `gw_struct` turns a Dataset into a struct. Setup, an example and the

@@ -493,7 +493,9 @@ out = gw.detrend(obs_g, fill_nan="zero", fill_ends=True)  # as MATLAB before its
 Status: the limb, swath and radiosonde presets are established, checked
 against MATLAB and published studies ([validation.md](validation.md)), but
 their options and output names may still change. `trajectory_wavelet` is
-established too (balloons checked against Green et al. 2024 sample by sample).
+established for balloons (checked against Green et al. 2024 sample by
+sample); for aircraft it has been run on one FAAM campaign only, with no
+published comparison.
 `grid_3dp1` and the noise floor are preliminary.
 
 | Input | Preset | Main quantities (with `wave_parameters`) |
