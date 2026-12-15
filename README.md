@@ -112,8 +112,8 @@ settings ([example](docs/usage.md#a-model-as-the-instrument-sees-it)).
 
 ## Install
 
-Use Python 3.11 or later. Reading MATLAB `.mat` files (MATLAB-made
-planetary-wave files, Misc `.mat` inputs, v7.3 MATLAB sampler inputs) needs the
+Use Python 3.11 or later. Reading MATLAB `.mat` files (Misc `.mat`
+inputs, v7.3 MATLAB sampler inputs) needs the
 `matlab` extra, whose `mat-io` dependency has ready-made builds for
 Python 3.11–3.13 only.
 

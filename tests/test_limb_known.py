@@ -185,37 +185,6 @@ def test_height_range_clips_native_levels(syn):
     assert np.max(np.abs(temp[in_range] - (200 + 1.5 * alt[in_range]))) < 1e-9
 
 
-# planetary-wave data, with a 3-D temperature_pw (mode k is k * Alt)
-
-
-def pw(syn, time_range=D1, **options):
-    return misc(syn, "synpw", time_range, pw_fit="hindley23", pw_mode="saved",
-                **options)
-
-
-def test_pw_outlier_in_all_modes(syn):
-    pw_values = pw(syn).temperature_pw.values
-    assert np.all(np.isnan(pw_values[2, 4, :])) and np.isnan(pw_values).sum() == 4
-
-
-def test_pw_height_range_masks_all_modes(syn):
-    ds = pw(syn, height_range=(20, 40))
-    alt = ds.altitude.values
-    in_range = (alt >= 20) & (alt <= 40) & np.isfinite(ds.latitude.values)
-    for k in range(4):
-        np.testing.assert_array_equal(np.isfinite(ds.temperature_pw.values[:, :, k]),
-                                      in_range)
-
-
-def test_pw_interpolated_exactly(syn):
-    ds = grid_limb_sounders(pw(syn, D2))
-    assert ds.temperature_pw.dims == ("profile", "level", "mode")
-    assert ds.temperature_pw.shape == (8, HS.size, 4)
-    expected = np.tile(HS, (8, 1))[:, :, None] * np.arange(1, 5)
-    err = np.abs(ds.temperature_pw.values - expected)
-    assert np.nanmax(err) < 1e-9
-
-
 # additional variables
 
 
@@ -258,15 +227,6 @@ def test_ignore_non_modal_passes_metadata_through(syn):
     assert ds.Meta.dims == ()
     np.testing.assert_array_equal(ds.temperature.values,
                                   misc(syn, "synlin").temperature.values)
-
-
-def test_ignore_non_modal_with_pw(syn):
-    ds = grid_limb_sounders(pw(syn, D2, additional_vars=["Meta"],
-                               ignore_non_modal=True))
-    assert ds.altitude.shape == (8, HS.size)
-    np.testing.assert_array_equal(ds.temperature_pw.values,
-                                  grid_limb_sounders(pw(syn, D2)).temperature_pw.values)
-    assert ds.Meta.values == 7
 
 
 def test_integer_flag_interpolated_with_nearest(syn):
@@ -367,8 +327,6 @@ def test_output_is_valid_profile_format(syn, options, gridding):
 
     for identifier in ("synlin", "synbad"):
         validate(result(misc(syn, identifier, [D1, D2], **options)), "profile")
-    validate(pw(syn), "profile")
-    validate(result(pw(syn, **options)), "profile")
 
 
 def test_states_of_removed_points(syn):
@@ -433,15 +391,6 @@ def test_estimated_pressure_marked_per_point(syn):
         np.isfinite(ds.pressure.values)
         & (ds.time.values[:, :1] >= np.datetime64(D2)))
     validate(ds, "profile")
-
-
-def test_pw_states_over_modes(syn):
-    ds = pw(syn)
-    flag = ds.temperature_pw_flag.values
-    assert ds.temperature_pw_flag.dims == ("profile", "level", "mode")
-    assert np.all(states.has_state(flag[2, 4, :], "bad_geolocation"))
-    assert ds.temperature_pw.attrs["origin"] == "derived"
-    assert ds.temperature_residual.attrs["origin"] == "derived"
 
 
 def test_format_attributes(syn):

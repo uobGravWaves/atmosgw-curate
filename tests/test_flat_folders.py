@@ -9,17 +9,14 @@ import os
 import shutil
 import warnings
 
-import numpy as np
 import pytest
 import xarray as xr
-from scipy.io import savemat
 from test_limb_gnss_ace import D1, write_gnss_day
 from test_nadir_airs2d import DAY as DAY_2D
 from test_nadir_airs2d import write as write_2d
 from test_nadir_iasi import DAY_SECONDS, write_orbit
 from test_nadir_known import D, seconds, write_granule
 
-from atmosgw.curate.matlab_time import datenum
 from atmosgw.curate.obs import _limb_ace_gnss, load_limb_sounders, load_nadir_sounders
 
 
@@ -51,22 +48,6 @@ def test_gnss_flat(tmp_path, monkeypatch, nest):
     same(load_limb_sounders(D1, "GNSS", file_path=tmp_path / "usual"),
          load_limb_sounders(D1, "GNSS", file_path=flat))
     assert read[1] == str(flat / nest / "merged_ro_2007_001.nc")
-
-
-def test_pw_flat(tmp_path):
-    lev = np.arange(10.0, 61.0, 5.0)
-    alt = 0.3 * np.arange(1, 5)[:, None] + lev
-    content = {"Alt": alt, "Lat": np.full_like(alt, 20.0),
-               "Lon": np.full_like(alt, 5.0),
-               "Time": np.full_like(alt, datenum(2007, 1, 1) + 0.5),
-               "Temp_Residual": 0.1 * alt,
-               "Temp_PW": alt[:, :, None] * np.arange(1, 4)}
-    (tmp_path / "usual" / "2007").mkdir(parents=True)
-    savemat(tmp_path / "usual" / "2007" / "SABER_PWs_2007d001.mat", content)
-    flat = flatten(tmp_path / "usual", tmp_path / "flat")
-    kw = {"pw_fit": "hindley23", "pw_mode": "saved", "misc_identifier": "SABER_PWs_"}
-    same(load_limb_sounders(D1, "Misc", misc_path=tmp_path / "usual", **kw),
-         load_limb_sounders(D1, "Misc", misc_path=flat, **kw))
 
 
 def test_airs_flat_and_duplicates(tmp_path):

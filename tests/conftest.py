@@ -64,15 +64,6 @@ def syn(tmp_path_factory):
         savemat(folder / f"syn3d_{tag}.mat",
                 {**s, "Extra3": s["Temp"][:, :, None] * np.arange(1, 4)})
 
-        p = {k: v for k, v in s.items() if k != "Temp"}
-        p["Temp_Residual"] = 0.1 * alt
-        p["Temp_PW"] = alt[:, :, None] * np.arange(1, 5)
-        if day == 0:
-            p["Lat"] = p["Lat"].copy()
-            p["Lat"][2, 4] = 95
-        p["Meta"] = np.array([[7.0]])
-        savemat(folder / f"synpw_{tag}.mat", p)
-
         x = dict(s)
         x["PerPointT"] = s["Temp"].T
         x["PerProf"] = 10.0 * np.arange(1, n_prof + 1)[:, None]

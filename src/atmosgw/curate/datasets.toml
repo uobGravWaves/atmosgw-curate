@@ -13,8 +13,7 @@
 #
 # Kinds:
 #   raw  the instrument's data files, as distributed or lightly reformatted
-#   pws  planetary-wave-filtered data ("Hindley23" format, made by the group's
-#        MATLAB code)
+#   pws  planetary-wave fits made by save_planetary_waves (pw_mode="saved")
 #   2d   AIRS only: L. Hoffmann's 2-D brightness-temperature granule files
 #   orbit  SABER only: the per-orbit Level 2A files (saber_files="orbit")
 

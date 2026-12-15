@@ -58,8 +58,7 @@ Options (type, default):
   NaN (``not_computed``).
 - ``pw_mode`` ("live" or "saved"): "live" fits now; "saved" ("hindley23" only)
   reads files made by ``save_planetary_waves`` (an error if a day is missing or
-  was fitted with other settings). Misc, "saved" only: read MATLAB-made
-  "Hindley23" MAT-files that hold these variables.
+  was fitted with other settings).
 - ``pw_options`` (dict, None): "hindley23": ``fwhm`` ((4, 2, 1): degrees latitude,
   km, days), ``interval_hours`` (24: time between fits; must divide 24). "ern18":
   see ``atmosgw.curate.obs._limb_ernfit.DEFAULTS``; "pwgrid":
@@ -147,7 +146,6 @@ from atmosgw.curate.obs import (
     _limb_mipas,
     _limb_mls,
     _limb_mls_height,
-    _limb_pwdata,
     _limb_pwfit,
     _limb_romex,
     _limb_saber,
@@ -343,14 +341,10 @@ def _load_limb_arrays(time_range, instrument, **options):
     # loading: instrument-specific, see the reader modules
     if verbose:
         print("--> Loading data")
-    if settings["pw_files"]:
-        var_names = ["Lat", "Lon", "Time", "Temp_Residual", "Temp_PW", "Pres", "Alt",
-                     "SourceProf", "SourceFile"]
-    else:
-        # (the instrument's main variables: temperature, except for Aeolus winds)
-        main = INSTRUMENTS[settings["instrument_name"]].get("variables", ("Temp",))
-        var_names = ["Lat", "Lon", "Time", *main, "Pres", "Alt", "SourceProf",
-                     "SourceFile"]
+    # (the instrument's main variables: temperature, except for Aeolus winds)
+    main = INSTRUMENTS[settings["instrument_name"]].get("variables", ("Temp",))
+    var_names = ["Lat", "Lon", "Time", *main, "Pres", "Alt", "SourceProf",
+                 "SourceFile"]
     # source indices are made only if asked for (MATLAB makes them, interpolates
     # them and drops them at the end; the other results are the same)
     if not settings["file_source"]:
@@ -359,7 +353,7 @@ def _load_limb_arrays(time_range, instrument, **options):
     var_names = var_names + list(settings["additional_vars"])
     # which pressures the reader estimated from height, point by point (for the
     # output's data states; not in the MATLAB, so taken out of data at the end)
-    if "Pres" in var_names and reader in (_limb_ace_gnss, _limb_pwdata, _limb_aeolus):
+    if "Pres" in var_names and reader in (_limb_ace_gnss, _limb_aeolus):
         var_names = var_names + ["PresEstimated"]
     # the provider's own screening (MLS: its data quality document), point by
     # point, for the instrument_flag state (taken out of data below)
@@ -376,7 +370,7 @@ def _load_limb_arrays(time_range, instrument, **options):
     if settings["instrument_qc"] and reader is _limb_mls:
         var_names = var_names + ["QcIncomplete"]
     # GNSS profiles placed at their reference point (position_estimated)
-    if settings["instrument_name"] == "GNSS" and not settings["pw_files"]:
+    if settings["instrument_name"] == "GNSS":
         var_names = var_names + ["PositionFromRef"]
     # MLS heights from the GPH product or the temperature: where each came from
     if reader is _limb_mls and settings["mls_height"] != "pressure":
@@ -548,7 +542,6 @@ def _prepare(time_range, instrument, options):
                            " (for AIRS and IASI use load_nadir_sounders)")
     info = INSTRUMENTS[name]
     pw_fit, pw_mode = _check_pw_fit(options, name)
-    pw_files = name == "Misc" and pw_mode is not None  # (MATLAB-made MAT-files)
     channel = str(options.get("aeolus_channel") or "rayleigh").lower()
     if channel not in _limb_aeolus.CHANNELS:
         raise ValueError(f"aeolus_channel must be one of "
@@ -605,8 +598,7 @@ def _prepare(time_range, instrument, options):
     expanded, scalar = expand_time_range(raw, options["time_handling"])
 
     settings = dict(options, instrument=name, instrument_name=name,
-                    pw_files=pw_files, pw_fit=pw_fit,
-                    pw_mode=None if pw_files else pw_mode,
+                    pw_fit=pw_fit, pw_mode=pw_mode,
                     aeolus_channel=channel, saber_files=files_kind,
                     sampled_from=sampled_from, mls_height=mls_height,
                     time_range=expanded, scalar_time=scalar, height_range=height_range,
@@ -626,9 +618,6 @@ def _prepare(time_range, instrument, options):
             raise ValueError(f"No {kind} data are defined for {name}.") from error
     if files_kind == "orbit":
         reader = _limb_saber_orbit
-    if pw_files:
-        settings["instrument"] = "HindleyPWs"
-        reader = _limb_pwdata
     if name == "Misc":
         if options["misc_path"] is None:
             raise ValueError("instrument 'Misc' needs misc_path (and usually "
@@ -667,14 +656,9 @@ def _check_pw_fit(options, name):
                          "fits the planetary waves now, 'saved' uses fits made by "
                          "save_planetary_waves.")
     fit, mode = fit.lower(), mode.lower()
-    if name == "Misc":
-        if fit != "hindley23" or mode != "saved":
-            raise ValueError("Misc takes pw_fit='hindley23' with pw_mode='saved' "
-                             "only: it reads MATLAB-made planetary-wave files.")
-        return fit, mode
     if name not in _limb_pwfit.HEIGHTS:
-        raise ValueError(f"pw_fit is for {', '.join(_limb_pwfit.HEIGHTS)} (and "
-                         f"Misc files), not {name}.")
+        raise ValueError(f"pw_fit is for {', '.join(_limb_pwfit.HEIGHTS)}, not "
+                         f"{name}.")
     if fit != "hindley23" and mode != "live":
         raise ValueError(f"pw_fit={fit!r} is live only (pw_mode='live').")
     if fit == "ern18":
@@ -793,8 +777,6 @@ def _to_dataset(data, settings, call=None):
         value = np.asarray(value)
         if name == "Time":
             value = datenum_to_datetime(value, "ms")
-        if name == "Temp_PW" and value.size == 0 and value.ndim == 2:
-            value = np.empty(lat_shape + (0,))  # (no profiles: still with mode)
         if value.shape[:2] == lat_shape:
             dims = ["profile", "level"]
             dims += ["mode" if out == "temperature_pw" else f"{out}_dim{d}"
@@ -831,12 +813,11 @@ def _to_dataset(data, settings, call=None):
     # the measured quantities (format version 3): winds are measured by no
     # limb instrument here (Aeolus gives only their line-of-sight component)
     # except the ALOMAR lidar, whose files hold none (as load_time_height);
-    # temperature not by Aeolus; the PW files hold no temperature itself
+    # temperature not by Aeolus
     for name in ("temperature",) + WIND_NAMES:
         if name in availability:
-            in_files = ((name == "temperature" and settings["pw_files"])
-                        or (name in WIND_NAMES
-                            and settings["instrument_name"] == "ALOMAR"))
+            in_files = (name in WIND_NAMES
+                        and settings["instrument_name"] == "ALOMAR")
             availability[name] = "not_in_files" if in_files else "not_measured"
     availability.update({f"{out}_uncertainty": "not_provided"
                          for out in _DATA_VARIABLES if out in variables
@@ -844,16 +825,13 @@ def _to_dataset(data, settings, call=None):
     instrument = settings["instrument_name"]
     product = INSTRUMENTS[instrument].get("product", _PRODUCT)
     sampled = instrument == "Sampler" or bool(settings.get("sampled_from"))
-    # (the PW files are a separate product: the raw files' text does not apply)
-    preprocessing = ("" if settings["pw_files"]
-                     else INSTRUMENTS[instrument].get("preprocessing", ""))
+    preprocessing = INSTRUMENTS[instrument].get("preprocessing", "")
     common = load_attrs(settings, call, "atmosgw.curate.obs.load_limb_sounders")
     attrs = {
         "format": "profile", "format_version": FORMATS["profile"]["version"],
         "instrument": instrument, "product": product,
         "characterisation": f"{instrument}-{product.upper()}-placeholder/0",
-        "data": ("planetary-wave-filtered" if settings["pw_files"]
-                 else "sampled" if sampled
+        "data": ("sampled" if sampled
                  else "preprocessed" if preprocessing else "raw"),
         "preprocessing": preprocessing,
         "time_range": common.pop("time_range"),

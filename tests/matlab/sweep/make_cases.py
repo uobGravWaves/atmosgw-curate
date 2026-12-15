@@ -25,7 +25,6 @@ SEED = 20261125
 BATCH_SIZE = 30
 RAW_PER_YEAR = {"GNSS": 4, "HIRDLS": 12, "MIPAS": 4, "MLS": 4, "SABER": 4,
                 "SOFIE": 4, "ALOMAR": 4}
-PWS = ("HIRDLS", "SABER", "MLS", "GNSS")
 MONTHS = ("January February March April May June July August September October "
           "November December").split()
 # file-name patterns giving the date of each file (raw data)
@@ -52,12 +51,8 @@ def main(work):
                 n_days = 3 if i == len(picks) - 1 else 1  # one 3-day range a year
                 for config in ("interp", "origz"):
                     cases.append(make_case(inst, "raw", config, day, n_days))
-    for inst in PWS:
-        days = days_with_files(inst, "pws")
-        for year in sorted({d.year for d in days}):
-            pool = [d for d in days if d.year == year]
-            for i, day in enumerate(sorted(rng.sample(pool, min(2, len(pool))))):
-                cases.append(make_case(inst, "pws", "interp", day, 2 if i else 1))
+    # (the planetary-wave MAT-file cases were dropped on 2026-12-15: Python no
+    # longer reads those files)
 
     batches, current = [], []
     for case in cases:
@@ -84,7 +79,7 @@ def days_with_files(name, kind):
                 with h5py.File(os.path.join(root, file)) as h:
                     days |= {dt.date.fromisoformat(k) for k in h.keys()}
         return sorted(days)
-    pattern = r"_PWs_(\d{4})d(\d{3})\.mat$" if kind == "pws" else PATTERNS[name]
+    pattern = PATTERNS[name]
     for folder, _, files in os.walk(root):
         for file in files:
             found = re.search(pattern, file, re.IGNORECASE)
@@ -113,9 +108,6 @@ def make_case(inst, kind, config, first, n_days):
         options["dx"] = True
     else:
         options["original_z"] = True
-    if kind == "pws":
-        options["pw_fit"] = "hindley23"
-        options["pw_mode"] = "saved"
     return {"id": f"{inst}_{kind}_{config}_{first.isoformat()}_{n_days}d",
             "inst": inst, "kind": kind, "config": config,
             "time_range": [d.isoformat() for d in dates],

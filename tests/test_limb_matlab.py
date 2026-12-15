@@ -141,8 +141,6 @@ def synthetic_cases(syn):
     """The MATLAB test's synthetic calls, as (name, args, options)."""
     ml = {"misc_path": syn, "misc_identifier": "synlin"}
     mb = {"misc_path": syn, "misc_identifier": "synbad"}
-    mp = {"pw_fit": "hindley23", "pw_mode": "saved", "misc_path": syn,
-          "misc_identifier": "synpw"}
     mx = {"misc_path": syn, "misc_identifier": "synext"}
     return {
         "Syn_lin": ([D1, "Misc"], ml),
@@ -150,10 +148,6 @@ def synthetic_cases(syn):
         "Syn_bad_origz": ([D1, "Misc"], {**mb, "original_z": True}),
         "Syn_lin_origz_hr": ([D1, "Misc"],
                              {**ml, "original_z": True, "height_range": (20, 40)}),
-        "Syn_pw_origz": ([D1, "Misc"], {**mp, "original_z": True}),
-        "Syn_pw_origz_hr": ([D1, "Misc"],
-                            {**mp, "original_z": True, "height_range": (20, 40)}),
-        "Syn_pw": ([D2, "Misc"], mp),
         "Syn_3d": ([[D1, D2], "Misc"],
                    {"misc_path": syn, "misc_identifier": "syn3d",
                     "additional_vars": ["Extra3"]}),
@@ -161,8 +155,6 @@ def synthetic_cases(syn):
                     {**mx, "additional_vars": ["PerPointT", "PerProf", "PerLev"]}),
         "Syn_ext_ignore": ([D1, "Misc"], {**mx, "additional_vars": ["Meta", "TempMeta"],
                                           "ignore_non_modal": True}),
-        "Syn_pw_ignore": ([D2, "Misc"], {**mp, "additional_vars": ["Meta"],
-                                         "ignore_non_modal": True}),
         "Syn_flag": ([D1, "Misc"], {**mx, "additional_vars": ["FlagVar"]}),
         "Syn_lon_origz": ([D1, "Misc"], {"misc_path": syn, "misc_identifier": "synlon",
                                          "original_z": True}),
@@ -210,11 +202,6 @@ REAL = {
     "HIRDLS_latlon_dx": ("HIRDLS", "raw", [D1, "HIRDLS"],
                          {"lat_range": (-30, 30), "lon_range": (-90, 90), "dx": True},
                          HIRDLS_TOL),
-    # (MATLAB-made files: read as Misc, see test_real_data_against_matlab)
-    "HIRDLS_pws": ("HIRDLS", "pws", [[D1, D2], "Misc"],
-                   {"pw_fit": "hindley23", "pw_mode": "saved", "lat_range": (-20, 20),
-                    "misc_identifier": "HIRDLS_PWs_"},
-                   {"Pres": ("rtol", PRESSURE_RTOL)}),
     "HIRDLS_extras": ("HIRDLS", "raw", [D1, "HIRDLS"],
                       {"additional_vars": ["TemperaturePrecision",
                                            "OrbitAscendingFlag"],
@@ -254,10 +241,14 @@ REAL = {
 }
 
 
+RETIRED = ("Syn_pw_origz", "Syn_pw_origz_hr", "Syn_pw", "Syn_pw_ignore", "HIRDLS_pws")
+
+
 def test_every_reference_case_is_tested(reference):
     # AIRS and IASI are read by load_nadir_sounders, not here; the MATLAB
-    # reference has no cases for them
-    assert sorted(reference) == sorted(SYNTHETIC + list(REAL))
+    # reference has no cases for them. The planetary-wave MAT-file cases are
+    # not tested: Python no longer reads those files (2026-12-15)
+    assert sorted(reference) == sorted(SYNTHETIC + list(REAL) + list(RETIRED))
 
 
 @pytest.mark.parametrize("case", list(REAL))
@@ -271,8 +262,6 @@ def test_real_data_against_matlab(reference, case):
                     "this reference was made from the old MAT-files")
     if not dataset_dir(dataset, kind, must_exist=False).is_dir():
         pytest.skip(f"no {dataset} {kind} data")
-    if kind == "pws":
-        options = {**options, "misc_path": dataset_dir(dataset, kind)}
     want = reference[case]
     tol = _interp_pressure_tol(tol, options)
     if dataset == "ACE":

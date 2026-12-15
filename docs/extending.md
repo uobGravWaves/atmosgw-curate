@@ -56,9 +56,7 @@ What could surprise you:
   missed.
 - If a day has both a `.mat` and a `.nc` file, the first found is used, with
   a warning (attribute `multiple_matches`).
-- `pw_fit` does not work on Misc files (`"Misc"` with `pw_fit="hindley23",
-  pw_mode="saved"` reads MATLAB-made planetary-wave MAT-files instead; these
-  need the `matlab` extra, installed as above).
+- `pw_fit` does not work on Misc files.
 - For the sampler you need your own characterisation, passed as a path, and
   a line of sight (see [Sampler support](#sampler-support)): load the
   file's azimuth variable with `additional_vars`, or use the rule
