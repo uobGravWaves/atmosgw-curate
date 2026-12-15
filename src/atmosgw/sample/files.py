@@ -20,6 +20,8 @@ import numpy as np
 import scipy.sparse as sp
 import xarray as xr
 
+from atmosgw.curate.data.netcdf import join_complex, split_complex
+
 FILE_VERSION = 1  # sampling plan files
 WEIGHTS_VERSION = 2  # weight table files (1: ambiguous grid hash, refused)
 _DTYPE = "atmosgw_dtype"  # marks variables stored in another type
@@ -89,6 +91,7 @@ def load_weights(path):
 
 
 def _write(ds, path, mode, group=None):
+    ds = split_complex(ds)  # (no netCDF complex types)
     encoding = {}
     for name in ds.variables:
         spec = {"_FillValue": None}  # no fill attribute: NaN is stored as NaN
@@ -102,7 +105,7 @@ def _read(path, group):
     with xr.open_dataset(path, group=group, engine="netcdf4", decode_times=False,
                          decode_timedelta=False, mask_and_scale=False,
                          decode_coords=False) as ds:
-        return ds.load()
+        return join_complex(ds.load())
 
 
 def _check_file(ds, kind, path):

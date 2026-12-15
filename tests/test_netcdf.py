@@ -353,3 +353,32 @@ def test_wave_records_read_back_identical(tmp_path, build):
         path = tmp_path / f"{name}.nc"
         to_netcdf(out, path, pack=True)  # (never packed)
         _assert_identical(out, load_netcdf(path))
+
+
+def test_complex_variables_split_and_rejoined(tmp_path):
+    from test_trajectory_wavelet import track
+    n = 5 * 1440  # (shorter flights give no segments)
+    t = np.arange(n) * 60.0
+    ds = track(n, 60.0, "Loon", -45.0, 10.0 + t * 1e-5,
+               18.0 + 0.3 * np.sin(2 * np.pi * t / 7200) / 1e3,
+               10.0 + 2 * np.cos(2 * np.pi * t / 7200), np.zeros(n))
+    records = analyse_waves(ds, "trajectory_wavelet")
+    names = [n for n, v in records.variables.items() if v.dtype.kind == "c"]
+    assert names  # (the wavelet coefficients)
+    records = records.assign_coords(extra=("flight", np.array([1 + 2j])))
+    path = tmp_path / "trajectory_wavelet.nc"
+    to_netcdf(records, path)
+    with netCDF4.Dataset(path) as f:  # (only float parts on disk)
+        for name in names + ["extra"]:
+            assert name not in f.variables
+            assert f[f"{name}_real"].dtype == f[f"{name}_imag"].dtype
+            assert f[f"{name}_imag"].getncattr("complex_part") == "imag"
+        assert all(v.dtype.kind != "c" for v in f.variables.values()
+                   if hasattr(v.dtype, "kind"))
+    back = load_netcdf(path)
+    _assert_identical(records, back)
+    assert "extra" in back.coords
+    _assert_identical(wave_parameters(records, temperature_gradient=0.0),
+                      wave_parameters(back, temperature_gradient=0.0))
+    with pytest.raises(ValueError, match="already exist"):
+        nc.split_complex(xr.Dataset({"a": ("x", [1j]), "a_real": ("x", [0.0])}))

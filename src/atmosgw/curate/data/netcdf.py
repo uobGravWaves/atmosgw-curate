@@ -53,6 +53,9 @@ def to_netcdf(ds, path, pack=False, clobber=False):
         exactly one succeeds (hard link; not atomic on filesystems without
         them).
 
+    Complex variables are stored as two float variables ``<name>_real`` and
+    ``<name>_imag`` (attribute ``complex_part``), never as a netCDF complex
+    type; ``load_netcdf`` joins them again, exactly.
     Times are stored as int64 microseconds since 1970 (NaT as ``_FillValue``).
     Any encoding carried from a read file is ignored (re-saving a packed file
     without ``pack`` stores it unpacked). Missing text values are stored, and
@@ -81,7 +84,7 @@ def to_netcdf(ds, path, pack=False, clobber=False):
         raise FileExistsError(f"{path} exists: pass clobber=True to replace it.")
 
     # (a shallow copy without the encodings of any file it was read from)
-    out = ds.copy(deep=False)
+    out = split_complex(ds.copy(deep=False))
     for variable in out.variables.values():
         variable.encoding = {}
     encoding = {name: _encoding(name, out[name], format_name, pack and not record)
@@ -129,8 +132,8 @@ def load_netcdf(path):
     to read an invalid file anyway); wave records are not checked.
     """
     path = Path(os.path.expandvars(str(path))).expanduser()
-    ds = xr.load_dataset(path, engine="netcdf4",
-                         decode_times=xr.coders.CFDatetimeCoder(time_unit="us"))
+    ds = join_complex(xr.load_dataset(
+        path, engine="netcdf4", decode_times=xr.coders.CFDatetimeCoder(time_unit="us")))
     format_name = ds.attrs.get("format")
     if format_name in WAVE_RECORD_FORMATS:
         return ds
@@ -139,6 +142,64 @@ def load_netcdf(path):
                           f"one of {', '.join((*FORMATS, *WAVE_RECORD_FORMATS))} "
                           "(read it with xarray.load_dataset instead).")
     validate(ds, format_name)
+    return ds
+
+
+def split_complex(ds):
+    """Each complex variable as ``<name>_real`` and ``<name>_imag`` (same dims,
+    attributes and float precision, plus ``complex_part`` "real"/"imag"), so no
+    netCDF complex type is needed; ``join_complex`` reverses it exactly."""
+    complex_names = [n for n, v in ds.variables.items() if v.dtype.kind == "c"]
+    if not complex_names:
+        return ds
+    out = ds.copy(deep=False)
+    for name in complex_names:
+        variable = out.variables[name]
+        if name in out.indexes:
+            raise ValueError(f"{name!r} is a complex dimension coordinate: it "
+                             "cannot be split into real and imaginary parts.")
+        taken = [f"{name}_{p}" for p in ("real", "imag")
+                 if f"{name}_{p}" in out.variables]
+        if taken:
+            raise ValueError(f"Cannot split complex variable {name!r}: "
+                             f"{', '.join(taken)} already exist.")
+        coord = name in out.coords
+        out = out.drop_vars(name)
+        for part in ("real", "imag"):
+            values = getattr(np.asarray(variable.values), part)
+            split = xr.Variable(variable.dims, values,
+                                {**variable.attrs, "complex_part": part})
+            if coord:
+                out = out.assign_coords({f"{name}_{part}": split})
+            else:
+                out[f"{name}_{part}"] = split
+    return out
+
+
+def join_complex(ds):
+    """Join the ``<name>_real`` / ``<name>_imag`` pairs written by ``split_complex``
+    into complex variables (complex64 from float32 parts, else complex128)."""
+    for real_name in [n for n, v in ds.variables.items()
+                      if v.attrs.get("complex_part") == "real"
+                      and n.endswith("_real")]:
+        name = real_name[: -len("_real")]
+        imag_name = f"{name}_imag"
+        if (imag_name not in ds.variables
+                or ds.variables[imag_name].attrs.get("complex_part") != "imag"):
+            continue
+        real, imag = ds.variables[real_name], ds.variables[imag_name]
+        dtype = (np.complex64 if real.dtype == np.float32 and imag.dtype == np.float32
+                 else np.complex128)
+        values = np.empty(real.shape, dtype)
+        values.real, values.imag = real.values, imag.values
+        attrs = {k: v for k, v in real.attrs.items() if k != "complex_part"}
+        joined = xr.Variable(real.dims, values, attrs)
+        coord = real_name in ds.coords
+        ds = ds.drop_vars([real_name, imag_name])
+        if coord:
+            ds = ds.assign_coords({name: joined})
+        else:
+            ds[name] = joined
     return ds
 
 

@@ -265,7 +265,9 @@ cross_track, level), (time, x, y, level), (profile, band), (profile, packet) or
 (flight, sample, scale),
 with a `wave` dimension when `n_waves` > 1. `wave_parameters` returns a copy
 with physical quantities added. `validate` does not check them; `to_netcdf`
-saves them unchecked and never packs them. Every variable, unit and flag bit:
+saves them unchecked and never packs them; complex variables (the
+`trajectory_wavelet` coefficients) are stored as `<name>_real` and `<name>_imag`
+and joined again by `load_netcdf`. Every variable, unit and flag bit:
 `help(gw.analyse_waves)`, `help(gw.wave_parameters)`; relations:
 [theory.md](theory.md).
 

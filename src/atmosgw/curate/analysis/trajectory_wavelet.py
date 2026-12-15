@@ -482,7 +482,7 @@ def _assemble(ds, flights, scale, platform, opt, step, step_units):
             "dln_scale": float(np.log(2) / VOICES_PER_OCTAVE),
             **{k: float(v) for k, v in opt.items()},
             "curate_version": __version__}),
-        "comment": "Complex coefficients (complex64; split into real and imag "
-                   "before saving to netCDF). Cospectra, flux and energies: "
+        "comment": "Complex coefficients (complex64; to_netcdf stores them as "
+                   "_real and _imag parts). Cospectra, flux and energies: "
                    "wave_parameters."})
     return result
