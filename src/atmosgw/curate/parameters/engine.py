@@ -64,12 +64,13 @@ def wave_parameters(records, background=None, *, var="temperature",
         ``eastward_wind_background``/``northward_wind_background``. Not needed
         if ``background_temperature`` is given.
     var : str, default "temperature"
-    amplitude : {"voice", "boosted"}
+    amplitude : {"voice", "boosted", "hilbert"}
         voice: ``amplitude_covarying`` (profile pairs) or ``amplitude_voice``;
         boosted: ``amplitude_boosted`` (``limb_1d``, swaths and ``grid_3dp1``
-        with ``boost=True``, single wave only; else ValueError). Energy and
-        flux scale as amplitude squared (one AIRS case: amplitudes differed by
-        about 3x).
+        with ``boost=True``, single wave only; else ValueError); hilbert:
+        ``amplitude_hilbert`` (ndst's HA; same presets, single wave only), the
+        envelope of all waves at the point. Energy and flux scale as amplitude
+        squared (one AIRS case: amplitudes differed by about 3x).
     matlab_compat : bool, default False
         True reproduces the MATLAB choices in Notes (not for hodograph records,
         which have no MATLAB version).
@@ -533,9 +534,17 @@ def _amplitude_name(records, amplitude):
             raise ValueError(f"these records hold no {amplitude} (limb_triplets "
                              "only)")
         return amplitude
+    if amplitude == "hilbert":
+        if "amplitude_hilbert" not in records:
+            raise ValueError("these records hold no amplitude_hilbert (limb_1d with "
+                             "ndst, swaths and grid_3dp1 only)")
+        if "wave" in records.dims:
+            raise ValueError("amplitude_hilbert is one envelope per point, not per "
+                             "wave: use n_waves=1 or amplitude='voice'")
+        return "amplitude_hilbert"
     if amplitude != "boosted":
         raise ValueError(
-            f'amplitude must be "voice" or "boosted", not {amplitude!r}')
+            f'amplitude must be "voice", "boosted" or "hilbert", not {amplitude!r}')
     if "amplitude_boosted" not in records:
         raise ValueError(
             "these records hold no boosted amplitude (limb_pairs never do; "

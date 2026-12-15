@@ -147,11 +147,13 @@ def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
     best_scale = np.zeros(spec.shape, dtype=np.int32)
     chosen = np.zeros(spec.shape, dtype=np.complex64)  # voice at the chosen scale
     strongest = np.zeros(spec.shape, dtype=np.float32)  # largest abs over scales
+    largest_window = np.zeros(shape)  # over scales, for HA (ndst's allgws)
     vectors = [fft_scale_vector(n).astype(float) for n in shape]
     began = perf_counter()
     for k in range(n_s):
-        window = _window(vectors, scales[:, k], t_c,
-                         t_step if zero else None).astype(np.float32)
+        window = _window(vectors, scales[:, k], t_c, t_step if zero else None)
+        np.maximum(largest_window, window, out=largest_window)
+        window = window.astype(np.float32)
         voice = scipy.fft.ifftn(spec * window, axes=(1, 2, 3), workers=-1)
         pairs = voice[:-1] * np.conj(voice[1:])
         averaged = np.tensordot(weights, pairs, axes=(1, 0))
@@ -165,6 +167,7 @@ def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
         _progress(say, "scales", k + 1, n_s, began)
     own = np.abs(chosen)
     boosted = _boost(spec, chosen, strongest) if opt["boost"] else None
+    hilbert = _hilbert(spec, largest_window, mask)
     del spec, chosen, strongest
 
     has = (best_abs > 0) & linked[:, None, None, None]
@@ -197,7 +200,9 @@ def analyse_grid_3dp1(ds, var, options, bits, say=_noop):
         out["amplitude_boosted"] = boosted
         with np.errstate(divide="ignore", invalid="ignore"):
             out["boost_factor"] = np.where(own > 0, boosted / own, np.nan)
-    kept = ("amplitude_voice", "amplitude_boosted", "boost_factor")
+    out["amplitude_hilbert"] = hilbert
+    kept = ("amplitude_voice", "amplitude_boosted", "boost_factor",
+            "amplitude_hilbert")
     for key in out:
         if key not in kept:
             out[key] = np.where(has, out[key], np.nan)
@@ -229,6 +234,20 @@ def _boost(spec, chosen, strongest):
         with np.errstate(divide="ignore", invalid="ignore"):
             scale = np.mean(envelope) / np.mean(strongest[t], dtype=np.float64)
             out[t] = np.sqrt(np.abs(chosen[t]) * scale * envelope)
+    return out
+
+
+def _hilbert(spec, largest_window, mask):
+    """ndst's HA per step: abs of the inverse of the masked half-spectrum weighted
+    by the largest window over scales (normalised, self-paired coefficients
+    kept, as ndst)."""
+    window = largest_window / np.max(largest_window)
+    window[window < 0] = 0
+    window[mask == 1] = 1
+    window = window.astype(np.float32)
+    out = np.empty(spec.shape, dtype=np.float32)  # (stored as float32)
+    for t in range(spec.shape[0]):
+        out[t] = np.abs(scipy.fft.ifftn(spec[t] * window, workers=-1))
     return out
 
 
@@ -387,6 +406,12 @@ def _window(vectors, scale, c, spacing=None):
 
 
 def _assemble(ds, var, opt, c, spacing, dt, n_s, weights, out, flag, link_step):
+    from atmosgw.curate.analysis.waves import (
+        _BOOSTED_COMMENT,
+        _HILBERT_COMMENT,
+        _HILBERT_NAME,
+        FLAG_BITS,
+    )
     name = f"{var}_perturbation"
     link = opt["link"]
     units = ds[name].attrs.get("units", "")
@@ -396,6 +421,7 @@ def _assemble(ds, var, opt, c, spacing, dt, n_s, weights, out, flag, link_step):
         "amplitude_boosted": ("amplitude of this step's own voice at the chosen "
                               "wavevector, Hilbert-boosted (ndst, per step)", units),
         "boost_factor": ("amplitude_boosted / amplitude_voice", "1"),
+        "amplitude_hilbert": (_HILBERT_NAME + ", per step", units),
         "amplitude_covarying": ("sqrt(abs(time-averaged cospectrum of adjacent "
                                 "steps)) at its peak", units),
         "wavenumber_x": ("wavenumber along x, 1/wavelength, signed (positive: "
@@ -422,7 +448,6 @@ def _assemble(ds, var, opt, c, spacing, dt, n_s, weights, out, flag, link_step):
                f"(Gaussian-averaged along {link}), so not on Fourier bins; "
                f"unambiguous only below 1 / (2 step) = 1 / (2 x {link_step:.6g} "
                f"{unit})")
-    from atmosgw.curate.analysis.waves import _BOOSTED_COMMENT, FLAG_BITS
     result = xr.Dataset()
     for key, values in out.items():
         long_name, unit = descriptions[key]
@@ -433,6 +458,8 @@ def _assemble(ds, var, opt, c, spacing, dt, n_s, weights, out, flag, link_step):
             attrs["comment"] = comment
         if key == "amplitude_boosted":
             attrs["comment"] = _BOOSTED_COMMENT
+        if key == "amplitude_hilbert":
+            attrs["comment"] = _HILBERT_COMMENT
         result[key] = (DIMS, np.asarray(values, dtype=np.float32), attrs)
     result["wave_flag"] = (DIMS, flag, {
         "long_name": "wave flags (bit mask)",

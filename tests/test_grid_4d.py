@@ -127,6 +127,29 @@ def test_boost_is_ndsts():
     np.testing.assert_allclose(got, want, rtol=1e-4)
 
 
+def test_hilbert_is_ndsts_and_plane_wave():
+    # the largest window over the scales gives ndst's HA (float32 rounding)
+    rng = np.random.default_rng(2)
+    x = rng.standard_normal((2, 8, 6, 10))
+    scales = np.array([[1.0, -2, 3], [2, 1, -1], [1, 3, 2]])
+    spacing, c = np.array([25.0, 30.0, 1.5]), np.full(3, 0.25)
+    mask = _grid_3dp1.nph_hilbertmask(x.shape[1:])
+    spec = np.stack([hermitian_fftn(s - np.mean(s)).astype(np.complex64)
+                     * mask.astype(np.float32) for s in x])
+    vectors = [fft_scale_vector(n).astype(float) for n in x.shape[1:]]
+    largest = np.max([_grid_3dp1._window(vectors, scales[:, k], c)
+                      for k in range(scales.shape[1])], axis=0)
+    want = np.stack([ndst(s, scales, spacing, c, "noboost")["HA"] for s in x])
+    got = _grid_3dp1._hilbert(spec, largest, mask)
+    np.testing.assert_allclose(got, want, rtol=1e-5)
+    g = plane_wave(1 / 170, -1 / 230, 1 / 6.5, 1 / (8 * 3600))
+    d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "x"})])
+    r = gw.analyse_waves(d, "grid_3dp1", n_scales=50)
+    np.testing.assert_allclose(np.median(interior(r.amplitude_hilbert)), 2.0,
+                               rtol=0.05)
+    assert gw.wave_parameters(r, d, amplitude="hilbert").attrs["parameters"]
+
+
 def test_boosted_plane_wave_and_option():
     # off the Fourier bins the voice reads low; boosting brings it near the truth
     g = plane_wave(1 / 170, -1 / 230, 1 / 6.5, 1 / (8 * 3600))

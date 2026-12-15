@@ -1163,7 +1163,7 @@ SURROUND_VOICE_RTOL = 3e-3
 SURROUND_LIMB_BOOSTED = 0.05
 SURROUND_SWATH_BOOSTED = 0.03
 PHASE_BOOST_ATOL = 2e-6
-LIMB = ("limb_1d", "limb_pairs")
+LIMB =("limb_1d", "limb_pairs")
 ALL_PRESETS = LIMB + SWATH_PRESETS
 VARIABLES = {
     "limb_1d": {"amplitude_voice", "wavenumber_level", "phase", "wave_flag"},
@@ -1390,10 +1390,46 @@ def test_batches_and_boosting_are_those_of_one_ndst_run(shape):
     for n_batches in (None, 1, 3, 8):
         got = waves_module._batched_ndst(x, scales, spacing, c, n_batches)
         got_boosted = waves_module._boost(x, got)
-        for key in got:
+        for key in got:  # (HA too: the largest window over all batches)
             assert np.array_equal(got[key], plain[key]), (n_batches, key)
-            assert np.array_equal(got_boosted[key], boosted[key]), (n_batches, key)
-            assert got_boosted[key].dtype == boosted[key].dtype, key
+            if key != "HA":
+                assert np.array_equal(got_boosted[key], boosted[key]), (n_batches,
+                                                                        key)
+                assert got_boosted[key].dtype == boosted[key].dtype, key
+
+
+@pytest.mark.parametrize("preset", ["limb_1d", *SWATH_PRESETS])
+def test_amplitude_hilbert_is_ndst_ha_and_the_envelope_of_all_waves(preset):
+    """amplitude_hilbert is ndst's HA of the transformed input (limb_1d: the padded
+    profile, cut back); for a single plane wave it is its amplitude (2 K); and
+    wave_parameters takes it with amplitude="hilbert" (flux scales as A^2)."""
+    if preset == "limb_1d":
+        pert = waves([0.3, 1.1, 1.9])
+        w = run(preset, pert)
+        opt = dict(waves_module.CLEAN)
+        pad = opt["pad"]
+        scales = waves_module._choose_voices(opt, N_LEV)
+        st = waves_module.ndst(np.pad(pert[1], pad), scales, [DZ], [opt["c"]])
+        assert np.allclose(w["amplitude_hilbert"].values[1],
+                           st["HA"][0, pad:pad + N_LEV], rtol=1e-6)
+    else:
+        w = run(preset, plane(1), n_scales=50)
+        # (observed 1.986-2.0: the windows weight the wave's bin by about 0.993)
+        assert np.allclose(inside(w, "amplitude_hilbert"), 2.0, rtol=0.01, atol=0)
+    assert w["amplitude_hilbert"].dtype == np.float32
+    assert w["amplitude_hilbert"].attrs["amplitude_kind"] == "hilbert"
+    if preset in ("swath_3d", "swath_2dp1"):  # (no energy without a vertical k)
+        p = {k: wave_parameters(w, amplitude=k, buoyancy_frequency=0.02,
+                                background_temperature=250.0)
+             for k in ("voice", "hilbert")}
+        name = "amplitude_hilbert"
+        ratio = (w[name] / w["amplitude_voice"]) ** 2
+        assert np.allclose(p["hilbert"]["potential_energy"],
+                           p["voice"]["potential_energy"] * ratio, rtol=1e-4,
+                           equal_nan=True)
+    with pytest.raises(ValueError, match="amplitude_hilbert"):
+        wave_parameters(run("limb_pairs", waves([0.3, 1.1, 1.9])), amplitude="hilbert",
+                        buoyancy_frequency=0.02, background_temperature=250.0)
 
 
 def test_n_batches_option():

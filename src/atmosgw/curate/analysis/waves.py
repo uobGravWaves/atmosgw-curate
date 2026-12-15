@@ -25,7 +25,7 @@ import numpy as np
 import scipy.fft
 import xarray as xr
 from ndst import guided_fourier_scales, ndst, nph_hilbertmask
-from ndst._core import hermitian_fftn
+from ndst._core import _zero_scale_window, fft_scale_vector, hermitian_fftn
 from scipy.interpolate import interp1d
 
 from atmosgw.curate import __version__
@@ -357,6 +357,10 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         Hilbert boosting of the same voice (MATLAB's ``A``), nearer the amplitude
         of an isolated wave but partly the envelope of the whole input. The voice,
         wavenumbers and phase never depend on ``boost``.
+        ``amplitude_hilbert`` (``limb_1d`` with ndst, swaths, ``grid_3dp1``; not
+        per wave): ndst's ``HA``, the Hilbert envelope of the input with its
+        spectrum weighted by the largest S-transform window over all scales;
+        the envelope of all waves at the point, not of the chosen voice alone.
         Pairs: ``amplitude_voice`` (member a), ``amplitude_voice_b``,
         ``amplitude_covarying`` = ``sqrt(abs(S_a conj(S_b)))``,
         ``phase_difference`` (rad, b minus a, (-pi, pi]), ``separation`` (km),
@@ -768,7 +772,8 @@ def _transform(tp, dz, scales, opt, boost, core=None, count=None):
     st = ndst(*args)
     cut = slice(pad + core.start, pad + core.stop)  # remove zero-padding and taper
     return {"ST": st["ST"][:, cut], "freqs": np.asarray(st["freqs"])[0],
-            "C": st["C"][0, cut], "A": st["A"][0, cut], "F1": st["F1"][0, cut]}
+            "C": st["C"][0, cut], "A": st["A"][0, cut], "F1": st["F1"][0, cut],
+            "HA": st["HA"][0, cut]}
 
 
 def _unboosted(voice):
@@ -893,6 +898,7 @@ def _single(data, scales, opt, faithful, say=_noop):
     amp = np.full(shape, np.nan)
     amp_dominant = np.full((n_prof, n_lev), np.nan)
     amp_boosted = np.full((n_prof, n_lev), np.nan)
+    hilbert = np.full((n_prof, n_lev), np.nan)  # (ndst only)
     wavenumber = np.full(shape, np.nan)
     phase = np.full(shape, np.nan)
     flag = np.zeros(shape, dtype=FLAG_DTYPE)
@@ -911,6 +917,8 @@ def _single(data, scales, opt, faithful, say=_noop):
         plain = _unboosted(voice) if opt["boost"] else voice
         voice = boosted if faithful else plain
         _add_spectrum(spectra, i, voice)
+        if "HA" in voice:
+            hilbert[i] = voice["HA"]
         a = plain["A"].astype(np.float64)
         amp_dominant[i] = a
         if n_waves == 1 and opt["drop_first_scale"]:
@@ -956,6 +964,8 @@ def _single(data, scales, opt, faithful, say=_noop):
     if opt["boost"]:
         out["amplitude_boosted"] = amp_boosted
         out["boost_factor"] = _ratio(amp_boosted, amp_dominant)
+    if opt.get("engine") != "juwavelet":
+        out["amplitude_hilbert"] = hilbert
     out.update(wavenumber_level=wavenumber, phase=phase, wave_flag=flag)
     out.update(_spectrum_result(spectra))
     for n in ("latitude", "longitude", "time", "altitude"):  # the input's
@@ -1253,12 +1263,20 @@ _BOOSTED_COMMENT = ("Hilbert-boosted (ndst): the voice scaled by one number so t
                     "amplitude of an isolated wave")
 _BOOST_COMMENT = ("boosted over unboosted amplitude; NaN where the unboosted one is "
                   "0 or NaN")
+_HILBERT_NAME = "S-transform-filtered Hilbert amplitude of the input (ndst HA)"
+_HILBERT_COMMENT = ("abs of the Hilbert transform of the input (each transform's "
+                    "input, mean removed) after its spectrum is weighted by the "
+                    "largest S-transform window over all scales; the envelope of "
+                    "all waves (and noise) at the point, not of the chosen voice "
+                    "alone")
 
 
 def _amplitude_attrs(key):
     """amplitude_kind and comment of an amplitude variable."""
     if key.startswith("amplitude_boosted"):
         return {"amplitude_kind": "boosted", "comment": _BOOSTED_COMMENT}
+    if key == "amplitude_hilbert":
+        return {"amplitude_kind": "hilbert", "comment": _HILBERT_COMMENT}
     if key == "amplitude_covarying":
         return {"amplitude_kind": "voice", "comment": (
             "geometric mean of the unboosted voice amplitudes of the two linked "
@@ -1287,6 +1305,7 @@ def _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, dims):
         "amplitude_boosted": ("amplitude of the dominant voice, Hilbert-boosted",
                               units),
         "boost_factor": ("amplitude_boosted / amplitude_voice", "1"),
+        "amplitude_hilbert": (_HILBERT_NAME, units),
         "amplitude_covarying": ("sqrt(abs(S_a conj(S_b))) at the cospectrum peak",
                                 units),
         "wavenumber_level": ("vertical wavenumber of the dominant voice, "
@@ -1438,6 +1457,7 @@ def _analyse_swath(ds, preset, var, set_name, opt, faithful, say=_noop, start=0.
     names = list(_SWATH_OUTPUTS[preset])
     if opt["boost"]:
         names.insert(1, "amplitude_boosted")
+    names.append("amplitude_hilbert")
     out = {n: np.full(shape, np.nan) for n in names}
     flag = np.zeros(shape, dtype=FLAG_DTYPE)
     flag[data["missing"]] |= _BIT["input_missing_or_filled"]
@@ -1472,7 +1492,8 @@ def _analyse_swath(ds, preset, var, set_name, opt, faithful, say=_noop, start=0.
         _progress(say, "segments", done, len(data["runs"]), began)
     for key in out:  # NaN only where nothing could be computed
         if key not in ("amplitude_voice", "amplitude_boosted", "amplitude_voice_a",
-                       "amplitude_voice_b", "amplitude_covarying"):
+                       "amplitude_voice_b", "amplitude_covarying",
+                       "amplitude_hilbert"):
             out[key][(flag & (_BIT["no_peak"] | _BIT["not_analysed"])) > 0] = np.nan
     if opt["boost"]:
         out["boost_factor"] = _ratio(out["amplitude_boosted"], out["amplitude_voice"])
@@ -1715,7 +1736,7 @@ def _batched_ndst(x, scales, spacing, c, n_batches, extra=()):
 
     def run(part):
         st = ndst(x, part, spacing, c, "noboost", *extra)
-        return {k: st[k] for k in keys}
+        return {k: st[k] for k in keys + ["HA"]}
 
     if n_batches == 1:
         return run(scales)
@@ -1726,7 +1747,59 @@ def _batched_ndst(x, scales, spacing, c, n_batches, extra=()):
         larger = batch["A"] > best["A"]
         for k in keys:
             best[k][larger] = batch[k][larger]
+    # HA needs the largest window over all scales (each batch normalises its own)
+    zero = None if not extra else np.asarray(extra[1], dtype=bool)
+    best["HA"] = _hilbert_amplitude(x, _largest_window(x.shape, scales, c, zero))
     return best
+
+
+def _largest_window(shape, scales, c, zero_dims=None):
+    """ndst's largest Gaussian window over the scales (N x M; its gws before
+    normalising), step for step as ndst (STEP 4 and 5 without the transforms)."""
+    shape, c = np.asarray(shape), np.asarray(c, dtype=float)
+    good = np.ones(scales.shape[1], dtype=bool)  # (ndst's 'vector' scale checks)
+    for n in range(len(shape)):
+        if zero_dims is None or not zero_dims[n]:
+            good[scales[n, :] == 0] = False
+    if zero_dims is not None:
+        good &= np.any(scales[zero_dims, :] != 0, axis=0)
+    scales = scales[:, good]
+    windows = []
+    for i in range(len(shape)):
+        x = fft_scale_vector(shape[i]).astype(float)
+        s = scales[i, :][:, None]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            gvec_a = np.exp((-2 * np.pi**2) * (c[i] / s) ** 2 * (x - s) ** 2)
+            gvec_b = np.exp((-2 * np.pi**2) * (c[i] / s) ** 2 * (x + s) ** 2)
+        if zero_dims is not None and zero_dims[i]:
+            zero = scales[i, :] == 0
+            if np.any(zero):
+                g = _zero_scale_window(scales[:, zero], zero_dims, shape, None, i,
+                                       c[i])
+                gvec_a[zero, :] = g
+                gvec_b[zero, :] = g
+        windows.append((gvec_a, gvec_b))
+    largest = np.zeros(tuple(shape))
+    for k in range(scales.shape[1]):
+        a_part, b_part = windows[0][0][k, :], windows[0][1][k, :]
+        for n in range(1, len(shape)):
+            a_part = np.multiply.outer(a_part, windows[n][0][k, :])
+            b_part = np.multiply.outer(b_part, windows[n][1][k, :])
+        np.maximum(largest, a_part + b_part, out=largest)
+    return largest
+
+
+def _hilbert_amplitude(x, windows):
+    """ndst's HA: abs of the Hilbert transform of x (mean removed) with its
+    spectrum weighted by windows, the largest S-transform window over all scales
+    (normalised, self-paired coefficients kept, as ndst)."""
+    spec = hermitian_fftn(x - np.mean(x)).astype(np.complex64)
+    mask = nph_hilbertmask(spec.shape)
+    windows = windows / np.max(windows)
+    windows[windows < 0] = 0
+    windows[mask == 1] = 1
+    return np.abs(scipy.fft.ifftn(spec * mask.astype(np.float32)
+                                  * windows.astype(np.float32), workers=-1))
 
 
 def _n_cores():
@@ -1781,6 +1854,8 @@ def _swath_3d(x, spacing, c, lo, hi, weights, opt, faithful):
     out = {"amplitude_voice": amp}
     if boosted is not None:
         out["amplitude_boosted"] = amp_boosted
+    hilbert = plain["HA"].astype(np.float64)
+    out["amplitude_hilbert"] = hilbert / weights if weights.size else hilbert
     out.update(phase=np.angle(st["C"]).astype(np.float64),
                wavenumber_cross_track=st["F1"].astype(np.float64),
                wavenumber_along_track=st["F2"].astype(np.float64),
@@ -1797,7 +1872,8 @@ def _swath_2d(x, spacing, c, lo, hi, opt, faithful, say=_noop):
     began = perf_counter()
     n_c, n_a, n_l = x.shape
     keys = ["amplitude_voice"] + (["amplitude_boosted"] if opt["boost"] else []) + [
-        "phase", "wavenumber_cross_track", "wavenumber_along_track"]
+        "amplitude_hilbert", "phase", "wavenumber_cross_track",
+        "wavenumber_along_track"]
     out = {k: np.full(x.shape, np.nan) for k in keys}
     flag_only = np.zeros(x.shape, bool)
     no_peak = np.zeros(x.shape, bool)
@@ -1819,6 +1895,7 @@ def _swath_2d(x, spacing, c, lo, hi, opt, faithful, say=_noop):
         out["amplitude_voice"][:, :, z] = amp
         if boosted is not None:
             out["amplitude_boosted"][:, :, z] = amp_boosted
+        out["amplitude_hilbert"][:, :, z] = plain["HA"]
         flag_only[:, :, z] = other
         for key, field in (("phase", None), ("wavenumber_cross_track", "F1"),
                            ("wavenumber_along_track", "F2")):
@@ -1846,13 +1923,14 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt, say=_noop):
     # (the spectra are the unboosted voices whether or not boosting is on; the
     # unboosted amplitude of the level is their largest abs, which is ndst's A
     # without boosting bit for bit, so no second transform is needed)
-    spectra, own = [], np.empty(x.shape)
+    spectra, own, hilbert = [], np.empty(x.shape), np.empty(x.shape)
     own_boosted = np.empty(x.shape) if opt["boost"] else None
     began = perf_counter()
     for z in range(n_l):
         st = ndst(x[:, :, z], scales[:2], spacing[:2], c[:2], "full",
                   *([] if opt["boost"] else ["noboost"]), *_zero_args(opt, 2))
         spectra.append(st["ST"])  # complex64 [cross x along x scale]
+        hilbert[:, :, z] = st["HA"]
         if opt["boost"]:
             own[:, :, z] = np.abs(st["ST"]).max(axis=-1)
             own_boosted[:, :, z] = st["A"]
@@ -1934,6 +2012,7 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt, say=_noop):
         _progress(say, "levels linked", z + 1, n_l, began)
     if weights.size:  # own amplitude scaled back by its own level's weight, before
         own = own / weights  # any copy: a copied value keeps its source's scaling
+        hilbert = hilbert / weights
         if opt["boost"]:
             own_boosted = own_boosted / weights
     if opt["copy_top_level"]:  # MATLAB copies every field but Ph from the level below
@@ -1943,6 +2022,7 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt, say=_noop):
             if key != "phase_difference":
                 out[key][:, :, -1] = out[key][:, :, -2]
         own[:, :, -1] = own[:, :, -2]
+        hilbert[:, :, -1] = hilbert[:, :, -2]
         if opt["boost"]:
             own_boosted[:, :, -1] = own_boosted[:, :, -2]
         has[:, :, -1] = has[:, :, -2]
@@ -1959,9 +2039,10 @@ def _swath_2dp1(x, spacing, c, lo, hi, weights, opt, say=_noop):
     if opt["boost"]:
         out["amplitude_boosted"] = own_boosted
         flag_only = flag_only | ~_positive(own_boosted)
+    out["amplitude_hilbert"] = hilbert
     flag_only &= has
     for key in out:
-        if not key.startswith("amplitude_boosted") and key != "amplitude_voice":
+        if key not in ("amplitude_voice", "amplitude_boosted", "amplitude_hilbert"):
             out[key] = np.where(has, out[key], np.nan)
     return {"out": out, "no_peak": ~has, "flag_only": flag_only,
             "skipped": np.zeros(x.shape, bool),
@@ -2013,13 +2094,14 @@ def _swath_2dp1_steps(x, spacing, c, lo, hi, weights, opt, absent, say=_noop):
         return None
 
     # 2-D transforms of every step at those scales (as _swath_2dp1)
-    spectra, own = [], np.empty(xp.shape)
+    spectra, own, hilbert = [], np.empty(xp.shape), np.empty(xp.shape)
     own_boosted = np.empty(xp.shape) if opt["boost"] else None
     began = perf_counter()
     for j in range(n):
         st = ndst(xp[:, :, j], scales[:2], sp[:2], cp[:2], "full",
                   *([] if opt["boost"] else ["noboost"]), *_zero_args(opt, 2))
         spectra.append(st["ST"])
+        hilbert[:, :, j] = st["HA"]
         if opt["boost"]:
             own[:, :, j] = np.abs(st["ST"]).max(axis=-1)
             own_boosted[:, :, j] = st["A"]
@@ -2093,9 +2175,10 @@ def _swath_2dp1_steps(x, spacing, c, lo, hi, weights, opt, absent, say=_noop):
     if opt["boost"]:
         out["amplitude_boosted"] = own_boosted
         flag_only = flag_only | ~_positive(own_boosted)
+    out["amplitude_hilbert"] = hilbert
     flag_only &= has
     for key in out:  # (as _swath_2dp1: the level's own amplitudes are kept)
-        if key not in ("amplitude_voice", "amplitude_boosted"):
+        if key not in ("amplitude_voice", "amplitude_boosted", "amplitude_hilbert"):
             out[key] = np.where(has, out[key], np.nan)
     out = {k: np.transpose(v, perm) for k, v in out.items()}  # (own inverse)
     if weights.size:  # every amplitude by its own level's weight (a, b: same level)
@@ -2147,6 +2230,7 @@ def _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out, segments
         "amplitude_boosted": ("amplitude of " + voice + ", Hilbert-boosted"
                               + boost_note, units),
         "boost_factor": ("amplitude_boosted / amplitude_voice", "1"),
+        "amplitude_hilbert": (_HILBERT_NAME, units),
         "amplitude_voice_a": ("amplitude of the level below (a) at the "
                               "covarying wavevector", units),
         "amplitude_voice_b": ("amplitude of the level above (b) at the "

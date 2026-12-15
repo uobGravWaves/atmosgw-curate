@@ -286,11 +286,15 @@ and joined again by `load_netcdf`. Every variable, unit and flag bit:
   at the point, unboosted; use it to decide whether a wave is present.
   `amplitude_boosted` (`limb_1d`, swaths, `grid_3dp1`; with `boost_factor`):
   that voice rescaled by ndst towards the amplitude of an isolated wave, but
-  partly the envelope of everything in the row. `amplitude_covarying`
+  partly the envelope of everything in the row. `amplitude_hilbert`
+  (`limb_1d` with ndst, swaths, `grid_3dp1`): ndst's `HA`, the Hilbert
+  envelope of the input after its spectrum is weighted by the largest
+  S-transform window over all scales; it is the envelope of all waves (and
+  noise) at the point, not of the chosen wave. `amplitude_covarying`
   (`limb_pairs`, `swath_2dp1`, `grid_3dp1`): the square root of the magnitude
   of the cospectrum of two members, the amplitude they share.
   `wave_parameters` uses `amplitude_covarying` where present, else
-  `amplitude_voice`; `amplitude="boosted"` uses the boosted one. Energy and
+  `amplitude_voice`; `amplitude="boosted"` or `"hilbert"` uses those. Energy and
   flux go as amplitude squared.
 - **Wavevectors.** `analyse_waves` gives wavenumbers as 1/wavelength (km^-1)
   along the data's own axes (`wavenumber_level`, `wavenumber_along_track`,
