@@ -34,6 +34,7 @@ end
 
 
 function x = values_of(v, mt)
+v = py.numpy.ascontiguousarray(v);   % MATLAB cannot convert strided (e.g. transposed) arrays
 shape = cellfun(@double, cell(v.shape));
 kind = char(v.dtype.kind);
 switch kind

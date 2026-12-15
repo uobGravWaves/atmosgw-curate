@@ -14,3 +14,6 @@ g = gw_call('grid_limb_sounders', obs);
 G = gw_struct(g);
 disp(fieldnames(G)');
 disp(G.attrs);
+% a transposed (non-contiguous) Dataset converts too
+St = gw_struct(obs.transpose());
+assert(isequaln(St.temperature, S.temperature.'))
