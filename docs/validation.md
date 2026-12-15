@@ -293,10 +293,16 @@ Faults in the Hindley23 planetary-wave MAT-files, which `detrend` does not flag:
   and dT/dz: 5,457 balloon-days; 96 % of our samples match one of theirs
   (same flight, within 60 s), covering all of theirs. On matched samples the
   east, west, north and south fluxes correlate at r = 0.94-0.96, and ours are
-  uniformly 12-15 % lower (mean ratio 0.83-0.85, median 0.88). Likely cause
-  (UNVERIFIED): they normalise each segment's wavelet power to its whole
-  variance (empirical C_delta, including variance outside 10 min-1 day),
-  where ours is calibrated on sinusoids (exact in the tests). Zonal
+  uniformly 12-15 % lower (mean ratio 0.83-0.85, median 0.88). Cause
+  (checked 2026-12-15): they normalise each segment by an empirical C_delta
+  that sets its total wavelet power equal to its variance. Their code on a
+  pure sinusoid gives the right flux with C_delta = 1.172; on the Loon
+  segments C_delta is lower (median 1.046, 60 segments), because part of the
+  variance lies outside the scales transformed, so their fluxes are 1.172 /
+  C_delta too high. That prediction matches our/their ratio segment by segment
+  (median observed/predicted 1.000, r = 0.80). Isentrope factor and density
+  agree with theirs to 0.1 %. Ours is calibrated on sinusoids, so needs no
+  change. Zonal
   area-weighted band means (mPa; ours, their file, their paper): 30-60 S
   -2.03, -2.51, -2.51; 30-60 N -0.31, -0.87, -0.62; 15 S-15 N -0.21, -0.23,
   -0.28. The 3x noise screen changes fluxes by under 5 %. Isentrope factor
