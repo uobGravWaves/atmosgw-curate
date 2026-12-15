@@ -199,6 +199,20 @@ from the background: usage.md, "Waves and parameters"); a row may have set its
 own. Paper values are mostly read from figures, so
 agreement is approximate. Not pass/fail.
 
+Known limits (unexplained, open for v1; details in the rows below):
+
+- [Hindley et al. (2019)](https://doi.org/10.5194/acp-19-15377-2019) AIRS
+  zonal momentum flux is 0.81x the paper's (0.82-0.85x with the paper's
+  composite S-transform amplitude). Most likely a change between the
+  S-transform version used for the paper and ndst; testing it needs that code
+  or its reference output.
+- [Schmidt et al. (2016)](https://doi.org/10.1002/2015JD024135) GNSS-RO
+  triplet momentum flux is 2.4-2.8x low at 60 S and 4-9x low elsewhere. The
+  lambda_z matching rule and scale spacing are ruled out (under 1.5x). Low GNSS
+  amplitudes (0.6-0.8x, so flux 0.4-0.6x) may explain about 2x (UNVERIFIED);
+  closing it needs Schmidt et al.'s processing details (lambda_z band,
+  amplitude method).
+
 | Paper | Data | Agrees | Differs (explanations untested unless numbers are given) |
 |---|---|---|---|
 | [Wright et al. (2016, AMT 9, 877)](https://doi.org/10.5194/amt-9-877-2016) | HIRDLS, SABER, MLS, GNSS, Mt Pleasant sondes, 2002-2013 | annual and semi-annual cycles; r(Ep, wind) at 25 km within 0.04 (HIRDLS, SABER, GNSS); HIRDLS Ep within 15 % at 25-70 km with the paper's 80 km top and 18 km wavelength cap | MLS Ep 0.5-0.7x (unboosted; boosted 1.4-2.2x) and r 0.86 against 0.91: mostly the planetary-wave detrend. With the paper's (`pw_fit="pwgrid"`: mean and waves 1-3 per 5-degree band per day) instead of Hindley23 (waves 1-9), medians at 25, 40, 55, 70, 85 km are 1.07, 0.94, 0.78, 0.73, 0.94x the paper's (Hindley23 0.46-0.67x); with N from the background instead of 0.02, 0.89, 0.77, 1.16, 1.00, 0.85x (v6, every 10th day 2004-10 to 2013, 3,550 profiles). The data version adds a little (paper v3.3; medians v5 / v6 1.17, 1.52, 1.17, 0.84 at 25, 40, 55, 70 km); heights, grid and screening do not. So the gap is explained by the detrend choice; unchanged on 7c6fd98; GNSS at 40 km (PW files end there, and see below); SABER above 40 km; sonde r 0.13 against -0.28 |
