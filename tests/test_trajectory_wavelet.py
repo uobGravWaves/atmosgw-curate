@@ -79,6 +79,16 @@ def test_balloon_manoeuvre_and_short_segments():
     assert int(rec.segment.max()) == 1
 
 
+def test_colocated_profiles_no_segments():
+    from atmosgw.curate.parameters.trajectory import colocated_profiles
+
+    n, step = 1440, 60.0  # one day: shorter than a segment
+    ds = track(n, step, "Loon", 30.0, 0.0, np.full(n, 18.0), np.zeros(n), np.zeros(n))
+    rec = analyse_waves(ds, "trajectory_wavelet")
+    with pytest.raises(ValueError, match="no analysed samples"):
+        colocated_profiles(rec, ds)
+
+
 def test_aircraft_flux_known_answer():
     n, step_km, speed = 4000, 0.1, 150.0  # 400 km leg at 0.1 km
     x = np.arange(n) * step_km

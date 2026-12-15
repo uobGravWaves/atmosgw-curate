@@ -192,6 +192,11 @@ def colocated_profiles(records, profiles, *, max_days=1.0, max_lat=2.5,
     Returns (temperature, temperature_gradient) DataArrays on (flight, sample).
     """
     ts = ("flight", "sample")
+    if not np.isfinite(records["altitude"].values).any():
+        raise ValueError(
+            "no analysed samples in these trajectory_wavelet records (balloons: no "
+            "passive-drift segment of at least 2 days in the time range): nothing "
+            "to colocate.")
     p_t = _seconds(profiles["time"].values)
     p_lat = np.asarray(profiles["latitude"].values, dtype=float)
     p_lon = np.asarray(profiles["longitude"].values, dtype=float)
