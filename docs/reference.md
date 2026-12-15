@@ -214,7 +214,7 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `ds` | required | Gridded Dataset (from a gridder or `to_profiles`). |
-| `preset` | `None` | "savgol", "polynomial", "smooth"/"boxcar"/"gaussian", "wang05", "allen95", "zink01" (Butterworth band-pass) or "pw"; None chooses by the data. |
+| `preset` | `None` | "savgol", "polynomial", "smooth"/"boxcar"/"gaussian", "wang05", "allen95", "zink01" (Butterworth band-pass), "pw" or "none" (data already detrended); None chooses by the data. |
 | `var` | `None` | Variable to detrend; None: `temperature` (`brightness_temperature` for 2-D swaths). |
 | `steps` | `None` | Chain of presets instead of `preset`: names or (name, options) pairs. |
 | `skip_nan` | `False` | Fit with the values present (at least `min_points`); False: any NaN in a frame, row or band gives NaN. |

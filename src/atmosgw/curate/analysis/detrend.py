@@ -55,6 +55,8 @@ PRESETS = {
     # paper's: UNVERIFIED
     "zink01": {"order": 5, "wavelengths_km": (0.45, 11.0), "bottom_km": 12.0,
                "min_levels": 40},
+    # data already detrended by the user: the variable is the perturbation
+    "none": {},
 }
 ZINK_MIN_LEVELS = PRESETS["zink01"]["min_levels"]
 # options of earlier versions, and what replaced them
@@ -147,6 +149,12 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         ``"wang05"``            highpass  2      bands 2-8.9, 18-24.9 km
         ``"allen95"``           highpass  2      bands 2-9, 17-24 km
         ======================  ========  =====  ===============================
+
+        ``"none"``: no detrending, for data already detrended: the
+        perturbation is the variable as given and the background is NaN (so
+        ``wave_parameters`` gives NaN for N and what needs a background
+        temperature unless given ``buoyancy_frequency`` and
+        ``background_temperature``). Must be the only step.
 
         ``"zink01"`` (radiosondes, Zink & Vincent 2001, for
         ``analyse_waves(..., "zink01")``) is not a fit: a zero-phase
@@ -326,7 +334,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     first_is_pw = chain[0][0] == "pw"
     if any(name == "pw" for name, _ in chain[1:]):
         raise ValueError("'pw' must be the first step of a chain.")
-    if not any(name in ("pw", "zink01") or o["filter"] == "highpass"
+    if not any(name in ("pw", "zink01", "none") or o["filter"] == "highpass"
                for name, o in chain):
         raise ValueError("The chain removes no background: add a highpass step "
                          "(e.g. 'savgol', 'polynomial') or 'pw' (smoothing "
@@ -376,6 +384,9 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         say(f"--> Step {k} of {len(chain)}: {name}")
         if name == "pw":
             info = pw_info
+        elif name == "none":  # (perturbation = input; background unknown)
+            info = {}
+            background = np.full(current.shape, np.nan)
         elif name == "zink01":
             fit, info, inside = _butterworth_step(_heights(ds, dims), current, dims,
                                                   options, skip_nan, say)
@@ -458,9 +469,13 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     given = f"{source}_uncertainty"
     if given in ds and ds[given].dims == tuple(dims):
         say("--> Propagating " + given)
-        sd_p, sd_b, uncertainty_note = _detrend_uncertainty.propagate(
-            ds, tuple(dims), chain, start_values,
-            np.asarray(ds[given].values, dtype=np.float64), skip_nan)
+        if chain[0][0] == "none":  # (copied: nothing done to the values)
+            sd_p = np.asarray(ds[given].values, dtype=np.float64)
+            sd_b, uncertainty_note = np.full(sd_p.shape, np.nan), None
+        else:
+            sd_p, sd_b, uncertainty_note = _detrend_uncertainty.propagate(
+                ds, tuple(dims), chain, start_values,
+                np.asarray(ds[given].values, dtype=np.float64), skip_nan)
         if sd_p is not None:
             for name, values, sd in ((names[0], current, sd_p),
                                      (names[1], background, sd_b)):
@@ -635,9 +650,11 @@ def _chain(ds, preset, steps, params):
         if (name == "savgol" and "window" not in options
                 and ds.attrs.get("converted_from") == "trajectory"):
             filled["window"] = SONDE_LENGTH_KM
-        if name not in ("pw", "zink01"):
+        if name not in ("pw", "zink01", "none"):
             _check_fit(name, filled)
         chain.append((name, filled))
+    if len(chain) > 1 and any(name == "none" for name, _ in chain):
+        raise ValueError("'none' (no detrending) must be the only step.")
     return chain
 
 
@@ -712,7 +729,8 @@ def _default_preset(ds):
             "grid_4d data have no default detrend: name a preset or steps, e.g. "
             "steps=['savgol', ('smooth', {'filter': 'highpass', 'dim': 'time', "
             "'window': 9})] (vertical Savitzky-Golay, then a 9-step running "
-            "mean removed along time).")
+            "mean removed along time), or preset='none' for data already "
+            "detrended.")
     if kind == "profile" and str(ds.attrs.get("data", "")).lower().startswith(
             "planetary"):
         return "pw"

@@ -502,3 +502,25 @@ def test_dataset_x_y_units_metres_converted_others_refused():
     with pytest.raises(ValueError, match="units 'degrees'"):
         gw.grid_4d(_source().assign_coords(x=("x", X, {"units": "degrees"})),
                    centre=(-50.0, -60.0))
+
+
+def test_detrend_none_keeps_the_values_and_analysis_runs():
+    # data already detrended: preset "none" passes the variable through
+    k, l, m, f = 1 / 200, -1 / 300, 1 / 6.5, 1 / (8 * 3600)
+    g = plane_wave(k, l, m, f)
+    g["temperature"] = g.temperature - 240.0
+    d = gw.detrend(g, preset="none")
+    np.testing.assert_array_equal(d.temperature_perturbation.values,
+                                  g.temperature.values)
+    assert np.all(np.isnan(d.temperature_background.values))
+    assert json.loads(d.temperature_perturbation.attrs["detrending"])["steps"][0][
+        "preset"] == "none"
+    r = gw.analyse_waves(d, "grid_3dp1", n_scales=50)
+    np.testing.assert_allclose(np.median(interior(r.amplitude_covarying)), 2.0,
+                               rtol=0.05)
+    p = gw.wave_parameters(r, d, buoyancy_frequency=0.02)
+    np.testing.assert_allclose(np.median(interior(p.period)),
+                               1 / abs(f) / 3600, rtol=0.01)
+    assert np.all(np.isnan(p.potential_energy.values))
+    with pytest.raises(ValueError, match="only step"):
+        gw.detrend(g, steps=["none", "savgol"])

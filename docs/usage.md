@@ -449,6 +449,7 @@ Presets set these; any can be overridden.
 | `"allen95"` | highpass | 2 | bands 2-9 and 17-24 km | radiosondes, [Allen & Vincent (1995)](https://doi.org/10.1029/94JD02688) |
 | `"zink01"` | Butterworth band-pass, order 5 | | 0.45-11 km wavelengths, from 12 km up | radiosondes, [Zink & Vincent (2001)](https://doi.org/10.1029/2000JD900847); for `analyse_waves(..., "zink01")` |
 | `"pw"` | (fitted planetary waves) | | | data loaded with `pw_fit` (the default for such data) |
+| `"none"` | none: the variable is the perturbation, the background NaN | | | data already detrended; must be the only step |
 
 ```python
 out = gw.detrend(obs_g)                                # the default for the data
