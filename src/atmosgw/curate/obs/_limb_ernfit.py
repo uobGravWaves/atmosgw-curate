@@ -33,6 +33,7 @@ Ours, not from the paper (UNVERIFIED as Ern's choices):
 import numpy as np
 
 from atmosgw.curate.obs import _limb_pwfit as _hindley
+from atmosgw.curate.obs._fit_threads import limited
 
 DEFAULTS = {"window_days": 31.0, "max_wave": 6, "min_period_days": 2.0,
             "tides": True, "tide_window_days": 5.0, "long_vertical_km": 40.0,
@@ -453,6 +454,7 @@ def long_vertical(residual, altitude, shortest):
     return np.where(ok, best, np.nan)
 
 
+@limited
 def fit_and_evaluate(ctx_ds, ds, o, heights):
     """[profile x level x 3] the planetary-wave, tide and long-vertical parts at
     the points of ds, fitted to ctx_ds (which must cover ds's days +- the

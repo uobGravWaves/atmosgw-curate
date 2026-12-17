@@ -19,7 +19,7 @@ Private arguments (leading underscore) are omitted.
 | `verbose` | `False` | Print progress. |
 | `additional_vars` | `()` | Extra variables to load, by their names in the files. |
 | `date_warning` | `True` | Warn about dates with no data, missing or empty files, or no profiles in range. |
-| `pw_fit` | `None` | "hindley23", "ern18" or "pwgrid": add a planetary-wave background (`temperature_residual`, `temperature_pw`). |
+| `pw_fit` | `None` | "hindley23", "ern18" or "pwgrid": add a planetary-wave background (`temperature_residual`, `temperature_pw`). The fits run with 1 BLAS thread (much faster: many small matrix calls); set the environment variable `ATMOSGW_FIT_THREADS` to a number, or "default", to change it. |
 | `pw_mode` | `"live"` | "live" (fit now) or "saved" (from `save_planetary_waves`; "hindley23" only). |
 | `pw_options` | `None` | "hindley23": dict of `fwhm` (degrees latitude, km, days) and `interval_hours`; "ern18": `_limb_ernfit.DEFAULTS`; "pwgrid": `_limb_gridfit.DEFAULTS`. |
 | `ignore_non_modal` | `False` | Pass through `additional_vars` not per point, profile or level, unprocessed. |

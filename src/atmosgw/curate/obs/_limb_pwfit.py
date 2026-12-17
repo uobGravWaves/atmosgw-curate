@@ -37,6 +37,7 @@ import xarray as xr
 from atmosgw.curate.data import states
 from atmosgw.curate.matlab_time import datenum_to_datetime
 from atmosgw.curate.obs._common import find_instrument, to_datenums
+from atmosgw.curate.obs._fit_threads import limited
 from atmosgw.curate.paths import dataset_dir
 
 # raise by one whenever a change here or in a loader alters the fitted values:
@@ -80,6 +81,7 @@ def check_options(pw_options):
     return {"fwhm": fwhm, "interval_hours": hours}
 
 
+@limited
 def fit_waves(ds, times, heights, fwhm):
     """Fit waves to ds.temperature at each of times (datetime64) and heights (km).
 
