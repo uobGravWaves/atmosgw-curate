@@ -44,8 +44,8 @@ from atmosgw.curate.paths import dataset_dir
 FIT_VERSION = 1
 
 # instruments fitted, with the heights of the fits (km): (first, last)
-HEIGHTS = {"GNSS": (0.0, 40.0), "HIRDLS": (0.0, 82.0), "MLS": (8.0, 100.0),
-           "SABER": (10.0, 110.5)}
+HEIGHTS = {"GNSS": (0.0, 40.0), "HIRDLS": (0.0, 82.0), "LIMS": (10.0, 80.0),
+           "MLS": (8.0, 100.0), "SABER": (10.0, 110.5)}
 HEIGHT_STEP = 0.5  # km
 LATITUDES = np.arange(-90.0, 91.0, 2.0)
 WAVES = np.arange(1, 10)

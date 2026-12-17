@@ -1534,3 +1534,34 @@ def test_loon_segments_across_files(tmp_path):
     both = load_trajectories("2021-03-31", "Loon", file_path=tmp_path)
     assert list(both.flight_id.values) == ["P-2", "LN-1"]
     assert both.platform_type.values[0].startswith("Plover")
+
+
+def test_lims_planetary_wave_fits(tmp_path):
+    # LIMS takes pw_fit (it was refused up to 0.18.0): a stationary zonal wave 1
+    # planted at every profile is removed by both live fits
+    rng = np.random.default_rng(3)
+    for day in range(310, 315):  # 6-10 Nov 1978
+        scans = []
+        for k in range(600):
+            lat, lon = rng.uniform(-60, 60), rng.uniform(0, 360)
+            second = int(k * 86_399 / 600)
+            t = 220.0 + 5.0 * np.cos(np.radians(lon))
+            scans.append((lims_header(lat, lon, k + 1, day, second // 3600,
+                                      second // 60 % 60, second % 60),
+                          lims_levels((t, t, t))))
+        date = np.datetime64("1978-01-01") + np.timedelta64(day - 1, "D")
+        stamp = str(date).replace("-", "")
+        write_lims(tmp_path / "1978", stamp, 1978, scans)
+    # (hindley23's narrower weights leave some fits too sparse here: NaN)
+    for fit, options, filled in (("ern18", {"window_days": 5, "min_period_days": 5,
+                                            "max_wave": 2, "tides": False,
+                                            "long_vertical_km": None}, 0.9),
+                                 ("hindley23", None, 0.5)):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            ds = load_limb_sounders("1978-11-08", "LIMS", file_path=tmp_path,
+                                    pw_fit=fit, pw_options=options)
+        residual = ds.temperature_residual.values
+        inside = np.abs(ds.latitude.values[:, 0]) < 50
+        assert np.isfinite(residual[inside]).mean() > filled, fit
+        assert np.nanmax(np.abs(residual[inside])) < 0.05, fit
