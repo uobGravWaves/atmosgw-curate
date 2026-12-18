@@ -222,3 +222,56 @@ def test_shared_day_sums_match_day_by_day_fits(monkeypatch):
     assert np.isfinite(by_day).mean() > 0.5
     np.testing.assert_allclose(shared, by_day, rtol=0, atol=1e-8)
     np.testing.assert_allclose(chunked, by_day, rtol=0, atol=1e-8)
+
+
+def _orbit_dataset(n_days=36, step_minutes=3.0, levels=np.arange(20.0, 29.0, 1.0)):
+    minutes = np.arange(0, n_days * 1440, step_minutes)
+    phase = 2 * np.pi * minutes / 95.0
+    rng = np.random.default_rng(3)
+    lat = 60 * np.sin(phase)
+    lon = (-360 * minutes / 1436.0 + 30 * phase) % 360 - 180
+    shape = (minutes.size, levels.size)
+    days = minutes / 1440
+    temp = (5 * np.cos(np.deg2rad(2 * lon) - 2 * np.pi * days / 6)[:, None]
+            * (1 + 0.02 * levels) + rng.normal(0, 1, shape))
+    time = np.datetime64("2007-01-01", "us") + (minutes * 60e6).astype("m8[us]")
+    dims = ("profile", "level")
+    return xr.Dataset({"latitude": (dims, np.repeat(lat[:, None], levels.size, 1)),
+                       "longitude": (dims, np.repeat(lon[:, None], levels.size, 1)),
+                       "altitude": (dims, np.broadcast_to(levels, shape).copy()),
+                       "temperature": (dims, temp),
+                       "time": (dims, np.repeat(time[:, None], levels.size, 1))}), days
+
+
+def test_parallel_workers_and_solvers_agree(monkeypatch):
+    # latitudes fitted in parallel (LU solves) give the serial (Cholesky) fits
+    ds, days = _orbit_dataset()
+    target = ds.isel(profile=np.flatnonzero((days >= 17) & (days < 19)))
+    o = ern.check_options({"long_vertical_km": None})
+    heights = np.arange(20.0, 29.0, 1.0)
+    monkeypatch.setenv("ATMOSGW_FIT_WORKERS", "1")
+    serial = ern.fit_and_evaluate(ds, target, o, heights)
+    monkeypatch.setenv("ATMOSGW_FIT_WORKERS", "3")
+    parallel = ern.fit_and_evaluate(ds, target, o, heights)
+    assert np.isfinite(serial).mean() > 0.5
+    np.testing.assert_array_equal(np.isnan(serial), np.isnan(parallel))
+    np.testing.assert_allclose(parallel, serial, rtol=0, atol=1e-8)
+
+
+def test_level_sums_need_not_match_fit_heights(monkeypatch):
+    # data on 1 km levels, fits on 0.5 km heights from 19 km: the per-level sums,
+    # weighted to the heights, give the point-by-point fits (_fit_grid_points)
+    ds, days = _orbit_dataset(n_days=34, step_minutes=6.0)
+    ctx = ern._points(ds)
+    heights = np.arange(19.0, 29.5, 0.5)
+    day = np.array(["2007-01-17"], dtype="datetime64[D]")
+    centre = day[0].astype("datetime64[us]") + ern._DAY // 2
+    o = ern.check_options({"long_vertical_km": None, "tides": False})
+    shared = ern._fit_planetary_days(ctx, day, heights, o)[0]
+    by_level, _, _, _ = ern.fit_day(ctx, centre, heights, o)
+    monkeypatch.setattr(ern, "_on_levels", lambda alt, heights: None)
+    by_point, _, _, _ = ern.fit_day(ctx, centre, heights, o)
+    assert np.isfinite(by_point).mean() > 0.3
+    for got in (shared, by_level):
+        np.testing.assert_array_equal(np.isnan(got), np.isnan(by_point))
+        np.testing.assert_allclose(got, by_point, rtol=0, atol=1e-7)

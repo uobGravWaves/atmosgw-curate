@@ -17,7 +17,8 @@ heights are an error; nothing else is checked (the file must belong to the data)
 
 The fits run with one BLAS thread (analysis._fit_threads: much faster for their
 many small matrix calls); the environment variable ``ATMOSGW_FIT_THREADS`` (a
-number, or "default") changes it.
+number, or "default") changes it. ``ATMOSGW_FIT_WORKERS`` (default 1) fits that many
+latitudes at once ("ern18"; _fit_threads.run_parallel).
 
 The method modules (``_pw_ern18``, ``_pw_hindley23``, ``_pw_pwgrid``) each give
 ``DEFAULTS``, ``FIT_VERSION``, ``check_options``, ``modes``, ``span_days``,
