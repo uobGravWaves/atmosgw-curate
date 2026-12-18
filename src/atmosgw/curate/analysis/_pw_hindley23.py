@@ -31,6 +31,8 @@ day) either side.
 import numpy as np
 import xarray as xr
 
+from atmosgw.curate.analysis._fit_threads import limited
+
 # raise by one whenever a change here alters the fitted values: fit files
 # (detrend save_fit) with another number are refused
 FIT_VERSION = 2  # (1: the fits of load_limb_sounders(pw_fit=...), up to 0.18)
@@ -68,6 +70,7 @@ def check_options(options, instrument=None):
     return {"fwhm": fwhm, "interval_hours": hours}
 
 
+@limited
 def fit_waves(ds, times, heights, fwhm):
     """Fit waves to ds.temperature at each of times (datetime64) and heights (km).
 

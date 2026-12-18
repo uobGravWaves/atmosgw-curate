@@ -34,6 +34,7 @@ import warnings
 import numpy as np
 
 from atmosgw.curate.analysis import _pw_hindley23 as _hindley
+from atmosgw.curate.analysis._fit_threads import limited
 
 DEFAULTS = {"window_days": 31.0, "max_wave": 6, "min_period_days": 2.0,
             "tides": True, "tide_window_days": 5.0, "long_vertical_km": 40.0,
@@ -532,6 +533,7 @@ def evaluate(coefficients, day, ds, heights, o, legs=None):
     return out
 
 
+@limited
 def fit_and_evaluate(ctx_ds, ds, o, heights):
     """[profile x level x 3] the planetary-wave, tide and long-vertical parts at
     the points of ds, fitted to ctx_ds (which must cover ds's days +- the

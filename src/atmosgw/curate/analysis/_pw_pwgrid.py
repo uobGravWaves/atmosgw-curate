@@ -36,6 +36,7 @@ Profiles are interpolated linearly to the fit heights first, as ``gwanalyse_limb
 import numpy as np
 
 from atmosgw.curate.analysis import _pw_hindley23 as _hindley
+from atmosgw.curate.analysis._fit_threads import limited
 from atmosgw.curate.analysis._pw_ern18 import _profile_times
 
 DEFAULTS = {"max_wave": 3, "window_days": 1.0, "interval_hours": 24.0,
@@ -219,6 +220,7 @@ def evaluate(coefficients, day, ds, heights, o, legs=None):
     return out
 
 
+@limited
 def fit_and_evaluate(ctx_ds, ds, o, heights):
     """[profile x level x mode] the mean and waves at the points of ds, fitted to
     ctx_ds (which must cover the windows of ds's profiles)."""

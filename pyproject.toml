@@ -37,6 +37,8 @@ dependencies = [
     # N-D Stockwell transform (analysis.waves), pinned to a commit of the group's
     # package (1.1.0, untagged; the zeroscales option); installed from Git until
     # it is on PyPI
+    # BLAS thread limit for the planetary-wave fits (analysis/_fit_threads.py)
+    "threadpoolctl>=3.1",
     "ndst @ git+https://github.com/uobGravWaves/ndst@75fd2e49e6e15e658903f9e36ecb332eb3938968",
 ]
 

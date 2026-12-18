@@ -113,6 +113,9 @@ in a chain, e.g. `steps=[("gaussian", {...}), "ern18"]`; one planetary-wave
 step per chain. The output also has `temperature_background_modes`
 (profile, level, mode), the fitted parts (names in its `modes` attribute).
 Uncertainty is not propagated through these steps.
+The fits run with one BLAS thread, which is much faster for their many small
+matrix calls; set the environment variable `ATMOSGW_FIT_THREADS` to a number,
+or "default", to change it.
 
 ### Swaths (swath_3d)
 

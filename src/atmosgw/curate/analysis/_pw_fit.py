@@ -15,6 +15,10 @@ coefficients by day, the options, the fit heights, the method's fit version and
 each day's window completeness. A day not in the file, other options or other
 heights are an error; nothing else is checked (the file must belong to the data).
 
+The fits run with one BLAS thread (analysis._fit_threads: much faster for their
+many small matrix calls); the environment variable ``ATMOSGW_FIT_THREADS`` (a
+number, or "default") changes it.
+
 The method modules (``_pw_ern18``, ``_pw_hindley23``, ``_pw_pwgrid``) each give
 ``DEFAULTS``, ``FIT_VERSION``, ``check_options``, ``modes``, ``span_days``,
 ``coefficient_layout``, ``fit_days`` and ``evaluate``.
@@ -29,6 +33,7 @@ import numpy as np
 import xarray as xr
 
 from atmosgw.curate.analysis import _pw_ern18, _pw_hindley23, _pw_pwgrid
+from atmosgw.curate.analysis._fit_threads import limited
 
 METHODS = {"ern18": _pw_ern18, "hindley23": _pw_hindley23, "pwgrid": _pw_pwgrid}
 # options of every method, besides its own
@@ -49,6 +54,7 @@ class IncompleteFitWindowWarning(UserWarning):
     """A planetary-wave fit's time window was not all in the data."""
 
 
+@limited
 def run(ds, name, options, values, dims, say=print):
     """Fit (or read) the step's background at every point of ds.
 
