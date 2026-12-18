@@ -1,10 +1,10 @@
-"""Ern-style background (obs._limb_ernfit) on synthetic data."""
+"""Ern-style background (analysis._pw_ern18) on synthetic data."""
 
 import numpy as np
 import pytest
 import xarray as xr
 
-from atmosgw.curate.obs import _limb_ernfit as ern
+from atmosgw.curate.analysis import _pw_ern18 as ern
 
 CENTRE = np.datetime64("2007-01-20T12:00", "us")
 WINDOW = 31.0
@@ -186,7 +186,7 @@ def test_legs_from_the_full_load_for_a_boxed_load():
 
     full = make(np.arange(minutes.size))
     boxed = np.flatnonzero((lat > 10) & (lat < 11))  # isolated profiles
-    legs = ern._legs_from(full, make(boxed), np.arange(boxed.size) * 2)
+    legs = ern.profile_legs(full, make(boxed))
     assert np.all(legs >= 0)
     np.testing.assert_array_equal(legs, ern.orbit_legs(full)[boxed])
 

@@ -1,4 +1,4 @@
-"""Binned planetary-wave background for ``load_limb_sounders(pw_fit="pwgrid")``.
+"""Binned planetary-wave background for ``detrend(ds, "pwgrid")``.
 
 Method of the group's MATLAB ``PWgrid`` filter (``func_filter_pwgrid.m``,
 ``pwfilter.m``; C. Wright, unpublished), corrected: in each time window, latitude
@@ -35,36 +35,40 @@ Profiles are interpolated linearly to the fit heights first, as ``gwanalyse_limb
 
 import numpy as np
 
-from atmosgw.curate.obs import _limb_pwfit as _hindley
-from atmosgw.curate.obs._limb_ernfit import _profile_times
+from atmosgw.curate.analysis import _pw_hindley23 as _hindley
+from atmosgw.curate.analysis._fit_threads import limited
+from atmosgw.curate.analysis._pw_ern18 import _profile_times
 
 DEFAULTS = {"max_wave": 3, "window_days": 1.0, "interval_hours": 24.0,
             "lon_bin": 20.0, "lat_bin": 5.0,  # degrees
             "min_filled": 66.0}  # % of the longitude bins
 _DAY = _hindley._DAY
+# raise by one whenever a change here alters the fitted values: fit files
+# (detrend save_fit) with another number are refused
+FIT_VERSION = 1
 
 
-def check_options(pw_options):
+def check_options(options, instrument=None):
     """The options with defaults filled in, checked."""
-    given = dict(pw_options or {})
+    given = dict(options or {})
     unknown = set(given) - set(DEFAULTS)
     if unknown:
-        raise ValueError(f"Unknown pw_options {sorted(unknown)} for 'pwgrid'; known: "
+        raise ValueError(f"Unknown options {sorted(unknown)} for 'pwgrid'; known: "
                          f"{', '.join(DEFAULTS)}.")
     o = {k: float(v) for k, v in {**DEFAULTS, **given}.items()}
     if not (o["max_wave"] >= 0 and o["max_wave"] == np.floor(o["max_wave"])):
-        raise ValueError("pw_options max_wave must be a whole number >= 0.")
+        raise ValueError("pwgrid: max_wave must be a whole number >= 0.")
     o["max_wave"] = int(o["max_wave"])
     for name, whole, unit in (("interval_hours", 24, "h"), ("lon_bin", 360, "degrees"),
                               ("lat_bin", 180, "degrees")):
         if not 0 < o[name] <= whole or abs(whole / o[name]
                                            - round(whole / o[name])) > 1e-9:
-            raise ValueError(f"pw_options {name} must divide {whole} {unit} exactly.")
+            raise ValueError(f"pwgrid: {name} must divide {whole} {unit} exactly.")
     if not (np.isfinite(o["window_days"])
             and o["window_days"] >= o["interval_hours"] / 24):
-        raise ValueError("pw_options window_days must be at least interval_hours.")
+        raise ValueError("pwgrid: window_days must be at least interval_hours.")
     if not 0 < o["min_filled"] <= 100:
-        raise ValueError("pw_options min_filled must be a percentage, > 0 to 100.")
+        raise ValueError("pwgrid: min_filled must be a percentage, > 0 to 100.")
     if 2 * o["max_wave"] + 1 > 360 / o["lon_bin"] * o["min_filled"] / 100:
         raise ValueError("pw_options: too few longitude bins (lon_bin, min_filled) for "
                          "max_wave: 2 max_wave + 1 unknowns.")
@@ -76,6 +80,9 @@ def on_heights(ds, heights):
     neighbouring levels; NaN outside a profile or next to a missing level."""
     lat, lon, alt, temp = (np.asarray(ds[n].values, dtype=float) for n in
                            ("latitude", "longitude", "altitude", "temperature"))
+    if alt.shape[1:] == heights.shape and np.array_equal(
+            alt, np.broadcast_to(heights, alt.shape)):  # (already on the heights)
+        return np.stack([lat, lon, temp])
     out = np.full((3, alt.shape[0], heights.size), np.nan)
     for i in range(alt.shape[0]):
         k = np.flatnonzero(np.isfinite(lat[i] + lon[i] + alt[i]))
@@ -138,62 +145,89 @@ def window_centres(first, last, interval_hours):
     return start + np.arange((last - start) // step + 1) * step + step // 2
 
 
-def fit_and_evaluate(ctx_ds, ds, o, heights):
-    """[profile x level x mode] the mean and waves at the points of ds, fitted to
-    ctx_ds (which must cover the windows of ds's profiles)."""
+def _evaluate_window(fit, ds, heights, o):
+    """[profile x level x mode] one window's fit at the points of ds."""
     lat, lon, alt = (np.asarray(ds[n].values, dtype=float) for n in
                      ("latitude", "longitude", "altitude"))
-    out = np.full(lat.shape + (o["max_wave"] + 1,), np.nan)
-    when = _profile_times(ds).astype("datetime64[us]")
-    valid = ~np.isnat(when)
-    if not valid.any():
-        return out
-    ctx_when = _profile_times(ctx_ds).astype("datetime64[us]")
-    half = np.timedelta64(round(o["window_days"] / 2 * 86_400e6), "us")
+    ok = np.isfinite(lat + lon + alt)
+    row = np.interp(alt[ok], heights, np.arange(heights.size), np.nan, np.nan)
+    column = (lat[ok] + 90) / o["lat_bin"]
+    at = _hindley._bilinear(fit, column, row)
+    # next to a band with no fit (the edge of the coverage): the point's own band
+    own = np.isnan(at).any(-1)
+    at[own] = _hindley._bilinear(fit, np.floor(column[own] + 0.5), row[own])
+    parts = at * _waves(lon[ok], o["max_wave"])
+    modes = np.full(ok.shape + (o["max_wave"] + 1,), np.nan)
+    modes[ok] = np.concatenate([parts[:, :1], parts[:, 1::2] + parts[:, 2::2]], 1)
+    return modes
+
+
+# the interface of the planetary-wave methods (analysis._pw_fit)
+
+
+def modes(o):
+    """Names of the background's modes."""
+    return ["mean", *(f"wave {k}" for k in range(1, o["max_wave"] + 1))]
+
+
+def span_days(o):
+    """(before, after): days of data needed before 00:00 and after 24:00 of a day."""
+    half = o["window_days"] / 2 - o["interval_hours"] / 48
+    return max(half, 0.0), max(half, 0.0)
+
+
+def coefficient_layout(o, heights):
+    """{name: (dims, shape)} of one day's coefficients."""
+    n_lat = round(180 / o["lat_bin"]) + 1
+    return {"fit": (("window", "latitude_band", "height", "unknown"),
+                    (round(24 / o["interval_hours"]), n_lat, heights.size,
+                     2 * o["max_wave"] + 1))}
+
+
+def _day_centres(day, o):
     step = np.timedelta64(round(o["interval_hours"] * 3_600_000_000), "us")
-    for centre in window_centres(when[valid].min(), when[valid].max(),
-                                 o["interval_hours"]):
+    return (day.astype("datetime64[us]") + step // 2
+            + np.arange(round(24 / o["interval_hours"])) * step), step
+
+
+def fit_days(ds, days, heights, o, legs=None):
+    """Yield (day, coefficients) for each of days (datetime64[D]), fitted to ds."""
+    when = _profile_times(ds).astype("datetime64[us]")
+    half = np.timedelta64(round(o["window_days"] / 2 * 86_400e6), "us")
+    layout = coefficient_layout(o, heights)["fit"][1]
+    for day in days:
+        centres, _ = _day_centres(day, o)
+        fit = np.full(layout, np.nan)
+        for i, centre in enumerate(centres):
+            use = np.flatnonzero((when >= centre - half) & (when < centre + half))
+            if use.size:
+                fit[i] = fit_window(*on_heights(ds.isel(profile=use), heights), o)
+        yield day, {"fit": fit}
+
+
+def evaluate(coefficients, day, ds, heights, o, legs=None):
+    """[profile x level x mode] the mean and waves at the points of ds (all on
+    day), each profile from the window centred nearest its time."""
+    out = np.full(ds.latitude.shape + (o["max_wave"] + 1,), np.nan)
+    when = _profile_times(ds).astype("datetime64[us]")
+    centres, step = _day_centres(day, o)
+    for i, centre in enumerate(centres):
         mine = np.flatnonzero((when >= centre - step // 2)
                               & (when < centre + step // 2))
-        use = np.flatnonzero((ctx_when >= centre - half) & (ctx_when < centre + half))
-        if not mine.size or not use.size:
-            continue
-        fit = fit_window(*on_heights(ctx_ds.isel(profile=use), heights), o)
-        la, lo, z = lat[mine], lon[mine], alt[mine]
-        ok = np.isfinite(la + lo + z)
-        row = np.interp(z[ok], heights, np.arange(heights.size), np.nan, np.nan)
-        column = (la[ok] + 90) / o["lat_bin"]
-        at = _hindley._bilinear(fit, column, row)
-        # next to a band with no fit (the edge of the coverage): the point's own band
-        own = np.isnan(at).any(-1)
-        at[own] = _hindley._bilinear(fit, np.floor(column[own] + 0.5), row[own])
-        parts = at * _waves(lo[ok], o["max_wave"])
-        modes = np.full(ok.shape + (o["max_wave"] + 1,), np.nan)
-        modes[ok] = np.concatenate([parts[:, :1], parts[:, 1::2] + parts[:, 2::2]], 1)
-        out[mine] = modes
+        if mine.size:
+            out[mine] = _evaluate_window(coefficients["fit"][i],
+                                         ds.isel(profile=mine), heights, o)
     return out
 
 
-def add_waves(ds, mode, pw_options, source, load):
-    """Add temperature_pw (modes: mean, waves 1 to max_wave) and
-    temperature_residual to a loaded Dataset. mode: "live" only."""
-    instrument = ds.attrs["instrument"]
-    o = check_options(pw_options)
-    low, high = _hindley.HEIGHTS[instrument]
-    heights = np.arange(low, high + _hindley.HEIGHT_STEP / 2, _hindley.HEIGHT_STEP)
-    when = _profile_times(ds).astype("datetime64[us]")
-    when = when[~np.isnat(when)]
-    if when.size:
-        centres = window_centres(when.min(), when.max(), o["interval_hours"])
-        half = np.timedelta64(round(o["window_days"] / 2 * 86_400e6), "us")
-        ctx_ds = load((centres[0] - half, centres[-1] + half), instrument,
-                      time_handling="strict", date_warning=False, **source)
-        waves = fit_and_evaluate(ctx_ds, ds, o, heights)
-    else:
-        waves = np.empty(ds.temperature.shape + (o["max_wave"] + 1,))
-    return _hindley.attach_background(
-        ds, waves, "planetary-wave temperature: zonal mean, then zonal waves 1 to "
-        f"{o['max_wave']}", planetary_wave_fit="pwgrid", planetary_wave_fits=mode,
-        planetary_wave_options=repr(o),
-        planetary_wave_modes=["mean", *(f"wave {k}" for k in
-                                        range(1, o["max_wave"] + 1))])
+@limited
+def fit_and_evaluate(ctx_ds, ds, o, heights):
+    """[profile x level x mode] the mean and waves at the points of ds, fitted to
+    ctx_ds (which must cover the windows of ds's profiles)."""
+    out = np.full(ds.latitude.shape + (o["max_wave"] + 1,), np.nan)
+    day_of = _profile_times(ds).astype("datetime64[D]")
+    days = np.unique(day_of[~np.isnat(day_of)])
+    for day, coefficients in fit_days(ctx_ds, days, heights, o):
+        p = np.flatnonzero(day_of == day)
+        out[p] = evaluate(coefficients, day, ds.isel(profile=p), heights, o)
+    return out

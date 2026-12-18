@@ -32,8 +32,9 @@ def propagate(ds, dims, chain, current_start, sigma, skip_nan):
 
     operators = []
     for name, options in chain:
-        if name == "pw":  # (the start: a residual read from the files)
-            continue
+        if name in ("ern18", "hindley23", "pwgrid"):
+            return None, None, (f"step {name!r} fits across profiles (planetary "
+                                "waves)")
         op = _operator(d, ds, dims, name, options, skip_nan)
         if op is None:
             return None, None, (f"step {name!r} works along several dimensions "

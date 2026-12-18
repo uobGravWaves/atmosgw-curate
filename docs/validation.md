@@ -195,7 +195,9 @@ Negative results and qualifications:
 ## Against published results
 
 v0.14.0 to af8da47, `matlab_compat=False`, Hindley23 planetary-wave files where
-the paper removed planetary waves. Their default N was 0.02 rad s^-1 (now N
+the paper removed planetary waves (made by the loader's `pw_fit`, `pw_mode` and
+`save_planetary_waves`, since removed: those options in the rows below name
+the route used then; now `detrend` with the same preset name). Their default N was 0.02 rad s^-1 (now N
 from the background: usage.md, "Waves and parameters"); a row may have set its
 own. Paper values are mostly read from figures, so
 agreement is approximate. Not pass/fail.
@@ -292,7 +294,7 @@ Without a paper:
   temperatures gives the files' own perturbations to 1e-5 K (2003-2011, every
   10th day).
 
-Faults in the Hindley23 planetary-wave MAT-files (no longer read since v0.18.0;
+Faults in the Hindley23 planetary-wave MAT-files (no longer read since v0.18.0, and the saved-fit files of `save_planetary_waves` gone with it;
 kept here for results made from them):
 
 - GNSS, 2001-2023: longitudes 180 degrees wrong on many levels (made with the

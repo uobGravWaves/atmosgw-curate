@@ -1,11 +1,12 @@
-"""Planetary-wave fits (obs._limb_pwfit) on synthetic data."""
+"""Planetary-wave fits (analysis._pw_hindley23, _pw_pwgrid) on synthetic data."""
 
 import numpy as np
 import pytest
 import xarray as xr
 
-from atmosgw.curate.obs import _limb_gridfit as grid
-from atmosgw.curate.obs import _limb_pwfit as pw
+from atmosgw.curate.analysis import _pw_ern18 as ern
+from atmosgw.curate.analysis import _pw_hindley23 as pw
+from atmosgw.curate.analysis import _pw_pwgrid as grid
 from atmosgw.curate.obs.limb import load_limb_sounders
 
 DAY = np.datetime64("2007-01-10", "us")
@@ -85,49 +86,24 @@ def test_fit_times():
     assert len(pw._fit_times(DAY, DAY, 24)) == 2
 
 
-def test_saved_fits_round_trip_and_checks(tmp_path, monkeypatch):
-    monkeypatch.setattr(pw, "dataset_dir", lambda *a, **k: tmp_path)
-    ds = profiles(temperature=steady)
-    options = pw.check_options({"interval_hours": 12})
-    times = pw._fit_times(DAY, DAY + pw._DAY, 12)
-    fits = pw.fit_waves(ds, times, np.arange(19.0, 31.5, 0.5), FWHM)
-    settings = pw._settings("MLS", options, {})
-    with pytest.raises(FileNotFoundError, match="2007-01-10, 2007-01-11"):
-        pw._read_fits("MLS", times, options, {})
-    for k, day in enumerate(np.unique(times.astype("M8[D]"))):
-        pw._write_fits(fits.isel(time=slice(2 * k, 2 * k + 2)), pw._path("MLS", day),
-                       settings)
-    back = pw._read_fits("MLS", times, options, {})
-    np.testing.assert_array_equal(back.time.values, times)
-    for name in ("cosine", "sine", "mean"):
-        # (rounded to 1/128 K)
-        np.testing.assert_allclose(back[name], fits[name], atol=1 / 256 + 1e-4)
-    with pytest.raises(ValueError, match="fwhm"):
-        pw._read_fits("MLS", times, {**options, "fwhm": (4.0, 2.0, 3.0)}, {})
-    with pytest.raises(ValueError, match="mls_height"):
-        pw._read_fits("MLS", times, options, {"mls_height": "pressure"})
-    monkeypatch.setattr(pw, "FIT_VERSION", pw.FIT_VERSION + 1)
-    with pytest.raises(ValueError, match="fit_version"):
-        pw._read_fits("MLS", times, options, {})
-
-
-def test_option_checks(tmp_path):
-    for options, match in (
-            ({"pw_fit": True}, "'ern18' or 'pwgrid'"),
-            ({"pw_fit": "hindley23", "pw_mode": "stored"}, "'live' or 'saved'"),
-            ({"pw_options": {"interval_hours": 6}}, "needs pw_fit"),
-            ({"pw_fit": "hindley23", "pw_options": {"interval_hours": 7}}, "divide 24"),
-            ({"pw_fit": "hindley23", "pw_options": {"fwhm": (4, 2)}}, "three"),
-            ({"pw_fit": "hindley23", "pw_options": {"window": 1}}, "Unknown"),
-            ({"pw_fit": "ern18", "pw_mode": "saved"}, "live only"),
-            ({"pw_fit": "ern18", "pw_options": {"window": 1}}, "Unknown"),
-            ({"pw_fit": "pwgrid", "pw_mode": "saved"}, "live only"),
-            ({"pw_fit": "pwgrid", "pw_options": {"lon_bin": 50}}, "divide 360"),
-            ({"pw_fit": "pwgrid", "pw_options": {"max_wave": 6}}, "too few")):
+def test_option_checks():
+    for check, options, match in (
+            (pw.check_options, {"interval_hours": 7}, "divide 24"),
+            (pw.check_options, {"fwhm": (4, 2)}, "three"),
+            (pw.check_options, {"window": 1}, "Unknown"),
+            (ern.check_options, {"window": 1}, "Unknown"),
+            (grid.check_options, {"lon_bin": 50}, "divide 360"),
+            (grid.check_options, {"max_wave": 6}, "too few")):
         with pytest.raises(ValueError, match=match):
-            load_limb_sounders("2007-01-10", "SABER", file_path=tmp_path, **options)
-    with pytest.raises(ValueError, match="not ACE"):
-        load_limb_sounders("2007-01-10", "ACE", file_path=tmp_path, pw_fit="hindley23")
+            check(options)
+
+
+def test_loader_has_no_fit(tmp_path):
+    # (removed in favour of detrend's "ern18", "hindley23", "pwgrid")
+    for option in ("pw_fit", "pw_mode", "pw_options"):
+        with pytest.raises(TypeError, match=option):
+            load_limb_sounders("2007-01-10", "SABER", file_path=tmp_path,
+                               **{option: "hindley23"})
 
 
 def three_waves(lat, lon, alt, days):

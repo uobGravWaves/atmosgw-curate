@@ -71,6 +71,10 @@ STATES = (
           "the value's latitude and longitude are the profile's reference "
           "point, not its own tangent point (GNSS: no readable refractivity "
           "file)"),
+    State("incomplete_fit_window", 16384, False, "qualified value",
+          "a planetary-wave background (analysis.detrend 'ern18', 'hindley23', "
+          "'pwgrid') whose time window was not all in the data: fitted with the "
+          "days present"),
 )
 
 FLAG_DTYPE = np.uint16  # 16 states; change to uint32 if more are ever needed

@@ -11,7 +11,7 @@ gives: [usage.md, Waves and parameters](usage.md#waves-and-parameters).
 
 | Data | Presets | Detrend first |
 |---|---|---|
-| Limb sounders (HIRDLS, SABER, MLS, MIPAS, ACE, SOFIE, LIMS) | `limb_1d`, `limb_pairs`, `limb_triplets` (anchor, with GNSS-RO) | `"savgol"` (default), or `"pw"` after `pw_fit` |
+| Limb sounders (HIRDLS, SABER, MLS, MIPAS, ACE, SOFIE, LIMS) | `limb_1d`, `limb_pairs`, `limb_triplets` (anchor, with GNSS-RO) | `"savgol"` (default), or a planetary-wave step (`"ern18"`, `"hindley23"`, `"pwgrid"`) |
 | GNSS-RO, ROMEX | `limb_1d`, `limb_pairs`, `limb_triplets` (cluster; anchor with a limb sounder) | as limb sounders |
 | Aeolus (winds), ALOMAR lidar (`to_profiles`) | `limb_1d` (Aeolus: no Ep without a temperature background) | `"savgol"` |
 | Nadir 3-D swaths (AIRS, IASI) | `swath_3d`, `swath_2dp1`, `swath_2d`; `limb_1d` via `to_profiles` | `"polynomial"` across track (default) |
@@ -28,7 +28,7 @@ gives: [usage.md, Waves and parameters](usage.md#waves-and-parameters).
 - **Dataset folders**: relative to the root, in `src/atmosgw/curate/datasets.toml`;
   override any entry in your settings file under `[datasets.<NAME>]`, or pass
   `file_path=` to a loader. Besides `raw`, some datasets have `pws`
-  (planetary-wave fits, `pw_mode="saved"`), AIRS has `2d` and SABER
+  (unused since the loader stopped reading planetary-wave fits), AIRS has `2d` and SABER
   `orbit` (`saber_files="orbit"`); keep these apart from the instrument's own files.
 - **Layout**: any. File names are searched for anywhere below the folder (flat,
   year folders or deeper nesting), except ALOMAR (the folder itself). File names must keep the patterns below: the
@@ -46,7 +46,7 @@ variables read are listed in each loader's docstring.
 
 ## Products
 
-Links go to the original public source where there is one; files without a link (merged GNSS, Aeolus monthly files, ALOMAR, ROMEX, planetary-wave and sampler files) are processed or shared within the group: ask C. Wright.
+Links go to the original public source where there is one; files without a link (merged GNSS, Aeolus monthly files, ALOMAR, ROMEX and sampler files) are processed or shared within the group: ask C. Wright.
 
 `yyyy` year, `ddd` day of year, `mm` month, `dd` day of month. "Checked" is the
 version tested; others may work. Instrument: the name string in backticks
@@ -120,7 +120,6 @@ open-ended.
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
 | Misc `"Misc"` | any | your own MAT (`matlab` extra) or netCDF day files (`Lat`, `Lon`, `Alt`, `Time`, `Temp`, optionally `Pres`; [extending.md](extending.md)) | `*<identifier>*yyyydddd*.mat` or `.nc` below `misc_path` |
-| Planetary-wave fits `"<instrument>", pw_fit="hindley23", pw_mode="saved"` | as instrument | made by `save_planetary_waves` | `<INSTRUMENT>_PWfits_yyyydddd.nc` in `pws/yyyy` |
 | Sampler `"Sampler"` | any | model output in an instrument's layout (e.g. SWANS); for `sample_model` output use `to_netcdf` / `load_netcdf` | `*yyyydddd.nc` |
 
 ### Models (`sample_model`: `open_era5`, `open_jawara`, `open_jra3q`, `open_merra2`)

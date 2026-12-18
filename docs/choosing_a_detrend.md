@@ -37,7 +37,7 @@ that separate them higher up are weak at those heights.
   (tropopause, stratopause), but they do not depend on how densely an
   instrument samples.
 - **Zonal fits** fit planetary waves in longitude (and time) across many
-  profiles (`load_limb_sounders(..., pw_fit=...)`). They keep long vertical
+  profiles (`detrend(g, "ern18")` and the like). They keep long vertical
   wavelengths, but each fit has p unknowns, and those unknowns also absorb
   part of the real gravity waves. This is **overfitting**. They also leak
   background that changes faster, or on smaller scales, than their basis
@@ -91,9 +91,11 @@ number of profiles in that fit.
 
 ## The methods
 
-How each was run in the pilot. Options in `pw_options` go to
-`load_limb_sounders(..., pw_fit=..., pw_options={...})`; `detrend` options go
-to `detrend(g, preset, ...)` on gridded data.
+How each was run in the pilot. The planetary-wave fits are `detrend` steps on
+gridded data: `detrend(g, "ern18", **options)`. The pilot ran them through the
+loader (`load_limb_sounders(..., pw_fit=..., pw_options={...})`, since removed)
+at fixed 0.5 km heights, before gridding; `detrend` now fits at the grid's
+levels, so results can differ a little. The option names are the same.
 
 <details>
 <summary>Table: the methods and their curate options (15 rows)</summary>
@@ -104,16 +106,16 @@ to `detrend(g, preset, ...)` on gridded data.
 | Wang-style bands | `detrend(g, "wang05", window=((20, 27), (27, 34), ...))` | one quadratic per profile in each 7 km band, tiled from the grid bottom ([Wang et al. 2005](https://doi.org/10.1175/JAS-3364.1) use two fixed bands; the tiling is ours) |
 | [Zink & Vincent](https://doi.org/10.1029/2000JD900847) band-pass | `detrend(g, "zink01", wavelengths_km=(1.5, 11.0), bottom_km=<grid bottom>)` | 5th-order zero-phase Butterworth band-pass in height; keeps vertical wavelengths 1.5-11 km. The radiosonde defaults (0.45-11 km from 12 km) need a grid finer than 0.5 km |
 | Butterworth, 15 km | as above, `wavelengths_km=(1.5, 15.0)` | the same filter with a 15 km long limit ([Ehard et al. 2015](https://doi.org/10.5194/amt-8-4645-2015) / [Strube et al. 2020](https://doi.org/10.5194/amt-13-4927-2020) style) |
-| Hindley | `pw_fit="hindley23"` | N. Hindley's method (MATLAB `pw_hindley_v2`, unpublished): mean and zonal waves 1-9 at each latitude and height, Gaussian weights (FWHM 4°, 2 km, 1 day), one fit every 24 h, interpolated in time |
-| Hindley, 6-hourly | `pw_options={"interval_hours": 6}` | as above, a fit every 6 h |
-| Hindley, 8° / 2 d | `pw_options={"fwhm": (8, 2, 2)}` | wider weights |
+| Hindley | `detrend(g, "hindley23")` | N. Hindley's method (MATLAB `pw_hindley_v2`, unpublished): mean and zonal waves 1-9 at each latitude and height, Gaussian weights (FWHM 4°, 2 km, 1 day), one fit every 24 h, interpolated in time |
+| Hindley, 6-hourly | `interval_hours=6` | as above, a fit every 6 h |
+| Hindley, 8° / 2 d | `fwhm=(8, 2, 2)` | wider weights |
 | Hindley, day/night split | pilot scripts only | the same fit made separately for ascending and descending orbit legs (SABER, HIRDLS) or local times 06-18 and 18-06 (GNSS); each profile gets its own half's fit |
-| Ern | `pw_fit="ern18", pw_options={"long_vertical_km": None}` | after [Ern et al. 2018](https://doi.org/10.5194/essd-10-857-2018), Sect. 3.2 (method of [Ern et al. 2011](https://doi.org/10.1029/2011JD015821)): zonal waves 0-6 with periods of 2 days or longer, fitted together in longitude and time over 31 days centred on each day; then stationary waves 0-6 per orbit leg over 5 days (tides; `"tides": False` for GNSS-RO and ACE) |
-| Ern with the 40 km step | `pw_fit="ern18"` (curate's default, `long_vertical_km` 40) | Ern, then removes from each profile the strongest oscillation with a vertical wavelength of 40-200 km |
-| Ern variants | `pw_options` `max_wave` (3), `min_period_days` (4 or 1), `fwhm` ((8, 2)), `max_wave` 0 (zonal mean only) | fewer or more unknowns |
-| PWGrid | `pw_fit="pwgrid"` | a corrected version of the group's MATLAB `PWgrid` (unpublished): daily (window 1 day) mean and zonal waves 1-3, fitted to the means of 20° × 5° longitude-latitude bins at each height; bands with less than 66 % of bins filled have no fit |
-| PWGrid variants | `pw_options` `window_days` 3; `max_wave` 6 with `min_filled` 75; `max_wave` 7 with `min_filled` 85; `lon_bin` 10 | 6 and 7 waves need more filled bins than 66 % of 18 |
-| GLOFI-like settings | `pw_fit="ern18", pw_options={"max_wave": 7, "min_period_days": 1, "window_days": 28, "long_vertical_km": None}` | the wavenumber, period and window of GLOFI ([Mathew et al. 2026](https://doi.org/10.5194/amt-19-949-2026)), without GLOFI's smoothing of the fitted spectra |
+| Ern | `detrend(g, "ern18", long_vertical_km=None)` | after [Ern et al. 2018](https://doi.org/10.5194/essd-10-857-2018), Sect. 3.2 (method of [Ern et al. 2011](https://doi.org/10.1029/2011JD015821)): zonal waves 0-6 with periods of 2 days or longer, fitted together in longitude and time over 31 days centred on each day; then stationary waves 0-6 per orbit leg over 5 days (tides; `tides=False` for GNSS-RO and ACE) |
+| Ern with the 40 km step | `detrend(g, "ern18")` (`long_vertical_km` 40, the default) | Ern, then removes from each profile the strongest oscillation with a vertical wavelength of 40-200 km |
+| Ern variants | options `max_wave` (3), `min_period_days` (4 or 1), `fwhm` ((8, 2)), `max_wave` 0 (zonal mean only) | fewer or more unknowns |
+| PWGrid | `detrend(g, "pwgrid")` | a corrected version of the group's MATLAB `PWgrid` (unpublished): daily (window 1 day) mean and zonal waves 1-3, fitted to the means of 20° × 5° longitude-latitude bins at each height; bands with less than 66 % of bins filled have no fit |
+| PWGrid variants | options `window_days` 3; `max_wave` 6 with `min_filled` 75; `max_wave` 7 with `min_filled` 85; `lon_bin` 10 | 6 and 7 waves need more filled bins than 66 % of 18 |
+| GLOFI-like settings | `detrend(g, "ern18", max_wave=7, min_period_days=1, window_days=28, long_vertical_km=None)` | the wavenumber, period and window of GLOFI ([Mathew et al. 2026](https://doi.org/10.5194/amt-19-949-2026)), without GLOFI's smoothing of the fitted spectra |
 | Along-track mean | pilot scripts only | a 31-day mean in 5° × 20° bins, then a 1000 km running mean of the residual along the orbit track (needs at least 3 profiles; adapted from the abstract of Yan, Arnold and Remedios 2010, [JGR 115, D10113](https://doi.org/10.1029/2008JD011511); details UNVERIFIED: the full paper not read) |
 
 </details>
@@ -371,14 +373,14 @@ Harder synthetic field, SABER, each part alone (RMS K; the vortex scored at
   whole. Wang-style bands leak less but suit only waves of about 5 km or
   shorter.
 - **Longer vertical wavelengths, SABER or HIRDLS at 25-60 km:** Ern
-  (`pw_fit="ern18"`). Its share kept is lower than Hindley's or PWGrid's,
+  (`"ern18"`). Its share kept is lower than Hindley's or PWGrid's,
   but so is its leakage. Report the share removed (30-50 % in this pilot) and,
   to correct for it, simulate it for your own sampling and wave population. Set
   `long_vertical_km` to `None` if vertical wavelengths near 40 km or longer
   matter; the default 40 km step lowers leakage by about 0.1 K.
 - **Longer vertical wavelengths, GNSS-RO at 15-35 km:** Hindley
-  (`pw_fit="hindley23"`) or Ern; they perform about the same. With Hindley,
-  use 6-hourly fits (`pw_options={"interval_hours": 6}`) in the polar
+  (`"hindley23"`) or Ern; they perform about the same. With Hindley,
+  use 6-hourly fits (`interval_hours=6`) in the polar
   winter. Report the share removed (about 13-45 % in this pilot, depending on
   how coherent the waves are) and, to correct for it, simulate it for your
   own sampling and wave population.
