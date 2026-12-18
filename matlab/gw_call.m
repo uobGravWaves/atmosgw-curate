@@ -126,7 +126,8 @@ elseif isnumeric(v) && ~isempty(v)
     elseif isvector(v)
         v = py.list(num2cell(v(:)'));
     else
-        v = py.numpy.array(v);
+        np = py.importlib.import_module('numpy');   % py.numpy.* fails on some setups
+        v = np.array(v);
     end
 end
 end

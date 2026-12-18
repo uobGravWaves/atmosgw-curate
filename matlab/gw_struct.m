@@ -34,7 +34,8 @@ end
 
 
 function x = values_of(v, mt)
-v = py.numpy.ascontiguousarray(v);   % MATLAB cannot convert strided (e.g. transposed) arrays
+np = py.importlib.import_module('numpy');   % py.numpy.* fails on some setups
+v = np.ascontiguousarray(v);   % MATLAB cannot convert strided (e.g. transposed) arrays
 shape = cellfun(@double, cell(v.shape));
 kind = char(v.dtype.kind);
 switch kind
@@ -45,7 +46,7 @@ switch kind
     case 'b'
         x = logical(v);
     case 'M'
-        x = double(py.numpy.asarray(mt.datetime_to_datenum(v)));
+        x = double(np.asarray(mt.datetime_to_datenum(v)));
     otherwise   % text and other objects
         x = string(cell(py.list(v.ravel().tolist())));
         if numel(shape) >= 2

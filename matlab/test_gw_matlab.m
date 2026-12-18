@@ -3,7 +3,8 @@ obs = gw_call('load_limb_sounders', '2020-01-20', 'SABER', 'height_range', [20 6
 S = gw_struct(obs);
 disp(size(S.temperature)); disp(S.dims.temperature);
 assert(isequal(size(S.temperature), [double(py.operator.getitem(obs.sizes,'profile')), double(py.operator.getitem(obs.sizes,'level'))]))
-t = double(py.numpy.asarray(py.importlib.import_module('atmosgw.curate.matlab_time').datetime_to_datenum(py.operator.getitem(obs,'time').values)));
+np = py.importlib.import_module('numpy');
+t = double(np.asarray(py.importlib.import_module('atmosgw.curate.matlab_time').datetime_to_datenum(py.operator.getitem(obs,'time').values)));
 assert(isequaln(S.time, t))
 T = double(py.operator.getitem(obs,'temperature').values);
 assert(isequaln(S.temperature, T))
