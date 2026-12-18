@@ -344,3 +344,52 @@ def test_uncertainty_not_propagated_through_a_fit():
                                      {"units": "K"})
     out = quiet(ds=ds, preset="pwgrid")
     assert "temperature_perturbation_uncertainty" not in out
+
+
+def test_ern18_with_tides_on_misc_files(tmp_path):
+    """Profiles written as Misc day files (e.g. reduced to another instrument's
+    resolution elsewhere), loaded, gridded, then "ern18" with tides by orbit leg
+    and the fit file: the planetary waves and tides are removed."""
+    from scipy.io import savemat
+
+    from atmosgw.curate.grid import grid_limb_sounders
+    from atmosgw.curate.matlab_time import datenum
+    from atmosgw.curate.obs import load_limb_sounders
+
+    time, lat, lon, legs = orbit(7, step_minutes=2.0)
+    days = (time - START) / np.timedelta64(1, "D")
+    temp = field(lat, lon, days, legs)
+    stamp = days.astype(int)
+    for k in range(7):
+        p = stamp == k
+        shape = (p.sum(), ALT.size)
+        savemat(tmp_path / f"mine_2007d{k + 1:03d}.mat", {
+            "Alt": np.broadcast_to(ALT, shape).copy(),
+            "Lat": np.repeat(lat[p, None], ALT.size, 1),
+            "Lon": np.repeat(lon[p, None], ALT.size, 1),
+            "Temp": np.repeat(temp[p, None], ALT.size, 1),
+            "Pres": np.broadcast_to(1000 * np.exp(-ALT / 7), shape).copy(),
+            "Time": np.repeat(datenum(2007, 1, 1) + days[p, None], ALT.size, 1)})
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        grid = grid_limb_sounders(load_limb_sounders(
+            ("2007-01-01", "2007-01-07"), "Misc", misc_path=tmp_path,
+            misc_identifier="mine"))
+    assert grid.attrs["instrument"] == "Misc"
+    assert np.mean(ern.orbit_legs(grid) >= 0) > 0.95
+    path = tmp_path / "fit.nc"
+    out = quiet(ds=grid, preset="ern18", save_fit=path,
+                fit_days=("2007-01-03", "2007-01-05"), **ERN_SMALL)
+    day = ern._profile_times(out).astype("datetime64[D]")
+    middle = ((np.abs(np.nanmedian(out.latitude.values, 1)) < 50)
+              & (day == np.datetime64("2007-01-04")))[:, None]
+    pert = out.temperature_perturbation.values
+    inner = middle & np.isfinite(grid.temperature.values)
+    inner[:, :2] = inner[:, -2:] = False
+    assert np.isfinite(pert[inner]).mean() > 0.95
+    assert np.sqrt(np.nanmean(pert[inner] ** 2)) < 0.3
+    one = grid.isel(profile=np.flatnonzero(day == np.datetime64("2007-01-04")))
+    again = detrend(one, "ern18", fit=path, **ERN_SMALL)
+    np.testing.assert_allclose(again.temperature_background.values,
+                               out.temperature_background.values[
+                                   day == np.datetime64("2007-01-04")], atol=2e-3)

@@ -56,7 +56,11 @@ What could surprise you:
   missed.
 - If a day has both a `.mat` and a `.nc` file, the first found is used, with
   a warning (attribute `multiple_matches`).
-- The planetary-wave steps of `detrend` do not work on Misc files.
+- The planetary-wave steps of `detrend` (`"ern18"`, `"hindley23"`,
+  `"pwgrid"`) work on gridded Misc data like any other: load the padding days
+  and the whole globe. `"ern18"` finds orbit legs for its tides from the
+  profiles' times and latitudes, so the files need consecutive profiles less
+  than 10 minutes apart (otherwise pass `tides=False`).
 - For the sampler you need your own characterisation, passed as a path, and
   a line of sight (see [Sampler support](#sampler-support)): load the
   file's azimuth variable with `additional_vars`, or use the rule
