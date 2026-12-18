@@ -91,10 +91,10 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `time_range` | required | One time (that day) or (start, end), as `load_limb_sounders`; flights selected by start time. |
-| `instrument` | required | "ALLsondes" (every sonde set, each launch once), "DWDsondes", "UKMOsondes", "USsondes", "GLOBALsondes", "BASsondes", "NYAsondes", "IAGOS", "FAAM" or "Loon". |
+| `instrument` | required | "ALLsondes" (every sonde set, each launch once), "DWDsondes", "UKMOsondes", "USsondes", "GLOBALsondes", "BASsondes", "NYAsondes", "Rocketsondes" (historical rockets, not in ALLsondes), "IAGOS", "FAAM" or "Loon". |
 | `lat_range` | `(-90, 90)` | (min, max) degrees; keep sondes launched, or aircraft flights with any sample, in the box. |
 | `lon_range` | `(-180, 180)` | (west, east) degrees, eastwards from the first; any convention, may cross the dateline. |
-| `stations` | `None` | Sondes only (not NYAsondes, one station): station id(s) or name(s), e.g. 1757, "01757", "Greifswald", "camborne", "KREV"; None: all. |
+| `stations` | `None` | Sondes only (not NYAsondes, one station): station id(s) or name(s), e.g. 1757, "01757", "Greifswald", "camborne", "KREV"; rocketsondes by number or README name, e.g. 72402, "Wallops Island"; None: all. |
 | `sample_rate` | `'1hz'` | FAAM only: "1hz" (mean of each second's unflagged 32 Hz samples) or "full". |
 | `time_handling` | `'fuzzy'` | "fuzzy", "strict" or "generous", as `load_limb_sounders`. |
 | `keep_outliers` | `False` | Keep values removed as bad (states still set; `bad_geolocation` positions stay NaN). |

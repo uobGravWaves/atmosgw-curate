@@ -43,6 +43,9 @@ raw = "sondes/DWDsondes"
 [datasets.NYAsondes]
 raw = "sondes/NYAsondes"
 
+[datasets.Rocketsondes]
+raw = "sondes/Rocketsondes"
+
 [datasets.TEAMXsondes]
 raw = "sondes/TEAMXsondes"
 

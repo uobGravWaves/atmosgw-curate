@@ -93,6 +93,7 @@ open-ended.
 | Global `"GLOBALsondes"` | 2014-10-01 on | [ECMWF's BUFR archive at NOAA NCEI](https://www.ncei.noaa.gov/data/ecmwf-global-upper-air-bufr/archive/) | `BTE?0001<yyyymmddHH>.*` |
 | Met Office `"UKMOsondes"` | 1990-03-01 on | [CEDA `badc/ukmo-rad-hires`](https://data.ceda.ac.uk/badc/ukmo-rad-hires) | `metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>` `.edt`, `.spf`, `_autosonde-launch.tsv` |
 | Ny-Ålesund `"NYAsondes"` | 1993-01-01 on | homogenized record on [PANGAEA](https://doi.org/10.1594/PANGAEA.845373), 1993-2025 | `*PANGAEA.<number>.tab` |
+| Rocketsondes `"Rocketsondes"` (not in `"ALLsondes"`) | 1959-1992 (by station) | [SPARC Data Center](https://www.sparc-climate.org/data-centre/data-access/rocketsonde/) netCDF (M. Baldwin, NWRA, 2000), `ftp://sparc-ftp.ceda.ac.uk/sparc/rocket/`, 48 stations | `*.nc`, one per station |
 | US `"USsondes"` | 2005-08-01 on | [NOAA NCEI](https://www.ncei.noaa.gov/data/us-radiosonde-bufr/archive/) 1 s "B-BUFR", from August 2005 | `<WBAN station>_<yyyymmddHH>[.gz]` |
 
 ### Aircraft (`load_trajectories`)
@@ -281,6 +282,22 @@ beyond the heights its sources cover; checked here to within a few metres
 50 m up to 10 km and 100 m above. Whether heights are geometric or geopotential is
 not stated (about 15 m apart at 20 km there). A temperature of 0.0 without humidity
 or wind is a fill value.
+
+**Rocketsondes** (`Rocketsondes`, PRELIMINARY). Historical meteorological rockets
+(mostly the Meteorological Rocket Network), one SPARC netCDF file per station with
+all its years. Only rocket levels are read (observation types 30, 35): about 20 km
+up to 60-90 km, irregular, typically 0.3-1 km apart (Wallops 1 km). Heights are
+GEOMETRIC (about 0.4 km above geopotential at 50 km). The files have no
+positions: the README station table is used (whole degrees; Thumba, Gan and San
+Nicolas corrected, Ryori, Aberporth and Heiss Island added), with no drift and
+the launch time on every level. `temperature` already includes the provider's
+aerodynamic-heating correction (`temperature_correction`, e.g. Wagner: about
+-1 K at 25 km to -10 to -38 K at 60-70 km); rocket temperatures are whole degrees C
+in the files checked (1978-79). Winds come from the polar direction and speed (on
+rocket levels the files' `vwind` has the wrong sign). Questionable layers from the
+files get `instrument_flag`. Launches were mostly near local noon, about 1-3 a week
+at the busy stations. For `to_profiles`, choose `dz_km` near the level spacing
+(e.g. 0.25-1). See `obs/_traj_rocketsondes.py`.
 
 **Campaign radiosondes** (group use; in `ALLsondes`, after the other sets). `TEAMXsondes`: TEAMx,
 Sterzing, 27 Jan-27 Feb 2025, `sondes/TEAMXsondes/**/Sonde_YYYYMMDD-HHMM{a,b}.nc`;
