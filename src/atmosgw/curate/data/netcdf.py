@@ -30,7 +30,7 @@ _COMPRESSION = {"zlib": True, "complevel": 4, "shuffle": True}
 WAVE_RECORD_FORMATS = ("wave_record", "wave_record_swath", "wave_record_grid_4d")
 
 
-def to_netcdf(ds, path, pack=False, clobber=False):
+def to_netcdf(ds, path, pack=False, clobber=False, drop=None):
     """Write a valid Dataset in one of the formats to netCDF-4 (zlib level 4, shuffle).
 
     ds : Dataset ("profile", "swath", "time_height", "trajectory" or "grid_4d";
@@ -52,6 +52,8 @@ def to_netcdf(ds, path, pack=False, clobber=False):
         ``FileExistsError``. Without it, of several jobs writing one new file
         exactly one succeeds (hard link; not atomic on filesystems without
         them).
+    drop : None, or a name or list of names: variables left out of the file
+        (names not in ds are ignored); the rest must still be a valid Dataset.
 
     Complex variables are stored as two float variables ``<name>_real`` and
     ``<name>_imag`` (attribute ``complex_part``), never as a netCDF complex
@@ -66,6 +68,9 @@ def to_netcdf(ds, path, pack=False, clobber=False):
     if not isinstance(pack, (bool, np.bool_)) or not isinstance(clobber,
                                                                 (bool, np.bool_)):
         raise TypeError("pack and clobber must be True or False.")
+    if drop is not None:
+        names = [drop] if isinstance(drop, str) else [str(n) for n in drop]
+        ds = ds.drop_vars([n for n in names if n in ds.variables])
     format_name = ds.attrs.get("format")
     record = format_name in WAVE_RECORD_FORMATS
     if format_name not in FORMATS and not record:

@@ -1,8 +1,9 @@
 # Using curate from MATLAB
 
-Two helpers in `matlab/` call curate through MATLAB's Python interface:
+Three helpers in `matlab/` call curate through MATLAB's Python interface:
 `gw_call` runs any `gw.<name>` function and returns the Python object;
-`gw_struct` turns a Dataset into a MATLAB struct. Everything else (options,
+`gw_struct` turns a Dataset into a MATLAB struct; `gw_dataset` turns such a
+struct, changed in MATLAB, back into a Dataset (profile data). Everything else (options,
 outputs, caveats) is as in the Python docs.
 
 Tested on MATLAB R2024b (Linux) only. R2023b and R2024a should also work
@@ -52,13 +53,56 @@ Arguments and keyword names are the Python
 ones in [reference.md](reference.md): positional arguments first, then
 name-value pairs.
 
+## Changing data in MATLAB and carrying on
+
+To do something to profile data that curate has no step for (a kernel, scan-pair
+means, added noise, dropped profiles), take it into MATLAB with `gw_struct`,
+change it, and give it back with `gw_dataset`; the result goes on to
+`grid_limb_sounders`, `detrend` or `analyse_waves` like any other:
+
+```matlab
+g = gw_call('grid_limb_sounders', obs, 'height_scale', 18:72);
+S = gw_struct(g);
+S.temperature = conv2(S.temperature, Kernel, 'same');   % profiles x levels
+S = reduce_struct(S, Keep, {'dims', 'var_attrs', 'attrs'}, 1);   % drop profiles
+g = gw_dataset(S, 'note', 'LIMS V6 kernel');
+d = gw_call('detrend', g, 'ern18', 'fit_days', {'2007-01-01', '2007-01-31'});
+d = gw_call('select_profiles', d, 'time_range', {'2007-01-01', '2007-01-31'});
+```
+
+- Change the variables only; keep `S.dims`, `S.attrs` and `S.var_attrs` as
+  `gw_struct` made them. Dropping profiles means the same rows of every
+  (profile, ...) variable, flags included.
+- A value that becomes NaN where its flag says it has one (NaN spread by
+  `conv2`, a pair with one NaN member) gets the state `not_computed` (4096);
+  other flags are kept. A value you fill where the flag says NaN keeps that
+  flag.
+- `data` "raw" becomes "preprocessed", `preprocessing` records the rebuild and
+  the note, `state_counts` is recounted. The `gridding` record is kept: it
+  says how the grid was made, not what was done to it after.
+- Times go back within about 10 microseconds (a datenum's precision). Types
+  follow [formats.md](formats.md): flags uint16, `detrend` outputs single, other
+  numbers double. Attributes pass through JSON, so a whole number comes back as
+  an integer.
+- The result is checked against the profile format; a problem gives an error
+  listing every one. Other formats (swaths, time-height, trajectories) are not
+  supported.
+
+`gw_call('select_profiles', ds, ...)` keeps profiles by `time_range` (mean time
+of the profile; dates as `load_limb_sounders`, so `{'2007-01-01',
+'2007-01-31'}` is all of January) and/or `profiles` (1-based indices or a
+logical mask), without going through MATLAB. `gw_struct(ds, {'time',
+'latitude'})` converts only the variables named, e.g. to look at times without
+converting the whole Dataset. `gw_call('to_netcdf', ds, f, 'drop', {...})`
+saves without the variables named.
+
 ## Conversions
 
 | MATLAB in | Python gets |
 |---|---|
 | char, scalar string | `str` |
 | logical | `bool` |
-| vector, string array, cell | `list` |
+| vector (logical too), string array, cell | `list` |
 | matrix | numpy array |
 | struct | `dict` (e.g. `tropopause_kink_options`) |
 | whole number in a name-value pair | `int`, unless the keyword's default is a float |
@@ -84,5 +128,7 @@ Python (pandas DataFrames, e.g. `list_stations`) convert with `table(out)`.
 - **`matlab -batch` hangs on any error if `startup.m` has `dbstop if
   error`**: it stops in the debugger and waits. Run `dbclear all` first in
   batch jobs.
+- **`None`** has no MATLAB form in `gw_call`: pass `py.None`, e.g.
+  `'long_vertical_km', py.None`.
 - `matlab/test_gw_matlab.m` is a hand-run smoke test (needs SABER data), not
   part of the test suite.

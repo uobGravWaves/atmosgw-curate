@@ -175,6 +175,16 @@ Private arguments (leading underscore) are omitted.
 | `dz_km` | `0.05` | Trajectories only: level spacing, km. |
 | `height_range` | `None` | Trajectories only: (low, high) km of levels; None: span of the ascents. |
 
+### `select_profiles`
+
+The profiles of a "profile" Dataset (loaded, gridded or detrended) that pass every selection given, in their original order; e.g. to cut the padding days of a planetary-wave fit after `detrend`. `state_counts` is recounted; `profile_selection` records the selection.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `ds` | required | A "profile" Dataset. |
+| `time_range` | `None` | One or two times, read as `load_limb_sounders` reads its time_range (one date: that whole day; an end at midnight: that whole day too, so ("2007-01-01", "2007-01-31") is all of January). A profile is kept if its mean time over its levels is in the range; profiles with no time are dropped. |
+| `profiles` | `None` | 1-based profile positions, or a True/False mask with one value per profile. |
+
 ## Save
 
 ### `to_netcdf`
@@ -185,6 +195,7 @@ Private arguments (leading underscore) are omitted.
 | `path` | required | Output file (str or Path); its folder must exist. |
 | `pack` | `False` | Lossy CF packing to int16/int32 (e.g. 0.01 K; float32 only int16, else unpacked); for archives, not exact reproduction. |
 | `clobber` | `False` | Replace an existing file; otherwise FileExistsError. |
+| `drop` | `None` | A name or list of names: variables left out of the file (names not present are ignored); the rest must still be valid. |
 
 ### `load_netcdf`
 
