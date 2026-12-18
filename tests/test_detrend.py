@@ -76,23 +76,21 @@ def example_profile(temperature, altitude, **attrs):
     return ds
 
 
-def example_pw_profile(residual, waves, altitude):
-    """A valid planetary-wave-filtered profile Dataset: temperature_residual
-    [profile x level], temperature_pw [profile x level x mode]."""
+def example_pw_profile(residual, waves, altitude, monkeypatch):
+    """A profile Dataset whose temperature is residual + the sum of waves
+    [profile x level x mode] (NaN modes count 0), with the planetary-wave fit
+    (analysis._pw_fit.run) replaced by one returning waves: tests of what
+    detrend does with a fit, not of the fit."""
     residual = np.array(residual, dtype=np.float64)
     waves = np.array(waves, dtype=np.float64)
-    ds = example_profile(residual, altitude).drop_vars(["temperature",
-                                                        "temperature_flag"])
-    for name, values, dims in (("temperature_residual", residual, PL),
-                               ("temperature_pw", waves, PL + ("mode",))):
-        flag = states.new_flags(values.shape)
-        states.set_state(flag, np.isnan(values), "missing")
-        ds[name] = (dims, values, {"units": "K", "origin": "derived",
-                                   "ancillary_variables": f"{name}_flag"})
-        ds[f"{name}_flag"] = (dims, flag, states.flag_attrs())
-    _profile_attrs(ds, ["temperature_residual_uncertainty",
-                        "temperature_pw_uncertainty", "pressure_uncertainty"])
-    ds.attrs["data"] = "planetary_wave_filtered"
+    ds = example_profile(residual + np.nansum(waves, axis=-1), altitude)
+
+    def run(ds, name, options, values, dims, say=print):
+        out = np.where(np.isnan(values)[..., None], np.nan, waves)
+        return (out, [f"mode {k}" for k in range(waves.shape[-1])],
+                np.zeros(values.shape, dtype=bool), {})
+
+    monkeypatch.setattr(DT._pw_fit, "run", run)
     return ds
 
 
@@ -542,49 +540,45 @@ def _pw_inputs():
     return residual, waves
 
 
-def test_hindley23():
+def test_planetary_wave_step(monkeypatch):
+    """A planetary-wave step subtracts the sum of the modes; where any mode is
+    missing, perturbation and background are NaN (not_computed)."""
     residual, waves = _pw_inputs()
-    ds = example_pw_profile(residual, waves, Z)
-    assert record(detrend(ds))["steps"][0]["preset"] == "pw"  # the default
-    out = detrend(ds, outlier_removal=False)
-    np.testing.assert_array_equal(out["temperature_perturbation"],
-                                  residual.astype(np.float32))
-    expected = np.nansum(waves, axis=-1)
-    expected[0, 5] = np.nan
-    np.testing.assert_array_equal(out["temperature_background"],
-                                  expected.astype(np.float32))
+    ds = example_pw_profile(residual, waves, Z, monkeypatch)
+    assert record(detrend(ds, window=18.0, mask_tropopause_kink=False))[
+        "steps"][0]["preset"] == "savgol"  # (the default for profiles)
+    out = detrend(ds, "hindley23", outlier_removal=False)
+    all_modes = np.isfinite(waves).all(-1)
+    want = np.where(all_modes, residual, np.nan)
+    np.testing.assert_allclose(out["temperature_perturbation"], want, atol=F32)
+    np.testing.assert_allclose(out["temperature_background"],
+                               np.where(all_modes & np.isfinite(residual),
+                                        waves.sum(-1), np.nan), atol=F32)
     flag = out["temperature_background_flag"].values
     assert states.has_state(flag, "not_computed")[0, 5]
-    assert states.has_state(flag, "not_computed").sum() == 1
-    # the residual is missing at [2, 9] but the waves are not: the background
-    # has a value there, so it carries no "no value" state; the perturbation does
-    assert np.isfinite(out["temperature_background"].values[2, 9])
-    assert not states.no_value_mask(flag)[2, 9]
+    assert states.has_state(flag, "not_computed")[1, 7]
     assert states.has_state(out["temperature_perturbation_flag"].values,
                             "missing")[2, 9]
+    np.testing.assert_allclose(out["temperature_background_modes"].values[1, 0],
+                               waves[1, 0], atol=F32)
     assert "tropopause_kink_altitude" not in out  # (no vertical filter, no mask)
     validate(out, "profile")
 
 
-def test_hindley23_outlier_removal():
+def test_planetary_wave_outlier_removal(monkeypatch):
     """MATLAB's H23_OutRem (the default): no perturbation or background where
-    the summed waves are below 100 K (every mode missing: 0 K; some missing:
-    a partial sum), or above 400 K below 100 km."""
+    the background is below 100 K, or above 400 K below 100 km."""
     residual, waves = _pw_inputs()
     waves[2, 20, :] = 110.0  # 440 K at Z[20] (below 100 km)
-    out = detrend(example_pw_profile(residual, waves, Z))
+    waves[0, 30, :] = 20.0  # 80 K
+    out = detrend(example_pw_profile(residual, waves, Z, monkeypatch), "ern18")
     pert, bg = (out[f"temperature_{n}"].values for n in ("perturbation", "background"))
-    for where in ((0, 5), (1, 7), (2, 20)):
+    for where in ((2, 20), (0, 30)):
         assert np.isnan(pert[where]) and np.isnan(bg[where])
-    removed = np.isnan(pert) & np.isfinite(residual)
-    assert removed.sum() == 3
-    assert record(out)["steps"][0]["values_removed_as_outliers"] == 3
+    assert record(out)["steps"][0]["values_removed_as_outliers"] == 2
     flag = out["temperature_perturbation_flag"].values
-    assert states.has_state(flag, "outside_physical_range")[1, 7]
     assert states.has_state(flag, "outside_physical_range")[2, 20]
-    assert states.no_value_mask(flag)[0, 5]
-    keep = ~removed & np.isfinite(residual)
-    np.testing.assert_array_equal(pert[keep], residual.astype(np.float32)[keep])
+    assert states.has_state(flag, "outside_physical_range")[0, 30]
     validate(out, "profile")
 
 
@@ -603,26 +597,22 @@ def test_kept_outliers_keep_their_states():
                             "outside_physical_range").ravel()[40]
 
 
-def test_hindley23_rules():
+def test_planetary_wave_step_in_a_chain(monkeypatch):
     residual, waves = _pw_inputs()
-    pw = example_pw_profile(residual, waves, Z)
-    raw = example_profile(wave_profiles(), Z)
-    with pytest.raises(ValueError, match="pw_fit"):
-        detrend(raw, preset="pw")
-    with pytest.raises(ValueError, match="pw"):
-        detrend(pw, preset="savgol")
-    with pytest.raises(ValueError, match="first step"):
-        detrend(pw, steps=["savgol", "pw"])
-    out = detrend(pw, steps=[("pw", {"outlier_removal": False}), "savgol"],
+    ds = example_pw_profile(residual, waves, Z, monkeypatch)
+    with pytest.raises(ValueError, match="one planetary-wave step"):
+        detrend(ds, steps=["pwgrid", "hindley23"])
+    out = detrend(ds, steps=[("pwgrid", {"outlier_removal": False}), "savgol"],
                   mask_tropopause_kink=False)
     # savgol on the residual; backgrounds add
-    bg, _ = DT._savgol_step(np.broadcast_to(Z, residual.shape), residual, PL, SG,
+    all_modes = np.isfinite(waves).all(-1)
+    left = np.where(all_modes, residual, np.nan)
+    bg, _ = DT._savgol_step(np.broadcast_to(Z, residual.shape), left, PL, SG,
                             False)
-    total = np.nansum(waves, axis=-1)
-    total[0, 5] = np.nan
-    np.testing.assert_allclose(out["temperature_perturbation"], residual - bg,
+    np.testing.assert_allclose(out["temperature_perturbation"], left - bg,
                                atol=F32)
-    np.testing.assert_allclose(out["temperature_background"], total + bg, atol=F32)
+    np.testing.assert_allclose(out["temperature_background"],
+                               waves.sum(-1) + bg, atol=F32)
     validate(out, "profile")
 
 
@@ -1233,7 +1223,7 @@ def test_tropopause_kink_mask_only_for_vertical_filters():
     assert record(out)["tropopause_kink_mask"] is None
 
 
-def test_tropopause_kink_searched_in_the_residual():
+def test_tropopause_kink_searched_in_the_residual(monkeypatch):
     """hindley23 -> savgol: the tropopause kink is looked for in what the
     Savitzky-Golay step is given (the residual), not in the temperature.
     Profile 0: a kink in the residual, cancelled by the waves (their sum
@@ -1245,9 +1235,9 @@ def test_tropopause_kink_searched_in_the_residual():
     total = residual + waves.sum(axis=-1)
     np.testing.assert_allclose(total[0], 220.0, atol=KNOWN)
     assert np.isnan(find_tropopause_kink(Z, total[0])[0]).all()
-    ds = example_pw_profile(residual, waves, Z)
+    ds = example_pw_profile(residual, waves, Z, monkeypatch)
     with pytest.warns(TropopauseKinkWarning):
-        out = detrend_masked(ds, steps=["pw", "savgol"])
+        out = detrend_masked(ds, steps=["hindley23", "savgol"])
     np.testing.assert_array_equal(out["tropopause_kink_altitude"].values,
                                   [11.0, np.nan])
     np.testing.assert_array_equal(np.isnan(out["temperature_perturbation"][0]),

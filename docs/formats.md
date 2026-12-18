@@ -44,11 +44,11 @@ Dimensions `profile` (may be length 0), `level`; optional `mode`, `file`.
 | Variable | Dimensions | Units | Required |
 |---|---|---|---|
 | `latitude`, `longitude`, `time`, `altitude` | (profile, level) | degrees, -, km | yes |
-| `temperature` | (profile, level) | K | yes, except PW data and the `hlos_wind` product (then tracked) |
+| `temperature` | (profile, level) | K | yes, except old PW data and the `hlos_wind` product (then tracked) |
 | `pressure` | (profile, level) | hPa | yes; `origin` says whether measured or derived |
 | `eastward_wind`, `northward_wind`, `upward_wind` | (profile, level) | m s-1 | tracked |
 | `hlos_wind`, `line_of_sight_azimuth` | (profile, level) | m s-1, degree | `hlos_wind` product (Aeolus); `sign_convention` attribute; azimuth towards the satellite |
-| `temperature_residual`, `temperature_pw` | (profile, level[, mode]) | K | PW data |
+| `temperature_residual`, `temperature_pw` | (profile, level[, mode]) | K | old PW data only: the loader no longer makes them (use `detrend`); files that have them still load |
 | `source_profile`, `source_file`; `original_files` | (profile, level); (file) | - | tracked |
 | `dx` | (profile, level) | km | tracked; gridded with `dx=True` |
 
@@ -150,6 +150,7 @@ For a data variable `<var>` (default `temperature`; `brightness_temperature` for
 | Variable | Content |
 |---|---|
 | `<var>_perturbation`, `<var>_background` | what the chain left; the sum of backgrounds removed (band presets: NaN outside the bands fitted) |
+| `<var>_background_modes` | planetary-wave steps (`"ern18"`, `"hindley23"`, `"pwgrid"`) only: the fitted parts of the background, (profile, level, mode); mode names in its `modes` attribute. Uncertainty is not propagated through these steps |
 | `<var>_perturbation_flag`, `<var>_background_flag` | input states plus `derived`; `not_computed` where none could be computed; `filled` with `fill_nan` |
 | `<var>_perturbation_uncertainty`, `<var>_background_uncertainty` | when the input has `<var>_uncertainty`: propagated through the steps, input errors taken as independent between grid levels (not so for interpolated data: usage.md, "Detrending"); NaN at filled values. Not made for chains whose steps work along different dimensions (`detrending` says why) |
 | `<var>_perturbation_step<k>` | with `keep_steps`: after step k |
@@ -199,6 +200,7 @@ plain, good value; several bits may be set.
 | 2048 | `qc_incomplete` | value | a quality field the provider's QC needs is missing (MLS) |
 | 4096 | `not_computed` | NaN | input has a value but an analysis step could not compute one (`detrend`) |
 | 8192 | `position_estimated` | value | latitude and longitude are the profile's reference point, not its own tangent point (GNSS without a readable refractivity file) |
+| 16384 | `incomplete_fit_window` | value | a planetary-wave background (`detrend` "ern18", "hindley23", "pwgrid") whose time window was not all in the data: fitted with the days present |
 
 With `keep_outliers`, bits 8-64 are still set but the values are kept.
 `states.no_value_mask(flags)` is true where any NaN state is set;

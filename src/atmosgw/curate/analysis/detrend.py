@@ -2,8 +2,8 @@
 
 One family of least-squares polynomial fits (Savitzky-Golay in height, one
 fit across the scan, fits in height bands, box/Gaussian smoothing) as
-highpass or lowpass steps, plus the planetary-wave background fitted at load
-(``pw_fit``, preset "pw"); steps can
+highpass or lowpass steps, plus planetary-wave backgrounds fitted across
+profiles ("ern18", "hindley23", "pwgrid": analysis._pw_fit); steps can
 be chained. Options: see help(detrend). Output variables and
 flags: docs/formats.md.
 
@@ -15,18 +15,21 @@ are new and preliminary.
 """
 
 import json
+import os
 import time
 import warnings
 
 import numpy as np
 import scipy.linalg
 
-from atmosgw.curate.analysis import _detrend_uncertainty
+from atmosgw.curate.analysis import _detrend_uncertainty, _pw_fit
+from atmosgw.curate.analysis._pw_fit import IncompleteFitWindowWarning  # noqa: F401
 from atmosgw.curate.analysis.smooth import smooth_array
 from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import swath_main_variable
 
-# presets: the options of the polynomial-fit family ("pw" stands apart).
+# presets: the options of the polynomial-fit family (the planetary-wave fits,
+# "zink01" and "none" stand apart).
 # filter: "highpass" subtracts the fit (the background), "lowpass" keeps it
 # (smoothing); window: "all" (one fit per row), a sliding length (km along level,
 # odd points along other dimensions), (low, high) km bands along level, or a dict
@@ -46,10 +49,11 @@ PRESETS = {
     # Allen & Vincent (1995, JGR 100, 1327), section 3,
     # https://doi.org/10.1029/94JD02688
     "allen95": {**_FIT, "dim": "level", "window": ((2.0, 9.0), (17.0, 24.0))},
-    "pw": {"outlier_removal": True},
+    # planetary-wave backgrounds, fitted across profiles (analysis._pw_fit)
+    **_pw_fit.PRESETS,
     # Zink & Vincent (2001, JGR 106, 10275, https://doi.org/10.1029/2000JD900847),
     # sect. 3.2: Butterworth band-pass
-    # in height from 12 km (stands apart, like "pw")
+    # in height from 12 km (stands apart)
     # min_levels: fewer levels from bottom_km up are not filtered (filtfilt
     # edge effects dominate short profiles); 40 is our choice, not the
     # paper's: UNVERIFIED
@@ -121,15 +125,15 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     ``to_profiles``); native data are a ValueError naming the gridder.
     ``altitude`` must be in km (a maximum above 1000 is refused as metres).
 
-    Every preset except ``"pw"`` and ``"zink01"`` is a least-squares
-    polynomial fit along one dimension; they differ in the window
+    Every preset except the planetary-wave fits (``"ern18"``,
+    ``"hindley23"``, ``"pwgrid"``), ``"zink01"`` and ``"none"`` is a
+    least-squares polynomial fit along one dimension; they differ in the window
     (docs/usage.md, "Detrending").
 
     preset : str or None
         A preset name (table); None chooses by the data:
 
         ============================  =====================================
-        profile, planetary-wave file  ``"pw"``
         profile (limb, GNSS ...)      ``"savgol"``, 18 km
         profile from radiosondes      ``"savgol"``, 5 km (``SONDE_LENGTH_KM``)
         time_height                   ``"savgol"``, 18 km
@@ -149,6 +153,46 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         ``"wang05"``            highpass  2      bands 2-8.9, 18-24.9 km
         ``"allen95"``           highpass  2      bands 2-9, 17-24 km
         ======================  ========  =====  ===============================
+
+        ``"ern18"``, ``"hindley23"``, ``"pwgrid"``: planetary-wave
+        backgrounds, fitted to temperature across profiles (limb profile data
+        only; heights: the grid's levels). The Dataset must hold the whole globe
+        and the days around each day that the fit's window needs (the caller
+        loads them): ``"ern18"`` 15 days either side (``window_days`` 31),
+        ``"hindley23"`` 1 (time FWHM 1 day), ``"pwgrid"`` none (``window_days``
+        1). A day whose window is not all in the data is fitted with what is
+        there, named in an ``IncompleteFitWindowWarning``, and its values get
+        the state ``incomplete_fit_window``. Every day with data is fitted (the
+        padding days too, with that state), or only ``fit_days``.
+
+        - ``"ern18"``: Ern et al. (2018, ESSD 10, 857,
+          https://doi.org/10.5194/essd-10-857-2018): zonal waves 0-6 fitted in
+          longitude and time over a 31-day window, then stationary waves for
+          ascending and descending orbit legs separately (tides; legs from the
+          latitude change between profiles within 10 minutes, so GNSS needs
+          ``tides=False``), then the strongest oscillation with vertical
+          wavelength >= 40 km in each profile. Modes: planetary waves, tides,
+          long vertical. Options: ``analysis._pw_ern18.DEFAULTS``.
+        - ``"hindley23"``: zonal waves 1-9 and the mean, fitted daily with
+          Gaussian weights; ``fwhm`` ((4, 2, 1): degrees latitude, km, days),
+          ``interval_hours`` (24: time between fits; must divide 24). Modes:
+          waves 1-9, the last with the mean.
+        - ``"pwgrid"``: the zonal mean and waves 1-3 fitted daily to 20-degree
+          longitude bin means in 5-degree latitude bands. Modes: mean, waves 1-3.
+          Options: ``analysis._pw_pwgrid.DEFAULTS``.
+
+        Options of all three: ``outlier_removal`` (True, MATLAB
+        ``H23_OutRem``: NaN where the background is < 100 K, or > 400 K below
+        100 km); ``fit_days`` (None, or (first, last) dates: fit only these
+        days, the rest NaN); ``save_fit`` (a file to write the fits to);
+        ``fit`` (a file written by ``save_fit``: its fits are evaluated, not
+        made again; options and heights must match, and every day must be in
+        it; the ``incomplete_fit_window`` state comes from the file). The
+        output also holds ``<var>_background_modes`` (dimension ``mode``,
+        names in its ``modes`` attribute). Points whose fit is badly
+        constrained are NaN (``not_computed``). One planetary-wave step per
+        chain; it fits what the steps before it leave (e.g. after a lowpass
+        step that reduces the data to another instrument's resolution).
 
         ``"none"``: no detrending, for data already detrended: the
         perturbation is the variable as given and the background is NaN (so
@@ -195,10 +239,6 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
           (0.65, as MATLAB ``smoothn``; ``kernel="gaussian"`` only).
         - ``min_points``: with ``skip_nan``, the fewest values a gappy fit
           uses (default: half the frame, row or band, at least order + 2).
-        - ``outlier_removal`` (``"pw"`` only, True, MATLAB
-          ``H23_OutRem``): NaN where the background is < 100 K, or > 400 K
-          below 100 km. ``"pw"`` needs ``pw_fit`` at load (any fit) and
-          must be the first step.
 
         Order-0 sliding windows use the smoothing code (edges repeat the end
         value; swaths smoothed within each along-track segment); order >= 1
@@ -331,32 +371,27 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
                          "tropopause kink mask: pass mask_tropopause_kink=True (or "
                          "leave it None with tropopause_kink_km).")
     chain = _chain(ds, preset, steps, params)
-    first_is_pw = chain[0][0] == "pw"
-    if any(name == "pw" for name, _ in chain[1:]):
-        raise ValueError("'pw' must be the first step of a chain.")
-    if not any(name in ("pw", "zink01", "none") or o["filter"] == "highpass"
-               for name, o in chain):
+    pw_steps = [name for name, _ in chain if name in _pw_fit.METHODS]
+    if len(pw_steps) > 1:
+        raise ValueError("A chain may hold one planetary-wave step ('ern18', "
+                         "'hindley23' or 'pwgrid').")
+    if not any(name in ("zink01", "none", *_pw_fit.METHODS)
+               or o["filter"] == "highpass" for name, o in chain):
         raise ValueError("The chain removes no background: add a highpass step "
-                         "(e.g. 'savgol', 'polynomial') or 'pw' (smoothing "
+                         "(e.g. 'savgol', 'polynomial', 'ern18') (smoothing "
                          "alone: analysis.smooth.smooth_array).")
 
     # the values the chain starts from (float64 copies)
-    if first_is_pw:
-        (base, current, flag, attrs, dims, background,
-         pw_info) = _planetary_wave_start(ds, var, chain[0][1])
-        source = "temperature_residual"
-    else:
-        base = var or _default_variable(ds)
-        if base not in ds:
-            hint = (" This Dataset holds planetary-wave-filtered data: use "
-                    "preset='pw' (or make it the first step)."
-                    if "temperature_residual" in ds else "")
-            raise ValueError(f"Variable {base!r} is not in the Dataset.{hint}")
-        dims, attrs = ds[base].dims, ds[base].attrs
-        current = np.array(ds[base].values, dtype=np.float64)
-        flag = _input_flag(ds, base, current)
-        background = np.zeros_like(current)
-        source = base
+    base = var or _default_variable(ds)
+    if base not in ds:
+        raise ValueError(f"Variable {base!r} is not in the Dataset.")
+    if pw_steps and base != "temperature":
+        raise ValueError(f"{pw_steps[0]!r} fits temperature only.")
+    dims, attrs = ds[base].dims, ds[base].attrs
+    current = np.array(ds[base].values, dtype=np.float64)
+    flag = _input_flag(ds, base, current)
+    background = np.zeros_like(current)
+    source = base
     start_values = current.copy()  # (their NaN fix the uncertainty operator)
     names = (f"{base}_perturbation", f"{base}_background")
     present = [n for n in names if n in ds]
@@ -379,11 +414,13 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
                                    if v is not None) + ")" for name, options in chain))
 
     # apply the chain
+    extra = {}
     record, kept, frames_km, filtered, outside = [], [], [], None, None
     for k, (name, options) in enumerate(chain, start=1):
         say(f"--> Step {k} of {len(chain)}: {name}")
-        if name == "pw":
-            info = pw_info
+        if name in _pw_fit.METHODS:
+            current, background, info = _planetary_wave_step(
+                ds, name, options, current, background, flag, dims, extra, say)
         elif name == "none":  # (perturbation = input; background unknown)
             info = {}
             background = np.full(current.shape, np.nan)
@@ -414,14 +451,14 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         kept.append(current.copy())
 
     # the tropopause kink mask, for vertical filters
-    extra = {}
     mask_note = None
     if frames_km and mask_tropopause_kink:
         say("--> Masking tropopause kinks")
-        current, background, extra, mask_note = _mask_tropopause_kink(
+        current, background, kink_extra, mask_note = _mask_tropopause_kink(
             ds, dims, current, background, filtered, attrs.get("units"),
             tropopause_kink_km, float(mask_half_width_km),
             {**TROPOPAUSE_KINK_DEFAULTS, **(tropopause_kink_options or {})})
+        extra.update(kink_extra)
     elif frames_km and mask_by_default and attrs.get("units") == "K":
         _warn_low_unmasked(_heights(ds, dims), filtered)
 
@@ -647,10 +684,13 @@ def _chain(ds, preset, steps, params):
             raise TypeError(f"{name!r} has no option(s) {sorted(unknown)}; it has: "
                             f"{', '.join(PRESETS[name])}")
         filled = {**PRESETS[name], **options}
+        for key in ("save_fit", "fit"):  # (planetary-wave fit files: as text)
+            if filled.get(key) is not None:
+                filled[key] = os.fspath(filled[key])
         if (name == "savgol" and "window" not in options
                 and ds.attrs.get("converted_from") == "trajectory"):
             filled["window"] = SONDE_LENGTH_KM
-        if name not in ("pw", "zink01", "none"):
+        if name not in ("zink01", "none", *_pw_fit.METHODS):
             _check_fit(name, filled)
         chain.append((name, filled))
     if len(chain) > 1 and any(name == "none" for name, _ in chain):
@@ -731,9 +771,6 @@ def _default_preset(ds):
             "'window': 9})] (vertical Savitzky-Golay, then a 9-step running "
             "mean removed along time), or preset='none' for data already "
             "detrended.")
-    if kind == "profile" and str(ds.attrs.get("data", "")).lower().startswith(
-            "planetary"):
-        return "pw"
     return "savgol"
 
 
@@ -748,36 +785,34 @@ def _default_variable(ds):
     return "temperature"
 
 
-def _planetary_wave_start(ds, var, options):
-    """"pw": the stored residual as the perturbation so far, the sum of the
-    stored modes as the background (func_filter_hindley23.m)."""
-    if var not in (None, "temperature"):
-        raise ValueError("'pw' applies to temperature only.")
-    if "temperature_residual" not in ds or "temperature_pw" not in ds:
-        raise ValueError(
-            "'pw' needs temperature_residual and temperature_pw: load the "
-            "data with pw_fit='hindley23', 'ern18' or 'pwgrid'.")
-    current = np.array(ds["temperature_residual"].values, dtype=np.float64)
-    waves = np.asarray(ds["temperature_pw"].values, dtype=np.float64)
-    some = np.any(np.isfinite(waves), axis=-1)
-    background = np.where(some, np.nansum(waves, axis=-1), np.nan)
-    flag = _input_flag(ds, "temperature_residual", current)
-    removed = 0
+def _planetary_wave_step(ds, name, options, current, background, flag, dims,
+                         extra, say):
+    """A planetary-wave step ("ern18", "hindley23", "pwgrid"): fits what is left
+    so far (analysis._pw_fit). Returns (current, background, record); sets
+    states in flag and adds <var>_background_modes to extra."""
+    waves, modes, incomplete, info = _pw_fit.run(ds, name, options, current, dims,
+                                                 say)
+    total = waves.sum(axis=-1)  # (NaN if any mode is: not_computed)
+    current, background = current - total, background + total
     if options["outlier_removal"]:
         # MATLAB H23_OutRem (default true): no perturbation or background where
-        # the summed waves are below 100 K, or above 400 K below 100 km (the
-        # sum is 0 where every mode is missing, so those points go too)
-        total = np.nansum(waves, axis=-1)
-        altitude = _heights(ds, ds["temperature_residual"].dims)
-        bad = (total < 100.0) | ((total > 400.0) & (altitude < 100.0))
-        states.set_state(flag, bad & some & np.isfinite(current),
-                         "outside_physical_range")
-        removed = int(np.count_nonzero(bad & np.isfinite(current)))
-        current[bad] = np.nan
+        # the background is below 100 K, or above 400 K below 100 km
+        altitude = _heights(ds, dims)
+        bad = (background < 100.0) | ((background > 400.0) & (altitude < 100.0))
+        states.set_state(flag, bad & np.isfinite(current), "outside_physical_range")
+        info["values_removed_as_outliers"] = int(np.count_nonzero(
+            bad & np.isfinite(current)))
+        current = np.where(bad, np.nan, current)
         background = np.where(bad, np.nan, background)
-    return ("temperature", current, flag, ds["temperature_residual"].attrs,
-            ds["temperature_residual"].dims, background,
-            {"values_removed_as_outliers": removed})
+    states.set_state(flag, incomplete & np.isfinite(current),
+                     "incomplete_fit_window")
+    extra["temperature_background_modes"] = (
+        tuple(dims) + ("mode",), waves.astype(np.float32),
+        {"units": "K", "long_name": f"temperature background modes ({name})",
+         "modes": "; ".join(modes), "origin": "derived",
+         "comment": f"the parts of the {name} planetary-wave background (their "
+                    "sum is the step's background)"})
+    return current, background, info
 
 
 def _input_flag(ds, name, values):

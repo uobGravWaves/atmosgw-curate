@@ -60,7 +60,7 @@ name-value pairs.
 | logical | `bool` |
 | vector, string array, cell | `list` |
 | matrix | numpy array |
-| struct | `dict` (e.g. `pw_options`) |
+| struct | `dict` (e.g. `tropopause_kink_options`) |
 | whole number in a name-value pair | `int`, unless the keyword's default is a float |
 | other numbers | `float` |
 

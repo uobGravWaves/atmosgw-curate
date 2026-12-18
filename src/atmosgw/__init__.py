@@ -31,7 +31,6 @@ from atmosgw.curate.obs import (
     load_nadir_sounders,
     load_time_height,
     load_trajectories,
-    save_planetary_waves,
 )
 from atmosgw.curate.parameters import buoyancy_frequency, wave_parameters
 from atmosgw.sample.auto_fine_grid import choose_fine_grid
@@ -55,7 +54,7 @@ from atmosgw.sample.weights import apply_weights, build_weights, mask_from_field
 __all__ = [
     "__version__",
     "load_limb_sounders", "load_nadir_sounders", "load_time_height",
-    "load_trajectories", "list_stations", "save_planetary_waves",
+    "load_trajectories", "list_stations",
     "grid_limb_sounders", "grid_nadir_sounders", "grid_time_height",
     "grid_trajectories", "grid_4d",
     "to_profiles", "to_netcdf", "load_netcdf",

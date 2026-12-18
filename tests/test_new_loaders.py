@@ -18,6 +18,8 @@ import netCDF4
 import numpy as np
 import pytest
 
+from atmosgw.curate.analysis._pw_ern18 import _profile_times as profile_times
+from atmosgw.curate.analysis.detrend import detrend
 from atmosgw.curate.data import availability, problems, states, validate
 from atmosgw.curate.grid import grid_limb_sounders
 from atmosgw.curate.obs import (
@@ -1497,7 +1499,6 @@ def test_line_of_sight_option(tmp_path):
     assert prepare("GNSS", line_of_sight=True)["additional_vars"] == ["Azim"]
     with pytest.raises(ValueError, match="line_of_sight"):
         prepare("ACE", line_of_sight=True)
-    assert prepare("SABER", line_of_sight=True, pw_fit="hindley23")["saber_los"]
 
 
 # ------------------------------------------------------------------- Loon
@@ -1537,8 +1538,8 @@ def test_loon_segments_across_files(tmp_path):
 
 
 def test_lims_planetary_wave_fits(tmp_path):
-    # LIMS takes pw_fit (it was refused up to 0.18.0): a stationary zonal wave 1
-    # planted at every profile is removed by both live fits
+    # LIMS through detrend's planetary-wave steps: a stationary zonal wave 1
+    # planted at every profile is removed by both fits
     rng = np.random.default_rng(3)
     for day in range(310, 315):  # 6-10 Nov 1978
         scans = []
@@ -1552,16 +1553,20 @@ def test_lims_planetary_wave_fits(tmp_path):
         date = np.datetime64("1978-01-01") + np.timedelta64(day - 1, "D")
         stamp = str(date).replace("-", "")
         write_lims(tmp_path / "1978", stamp, 1978, scans)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        grid = grid_limb_sounders(load_limb_sounders(("1978-11-06", "1978-11-10"),
+                                                     "LIMS", file_path=tmp_path))
     # (hindley23's narrower weights leave some fits too sparse here: NaN)
     for fit, options, filled in (("ern18", {"window_days": 5, "min_period_days": 5,
                                             "max_wave": 2, "tides": False,
                                             "long_vertical_km": None}, 0.9),
-                                 ("hindley23", None, 0.5)):
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            ds = load_limb_sounders("1978-11-08", "LIMS", file_path=tmp_path,
-                                    pw_fit=fit, pw_options=options)
-        residual = ds.temperature_residual.values
-        inside = np.abs(ds.latitude.values[:, 0]) < 50
-        assert np.isfinite(residual[inside]).mean() > filled, fit
-        assert np.nanmax(np.abs(residual[inside])) < 0.05, fit
+                                 ("hindley23", {}, 0.5)):
+        out = detrend(grid, fit, fit_days=("1978-11-08", "1978-11-08"), **options)
+        residual = out.temperature_perturbation.values
+        day = profile_times(out).astype("datetime64[D]")
+        inside = ((np.abs(np.nanmedian(out.latitude.values, 1)) < 50)
+                  & (day == np.datetime64("1978-11-08")))
+        measured = inside[:, None] & np.isfinite(grid.temperature.values)
+        assert np.isfinite(residual[measured]).mean() > filled, fit
+        assert np.nanmax(np.abs(residual[measured])) < 0.05, fit

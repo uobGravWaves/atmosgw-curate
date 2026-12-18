@@ -15,7 +15,7 @@ caveats: [instruments.md](instruments.md). Which detrend to use:
 | Limb profiles (SABER, HIRDLS, MLS, GNSS ...) | each profile alone (`limb_1d`) | [First try](#first-try-limb_1d) |
 | Limb profiles | adjacent pairs along the orbit (`limb_pairs`) | [Pairs](#pairs-limb_pairs) |
 | Limb profiles, one instrument or several | groups of 3+ nearby profiles (`limb_triplets`) | [Groups](#groups-of-profiles-limb_triplets) |
-| Limb profiles | planetary waves fitted and removed (`pw_fit`) | [Planetary waves](#planetary-wave-background) |
+| Limb profiles | planetary waves fitted and removed (`detrend` "ern18" ...) | [Planetary waves](#planetary-wave-background) |
 | Nadir swaths (AIRS, IASI) | 3-D, 2-D+1 or 2-D transform (`swath_*`) | [Swaths](#swaths-swath_3d) |
 | Radiosondes | height bands or wavelet packets (`sonde_bands`, `zink01`) | [Radiosondes](#radiosondes-sonde_bands-zink01) |
 | Balloons, aircraft | momentum flux along the path (`trajectory_wavelet`) | [Balloons and aircraft](#balloons-and-aircraft-trajectory_wavelet) |
@@ -83,15 +83,36 @@ a few very short ones dominate the mean.
 
 ### Planetary-wave background
 
+`detrend` fits the planetary-wave background (`"ern18"`, `"hindley23"` or
+`"pwgrid"`) to gridded limb profiles. The loader does not: the fit must come
+after any gridding or reduction of resolution. The Dataset must hold the whole
+globe and the days around each day that the fit's window needs: 15 days
+either side for `"ern18"` with its default 31-day window, about 1 for
+`"hindley23"`, none for `"pwgrid"`. A day whose window is not all there is
+still fitted, with a warning (`IncompleteFitWindowWarning`) and the data state
+`incomplete_fit_window` on its values.
+
 ```python
-obs = gw.load_limb_sounders("2007-01-01", "SABER", pw_fit="hindley23")  # or "ern18", "pwgrid"
-d = gw.detrend(gw.grid_limb_sounders(obs), fill_nan="zero", fill_ends=True)  # "pw" for such data
+# SABER, 1-31 January 2007, with 15 days either side
+obs = gw.load_limb_sounders(("2006-12-17", "2007-02-15"), "SABER")
+grid = gw.grid_limb_sounders(obs)
+d = gw.detrend(grid, "ern18", fit_days=("2007-01-01", "2007-01-31"),
+               save_fit="saber_2007-01_ern18.nc")    # an error if the file exists
 waves = gw.analyse_waves(d, "limb_1d")
+
+# later: one day, with the saved fits (only evaluated, not fitted again)
+one = gw.grid_limb_sounders(gw.load_limb_sounders("2007-01-20", "SABER"))
+d1 = gw.detrend(one, "ern18", fit="saber_2007-01_ern18.nc")
 ```
 
-Fits for long periods can be saved once and then read:
-`gw.save_planetary_waves(("2007-01-01", "2007-01-31"), "SABER")`, then load
-with `pw_mode="saved"` ("hindley23" only).
+`fit_days` keeps the padding days out of the output (they are NaN there).
+With `fit=`, the options and heights must be the same as when the file was
+made, and the day must be in the file; other options, heights, method or fit
+version are an error. To fit after a change of resolution, put the step last
+in a chain, e.g. `steps=[("gaussian", {...}), "ern18"]`; one planetary-wave
+step per chain. The output also has `temperature_background_modes`
+(profile, level, mode), the fitted parts (names in its `modes` attribute).
+Uncertainty is not propagated through these steps.
 
 ### Swaths (swath_3d)
 
@@ -217,11 +238,6 @@ ds = gw.load_limb_sounders("2007-01-01", "SABER", lat_range=(-30, 30), file_sour
 #   file_source=True: adds source_file and source_profile, the file and the
 #   profile within it that each profile came from
 
-# planetary waves fitted and removed: temperature_residual and temperature_pw
-ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", pw_fit="hindley23")   # fitted now
-gw.save_planetary_waves(("2007-01-01", "2007-01-31"), "HIRDLS")          # or once, to files
-ds = gw.load_limb_sounders("2007-01-01", "HIRDLS", pw_fit="hindley23", pw_mode="saved")
-
 # nadir: native pixels; AIRS and IASI 3-D keep 20-60 km by default
 ds = gw.load_nadir_sounders(["2007-01-01T00:00", "2007-01-01T02:00"], "AIRS")
 ds = gw.load_nadir_sounders(None, "AIRS", granules=[("2007-01-01", 5)])  # exact granules (day, number), as MATLAB prep_airs_3d
@@ -249,16 +265,20 @@ ds = gw.load_trajectories("2025-07-09", "FAAM", sample_rate="full")   # 32 Hz
 - `lat_range`, `lon_range` select on native positions: limb keeps profiles
   with any level in the box, nadir along-track rows with any pixel in it,
   trajectories whole sonde ascents launched in it or aircraft flights that enter it.
-- Planetary-wave fits (`pw_fit`): `"hindley23"`, the group's daily
-  zonal-wave 1-9 fit (MATLAB `pw_hindley_v2`, after N. Hindley; unpublished;
-  `pw_options={"fwhm": (4, 2, 1), "interval_hours": 24}`: window in degrees
-  latitude, km and days, and time between fits, the same for saving and
-  loading). `"ern18"`, after [Ern et al. (2018)](https://doi.org/10.5194/essd-10-857-2018):
-  a 31-day longitude-time fit of zonal waves 0-6 with tides by orbit leg, then
-  the strongest >= 40 km vertical oscillation per profile; it reads +-16 days,
-  so takes minutes a day; GNSS needs `pw_options={"tides": False}`.
-  `"pwgrid"`: mean and zonal waves 1-3 fitted daily to 20 x 5 degree bins
-  (MATLAB `PWgrid`, corrected). Only `"hindley23"` can be saved. Every fit also
+- Planetary-wave fits are made by `detrend`, not the loader
+  ([Planetary-wave background](#planetary-wave-background)): `"hindley23"`,
+  the group's daily zonal-wave 1-9 fit (MATLAB `pw_hindley_v2`, after N.
+  Hindley; unpublished; `fwhm=(4, 2, 1)`: window in degrees latitude, km and
+  days; `interval_hours=24`: time between fits). `"ern18"`, after
+  [Ern et al. (2018)](https://doi.org/10.5194/essd-10-857-2018): a 31-day
+  longitude-time fit of zonal waves 0-6 with tides by orbit leg, then the
+  strongest >= 40 km vertical oscillation per profile; it needs 15 days either
+  side and takes minutes a day. GNSS needs `tides=False`. Tides use orbit legs
+  found from the latitude change between neighbouring profiles within 10
+  minutes (this works after thinning or pair averaging if neighbours stay
+  within 10 minutes). `"pwgrid"`: mean and zonal waves 1-3 fitted daily to 20 x
+  5 degree bins (MATLAB `PWgrid`, corrected). Common options: `outlier_removal`
+  (True), `fit_days`, `save_fit`, `fit`. Every fit also
   removes some gravity-wave signal: of random-phase 1 K waves on SABER
   sampling (2007-01-20, 25-60 km), `"pwgrid"` keeps 0.91, `"hindley23"` 0.77,
   `"ern18"` 0.69. Trade-offs: [choosing_a_detrend.md](choosing_a_detrend.md).
@@ -425,7 +445,7 @@ perturbation's about 18 % too large (HIRDLS 5 %). It is slow for ALOMAR
 (minutes per day with `skip_nan=True`); to skip it, detrend
 `obs_g.drop_vars("temperature_uncertainty")`.
 
-Every preset except `"pw"` and `"zink01"` is the same operation: a least-squares
+Every preset except the planetary-wave fits (`"ern18"`, `"hindley23"`, `"pwgrid"`) and `"zink01"` is the same operation: a least-squares
 polynomial fit along one dimension. A `"highpass"` step subtracts the fit
 (it is the background); a `"lowpass"` step keeps it (smoothing). Five options
 describe any of them:
@@ -448,7 +468,7 @@ Presets set these; any can be overridden.
 | `"wang05"` | highpass | 2 | bands 2-8.9 and 18-24.9 km | radiosondes, [Wang et al. (2005)](https://doi.org/10.1175/JAS-3364.1) |
 | `"allen95"` | highpass | 2 | bands 2-9 and 17-24 km | radiosondes, [Allen & Vincent (1995)](https://doi.org/10.1029/94JD02688) |
 | `"zink01"` | Butterworth band-pass, order 5 | | 0.45-11 km wavelengths, from 12 km up | radiosondes, [Zink & Vincent (2001)](https://doi.org/10.1029/2000JD900847); for `analyse_waves(..., "zink01")` |
-| `"pw"` | (fitted planetary waves) | | | data loaded with `pw_fit` (the default for such data) |
+| `"ern18"`, `"hindley23"`, `"pwgrid"` | planetary-wave background fitted across profiles | | | gridded limb profiles; [Planetary-wave background](#planetary-wave-background) |
 | `"none"` | none: the variable is the perturbation, the background NaN | | | data already detrended; must be the only step |
 
 ```python

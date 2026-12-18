@@ -41,28 +41,6 @@ Options (type, default):
 - ``date_warning`` (bool, True): warn about dates with no data, files not
   found or empty, and no profiles in the times asked for (the attributes
   record them either way).
-- ``pw_fit`` (None, "hindley23", "ern18" or "pwgrid"): also fit planetary waves and add
-  ``temperature_pw`` (dimension ``mode``) and ``temperature_residual``. GNSS, HIRDLS,
-  MLS and SABER. "hindley23": zonal waves 1-9 and the mean, fitted daily (modes:
-  waves 1-9, the last with the mean). "ern18": the Ern et al. (2018, ESSD 10, 857,
-  https://doi.org/10.5194/essd-10-857-2018) method: zonal waves 0-6 fitted in
-  longitude and time over a 31-day window, then
-  stationary waves for ascending and descending orbits separately (tides), then
-  the strongest oscillation with vertical wavelength >= 40 km in each profile
-  (modes: planetary waves, tides, long vertical); live only; tides need
-  orbit nodes, so GNSS needs ``pw_options={"tides": False}``. "pwgrid": the zonal
-  mean and waves 1-3, fitted daily to 20-degree longitude bin means in 5-degree
-  latitude bands (modes: mean, waves 1-3); live only. The fit always
-  uses all latitudes and longitudes and the default screening, also reading the
-  data needed outside ``time_range``. Points whose fit is badly constrained are
-  NaN (``not_computed``).
-- ``pw_mode`` ("live" or "saved"): "live" fits now; "saved" ("hindley23" only)
-  reads files made by ``save_planetary_waves`` (an error if a day is missing or
-  was fitted with other settings).
-- ``pw_options`` (dict, None): "hindley23": ``fwhm`` ((4, 2, 1): degrees latitude,
-  km, days), ``interval_hours`` (24: time between fits; must divide 24). "ern18":
-  see ``atmosgw.curate.obs._limb_ernfit.DEFAULTS``; "pwgrid":
-  ``_limb_gridfit.DEFAULTS``.
 - ``ignore_non_modal`` (bool, False): pass through ``additional_vars`` that are
   not per point, profile or level, unprocessed (dimensions ``<name>_dim0``...).
 - ``file_source`` (bool, False): also return ``source_profile`` and
@@ -139,14 +117,11 @@ from atmosgw.curate.obs import (
     _limb_ace_gnss,
     _limb_aeolus,
     _limb_alomar,
-    _limb_ernfit,
-    _limb_gridfit,
     _limb_hirdls,
     _limb_lims,
     _limb_mipas,
     _limb_mls,
     _limb_mls_height,
-    _limb_pwfit,
     _limb_romex,
     _limb_saber,
     _limb_saber_orbit,
@@ -290,9 +265,6 @@ def load_limb_sounders(
     verbose=False,
     additional_vars=(),
     date_warning=True,
-    pw_fit=None,
-    pw_mode="live",
-    pw_options=None,
     ignore_non_modal=False,
     file_source=False,
     misc_path=None,
@@ -319,14 +291,7 @@ def load_limb_sounders(
             UserWarning, stacklevel=2,
         )
     data, settings = _load_limb_arrays(time_range, instrument, **options)
-    ds = _to_dataset(data, settings, call)
-    if settings["pw_mode"] is not None and ds.sizes["profile"] > 0:
-        source = {k: options[k] for k in ("file_path", "saber_files", "mls_height")}
-        fitter = {"hindley23": _limb_pwfit, "ern18": _limb_ernfit,
-                  "pwgrid": _limb_gridfit}[settings["pw_fit"]]
-        ds = fitter.add_waves(ds, settings["pw_mode"], options["pw_options"],
-                              source, load_limb_sounders)
-    return ds
+    return _to_dataset(data, settings, call)
 
 
 def _load_limb_arrays(time_range, instrument, **options):
@@ -541,7 +506,6 @@ def _prepare(time_range, instrument, options):
     name = find_instrument(instrument, INSTRUMENTS,
                            " (for AIRS and IASI use load_nadir_sounders)")
     info = INSTRUMENTS[name]
-    pw_fit, pw_mode = _check_pw_fit(options, name)
     channel = str(options.get("aeolus_channel") or "rayleigh").lower()
     if channel not in _limb_aeolus.CHANNELS:
         raise ValueError(f"aeolus_channel must be one of "
@@ -598,7 +562,6 @@ def _prepare(time_range, instrument, options):
     expanded, scalar = expand_time_range(raw, options["time_handling"])
 
     settings = dict(options, instrument=name, instrument_name=name,
-                    pw_fit=pw_fit, pw_mode=pw_mode,
                     aeolus_channel=channel, saber_files=files_kind,
                     sampled_from=sampled_from, mls_height=mls_height,
                     time_range=expanded, scalar_time=scalar, height_range=height_range,
@@ -636,38 +599,6 @@ def _prepare(time_range, instrument, options):
                                 f"exist (from {given}; see atmosgw.curate.paths).")
     settings["data_path"] = inst_info["path"]
     return settings, inst_info, reader
-
-
-def _check_pw_fit(options, name):
-    """(None, "hindley23", "ern18" or "pwgrid"; None, "live" or "saved") from the
-    pw_fit and pw_mode options."""
-    fit, mode = options["pw_fit"], options["pw_mode"]
-    if fit is None:
-        if options.get("pw_options"):
-            raise ValueError("pw_options needs pw_fit ('hindley23', 'ern18' or "
-                             "'pwgrid').")
-        return None, None
-    if not isinstance(fit, str) or fit.lower() not in ("hindley23", "ern18",
-                                                       "pwgrid"):
-        raise ValueError("pw_fit must be None, 'hindley23', 'ern18' or 'pwgrid', "
-                         f"not {fit!r}.")
-    if not isinstance(mode, str) or mode.lower() not in ("live", "saved"):
-        raise ValueError(f"pw_mode must be 'live' or 'saved', not {mode!r}: 'live' "
-                         "fits the planetary waves now, 'saved' uses fits made by "
-                         "save_planetary_waves.")
-    fit, mode = fit.lower(), mode.lower()
-    if name not in _limb_pwfit.HEIGHTS:
-        raise ValueError(f"pw_fit is for {', '.join(_limb_pwfit.HEIGHTS)}, not "
-                         f"{name}.")
-    if fit != "hindley23" and mode != "live":
-        raise ValueError(f"pw_fit={fit!r} is live only (pw_mode='live').")
-    if fit == "ern18":
-        _limb_ernfit.check_options(options.get("pw_options"), name)
-    elif fit == "pwgrid":
-        _limb_gridfit.check_options(options.get("pw_options"))
-    else:
-        _limb_pwfit.check_options(options.get("pw_options"))
-    return fit, mode
 
 
 def _drop_padding_reports(inst_info, settings, reader):

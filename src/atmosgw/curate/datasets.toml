@@ -13,7 +13,9 @@
 #
 # Kinds:
 #   raw  the instrument's data files, as distributed or lightly reformatted
-#   pws  planetary-wave fits made by save_planetary_waves (pw_mode="saved")
+#   pws  a folder for planetary-wave fit files (nothing reads it now: the fits
+#        are saved where detrend(..., save_fit=...) is told; kept so that
+#        config files naming it stay valid)
 #   2d   AIRS only: L. Hoffmann's 2-D brightness-temperature granule files
 #   orbit  SABER only: the per-orbit Level 2A files (saber_files="orbit")
 

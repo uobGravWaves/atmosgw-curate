@@ -19,9 +19,6 @@ Private arguments (leading underscore) are omitted.
 | `verbose` | `False` | Print progress. |
 | `additional_vars` | `()` | Extra variables to load, by their names in the files. |
 | `date_warning` | `True` | Warn about dates with no data, missing or empty files, or no profiles in range. |
-| `pw_fit` | `None` | "hindley23", "ern18" or "pwgrid": add a planetary-wave background (`temperature_residual`, `temperature_pw`). |
-| `pw_mode` | `"live"` | "live" (fit now) or "saved" (from `save_planetary_waves`; "hindley23" only). |
-| `pw_options` | `None` | "hindley23": dict of `fwhm` (degrees latitude, km, days) and `interval_hours`; "ern18": `_limb_ernfit.DEFAULTS`; "pwgrid": `_limb_gridfit.DEFAULTS`. |
 | `ignore_non_modal` | `False` | Pass through `additional_vars` not per point, profile or level, unprocessed. |
 | `file_source` | `False` | Also return `source_profile`, `source_file` and `original_files`. |
 | `misc_path` | `None` | Misc only: folder of the files (MAT or netCDF, by extension). |
@@ -34,18 +31,6 @@ Private arguments (leading underscore) are omitted.
 | `line_of_sight` | `False` | Load what `sample_model` needs for the line of sight (HIRDLS, MLS, GNSS, SABER). |
 | `sampled_from` | `None` | Name of the model the data were sampled from (marks data "sampled"). |
 | `mls_height` | `None` | MLS only: level heights from "gph" (default), "hydrostatic" or "pressure". |
-
-### `save_planetary_waves`
-
-| Argument | Default | Meaning |
-|---|---|---|
-| `time_range` | required | One day or (first, last); the day after is also written. |
-| `instrument` | required | "GNSS", "HIRDLS", "MLS" or "SABER". |
-| `pw_options` | `None` | As `load_limb_sounders`. |
-| `mls_height` | `None` | As `load_limb_sounders`. |
-| `file_path` | `None` | Read the instrument's files from this folder instead of the data root. |
-| `overwrite` | `False` | Refit days already saved (otherwise skipped, or an error if their settings differ). |
-| `verbose` | `True` | Print progress. |
 
 ### `load_nadir_sounders`
 
@@ -214,7 +199,7 @@ Private arguments (leading underscore) are omitted.
 | Argument | Default | Meaning |
 |---|---|---|
 | `ds` | required | Gridded Dataset (from a gridder or `to_profiles`). |
-| `preset` | `None` | "savgol", "polynomial", "smooth"/"boxcar"/"gaussian", "wang05", "allen95", "zink01" (Butterworth band-pass), "pw" or "none" (data already detrended); None chooses by the data. |
+| `preset` | `None` | "savgol", "polynomial", "smooth"/"boxcar"/"gaussian", "wang05", "allen95", "zink01" (Butterworth band-pass), "ern18", "hindley23", "pwgrid" (planetary-wave backgrounds, limb profiles) or "none" (data already detrended); None chooses by the data (profiles: "savgol"). |
 | `var` | `None` | Variable to detrend; None: `temperature` (`brightness_temperature` for 2-D swaths). |
 | `steps` | `None` | Chain of presets instead of `preset`: names or (name, options) pairs. |
 | `skip_nan` | `False` | Fit with the values present (at least `min_points`); False: any NaN in a frame, row or band gives NaN. |
@@ -230,7 +215,7 @@ Private arguments (leading underscore) are omitted.
 | `fill_ends` | `False` | With `fill_nan`: also set the perturbation to 0 beyond each row's first and last value. |
 | `verbose` | `False` | Print progress and timings. |
 | `check_units` | `True` | Refuse `altitude` above 1000 (metres for km); False skips (e.g. another planet). |
-| `**params` | — | Override the preset: `filter` ("highpass"/"lowpass"), `order`, `dim`, `window` ("all", sliding length, km bands, or dict by dimension), `kernel` ("box"/"gaussian"), `sigma` (Gaussian sd as a fraction of the half-width, 0.65), `min_points`; "pw": `outlier_removal`; "zink01": `order`, `wavelengths_km`, `bottom_km`, `min_levels` (40, UNVERIFIED: fewer levels above `bottom_km` are not filtered; `analyse_waves` "zink01" always needs 40). |
+| `**params` | — | Override the preset: `filter` ("highpass"/"lowpass"), `order`, `dim`, `window` ("all", sliding length, km bands, or dict by dimension), `kernel` ("box"/"gaussian"), `sigma` (Gaussian sd as a fraction of the half-width, 0.65), `min_points`; "ern18", "hindley23", "pwgrid": the method's options (`docs/usage.md`) and `outlier_removal`, `fit_days`, `save_fit`, `fit`; "zink01": `order`, `wavelengths_km`, `bottom_km`, `min_levels` (40, UNVERIFIED: fewer levels above `bottom_km` are not filtered; `analyse_waves` "zink01" always needs 40). |
 
 ## Waves and parameters
 

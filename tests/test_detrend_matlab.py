@@ -210,12 +210,19 @@ def test_savgol_dataset(sgolay, name):
     validate(out, "profile")
 
 
-def test_hindley23_dataset(sgolay):
+def test_hindley23_dataset(sgolay, monkeypatch):
+    # (the fit replaced by MATLAB's stored modes; where some but not all modes
+    # are missing we give NaN, MATLAB the sum of the others)
     given, want = sgolay["H23_In"], sgolay["H23_OutRem0"]
-    ds = example_pw_profile(given["Temp_Residual"], given["Temp_PW"], given["Alt"])
-    out = detrend(ds)  # (the default for planetary-wave data)
-    assert_close(out["temperature_perturbation"], want["Tp"], PROFILE_F32, "Tp")
-    assert_close(out["temperature_background"], want["BG"], PROFILE_F32, "BG")
+    ds = example_pw_profile(given["Temp_Residual"], given["Temp_PW"], given["Alt"],
+                            monkeypatch)
+    out = detrend(ds, "hindley23")
+    every = np.isfinite(np.asarray(given["Temp_PW"], dtype=float)).all(-1)
+    for name, key in (("perturbation", "Tp"), ("background", "BG")):
+        got = out[f"temperature_{name}"].values
+        assert_close(np.where(every, got, np.nan),
+                     np.where(every, np.asarray(want[key], dtype=float), np.nan),
+                     PROFILE_F32, key)
     validate(out, "profile")
 
 

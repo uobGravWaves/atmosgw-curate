@@ -24,7 +24,7 @@ function out = gw_call(fname, varargin)
 %   terminate(pyenv) to load the new code.
 %
 %   Conversions: text -> str, logical -> bool, vectors and string arrays ->
-%   list, matrices -> numpy array, struct -> dict (e.g. pw_options). Numbers
+%   list, matrices -> numpy array, struct -> dict (e.g. tropopause_kink_options). Numbers
 %   go as float, except whole numbers in name-value pairs, which go as int
 %   unless the keyword's default is a float (as if typed in Python). Tables
 %   returned by Python (pandas DataFrames, e.g. list_stations) convert with

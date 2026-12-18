@@ -1,5 +1,4 @@
-"""Ern-style planetary-wave and tide background for
-``load_limb_sounders(pw_fit="ern18")``.
+"""Ern-style planetary-wave and tide background for ``detrend(ds, "ern18")``.
 
 After Ern et al. (2018, ESSD 10, 857, https://doi.org/10.5194/essd-10-857-2018,
 sect. 3.2; method of Ern et al. 2011, https://doi.org/10.1029/2011JD015821): at
@@ -30,9 +29,11 @@ Ours, not from the paper (UNVERIFIED as Ern's choices):
 - an observation uses the fits centred on its own day (12:00 UTC).
 """
 
+import warnings
+
 import numpy as np
 
-from atmosgw.curate.obs import _limb_pwfit as _hindley
+from atmosgw.curate.analysis import _pw_hindley23 as _hindley
 
 DEFAULTS = {"window_days": 31.0, "max_wave": 6, "min_period_days": 2.0,
             "tides": True, "tide_window_days": 5.0, "long_vertical_km": 40.0,
@@ -45,39 +46,42 @@ _DAY = _hindley._DAY
 _REACH = _hindley._REACH
 LATITUDES = _hindley.LATITUDES
 MODES = ("planetary_waves", "tides", "long_vertical")
+# raise by one whenever a change here alters the fitted values: fit files
+# (detrend save_fit) with another number are refused
+FIT_VERSION = 1
 
 
-def check_options(pw_options, instrument=None):
+def check_options(options, instrument=None):
     """The options with defaults filled in, checked."""
-    given = dict(pw_options or {})
+    given = dict(options or {})
     unknown = set(given) - set(DEFAULTS)
     if unknown:
-        raise ValueError(f"Unknown pw_options {sorted(unknown)} for 'ern18'; known: "
+        raise ValueError(f"Unknown options {sorted(unknown)} for 'ern18'; known: "
                          f"{', '.join(DEFAULTS)}.")
     o = {**DEFAULTS, **given}
     for name in ("window_days", "min_period_days", "tide_window_days"):
         o[name] = float(o[name])
         if not np.isfinite(o[name]) or o[name] <= 0:
-            raise ValueError(f"pw_options {name} must be > 0.")
+            raise ValueError(f"ern18: {name} must be > 0.")
     if isinstance(o["max_wave"], bool) or int(o["max_wave"]) != o["max_wave"] \
             or o["max_wave"] < 0:
-        raise ValueError("pw_options max_wave must be a whole number >= 0.")
+        raise ValueError("ern18: max_wave must be a whole number >= 0.")
     o["max_wave"] = int(o["max_wave"])
     if o["min_period_days"] > o["window_days"]:
-        raise ValueError("pw_options min_period_days must not exceed window_days.")
+        raise ValueError("ern18: min_period_days must not exceed window_days.")
     o["tides"] = bool(o["tides"])
     if o["long_vertical_km"] is not None:
         o["long_vertical_km"] = float(o["long_vertical_km"])
         if not o["long_vertical_km"] > 0:
-            raise ValueError("pw_options long_vertical_km must be > 0, or None (off).")
+            raise ValueError("ern18: long_vertical_km must be > 0, or None (off).")
     fwhm = tuple(float(x) for x in o["fwhm"])
     if len(fwhm) != 2 or not all(np.isfinite(x) and x > 0 for x in fwhm):
-        raise ValueError("pw_options fwhm must be two positive numbers: degrees "
+        raise ValueError("ern18: fwhm must be two positive numbers: degrees "
                          "latitude, km.")
     o["fwhm"] = fwhm
     if o["tides"] and instrument == "GNSS":
-        raise ValueError("pw_fit='ern18' removes tides by orbit leg, which GNSS "
-                         "occultations do not have: pass pw_options={'tides': False}.")
+        raise ValueError("'ern18' removes tides by orbit leg, which GNSS "
+                         "occultations do not have: pass tides=False.")
     return o
 
 
@@ -182,7 +186,8 @@ def orbit_legs(ds):
     near = gap <= MAX_GAP_MINUTES
     forward = np.where(near, np.diff(y), np.nan)
     both = np.vstack([np.r_[np.nan, forward], np.r_[forward, np.nan]])
-    with np.errstate(all="ignore"):
+    with np.errstate(all="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # (no neighbour: NaN)
         slope = np.nanmean(both, axis=0)
     known = np.isfinite(slope) & (slope != 0)
     legs[order[known]] = (slope[known] < 0).astype(int)
@@ -195,30 +200,6 @@ def _profile_times(ds):
     if time.ndim == 2:
         time = time[np.arange(time.shape[0]), np.argmax(~np.isnat(time), axis=1)]
     return time
-
-
-def _legs_from(ctx_ds, ds, index):
-    """Each point's leg, from the same profile (same time) in ctx_ds, whose
-    neighbours are all there (ds may be cut to a latitude or longitude box);
-    from ds itself where no profile matches."""
-    ctx_legs, own = orbit_legs(ctx_ds), orbit_legs(ds)
-    t_ctx, t = _profile_times(ctx_ds), _profile_times(ds)
-    good = ~np.isnat(t_ctx)
-    order = np.flatnonzero(good)[np.argsort(t_ctx[good], kind="stable")]
-    legs = own.copy()
-    if order.size:
-        sorted_t = t_ctx[order]
-        at = np.clip(np.searchsorted(sorted_t, t), 0, order.size - 1)
-        same = ~np.isnat(t) & (np.abs(sorted_t[at] - t) <= np.timedelta64(1, "s"))
-        legs[same] = ctx_legs[order[at[same]]]
-    levels = ds.latitude.shape[1] if ds.latitude.ndim == 2 else 1
-    return legs[index // levels]
-
-
-def _point_legs(ds, index):
-    """orbit_legs for the flattened points index."""
-    levels = ds.latitude.shape[1] if ds.latitude.ndim == 2 else 1
-    return orbit_legs(ds)[index // levels]
 
 
 def fit_day(ctx, centre, heights, o, legs=None, planetary=None):
@@ -453,39 +434,93 @@ def long_vertical(residual, altitude, shortest):
     return np.where(ok, best, np.nan)
 
 
-def fit_and_evaluate(ctx_ds, ds, o, heights):
-    """[profile x level x 3] the planetary-wave, tide and long-vertical parts at
-    the points of ds, fitted to ctx_ds (which must cover ds's days +- the
-    windows)."""
-    ctx = _points(ctx_ds)
-    ctx_legs = _point_legs(ctx_ds, ctx[-1]) if o["tides"] else None
+def profile_legs(ctx_ds, ds):
+    """[profile] each profile's orbit leg, from the same profile (same time) in
+    ctx_ds, whose neighbours are all there (ds may be cut to a latitude or longitude
+    box or to some days); from ds itself where no profile matches."""
+    ctx_legs, own = orbit_legs(ctx_ds), orbit_legs(ds)
+    t_ctx, t = _profile_times(ctx_ds), _profile_times(ds)
+    good = ~np.isnat(t_ctx)
+    order = np.flatnonzero(good)[np.argsort(t_ctx[good], kind="stable")]
+    legs = own.copy()
+    if order.size:
+        sorted_t = t_ctx[order]
+        at = np.clip(np.searchsorted(sorted_t, t), 0, order.size - 1)
+        same = ~np.isnat(t) & (np.abs(sorted_t[at] - t) <= np.timedelta64(1, "s"))
+        legs[same] = ctx_legs[order[at[same]]]
+    return legs
+
+
+# the interface of the planetary-wave methods (analysis._pw_fit)
+
+
+def modes(o):
+    """Names of the background's modes."""
+    return list(MODES)
+
+
+def span_days(o):
+    """(before, after): days of data needed before 00:00 and after 24:00 of a day
+    (the windows are centred on 12:00)."""
+    half = max(o["window_days"], o["tide_window_days"] if o["tides"] else 0) / 2
+    return max(half - 0.5, 0.0), max(half - 0.5, 0.0)
+
+
+def coefficient_layout(o, heights):
+    """{name: (dims, shape)} of one day's coefficients."""
+    max_k = int(np.floor(o["window_days"] / o["min_period_days"] + 1e-9))
+    base = (LATITUDES.size, heights.size)
+    out = {"planetary": (("latitude", "height", "unknown"),
+                         base + (len(basis(o["max_wave"], max_k)),))}
+    if o["tides"]:
+        out["tides"] = (("latitude", "height", "leg", "tide_unknown"),
+                        base + (2, len(basis(o["max_wave"], 0))))
+    return out
+
+
+def fit_days(ds, days, heights, o, legs=None):
+    """Yield (day, coefficients) for each of days (datetime64[D], sorted), fitted
+    to the points of ds; legs: [profile] orbit legs of ds (needed for tides)."""
+    ctx = _points(ds)
+    levels = ds.latitude.shape[1] if ds.latitude.ndim == 2 else 1
+    ctx_legs = legs[ctx[-1] // levels] if o["tides"] else None
+    shared = {}
+    for i_day, day in enumerate(days):
+        if _shared_sums(o) and i_day % CHUNK_DAYS == 0:  # (memory: chunks of days)
+            chunk = days[i_day:i_day + CHUNK_DAYS]
+            shared = dict(zip(chunk, _fit_planetary_days(ctx, chunk, heights, o)))
+        centre = day.astype("datetime64[us]") + _DAY // 2
+        planetary, tides, _, _ = fit_day(ctx, centre, heights, o, ctx_legs,
+                                         shared.pop(day, None))
+        out = {"planetary": planetary}
+        if tides is not None:
+            out["tides"] = tides
+        yield day, out
+
+
+def evaluate(coefficients, day, ds, heights, o, legs=None):
+    """[profile x level x 3] the planetary-wave, tide and long-vertical parts at the
+    points of ds (all on day); legs: [profile] orbit legs of ds."""
     lat, lon, alt, temp, time, index = _points(ds)
-    legs = _legs_from(ctx_ds, ds, index) if o["tides"] else None
+    levels = ds.latitude.shape[1] if ds.latitude.ndim == 2 else 1
     out = np.full(ds.latitude.shape + (3,), np.nan)
     flat = out.reshape(-1, 3)
     flat[index, 1:] = 0.0
     omega = 2 * np.pi / o["window_days"]
-    day_of = (time.astype("datetime64[D]"))
-    out_days = np.unique(day_of)
-    shared = {}
-    for i_day, day in enumerate(out_days):
-        if _shared_sums(o) and i_day % CHUNK_DAYS == 0:  # (memory: chunks of days)
-            chunk = out_days[i_day:i_day + CHUNK_DAYS]
-            shared = dict(zip(chunk, _fit_planetary_days(ctx, chunk, heights, o)))
-        centre = day.astype("datetime64[us]") + _DAY // 2
-        planetary, tides, terms, tide_terms = fit_day(ctx, centre, heights, o,
-                                                      ctx_legs, shared.pop(day, None))
-        p = np.flatnonzero(day_of == day)
-        days = (time[p] - centre) / _DAY
-        flat[index[p], 0] = _evaluate(planetary, terms, lat[p], lon[p], alt[p], days,
-                                      heights, omega)
-        if tides is not None:
-            for leg in (0, 1):
-                q = p[legs[p] == leg]
-                flat[index[q], 1] = _evaluate(tides[:, :, leg], tide_terms, lat[q],
-                                              lon[q], alt[q], np.zeros(q.size),
-                                              heights, 0.0)
-            flat[index[p[legs[p] < 0]], 1] = np.nan
+    max_k = int(np.floor(o["window_days"] / o["min_period_days"] + 1e-9))
+    terms, tide_terms = basis(o["max_wave"], max_k), basis(o["max_wave"], 0)
+    centre = day.astype("datetime64[us]") + _DAY // 2
+    days = (time - centre) / _DAY
+    flat[index, 0] = _evaluate(coefficients["planetary"], terms, lat, lon, alt, days,
+                               heights, omega)
+    if o["tides"]:
+        point_legs = legs[index // levels]
+        for leg in (0, 1):
+            q = np.flatnonzero(point_legs == leg)
+            flat[index[q], 1] = _evaluate(coefficients["tides"][:, :, leg], tide_terms,
+                                          lat[q], lon[q], alt[q], np.zeros(q.size),
+                                          heights, 0.0)
+        flat[index[point_legs < 0], 1] = np.nan
     if o["long_vertical_km"] is not None:
         temperature = np.asarray(ds.temperature.values, dtype=float)
         residual = temperature - out[..., 0] - out[..., 1]
@@ -497,26 +532,17 @@ def fit_and_evaluate(ctx_ds, ds, o, heights):
     return out
 
 
-def add_waves(ds, mode, pw_options, source, load):
-    """Add temperature_pw (modes: planetary waves, tides, long vertical) and
-    temperature_residual to a loaded Dataset. mode: "live" only."""
-    instrument = ds.attrs["instrument"]
-    o = check_options(pw_options, instrument)
-    low, high = _hindley.HEIGHTS[instrument]
-    heights = np.arange(low, high + _hindley.HEIGHT_STEP / 2, _hindley.HEIGHT_STEP)
-    valid = ds.time.values[~np.isnat(ds.time.values)]
-    if valid.size:
-        first = valid.min().astype("datetime64[D]").astype("datetime64[us]")
-        last = valid.max().astype("datetime64[D]").astype("datetime64[us]") + _DAY
-        pad = np.timedelta64(int(np.ceil(o["window_days"] / 2 * 86_400e6)), "us")
-        ctx_ds = load((first - pad, last + pad), instrument, time_handling="strict",
-                      date_warning=False, **source)
-        waves = fit_and_evaluate(ctx_ds, ds, o, heights)
-    else:
-        waves = np.empty(ds.temperature.shape + (3,))
-    return _hindley.attach_background(
-        ds, waves, "background temperature (Ern et al. 2018 style): planetary waves "
-        "with the zonal mean, tides, long vertical wavelengths",
-        planetary_wave_fit="ern18", planetary_wave_fits=mode,
-        planetary_wave_options=repr({k: v for k, v in o.items()}),
-        planetary_wave_modes=list(MODES))
+def fit_and_evaluate(ctx_ds, ds, o, heights):
+    """[profile x level x 3] the planetary-wave, tide and long-vertical parts at
+    the points of ds, fitted to ctx_ds (which must cover ds's days +- the
+    windows)."""
+    legs = profile_legs(ctx_ds, ds) if o["tides"] else None
+    ctx_legs = orbit_legs(ctx_ds) if o["tides"] else None
+    out = np.full(ds.latitude.shape + (3,), np.nan)
+    day_of = _profile_times(ds).astype("datetime64[D]")
+    days = np.unique(day_of[~np.isnat(day_of)])
+    for day, coefficients in fit_days(ctx_ds, days, heights, o, ctx_legs):
+        p = np.flatnonzero(day_of == day)
+        out[p] = evaluate(coefficients, day, ds.isel(profile=p), heights, o,
+                          None if legs is None else legs[p])
+    return out

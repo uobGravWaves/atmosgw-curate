@@ -56,7 +56,7 @@ What could surprise you:
   missed.
 - If a day has both a `.mat` and a `.nc` file, the first found is used, with
   a warning (attribute `multiple_matches`).
-- `pw_fit` does not work on Misc files.
+- The planetary-wave steps of `detrend` do not work on Misc files.
 - For the sampler you need your own characterisation, passed as a path, and
   a line of sight (see [Sampler support](#sampler-support)): load the
   file's azimuth variable with `additional_vars`, or use the rule
@@ -136,10 +136,10 @@ free bit; never renumber existing ones.
 
 **Other per-instrument tables**, only if you want the feature:
 
-- `pw_fit`: add the fit's height range (km) to `HEIGHTS` in
-  `obs/_limb_pwfit.py` (used by every fit). `"ern18"`
-  fits tides per ascending and descending orbit leg, so occultation
-  instruments need `pw_options={"tides": False}`.
+- Planetary-wave steps of `detrend` (`"ern18"`, `"hindley23"`, `"pwgrid"`;
+  `analysis/_pw_fit.py`): they fit at the grid's levels, so no table is
+  needed. `"ern18"` fits tides per ascending and descending orbit leg, so
+  occultation instruments need `tides=False`.
 - `line_of_sight=True`: the file variable holding the azimuth, in
   `LINE_OF_SIGHT_VARS` in `obs/limb.py`.
 - Several data versions in one folder: a version pattern in
