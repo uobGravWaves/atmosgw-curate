@@ -116,6 +116,10 @@ Uncertainty is not propagated through these steps.
 The fits run with one BLAS thread, which is much faster for their many small
 matrix calls; set the environment variable `ATMOSGW_FIT_THREADS` to a number,
 or "default", to change it.
+`ern18` can fit several latitudes at once: set the environment variable
+`ATMOSGW_FIT_WORKERS` to the number of threads (default 1), e.g. half the
+physical cores of a desktop. The results do not change (to rounding). Leave it
+at 1 when running many fits side by side on a shared machine.
 
 ### Swaths (swath_3d)
 

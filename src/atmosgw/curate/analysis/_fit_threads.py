@@ -14,6 +14,7 @@ number, or "default" for no limit.
 
 import functools
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 from threadpoolctl import threadpool_limits
 
@@ -50,3 +51,34 @@ def limited(function):
             return function(*args, **kwargs)
 
     return run
+
+
+WORKERS_ENV = "ATMOSGW_FIT_WORKERS"
+
+
+def workers():
+    """How many latitudes are fitted at once (Python threads, each with
+    threads() BLAS threads): ATMOSGW_FIT_WORKERS, a whole number (default 1)."""
+    text = os.environ.get(WORKERS_ENV, "").strip()
+    if not text:
+        return 1
+    try:
+        n = int(text)
+    except ValueError:
+        n = 0
+    if n < 1:
+        raise ValueError(f"{WORKERS_ENV} must be a whole number >= 1, not {text!r}.")
+    return n
+
+
+def run_parallel(function, items):
+    """function(item) for every item, in workers() threads (the results do not
+    depend on it: the items must write to separate places)."""
+    n = workers()
+    if n == 1:
+        for item in items:
+            function(item)
+        return
+    with ThreadPoolExecutor(n) as pool:
+        for future in [pool.submit(function, item) for item in items]:
+            future.result()

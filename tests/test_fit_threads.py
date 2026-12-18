@@ -40,3 +40,22 @@ def test_fitters_are_limited():
     for f in (_pw_fit.run, _pw_ern18.fit_and_evaluate, _pw_pwgrid.fit_and_evaluate,
               _pw_hindley23.fit_waves):
         assert hasattr(f, "__wrapped__"), f.__module__
+
+
+def test_workers_setting(monkeypatch):
+    monkeypatch.delenv(_fit_threads.WORKERS_ENV, raising=False)
+    assert _fit_threads.workers() == 1
+    monkeypatch.setenv(_fit_threads.WORKERS_ENV, "3")
+    assert _fit_threads.workers() == 3
+    for bad in ("0", "two", "default"):
+        monkeypatch.setenv(_fit_threads.WORKERS_ENV, bad)
+        with pytest.raises(ValueError, match=_fit_threads.WORKERS_ENV):
+            _fit_threads.workers()
+
+
+def test_run_parallel_runs_everything(monkeypatch):
+    for n in ("1", "3"):
+        monkeypatch.setenv(_fit_threads.WORKERS_ENV, n)
+        seen = []
+        _fit_threads.run_parallel(seen.append, range(10))
+        assert sorted(seen) == list(range(10))

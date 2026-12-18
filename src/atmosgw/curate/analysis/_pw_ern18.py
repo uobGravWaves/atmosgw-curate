@@ -32,7 +32,10 @@ Ours, not from the paper (UNVERIFIED as Ern's choices):
 import warnings
 
 import numpy as np
+from scipy.linalg.lapack import dpotrf as _potrf
+from scipy.linalg.lapack import dpotrs as _potrs
 
+from atmosgw.curate.analysis import _fit_threads
 from atmosgw.curate.analysis import _pw_hindley23 as _hindley
 from atmosgw.curate.analysis._fit_threads import limited
 
@@ -42,7 +45,7 @@ DEFAULTS = {"window_days": 31.0, "max_wave": 6, "min_period_days": 2.0,
 RIDGE = 1e-6
 MAX_GAP_MINUTES = 10.0  # neighbouring profiles further apart do not set the leg
 LONG_STEPS = 33
-CHUNK_DAYS = 16  # days whose planetary fits are made together (memory ~1 GB)
+CHUNK_DAYS = 32  # days whose planetary fits are made together (memory ~1 GB)
 _DAY = _hindley._DAY
 _REACH = _hindley._REACH
 LATITUDES = _hindley.LATITUDES
@@ -123,8 +126,9 @@ class _Gram:
         self.sign_b = np.where(~mixed, np.where(si, -1.0, 1.0),
                                np.where(si, 1.0, -1.0))
         self.rhs = (n, k + self.max_k, s)
+        self.lower = None
 
-    def tables(self, w, wy, e_lon, e_time):
+    def tables(self, w, wy, e_lon, e_time, lower=False):
         """Sums for one fit: (gram [unknowns x unknowns], right side [unknowns]).
         e_lon: exp(i N lon) for N = 0..2 max_n; e_time: exp(-i w_K t) for K =
         -2 max_k..2 max_k (points x ...)."""
@@ -132,28 +136,71 @@ class _Gram:
         k0 = 2 * self.max_k - self.max_k
         right = (e_lon[:, :self.max_n + 1] * wy[:, None]).T @ e_time[
             :, k0:k0 + 2 * self.max_k + 1]
-        return self.assemble(pos, right)
+        gram, vector = self.assemble_many(pos[None], right[None], lower)
+        return gram[0], vector[0]
 
     def assemble(self, pos, right):
         """(gram, right side) from pos = sums of w exp(i (N lon - w_K t)), N =
         0..2 max_n, K = -2 max_k..2 max_k, and right = sums of w y exp(...), N =
         0..max_n, K = -max_k..max_k."""
-        full = np.empty((4 * self.max_n + 1, pos.shape[1]), dtype=complex)
-        full[2 * self.max_n:] = pos
-        full[:2 * self.max_n] = np.conj(pos[:0:-1, ::-1])  # T(-N, -K) = conj T(N, K)
-        table = np.concatenate([full.real.ravel(), full.imag.ravel()])
-        gram = 0.5 * (table[self.a] + self.sign_b * table[self.b])
+        gram, vector = self.assemble_many(pos[None], right[None])
+        return gram[0], vector[0]
+
+    def assemble_many(self, pos, right, lower=False):
+        """assemble for a stack of fits: pos [fit x N x K], right [fit x n x k];
+        lower: fill only the lower triangle of the grams (zeros above)."""
+        full = np.empty((pos.shape[0], 4 * self.max_n + 1, pos.shape[2]),
+                        dtype=complex)
+        full[:, 2 * self.max_n:] = pos
+        # T(-N, -K) = conj T(N, K)
+        full[:, :2 * self.max_n] = np.conj(pos[:, :0:-1, ::-1])
+        table = np.concatenate([full.real.reshape(len(pos), -1),
+                                full.imag.reshape(len(pos), -1)], axis=1)
         n, k, s = self.rhs
-        vector = np.where(s == 0, right[n, k].real, right[n, k].imag)
-        return gram, vector
+        vector = np.where(s == 0, right[:, n, k].real, right[:, n, k].imag)
+        if not lower:
+            return 0.5 * (table[:, self.a] + self.sign_b * table[:, self.b]), vector
+        # the lower triangle only (all _solve reads)
+        if self.lower is None:
+            i, j = np.tril_indices(len(self.terms))
+            self.lower = (i * len(self.terms) + j, self.a[i, j], self.b[i, j],
+                          self.sign_b[i, j])
+        flat, a, b, sign = self.lower
+        gram = np.zeros((len(pos), len(self.terms) ** 2))
+        gram[:, flat] = 0.5 * (np.take(table, a, axis=1)
+                               + sign * np.take(table, b, axis=1))
+        return gram.reshape(len(pos), len(self.terms), -1), vector
 
 
 def _solve(grams, vectors):
-    """Ridge-regularised solutions, [fits x unknowns]."""
+    """Ridge-regularised solutions, [fits x unknowns]; only the lower triangle of
+    each gram is read. Fitting serially (one worker, _fit_threads.workers), by
+    Cholesky factorisation (the grams are symmetric and, with the ridge,
+    positive definite), about twice as fast as LU; in parallel by LU
+    (numpy.linalg.solve), as scipy's LAPACK calls hold Python's lock and would
+    run one at a time. The two agree to rounding. A gram that does not
+    factorise (rounding, on the edge of singular) is solved by LU."""
     size = grams.shape[-1]
-    scale = np.trace(grams, axis1=1, axis2=2) / size
-    grams = grams + (RIDGE * scale)[:, None, None] * np.eye(size)
-    return np.linalg.solve(grams, vectors[..., None])[..., 0]
+    diagonal = np.arange(size)
+    if _fit_threads.workers() > 1:
+        full = grams + np.swapaxes(np.tril(grams, -1), 1, 2)
+        scale = full[:, diagonal, diagonal].sum(1) / size
+        full[:, diagonal, diagonal] += (RIDGE * scale)[:, None]
+        return np.linalg.solve(full, vectors[..., None])[..., 0]
+    grams = np.array(grams, dtype=float)  # (a copy: changed in place below)
+    scale = grams[:, diagonal, diagonal].sum(1) / size
+    grams[:, diagonal, diagonal] += (RIDGE * scale)[:, None]
+    out = np.empty(vectors.shape)
+    for i in range(len(grams)):
+        # grams[i].T is Fortran-ordered, with the lower triangle as its upper
+        factor, info = _potrf(grams[i].T, lower=False, overwrite_a=True,
+                              clean=False)
+        if info == 0:
+            out[i], info = _potrs(factor, vectors[i], lower=False)
+        if info != 0:
+            g = np.tril(grams[i]) + np.tril(grams[i], -1).T
+            out[i] = np.linalg.solve(g, vectors[i])
+    return out
 
 
 def _points(ds):
@@ -251,7 +298,12 @@ def _fit_planetary_days(ctx, out_days, heights, o):
     once, [day x latitude x height x unknowns]: the same fits, but the sums over
     each day's points are made once and added up, phase-shifted, for every window
     holding that day (only with _shared_sums). A point exactly at midnight is in
-    one more window than the rest of its day, so is summed apart."""
+    one more window than the rest of its day, so is summed apart.
+
+    The points must lie on a few levels (gridded data): the sums are made per
+    level and then weighted to each fit height (_level_weights), which gives the
+    sums of fit_day to rounding. Latitudes are fitted in parallel
+    (_fit_threads.workers)."""
     lat, lon, alt, temp, time, _ = ctx
     max_k = int(np.floor(o["window_days"] / o["min_period_days"] + 1e-9))
     terms = basis(o["max_wave"], max_k)
@@ -274,86 +326,203 @@ def _fit_planetary_days(ctx, out_days, heights, o):
     use = np.flatnonzero((b >= 0) & ((b < n_days - 1) | (edge & (b < n_days))))
     slot = 2 * b + edge
     days = (time - (origin + _DAY // 2)) / _DAY  # from the first centre
-    n_lon = np.arange(2 * gram.max_n + 1)
-    k_time = np.arange(-2 * gram.max_k, 2 * gram.max_k + 1)
-    k0 = gram.max_k
-    k_right = k_time[k0:k0 + 2 * gram.max_k + 1]
+    levels, level = _on_levels(alt[use], heights)
+    point_level = np.full(alt.size, -1)
+    point_level[use] = level
+    weights = _level_weights(levels, heights, std[1], reach[1])
     n_slots, n_h = 2 * n_days, heights.size
     out = np.full((wanted.size, LATITUDES.size, n_h, unknowns), np.nan)
-    for i_lat, lat_0 in enumerate(LATITUDES):
+    dims = (gram.max_n, gram.max_k)
+    k0 = gram.max_k
+
+    def one_latitude(i_lat):
+        lat_0 = LATITUDES[i_lat]
         q = use[np.abs(lat[use] - lat_0) < reach[0]]
         if q.size < 2 * unknowns:
-            continue
-        q = q[np.lexsort((alt[q], slot[q]))]
-        z, sl = alt[q], slot[q]
-        w_lat = (lat[q] - lat_0) ** 2 / (2 * std[0] ** 2)
-        e_lon = np.exp(1j * lon[q][:, None] * n_lon)
-        e_time = np.exp(-1j * omega * days[q][:, None] * k_time)
-        starts = np.searchsorted(sl, np.arange(n_slots + 1))
-        count = np.diff(starts)  # points per slot
-        pos = np.zeros((n_slots, n_h, n_lon.size, k_time.size), dtype=complex)
-        right = np.zeros((n_slots, n_h, gram.max_n + 1, k_right.size), dtype=complex)
-        n_slice = np.zeros((n_slots, n_h), dtype=int)
-        n_used = np.zeros((n_slots, n_h), dtype=int)
-        for i_slot in np.flatnonzero(count):
-            a0 = starts[i_slot]
-            zz = z[a0:starts[i_slot + 1]]
-            first = a0 + np.searchsorted(zz, heights - reach[1])
-            last = a0 + np.searchsorted(zz, heights + reach[1])
-            n_slice[i_slot] = last - first
-            for i_z in np.flatnonzero(last > first):
-                s = slice(first[i_z], last[i_z])
-                w = np.exp(-w_lat[s] - (z[s] - heights[i_z]) ** 2
-                           / (2 * std[1] ** 2))
-                w[w <= _hindley.MIN_WEIGHT] = 0
-                n_used[i_slot, i_z] = np.count_nonzero(w)
-                if not n_used[i_slot, i_z]:
-                    continue
-                ew = e_lon[s] * w[:, None]
-                pos[i_slot, i_z] = ew.T @ e_time[s]
-                right[i_slot, i_z] = (ew[:, :gram.max_n + 1] * temp[q[s]][:, None]
-                                      ).T @ e_time[s, k0:k0 + 2 * gram.max_k + 1]
+            return
+        sums = _slot_sums(q, slot[q], point_level[q], n_slots, levels.size,
+                          (lat[q] - lat_0) ** 2 / (2 * std[0] ** 2), lon, days,
+                          temp, omega, dims, weights)
+        # slot 2 b is day b, slot 2 b + 1 the midnight starting it; a window
+        # holds days first..last and midnights first..last + 1, so is the sum
+        # of days + their midnights, from cumulative sums, and one midnight
+        sums = [x.reshape((n_days, 2) + x.shape[1:]) for x in sums]
+        pos, right, count, n_slice, n_used = sums
+        cum = [np.cumsum(np.concatenate([np.zeros((1,) + x.shape[2:], x.dtype),
+                                         x[:, 0] + x[:, 1]]), axis=0)
+               for x in sums]
+
+        def window(i, first):
+            last = first + 2 * half  # last day
+            return cum[i][last + 1] - cum[i][first] + sums[i][last + 1, 1]
+
         for i_day, j in enumerate(wanted):
-            first_day = j - half - low  # this window's slots
-            ordinary = 2 * np.arange(first_day, first_day + 2 * half + 1)
-            midnight = 2 * np.arange(first_day, first_day + 2 * half + 2) + 1
-            slots = np.concatenate([ordinary, midnight])
-            if count[slots].sum() < 2 * unknowns:
+            first = j - half - low  # this window's first day
+            if window(2, first) < 2 * unknowns:
                 continue
-            now = [2 * (j - low), 2 * (j - low) + 1, 2 * (j - low) + 3]
-            good = ((n_slice[slots].sum(0) >= 2 * unknowns)
-                    & (n_used[slots].sum(0) >= 2 * unknowns)
-                    & (n_used[now].sum(0) >= _hindley.MIN_POINTS))
+            d = j - low
+            now = n_used[d, 0] + n_used[d, 1] + n_used[d + 1, 1]
+            good = ((window(3, first) >= 2 * unknowns)
+                    & (window(4, first) >= 2 * unknowns)
+                    & (now >= _hindley.MIN_POINTS))
             used = np.flatnonzero(good)
             if not used.size:
                 continue
-            shift_pos = np.exp(1j * omega * k_time * j)
-            shift_right = np.exp(1j * omega * k_right * j)
+            shift_pos = np.exp(1j * omega * np.arange(-2 * k0, 2 * k0 + 1) * j)
+            shift_right = np.exp(1j * omega * np.arange(-k0, k0 + 1) * j)
+            p = window(0, first)[used] * shift_pos
+            r = window(1, first)[used] * shift_right
             for start in range(0, used.size, 16):
-                part = used[start:start + 16]
-                pairs = [gram.assemble(pos[slots, i_z].sum(0) * shift_pos,
-                                       right[slots, i_z].sum(0) * shift_right)
-                         for i_z in part]
-                out[i_day, i_lat, part] = _solve(np.array([g for g, _ in pairs]),
-                                                 np.array([v for _, v in pairs]))
+                part = slice(start, start + 16)
+                g, v = gram.assemble_many(p[part], r[part], lower=True)
+                out[i_day, i_lat, used[part]] = _solve(g, v)
+
+    _fit_threads.run_parallel(one_latitude, range(LATITUDES.size))
     return out
+
+
+def _level_weights(levels, heights, std, reach):
+    """How the sums per data level make the sums per fit height: (cuts [class],
+    lifts [height x level x tier]). A point at level l counts at fit height h
+    with weight exp(-w_lat - dz^2 / 2 std^2), dz = levels[l] - heights[h], if
+    that is above MIN_WEIGHT and h - reach <= levels[l] < h + reach (as fit_day).
+    The cut depends on the point's w_lat and on dz^2 only: with the distinct
+    dz^2 (classes, ascending) a point is kept by the classes up to its tier, so
+    the points are summed per level and tier, and a tier's sums count at height
+    h with exp(-dz^2 / 2 std^2) if the tier reaches the class of (h, l)."""
+    dz = levels[None, :] - heights[:, None]
+    inside = (dz >= -reach) & (dz < reach)
+    square = np.round(dz ** 2, 9)
+    classes = np.unique(square[inside])
+    which = np.searchsorted(classes, square)
+    lifts = np.zeros(dz.shape + (classes.size,))
+    for tier in range(classes.size):
+        lifts[..., tier] = np.where(inside & (which <= tier),
+                                    np.exp(-dz ** 2 / (2 * std ** 2)), 0.0)
+    return classes / (2 * std ** 2), lifts
+
+
+def _on_levels(alt, heights):
+    """(levels, [point] level index) if the points lie on few levels (gridded
+    data), else None."""
+    levels, level = np.unique(np.round(alt, 6), return_inverse=True)
+    if levels.size > max(64, 4 * heights.size):
+        return None
+    return levels, level
+
+
+def _slot_sums(q, slot, level, n_slots, n_levels, w_lat, lon, days, temp, omega,
+               dims, weights):
+    """Sums of the points q (slot, level and latitude weight term w_lat each) per
+    slot and fit height: pos [slot x height x N x K] of w exp(i (N lon - w_K t)),
+    N = 0..2 max_n, K = -2 max_k..2 max_k; right [slot x height x n x k] of w y
+    exp(...), n = 0..max_n, k = -max_k..max_k; count [slot] points; n_slice [slot
+    x height] points within reach of the height; n_used [slot x height] points of
+    weight above MIN_WEIGHT (weights: _level_weights)."""
+    cut, lifts = weights
+    max_n, max_k = dims
+    n_h, _, n_tiers = lifts.shape
+    tier = (np.exp(-w_lat[:, None] - cut) > _hindley.MIN_WEIGHT).sum(1)
+    flat = slot * n_levels + level
+    count = np.bincount(slot, minlength=n_slots)
+    per_level = np.bincount(flat, minlength=n_slots * n_levels).reshape(n_slots, -1)
+    n_slice = per_level @ (lifts.sum(-1) > 0).T.astype(int)
+    some = np.flatnonzero(tier)  # points with some weight
+    group = level[some] * n_tiers + tier[some] - 1  # (level, tier)
+    flat_lifts = lifts.reshape(n_h, -1)
+    per_tier = np.bincount(slot[some] * (n_levels * n_tiers) + group,
+                           minlength=n_slots * n_levels * n_tiers)
+    n_used = per_tier.reshape(n_slots, -1) @ (flat_lifts > 0).T.astype(int)
+    pos = np.zeros((n_slots, n_h, 2 * max_n + 1, 4 * max_k + 1), dtype=complex)
+    right = np.zeros((n_slots, n_h, max_n + 1, 2 * max_k + 1), dtype=complex)
+    if not some.size:
+        return pos, right, count, n_slice, n_used
+    p = q[some]
+    f = np.exp(-w_lat[some])
+    key = slot[some] * (n_levels * n_tiers) + group
+    order = np.argsort(key, kind="stable")
+    key = key[order]
+    rank = np.arange(key.size) - np.searchsorted(key, key)
+    by_slot = np.searchsorted(key // (n_levels * n_tiers), np.arange(n_slots + 1))
+    columns = slice(max_k, 3 * max_k + 1)
+    for i_slot in np.flatnonzero(np.diff(by_slot)):
+        part = slice(by_slot[i_slot], by_slot[i_slot + 1])
+        s, g, rk = order[part], key[part] % (n_levels * n_tiers), rank[part]
+        e_lon = _powers(lon[p[s]], 0, 2 * max_n) * f[s, None]
+        e_time = _powers(-omega * days[p[s]], -2 * max_k, 2 * max_k)
+        e_right = e_lon[:, :max_n + 1] * temp[p[s]][:, None]
+        size = (n_levels * n_tiers, rk.max() + 1)
+        a = np.zeros(size + (e_lon.shape[1],), dtype=complex)
+        r = np.zeros(size + (e_right.shape[1],), dtype=complex)
+        b = np.zeros(size + (e_time.shape[1],), dtype=complex)
+        a[g, rk], r[g, rk], b[g, rk] = e_lon, e_right, e_time
+        sums_p = np.matmul(a.transpose(0, 2, 1), b)  # [group x N x K]
+        sums_r = np.matmul(r.transpose(0, 2, 1), b[:, :, columns])
+        pos[i_slot] = _real_times(flat_lifts, sums_p.reshape(size[0], -1)
+                                  ).reshape(pos.shape[1:])
+        right[i_slot] = _real_times(flat_lifts, sums_r.reshape(size[0], -1)
+                                    ).reshape(right.shape[1:])
+    return pos, right, count, n_slice, n_used
+
+
+def _real_times(real, z):
+    """real [a x b] @ z [b x c] complex, without making real complex."""
+    z = np.ascontiguousarray(z)
+    return (real @ z.view(float)).view(complex)
 
 
 def _fit_grid(gram, out, lat, lon, alt, temp, days, use, heights, std, reach,
               omega, current):
-    """Fill out [latitude x height x unknowns] with fits to the points use."""
+    """Fill out [latitude x height x unknowns] with fits to the points use; per
+    level (_slot_sums) for gridded data, else point by point."""
+    on_levels = _on_levels(alt[use], heights)
+    if on_levels is None:
+        return _fit_grid_points(gram, out, lat, lon, alt, temp, days, use, heights,
+                                std, reach, omega, current)
+    levels, level = on_levels
+    weights = _level_weights(levels, heights, std[1], reach[1])
+    unknowns = len(gram.terms)
+    slot = current[use].astype(int)  # 1: in the current day
+
+    def one_latitude(i_lat):
+        lat_0 = LATITUDES[i_lat]
+        inside = np.flatnonzero(np.abs(lat[use] - lat_0) < reach[0])
+        if inside.size < 2 * unknowns:
+            return
+        q = use[inside]
+        pos, right, _, n_slice, n_used = _slot_sums(
+            q, slot[inside], level[inside], 2, levels.size,
+            (lat[q] - lat_0) ** 2 / (2 * std[0] ** 2), lon, days, temp, omega,
+            (gram.max_n, gram.max_k), weights)
+        good = ((n_slice.sum(0) >= 2 * unknowns) & (n_used.sum(0) >= 2 * unknowns)
+                & (n_used[1] >= _hindley.MIN_POINTS))
+        used = np.flatnonzero(good)
+        pos, right = pos.sum(0)[used], right.sum(0)[used]
+        for start in range(0, used.size, 16):
+            part = slice(start, start + 16)
+            g, v = gram.assemble_many(pos[part], right[part], lower=True)
+            out[i_lat, used[part]] = _solve(g, v)
+
+    _fit_threads.run_parallel(one_latitude, range(LATITUDES.size))
+
+
+def _fit_grid_points(gram, out, lat, lon, alt, temp, days, use, heights, std,
+                     reach, omega, current):
+    """_fit_grid for points on many heights (not gridded), height by height."""
     unknowns = len(gram.terms)
     n_lon = np.arange(2 * gram.max_n + 1)
     k_time = np.arange(-2 * gram.max_k, 2 * gram.max_k + 1)
-    for i_lat, lat_0 in enumerate(LATITUDES):
+
+    def one_latitude(i_lat):
+        lat_0 = LATITUDES[i_lat]
         q = use[np.abs(lat[use] - lat_0) < reach[0]]
         if q.size < 2 * unknowns:
-            continue
+            return
         q = q[np.argsort(alt[q], kind="stable")]
         z = alt[q]
         w_lat = (lat[q] - lat_0) ** 2 / (2 * std[0] ** 2)
-        e_lon = np.exp(1j * lon[q][:, None] * n_lon)
-        e_time = np.exp(-1j * omega * days[q][:, None] * k_time)
+        e_lon = _powers(lon[q], 0, n_lon[-1])
+        e_time = _powers(-omega * days[q], k_time[0], k_time[-1])
         first = np.searchsorted(z, heights - reach[1])
         last = np.searchsorted(z, heights + reach[1])
         used, grams, vectors = [], [], []
@@ -364,7 +533,7 @@ def _fit_grid(gram, out, lat, lon, alt, temp, days, use, heights, std, reach,
             if (np.count_nonzero(w) < 2 * unknowns
                     or np.count_nonzero(w[current[q[s]]]) < _hindley.MIN_POINTS):
                 continue
-            g, v = gram.tables(w, w * temp[q[s]], e_lon[s], e_time[s])
+            g, v = gram.tables(w, w * temp[q[s]], e_lon[s], e_time[s], lower=True)
             used.append(i_z)
             grams.append(g)
             vectors.append(v)
@@ -374,6 +543,8 @@ def _fit_grid(gram, out, lat, lon, alt, temp, days, use, heights, std, reach,
         if grams:
             out[i_lat, used] = _solve(np.array(grams), np.array(vectors))
 
+    _fit_threads.run_parallel(one_latitude, range(LATITUDES.size))
+
 
 def _evaluate(coefficients, terms, lat, lon, alt, days, heights, omega):
     """The fitted field at points: coefficients [latitude x height x unknowns]
@@ -382,15 +553,19 @@ def _evaluate(coefficients, terms, lat, lon, alt, days, heights, omega):
     row = np.interp(alt, heights, np.arange(heights.size), np.nan, np.nan)
     column = np.interp(lat, LATITUDES, np.arange(LATITUDES.size), np.nan, np.nan)
     n, k, s = terms.T
-    n_all = np.arange(n.max() + 1)
-    k_all = np.arange(k.min(), k.max() + 1)
+    k_low = k.min()
+    # a cos(phase) + b sin(phase) = Re((a - i b) exp(i phase)), phase = n lon -
+    # omega k t: the coefficients as complex amplitudes [lat x height x n x k]
+    table = np.zeros(coefficients.shape[:2] + (n.max() + 1, k.max() - k_low + 1),
+                     dtype=complex)
+    np.add.at(table, (slice(None), slice(None), n, k - k_low),
+              np.where(s == 0, 1.0, -1j) * coefficients)
     inside = np.flatnonzero(np.isfinite(column) & np.isfinite(row))
-    for start in range(0, inside.size, 20000):
-        b = inside[start:start + 20000]
-        # basis: exp(i (n lon - omega k t)) as products of the n and k factors
-        e = (np.exp(1j * lon[b][:, None] * n_all)[:, n]
-             * np.exp(-1j * omega * days[b][:, None] * k_all)[:, k - k.min()])
-        values = np.where(s == 0, e.real, e.imag)
+
+    def one_chunk(start):
+        b = inside[start:start + 4000]
+        e_lon = _powers(lon[b], 0, n.max())
+        e_time = _powers(-omega * days[b], k_low, k.max())
         # bilinear in latitude and height, as _hindley._bilinear: NaN if a corner
         # with any weight is NaN
         i = np.minimum(column[b].astype(int), coefficients.shape[0] - 2)
@@ -400,9 +575,29 @@ def _evaluate(coefficients, terms, lat, lon, alt, days, heights, omega):
         for d_i, w_i in ((0, 1 - u), (1, u)):
             for d_j, w_j in ((0, 1 - v), (1, v)):
                 w = w_i * w_j
-                part = np.einsum("pu,pu->p", coefficients[i + d_i, j + d_j], values)
+                part = np.einsum("pn,pnk,pk->p", e_lon, table[i + d_i, j + d_j],
+                                 e_time, optimize=False).real
                 total += np.where(w > 0, w * part, 0.0)
         out[b] = total
+
+    _fit_threads.run_parallel(one_chunk, range(0, inside.size, 4000))
+    return out
+
+
+def _powers(angle, low, high):
+    """[point x power] exp(i angle p) for p = low..high (low <= 0 <= high), by
+    repeated multiplication (to a few units of rounding)."""
+    z = np.exp(1j * np.asarray(angle, dtype=float))
+    out = np.empty((z.size, high - low + 1), dtype=complex)
+    up = out[:, -low:]  # powers 0..high
+    up[:, 0] = 1.0
+    if high:
+        up[:, 1:] = z[:, None]
+        np.cumprod(up[:, 1:], axis=1, out=up[:, 1:])
+    if low:
+        down = out[:, :-low]  # powers low..-1
+        down[:, ::-1] = np.conj(z)[:, None]
+        np.cumprod(down[:, ::-1], axis=1, out=down[:, ::-1])
     return out
 
 
@@ -486,8 +681,10 @@ def fit_days(ds, days, heights, o, legs=None):
     levels = ds.latitude.shape[1] if ds.latitude.ndim == 2 else 1
     ctx_legs = legs[ctx[-1] // levels] if o["tides"] else None
     shared = {}
+    # (sums shared between days need gridded data)
+    shared_sums = _shared_sums(o) and _on_levels(ctx[2], heights) is not None
     for i_day, day in enumerate(days):
-        if _shared_sums(o) and i_day % CHUNK_DAYS == 0:  # (memory: chunks of days)
+        if shared_sums and i_day % CHUNK_DAYS == 0:  # (memory: chunks of days)
             chunk = days[i_day:i_day + CHUNK_DAYS]
             shared = dict(zip(chunk, _fit_planetary_days(ctx, chunk, heights, o)))
         centre = day.astype("datetime64[us]") + _DAY // 2
