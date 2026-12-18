@@ -23,8 +23,8 @@ function out = gw_call(fname, varargin)
 %   h5py and netCDF4 in one process. After updating curate, run
 %   terminate(pyenv) to load the new code.
 %
-%   Conversions: text -> str, logical -> bool, vectors and string arrays ->
-%   list, matrices -> numpy array, struct -> dict (e.g. tropopause_kink_options). Numbers
+%   Conversions: text -> str, logical -> bool, vectors (logical too) and
+%   string arrays -> list, matrices -> numpy array, struct -> dict (e.g. tropopause_kink_options). Numbers
 %   go as float, except whole numbers in name-value pairs, which go as int
 %   unless the keyword's default is a float (as if typed in Python). Tables
 %   returned by Python (pandas DataFrames, e.g. list_stations) convert with
@@ -115,6 +115,8 @@ elseif isstruct(v) && isscalar(v)
     v = d;
 elseif iscell(v)
     v = py.list(cellfun(@(x) to_py(x, whole_as_int), v(:)', 'UniformOutput', false));
+elseif islogical(v) && ~isscalar(v) && isvector(v)
+    v = py.list(num2cell(v(:)'));   % (a list of bool, e.g. a profile mask)
 elseif isnumeric(v) && ~isempty(v)
     if whole_as_int && isreal(v) && all(isfinite(v(:))) && all(v(:) == round(v(:)))
         v = int64(v);

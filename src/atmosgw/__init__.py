@@ -18,6 +18,7 @@ from atmosgw.curate.analysis import (
     make_noise_floor,
 )
 from atmosgw.curate.data import load_netcdf, to_netcdf, to_profiles
+from atmosgw.curate.data.select import select_profiles
 from atmosgw.curate.grid import (
     grid_4d,
     grid_limb_sounders,
@@ -57,7 +58,7 @@ __all__ = [
     "load_trajectories", "list_stations",
     "grid_limb_sounders", "grid_nadir_sounders", "grid_time_height",
     "grid_trajectories", "grid_4d",
-    "to_profiles", "to_netcdf", "load_netcdf",
+    "to_profiles", "select_profiles", "to_netcdf", "load_netcdf",
     "detrend", "analyse_waves", "make_noise_floor", "apply_noise_floor",
     "find_profile_groups", "combine_profiles",
     "wave_parameters", "buoyancy_frequency",
