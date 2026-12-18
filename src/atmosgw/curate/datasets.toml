@@ -80,6 +80,7 @@ raw = "IAGOS"
 
 [datasets.LIMS]
 raw = "LIMS"
+pws = "LIMS/pws"
 
 [datasets.MIPAS]
 raw = "MIPAS/raw"
