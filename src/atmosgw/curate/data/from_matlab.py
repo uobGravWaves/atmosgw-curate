@@ -11,7 +11,8 @@ float64, text as text. Attributes come as JSON text (MATLAB jsonencode of
 
 States: a value that is NaN where its flag has no "no value" state (e.g. NaN
 spread by a convolution in MATLAB) gets ``not_computed``; other flags are kept
-as they are. ``data`` "raw" becomes "preprocessed" and ``preprocessing``
+as they are. A <name>_uncertainty is set NaN wherever <name> is NaN (the format
+requires it). ``data`` "raw" becomes "preprocessed" and ``preprocessing``
 records the rebuild (with the note); ``state_counts`` is recounted. The result
 is checked with ``validate(ds, "profile")``.
 """
@@ -64,6 +65,17 @@ def profile_from_matlab(variables, attrs_json, var_attrs_json, note=""):
             data[flag_name] = xr.Variable(data[flag_name].dims, flags,
                                           attrs=data[flag_name].attrs)
             set_counts[name] = int(new.sum())
+
+    # no uncertainty without a value (the format requires it)
+    for name in names:
+        label = f"{name}_uncertainty"
+        if label in data and data[name].dims == data[label].dims:
+            gone = np.isnan(np.asarray(data[name].values, dtype=float))
+            if np.any(gone):
+                u = data[label].values.copy()
+                u[gone] = np.nan
+                data[label] = xr.Variable(data[label].dims, u,
+                                          attrs=data[label].attrs)
 
     attrs = _provenance(attrs, note, set_counts)
     if "state_counts" in attrs:

@@ -75,8 +75,8 @@ d = gw_call('select_profiles', d, 'time_range', {'2007-01-01', '2007-01-31'});
   (profile, ...) variable, flags included.
 - A value that becomes NaN where its flag says it has one (NaN spread by
   `conv2`, a pair with one NaN member) gets the state `not_computed` (4096);
-  other flags are kept. A value you fill where the flag says NaN keeps that
-  flag.
+  other flags are kept. Its uncertainty, if any, is set NaN there too. A
+  value you fill where the flag says NaN keeps that flag.
 - `data` "raw" becomes "preprocessed", `preprocessing` records the rebuild and
   the note, `state_counts` is recounted. The `gridding` record is kept: it
   says how the grid was made, not what was done to it after.
