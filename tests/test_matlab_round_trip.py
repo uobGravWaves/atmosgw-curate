@@ -108,6 +108,26 @@ def test_changed_profiles_go_on_through_the_analysis():
     assert np.isfinite(out.temperature_perturbation.values).any()
 
 
+def test_uncertainty_set_nan_where_the_value_became_nan():
+    """conv2 or pair means make NaN values whose uncertainty is still finite:
+    the uncertainty becomes NaN there, finite values are untouched."""
+    ds, _ = orbit_profiles(n_days=1, step_minutes=10.0)
+    ds["temperature_uncertainty"] = (ds.temperature.dims,
+                                     np.full(ds.temperature.shape, 0.5),
+                                     {"units": "K", "comment": "test"})
+    ds["temperature"].attrs["ancillary_variables"] += " temperature_uncertainty"
+    ds.attrs["availability"] = ds.attrs["availability"].replace(
+        "temperature_uncertainty: not_provided; ", "")
+    values, dims, attrs, var_attrs = to_struct(ds)
+    values["temperature"] = values["temperature"].copy()
+    values["temperature"][2, 3] = np.nan
+    back = from_struct(values, dims, attrs, var_attrs)
+    u = back["temperature_uncertainty"].values
+    assert np.isnan(u[2, 3])
+    assert np.isnan(u).sum() == np.isnan(back["temperature"].values).sum()
+    assert (u[np.isfinite(u)] == 0.5).all()
+
+
 def test_refuses_what_the_format_refuses():
     values, dims, attrs, var_attrs = to_struct(detrended())
     del values["pressure"]

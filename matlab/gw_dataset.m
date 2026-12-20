@@ -21,8 +21,9 @@ function ds = gw_dataset(S, varargin)
 %   about 10 microseconds), flags uint16, detrend outputs single, other
 %   numbers double. A value that is now NaN where its flag says it has one
 %   (e.g. NaN spread by conv2) gets the state not_computed (4096); other flags
-%   are kept. The attribute data "raw" becomes "preprocessed", preprocessing
-%   records the rebuild and the note, and state_counts is recounted. The
+%   are kept; an uncertainty is set NaN wherever its value is NaN. The
+%   attribute data "raw" becomes "preprocessed", preprocessing records the
+%   rebuild and the note, and state_counts is recounted. The
 %   result is checked against the format; a problem gives an error listing
 %   every one. Attributes go through JSON, so a whole-number value comes back
 %   as an integer.
