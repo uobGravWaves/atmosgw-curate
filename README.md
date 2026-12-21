@@ -186,5 +186,15 @@ Questions and bug reports: GitHub issues, or Corwin Wright, University of
 Bath. Please paste the output's `ds.attrs` (options, version, files read):
 with them most problems can be reproduced.
 
+## Acknowledgements
+
+This work was supported by UK Research and Innovation [grant number UKRI6330,
+Turing AI Pioneer Interdisciplinary Fellowship]; and the Leverhulme Trust
+[grant number RPG-2025-467, Research Project Grant]. It builds on MATLAB code
+and methods developed with earlier support from the Royal Society [grant
+numbers UF160545, URF\R\221023]; and the Natural Environment Research Council
+[grant numbers NE/R001391/1, NE/S00985X/1, NE/V01837X/1, NE/W003201/1,
+NE/Z50399X/1].
+
 [get_limbsounders]: https://github.com/uobGravWaves/MultiInstrumentFunctions/blob/main/MultiInstrumentLoaders/get_limbsounders.m
 [prep_airs_3d]: https://github.com/corwin365/MatlabFunctions/blob/master/DatasetSpecific/AIRS/prep_airs_3d.m
