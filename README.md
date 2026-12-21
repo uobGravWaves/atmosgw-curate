@@ -78,15 +78,19 @@ of [docs/usage.md](docs/usage.md#examples).
 
 ![Workflow: load_*, grid_*, detrend, analyse_waves, wave_parameters, with optional side steps](docs/images/workflow.svg)
 
-Blue is the core path. Grey boxes are alternative routes and extra steps,
-where the data format and analysis method support them. Dashed lines go
-through `to_profiles`: needed for time-height series and radiosondes,
-optional for gridded swaths (to analyse them as profiles). Dotted lines
-skip steps: models and other 4-D data enter at `detrend` through `grid_4d`
-(then `"grid_3dp1"`), and superpressure balloon and aircraft trajectories
-go straight to `analyse_waves` (`"trajectory_wavelet"`). To use several limb
-instruments together, detrend each, then `combine_profiles` and
-`find_profile_groups` before `analyse_waves` (`"limb_triplets"`).
+**Most users only need the blue core path**: load the data, grid it,
+detrend, analyse the waves, and derive wave parameters. Everything in grey
+is for particular data or extra steps, and can be ignored until you need it:
+
+- comparing with a model (`sample_model`, top right);
+- converting swaths, time-height series or radiosondes to profiles
+  (`to_profiles`, dashed);
+- removing instrument noise (`make_noise_floor`, `apply_noise_floor`);
+- models and other 4-D data (`grid_4d`, then `"grid_3dp1"`) and
+  superpressure balloon or aircraft trajectories (`"trajectory_wavelet"`),
+  which skip steps (dotted);
+- several limb instruments together: detrend each, then `combine_profiles`
+  and `find_profile_groups` before `analyse_waves` (`"limb_triplets"`).
 
 All functions are `gw.<name>` after `import atmosgw as gw`. Loaded, gridded
 and detrended Datasets, and `analyse_waves` / `wave_parameters` output
