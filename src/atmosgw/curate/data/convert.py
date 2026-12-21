@@ -36,7 +36,8 @@ def to_profiles(ds, dz_km=DZ_KM, height_range=None):
         p = along * n_cross + cross; per-profile ``swath_along``,
         ``swath_cross`` (1-based), ``granule``, ``granule_day``, ``segment``.
         "time_height": one profile per time; ``session`` kept per profile.
-        "trajectory": radiosondes only (``instrument`` ending in "sondes";
+        "trajectory": radiosondes only (``instrument`` ending in "sondes", or
+        "SondeHub";
         aircraft raise ValueError): one profile per flight, see below.
         Temperature is required (ValueError otherwise).
     dz_km : float, default 0.05
@@ -265,7 +266,7 @@ def _trajectory_to_profiles(ds, dz_km, height_range):
     from atmosgw.curate.grid._common import gridding_attr, increasing, native_record
 
     instrument = str(ds.attrs.get("instrument", ""))
-    if not instrument.lower().endswith("sondes"):
+    if not (instrument.lower().endswith("sondes") or instrument == "SondeHub"):
         raise ValueError(f"to_profiles can put only radiosonde ascents on a height "
                          f"grid; instrument {instrument!r} is not a radiosonde "
                          f"dataset (aircraft flights are not converted).")
