@@ -66,8 +66,8 @@ def wave_parameters(records, background=None, *, var="temperature",
     var : str, default "temperature"
     amplitude : {"voice", "boosted", "hilbert"}
         voice: ``amplitude_covarying`` (profile pairs) or ``amplitude_voice``;
-        boosted: ``amplitude_boosted`` (``limb_1d``, swaths and ``grid_3dp1``
-        with ``boost=True``, single wave only; else ValueError); hilbert:
+        boosted: ``amplitude_boosted`` (``limb_1d``, swaths, ``grid_3dp1``,
+        ``grid_4dst`` with ``boost=True``, single wave only; else ValueError); hilbert:
         ``amplitude_hilbert`` (ndst's HA; same presets, single wave only), the
         envelope of all waves at the point. Energy and flux scale as amplitude
         squared (one AIRS case: amplitudes differed by about 3x).
@@ -152,7 +152,7 @@ def wave_parameters(records, background=None, *, var="temperature",
         wavenumber_link              ``horizontal_wavelength`` along the link (an
                                      overestimate), ``momentum_flux`` (a lower
                                      limit) [C-R6]
-        frequency (grid_3dp1)        ``period`` (h), ``phase_speed`` (ground-
+        frequency (grid_3dp1/4dst)   ``period`` (h), ``phase_speed`` (ground-
                                      based); with ``eastward_wind_background``
                                      and ``northward_wind_background`` in
                                      ``background`` also
@@ -537,7 +537,7 @@ def _amplitude_name(records, amplitude):
     if amplitude == "hilbert":
         if "amplitude_hilbert" not in records:
             raise ValueError("these records hold no amplitude_hilbert (limb_1d with "
-                             "ndst, swaths and grid_3dp1 only)")
+                             "ndst, swaths, grid_3dp1 and grid_4dst only)")
         if "wave" in records.dims:
             raise ValueError("amplitude_hilbert is one envelope per point, not per "
                              "wave: use n_waves=1 or amplitude='voice'")

@@ -286,10 +286,10 @@ and joined again by `load_netcdf`. Every variable, unit and flag bit:
   legs and where an input is missing (e.g. no w: no flux).
 - **Amplitudes.** `amplitude_voice`: the S-transform voice (one scale) chosen
   at the point, unboosted; use it to decide whether a wave is present.
-  `amplitude_boosted` (`limb_1d`, swaths, `grid_3dp1`; with `boost_factor`):
+  `amplitude_boosted` (`limb_1d`, swaths, `grid_3dp1`, `grid_4dst`; with `boost_factor`):
   that voice rescaled by ndst towards the amplitude of an isolated wave, but
   partly the envelope of everything in the row. `amplitude_hilbert`
-  (`limb_1d` with ndst, swaths, `grid_3dp1`): ndst's `HA`, the Hilbert
+  (`limb_1d` with ndst, swaths, `grid_3dp1`, `grid_4dst`): ndst's `HA`, the Hilbert
   envelope of the input after its spectrum is weighted by the largest
   S-transform window over all scales; it is the envelope of all waves (and
   noise) at the point, not of the chosen wave. `amplitude_covarying`
@@ -301,7 +301,7 @@ and joined again by `load_netcdf`. Every variable, unit and flag bit:
 - **Wavevectors.** `analyse_waves` gives wavenumbers as 1/wavelength (km^-1)
   along the data's own axes (`wavenumber_level`, `wavenumber_along_track`,
   `wavenumber_x` ...), signs as measured. `swath_3d`, `swath_2dp1`,
-  `grid_3dp1` and `limb_triplets` give the complete 3-D wavevector;
+  `grid_3dp1`, `grid_4dst` and `limb_triplets` give the complete 3-D wavevector;
   `wave_parameters` rotates it to `wavenumber_zonal`, `wavenumber_meridional`
   and flips it to upward propagation (`wavenumber_vertical` <= 0). `limb_pairs` gives only the
   component along the line joining the two profiles (`wavenumber_link`), so
@@ -310,7 +310,7 @@ and joined again by `load_netcdf`. Every variable, unit and flag bit:
   (`wavenumber_east`, `wavenumber_north`) to the members' phases. `limb_1d`
   gives only the vertical wavenumber,
   `swath_2d` only the horizontal ones.
-- **Frequencies.** `frequency` (`grid_3dp1`) is cyclic, 1/period in s^-1,
+- **Frequencies.** `frequency` (`grid_3dp1`, `grid_4dst`) is cyclic, 1/period in s^-1,
   ground-based. `intrinsic_frequency`, `coriolis_parameter` and
   `buoyancy_frequency` are angular (rad s^-1); `intrinsic_frequency_ratio`
   (sondes) is omega-hat/|f|.

@@ -19,7 +19,7 @@ caveats: [instruments.md](instruments.md). Which detrend to use:
 | Nadir swaths (AIRS, IASI) | 3-D, 2-D+1 or 2-D transform (`swath_*`) | [Swaths](#swaths-swath_3d) |
 | Radiosondes | height bands or wavelet packets (`sonde_bands`, `zink01`) | [Radiosondes](#radiosondes-sonde_bands-zink01) |
 | Balloons, aircraft | momentum flux along the path (`trajectory_wavelet`) | [Balloons and aircraft](#balloons-and-aircraft-trajectory_wavelet) |
-| Model fields on a 4-D grid | frequency from successive time steps (`grid_3dp1`, preliminary) | [4-D grids](#4-d-grids-grid_3dp1) |
+| Model fields on a 4-D grid | frequency from successive time steps (`grid_3dp1`) or one 4-D transform (`grid_4dst`), both preliminary | [4-D grids](#4-d-grids-grid_3dp1-grid_4dst) |
 | A model, as an instrument sees it | any of the above | [Model as observed](#a-model-as-the-instrument-sees-it) |
 | Limb pairs | noise floor (preliminary) | [Noise floor](#noise-floor-preliminary) |
 | Any of the above | save and reload | [Saving](#saving) |
@@ -169,10 +169,14 @@ faam = gw.load_trajectories("2025-07-09", "FAAM")      # aircraft: level legs, n
 pf = gw.wave_parameters(gw.analyse_waves(faam, "trajectory_wavelet"))
 ```
 
-### 4-D grids (grid_3dp1)
+### 4-D grids (grid_3dp1, grid_4dst)
 
-Preliminary. A 3-D transform at each time step, with the frequency from the
-phase change between steps.
+Preliminary. `grid_3dp1`: a 3-D transform at each time step, with the
+frequency from the phase change between steps. `grid_4dst`: one 4-D transform
+over time too, so waves at the same wavevector but different frequencies are
+separated; it needs a record several periods long, detrended in time (the
+transform treats the record as periodic), and a missing step enters it as
+zeros. For a few steps or gaps in time, use `grid_3dp1`.
 
 ```python
 t = gw.open_era5(("2007-01-10", "2007-01-13"))       # or gw.from_dataset(your_ds)
@@ -183,6 +187,7 @@ g = gw.grid_4d(t, centre=(-55, -65), x_km=np.arange(-1500, 1501, 50),
 d4 = gw.detrend(g, steps=["savgol", ("smooth", {"filter": "highpass", "dim": "time",
                                                 "window": 9})])
 w4 = gw.analyse_waves(d4, "grid_3dp1")                # adds frequency (1/period, s^-1)
+# or: w4 = gw.analyse_waves(d4, "grid_4dst")          # same outputs, one 4-D transform
 p4 = gw.wave_parameters(w4, d4)                       # also period, phase_speed
 ```
 
@@ -524,7 +529,7 @@ their options and output names may still change. `trajectory_wavelet` is
 established for balloons (checked against Green et al. 2024 sample by
 sample); for aircraft it has been run on one FAAM campaign only, with no
 published comparison.
-`grid_3dp1` and the noise floor are preliminary.
+`grid_3dp1`, `grid_4dst` and the noise floor are preliminary.
 
 | Input | Preset | Main quantities (with `wave_parameters`) |
 |---|---|---|
@@ -535,6 +540,7 @@ published comparison.
 | Gridded 3-D swath | `"swath_2dp1"` (MATLAB `nph_2dst_plus1`): 2-D transform of each level, lambda_z from the phase difference between the levels above and below | as `swath_3d`; lambda_z unambiguous only above 4 level spacings |
 | Gridded 3-D swath | `"swath_2d"`: each level alone (a `channel` dimension is refused) | horizontal wavelengths and direction only; no Ep or flux (a warning) |
 | `grid_4d` field | `"grid_3dp1"`: 3-D transform per time step, frequency from the phase change between steps | as `swath_3d`, plus ground-based frequency, period and phase speed; intrinsic ones with background winds |
+| `grid_4d` field, several periods long | `"grid_4dst"`: one 4-D transform over (time, x, y, level) | as `grid_3dp1` |
 | Radiosondes detrended with `"wang05"` or `"allen95"` (with winds) | `"sonde_bands"`: one value per (profile, band) | Ep, Ek, lambda_z; from the hodograph direction, omega-hat/f, lambda_h, upward fraction ([Wang et al. 2005](https://doi.org/10.1175/JAS-3364.1)) |
 | Radiosondes detrended with `"zink01"` (with winds) | `"zink01"`: wavelet packets, one record per (profile, packet) | as `"sonde_bands"`, per packet, plus height, extent and peak power |
 | Balloon or aircraft trajectories as loaded (Loon with `additional_vars=["acs", "propeller_on"]`; FAAM; IAGOS) | `"trajectory_wavelet"`: Morlet transform of u', v', w' along passive-drift segments (balloons, after [Green et al. 2024](https://doi.org/10.1029/2023JD039927)) or level legs (aircraft); on (flight, sample, scale) | eastward, westward, northward and southward momentum flux per sample and sub-band, Ek; IAGOS (no w): Ek and T' variance only |
@@ -560,7 +566,7 @@ troposphere, 1.4x in the lower mesosphere.
 `northward_wind_background` in the Dataset given to `wave_parameters`
 (detrend `var="eastward_wind"` and `"northward_wind"` too), it also gives
 `intrinsic_frequency` and `intrinsic_phase_speed`. `grid_3dp1` holds about 72
-bytes per input value; frequencies are unambiguous below 1/(2 dt), and the
+bytes per input value (`grid_4dst` about 250 at peak); frequencies are unambiguous below 1/(2 dt), and the
 direction assumes upward energy. A negative `intrinsic_frequency` (`wave_flag`
 bit 2048 `frequency_not_upward`) means downward energy, aliasing or wrong
 background winds: `direction` and phase speeds may then be reversed. The
@@ -634,7 +640,7 @@ momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
   ([validation.md](validation.md)).
 - Two amplitudes: decide whether a wave is present with `amplitude_voice`,
   not `amplitude_boosted` ([formats.md](formats.md), "Wave outputs").
-  `wave_parameters(..., amplitude="boosted")` (`limb_1d`, swaths, `grid_3dp1`)
+  `wave_parameters(..., amplitude="boosted")` (`limb_1d`, swaths, `grid_3dp1`, `grid_4dst`)
   uses the boosted one; energy and flux go as amplitude squared, so the
   choice matters.
 - Nothing is set to NaN by a failed test: `wave_flag` is a bit mask.
