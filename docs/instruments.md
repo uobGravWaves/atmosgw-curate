@@ -15,7 +15,7 @@ gives: [usage.md, Waves and parameters](usage.md#waves-and-parameters).
 | GNSS-RO, ROMEX | `limb_1d`, `limb_pairs`, `limb_triplets` (cluster; anchor with a limb sounder) | as limb sounders |
 | Aeolus (winds), ALOMAR lidar (`to_profiles`) | `limb_1d` (Aeolus: `var="hlos_wind"`; no Ep without a temperature background) | `"savgol"` |
 | Nadir 3-D swaths (AIRS, IASI) | `swath_3d`, `swath_2dp1`, `swath_2d`; `limb_1d` via `to_profiles` | `"polynomial"` across track (default) |
-| Nadir 2-D brightness temperature (AIRS, CrIS), one channel | `swath_2d` | `"polynomial"` |
+| Nadir 2-D brightness temperature (AIRS, CrIS) | `swath_2d` (preliminary; each channel alone) | `"polynomial"` |
 | 4-D grids (`grid_4d`: models, gridded observations) | `grid_3dp1`, `grid_4dst` (preliminary) | no default: give `steps` |
 | Radiosondes (`to_profiles`) | `sonde_bands`; `zink01`; `limb_1d` | `"wang05"` or `"allen95"`; `"zink01"`; `"savgol"` (5 km) |
 | Balloons (Loon) | `trajectory_wavelet` | none: as loaded |
