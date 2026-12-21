@@ -31,6 +31,7 @@ from scipy.interpolate import interp1d
 from atmosgw.curate import __version__
 from atmosgw.curate.analysis import juwavelet_engine
 from atmosgw.curate.analysis._grid_3dp1 import analyse_grid_3dp1
+from atmosgw.curate.analysis._grid_4dst import analyse_grid_4dst
 from atmosgw.curate.analysis.detrend import (
     REGULAR_GRID_TOLERANCE,
     _heights,
@@ -48,8 +49,9 @@ from atmosgw.curate.geodesy import haversine
 
 LIMB_PRESETS = ("limb_1d", "limb_pairs")
 SWATH_PRESETS = ("swath_3d", "swath_2dp1", "swath_2d")
-PRESETS = LIMB_PRESETS + SWATH_PRESETS + ("grid_3dp1", "sonde_bands", "zink01",
-                                         "limb_triplets", "trajectory_wavelet")
+PRESETS = LIMB_PRESETS + SWATH_PRESETS + ("grid_3dp1", "grid_4dst", "sonde_bands",
+                                         "zink01", "limb_triplets",
+                                         "trajectory_wavelet")
 # the coordinates giving the spacing along the swath dimensions
 _SPACING_COORDS = {"cross_track": "distance_cross", "along_track": "distance_along"}
 
@@ -180,6 +182,17 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         ``wavenumber_level`` (> 0 by construction), ``frequency``,
         ``phase_difference``, ``wave_flag``. Holds about 72 bytes per input
         value (``help(atmosgw.curate.analysis._grid_3dp1)``).
+        ``"grid_4dst"`` (a "grid_4d" Dataset, PRELIMINARY): one 4-D ndst
+        transform over (time, x, y, level) at the ``n_scales`` strongest 4-D
+        components; the strongest voice at each point gives the wave. Same
+        outputs as ``grid_3dp1`` without ``amplitude_covarying`` and
+        ``phase_difference``. Options ``c``, ``n_scales``,
+        ``min_wavelength_km``/``max_wavelength_km``, ``boost``,
+        ``zero_horizontal_wavenumbers`` as ``grid_3dp1``; ``refine`` (True:
+        components from the local phase change of the chosen voice, not on
+        Fourier bins). ``matlab_compat=True``: plain ndst guided mode. Needs a
+        record several periods long; time is treated as periodic
+        (``help(atmosgw.curate.analysis._grid_4dst)``).
         ``"sonde_bands"`` (radiosondes; no S-transform, no options): one value
         per (profile, band) of a band-preset detrend (e.g. ``"wang05"``):
         normalised temperature variance and the energy-weighted mean vertical
@@ -439,6 +452,10 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
             raise ValueError("grid_3dp1 has no MATLAB version and runs on ndst "
                              "only.")
         return analyse_grid_3dp1(ds, var, options, _BIT, say)
+    if preset == "grid_4dst":
+        if juwavelet:
+            raise ValueError("grid_4dst runs on ndst only.")
+        return analyse_grid_4dst(ds, var, options, _BIT, bool(matlab_compat), say)
     if preset == "limb_triplets":
         if matlab_compat or juwavelet:
             raise ValueError("limb_triplets has no MATLAB version and runs on ndst "
