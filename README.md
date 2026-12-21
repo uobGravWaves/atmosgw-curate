@@ -82,7 +82,7 @@ Blue is the core path. Grey boxes are alternative routes and extra steps,
 where the data format and analysis method support them. Dashed lines go
 through `to_profiles`: needed for time-height series and radiosondes,
 optional for gridded swaths (to analyse them as profiles). Dotted lines:
-balloon and aircraft trajectories go straight to `analyse_waves`
+superpressure balloon and aircraft trajectories go straight to `analyse_waves`
 (`"trajectory_wavelet"`).
 
 All functions are `gw.<name>` after `import atmosgw as gw`. Loaded, gridded
