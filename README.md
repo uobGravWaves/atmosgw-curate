@@ -78,8 +78,10 @@ of [docs/usage.md](docs/usage.md#examples).
 
 ![Workflow: load_*, grid_*, detrend, analyse_waves, wave_parameters, with optional side steps](docs/images/workflow.svg)
 
-Blue is the usual path. Grey dashed boxes are optional or alternative
-steps, where the data format and analysis method support them.
+Blue is the core path. Grey boxes are alternative routes and extra steps,
+where the data format and analysis method support them. Dashed lines go
+through `to_profiles`, which only swaths, time-height series and
+trajectories need.
 
 All functions are `gw.<name>` after `import atmosgw as gw`. Loaded, gridded
 and detrended Datasets, and `analyse_waves` / `wave_parameters` output

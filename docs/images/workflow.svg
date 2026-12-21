@@ -7,21 +7,22 @@
 <marker id="ac" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0969da"/></marker>
 <marker id="ao" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8c959f"/></marker>
 </defs>
-<path d="M265 42 H321" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M555 42 H601" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M265 201 H290" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4"/>
-<path d="M290 201 V146 H316" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M265 42 H321" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M555 42 H601" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M265 201 H290" fill="none" stroke="#8c959f" stroke-width="1.6"/>
+<path d="M290 201 V146 H316" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
 <path d="M290 201 V256 H311" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M710 68 V139" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M710 146 V256 H569" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M710 256 V310 H447" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M560 146 H703" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M710 68 V139" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M710 146 V256" fill="none" stroke="#8c959f" stroke-width="1.6"/>
+<path d="M710 256 H569" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M710 256 V310 H447" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M560 146 H703" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
 <path d="M440 282 V303" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M440 310 H220 V336" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M265 366 H331" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M440 392 V436" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M265 466 H331" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M440 492 V566 H269" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M440 310 H220 V336" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M265 366 H331" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M440 392 V436" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M265 466 H331" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M440 492 V566 H269" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
 <path d="M150 68 V167" fill="none" stroke="#0969da" stroke-width="5" marker-end="url(#ac)"/>
 <path d="M150 227 V332" fill="none" stroke="#0969da" stroke-width="5" marker-end="url(#ac)"/>
 <path d="M150 392 V432" fill="none" stroke="#0969da" stroke-width="5" marker-end="url(#ac)"/>
@@ -38,20 +39,20 @@
 <text x="150" y="471" class="fn" fill="#ffffff" font-weight="bold">analyse_waves</text>
 <rect x="35.0" y="540" width="230" height="52" rx="8" fill="#0969da" stroke="#0550ae" stroke-width="2"/>
 <text x="150" y="571" class="fn" fill="#ffffff" font-weight="bold">wave_parameters</text>
-<rect x="325.0" y="16" width="230" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
+<rect x="325.0" y="16" width="230" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
 <text x="440" y="38" class="fn" fill="#424a53">sample_model</text>
 <text x="440" y="56" class="sub" fill="#424a53">(obs, model, instrument)</text>
-<rect x="605.0" y="16" width="210" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
+<rect x="605.0" y="16" width="210" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
 <text x="710" y="38" class="fn" fill="#424a53">grid_*(model,</text>
 <text x="710" y="56" class="sub" fill="#424a53">like=obs_g)</text>
-<rect x="320.0" y="120" width="240" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
+<rect x="320.0" y="120" width="240" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
 <text x="440" y="142" class="fn" fill="#424a53">sample_model(obs_g, ...)</text>
 <text x="440" y="160" class="sub" fill="#424a53">profiles only</text>
 <rect x="315.0" y="230" width="250" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="440" y="252" class="fn" fill="#424a53">to_profiles</text>
 <text x="440" y="270" class="sub" fill="#424a53">swaths, time-height series, trajectories</text>
-<rect x="335.0" y="340" width="210" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
+<rect x="335.0" y="340" width="210" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
 <text x="440" y="371" class="fn" fill="#424a53">make_noise_floor</text>
-<rect x="335.0" y="440" width="210" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
+<rect x="335.0" y="440" width="210" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
 <text x="440" y="471" class="fn" fill="#424a53">apply_noise_floor</text>
 </svg>
