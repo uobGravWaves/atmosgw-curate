@@ -11,13 +11,14 @@ list of every problem. Status: proposal; the formats may still change.
 | `profile` | 3 (1, 2 accepted) | `load_limb_sounders`, `grid_limb_sounders`, `to_profiles` | limb sounders, occultation, lidar, Aeolus winds |
 | `swath` | 2 (1 accepted) | `load_nadir_sounders`, `grid_nadir_sounders` | nadir sounders |
 | `time_height` | 1 | `load_time_height`, `grid_time_height` | series at one site (ALOMAR lidar) |
-| `trajectory` | 1 | `load_trajectories`, `grid_trajectories` | radiosondes, aircraft, balloons |
+| `trajectory` | 1 | `load_trajectories` | radiosondes, aircraft, balloons |
 | `grid_4d` | 1 (preliminary) | `grid_4d` | fields on a regular (time, x, y, level) grid: models, gridded observations |
 
-The first four formats have a **native** form (loader output: data where they
-were measured) and a **gridded** form (gridder output, or `to_profiles`), told
-apart by the attribute `gridding`, present only on gridded data. `grid_4d` is
-gridded only. `analyse_waves` and `wave_parameters` output is not one of these
+`profile`, `swath` and `time_height` have a **native** form (loader output:
+data where they were measured) and a **gridded** form (gridder output, or
+`to_profiles`), told apart by the attribute `gridding`, present only on gridded
+data. `trajectory` is native only (radiosondes go to `to_profiles`). `grid_4d`
+is gridded only. `analyse_waves` and `wave_parameters` output is not one of these
 formats ("Wave outputs" below).
 
 ## Conventions
@@ -118,8 +119,7 @@ flight, samples in path order, padded with NaN/NaT to the longest flight.
 | `platform_name`, `platform_type`, `source_file`; `original_files` | (flight); (file) | - | tracked |
 
 Loaders may add per-flight variables (e.g. IAGOS `departure_airport`,
-`temperature_source`; DWD `reference_time`; `ALLsondes` `source_set`). Gridded: `sample` becomes a
-regular axis (altitude, distance along the flight or time). A trajectory
+`temperature_source`; DWD `reference_time`; `ALLsondes` `source_set`). A trajectory
 variable is removed only where its own sensor is bad; a bad position removes
 all.
 
@@ -245,7 +245,7 @@ attributes (`saber_files`, `satellite`, `sample_rate`, `aeolus_channel` ...).
 
 ### Gridding record
 
-Gridded data carry `gridding` (JSON), written by the four gridders, `grid_4d`
+Gridded data carry `gridding` (JSON), written by the three gridders, `grid_4d`
 and `to_profiles` for radiosondes:
 
 ```json

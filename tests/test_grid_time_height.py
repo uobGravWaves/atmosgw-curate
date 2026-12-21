@@ -427,3 +427,16 @@ def test_height_scale_ends_on_native_levels_to_rounding():
         warnings.simplefilter("ignore")
         g = grid_time_height(ds, time_step=300, height_scale=np.arange(1, 8) * 0.1)
     assert np.all(g.temperature.values[0] == 250.0)
+
+
+def test_linear_plan_level_on_a_sample_to_rounding():
+    # k * 0.1 differs from the file's 0.3 and 0.7 in the last bit: the level is
+    # on the sample, so it takes that sample alone (as to_profiles), at the top
+    # end too (2026-12-11: NaN beside a missing sample, the top outside)
+    from atmosgw.curate.grid._common import interpolate, linear_plan
+    x = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7])
+    v = np.array([1.0, np.nan, 3.0, np.nan, 5.0, np.nan, 7.0])
+    np.testing.assert_array_equal(interpolate(v, linear_plan(x, np.arange(1, 8) * 0.1)),
+                                  v)
+    # just outside by more than rounding: still outside
+    assert not linear_plan(x, np.array([0.7 + 1e-6]))[3][0]

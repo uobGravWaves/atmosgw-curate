@@ -155,16 +155,6 @@ Downloads SondeHub flights (public archive, HTTPS) for `load_trajectories(..., "
 | `height_range` | `None` | (min, max) km clipping the heights; None: no clipping. |
 | `like` | `None` | Dataset: grid exactly as `like` was; no other option allowed. |
 
-### `grid_trajectories`
-
-| Argument | Default | Meaning |
-|---|---|---|
-| `ds` | required | Native trajectory data (`load_trajectories`). |
-| `axis` | `None` | "altitude" (km), "distance" (km along flight) or "time" (s); None: by product. |
-| `spacing` | `None` | Axis step, km (s for "time"); None: median step between distinct usable values. |
-| `dx` | `None` | Also return `dx`, km from the previous grid point; None: False. |
-| `like` | `None` | Dataset: grid with the settings of `like`; no other option allowed. |
-
 ### `grid_4d`
 
 | Argument | Default | Meaning |

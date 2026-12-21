@@ -661,6 +661,24 @@ def test_iagos_from_zip_and_folder(tmp_path):
     assert none.sizes["flight"] == 0
 
 
+def test_iagos_bad_positions_are_nan(tmp_path):
+    # a synthetic IAGOS flight with a latitude of 95 and a longitude of -999:
+    # the loader's output validates, NaN positions there with bad_geolocation
+    path = tmp_path / "IAGOS_timeseries_2019031816400001_L2_3.1.2.nc4"
+    iagos_file(path)
+    with netCDF4.Dataset(path, "a") as f:
+        lat, lon = f["lat"][:], f["lon"][:]
+        lat[10], lon[20] = 95.0, -999.0
+        f["lat"][:], f["lon"][:] = lat, lon
+    ds = load_trajectories("2019-03-18", "IAGOS", file_path=tmp_path)
+    validate(ds, "trajectory")
+    for k in (10, 20):
+        assert np.isnan(ds.latitude.values[0, k])
+        assert np.isnan(ds.longitude.values[0, k])
+        assert states.has_state(ds.temperature_flag.values[0, k], "bad_geolocation")
+    assert np.isfinite(ds.altitude.values[0, [10, 20]]).all()  # (others unchanged)
+
+
 def test_iagos_copies_zip_backup_and_versions(tmp_path):
     import zipfile
     work = tmp_path / "work"

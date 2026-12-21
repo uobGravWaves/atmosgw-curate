@@ -24,7 +24,6 @@ from atmosgw.curate.grid import (
     grid_limb_sounders,
     grid_nadir_sounders,
     grid_time_height,
-    grid_trajectories,
 )
 from atmosgw.curate.obs import (
     fetch_sondehub,
@@ -58,7 +57,7 @@ __all__ = [
     "load_limb_sounders", "load_nadir_sounders", "load_time_height",
     "load_trajectories", "list_stations", "fetch_sondehub",
     "grid_limb_sounders", "grid_nadir_sounders", "grid_time_height",
-    "grid_trajectories", "grid_4d",
+    "grid_4d",
     "to_profiles", "select_profiles", "to_netcdf", "load_netcdf",
     "detrend", "analyse_waves", "make_noise_floor", "apply_noise_floor",
     "find_profile_groups", "combine_profiles",
