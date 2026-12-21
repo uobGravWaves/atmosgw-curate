@@ -236,7 +236,7 @@ named after the loaders) put them on regular grids, which `detrend` and
 | `load_limb_sounders` | `grid_limb_sounders` | profile (profile, level) |
 | `load_nadir_sounders` | `grid_nadir_sounders` | swath (along_track, cross_track, level) |
 | `load_time_height` | `grid_time_height` (preliminary) | time_height (time, level) |
-| `load_trajectories` | `grid_trajectories` (preliminary) | trajectory (flight, sample) |
+| `load_trajectories` | none: `to_profiles` (radiosondes) | trajectory (flight, sample) |
 
 ```python
 # limb: (profile, level) on each profile's own heights
@@ -322,8 +322,8 @@ airs_g = gw.grid_nadir_sounders(airs)                       # 90 x 135 per granu
 airs_g = gw.grid_nadir_sounders(airs, dx_cross=20, dx_along=20)
 airs_g = gw.grid_nadir_sounders(airs, cross_width_km="data")  # axes from the loaded scans
 th = gw.grid_time_height(gw.load_time_height("2007-06-04", "ALOMAR"))   # 300 s bins
-sondes = gw.grid_trajectories(gw.load_trajectories("2010-01-15", "DWDsondes"))
-prof = gw.to_profiles(airs_g)        # gridded swath, time-height series or sondes -> profiles
+prof = gw.to_profiles(airs_g)        # gridded swath or time-height series -> profiles
+sondes = gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes"))  # sondes as loaded
 ```
 
 - Every gridder writes a `gridding` attribute ([formats.md](formats.md)):
