@@ -188,11 +188,12 @@ with them most problems can be reproduced.
 
 ## Acknowledgements
 
-This work was supported by UK Research and Innovation [grant number UKRI6330,
-Turing AI Pioneer Interdisciplinary Fellowship]; and the Leverhulme Trust
-[grant number RPG-2025-467, Research Project Grant]. It builds on MATLAB code
-and methods developed with earlier support from the Royal Society and the
-Natural Environment Research Council.
+This work was supported by the Royal Society [grant numbers UF160545,
+URF\R\221023, University Research Fellowships]; UK Research and Innovation
+[grant number UKRI6330, Turing AI Pioneer Interdisciplinary Fellowship]; and
+the Leverhulme Trust [grant number RPG-2025-467, Research Project Grant]. The
+MATLAB code and methods it builds on were also supported by the Natural
+Environment Research Council.
 
 [get_limbsounders]: https://github.com/uobGravWaves/MultiInstrumentFunctions/blob/main/MultiInstrumentLoaders/get_limbsounders.m
 [prep_airs_3d]: https://github.com/corwin365/MatlabFunctions/blob/master/DatasetSpecific/AIRS/prep_airs_3d.m
