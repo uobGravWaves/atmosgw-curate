@@ -721,6 +721,59 @@ def test_swath_2d_has_no_vertical_information(tilt):
     assert w["wave_flag"].values.max() == 0
 
 
+def brightness_swath(pert):
+    """make_swath as a 2-D brightness-temperature swath: no level, the third
+    dimension (if any) a channel."""
+    cube = pert if pert.ndim == 3 else pert[..., None]
+    ds = make_swath(cube, altitude=ALT[:cube.shape[2]]).drop_vars("altitude")
+    ds = ds.rename({"temperature_perturbation": "brightness_temperature_perturbation",
+                    "temperature_perturbation_flag":
+                    "brightness_temperature_perturbation_flag"})
+    if pert.ndim == 2:
+        return ds.isel(level=0)
+    ds = ds.rename({"level": "channel"})
+    ds["channel_wavenumber"] = (("channel",), 600.0 + np.arange(pert.shape[2]))
+    return ds
+
+
+def test_swath_2d_takes_brightness_temperature_with_and_without_channels():
+    """A 2-D field is one level; each channel is one level; the same values as
+    the 3-D input, on the input's dimensions, labelled preliminary."""
+    field = plane(1)
+    want = analyse_waves(make_swath(field), "swath_2d", n_scales=50)
+    by_channel = analyse_waves(brightness_swath(field), "swath_2d", n_scales=50)
+    one = analyse_waves(brightness_swath(field[:, :, 3]), "swath_2d", n_scales=50)
+    assert one["amplitude_voice"].dims == ("along_track", "cross_track")
+    assert by_channel["amplitude_voice"].dims == ("along_track", "cross_track",
+                                                  "channel")
+    np.testing.assert_array_equal(by_channel.channel_wavenumber.values,
+                                  600.0 + np.arange(NL))
+    for name in _SWATH_2D_NAMES:
+        np.testing.assert_array_equal(by_channel[name].values, want[name].values)
+        np.testing.assert_array_equal(one[name].values, want[name].values[:, :, 3])
+    assert np.allclose(one["wavenumber_along_track"].values[INTERIOR[:2]], KA,
+                       rtol=RTOL_EXACT)
+    for w in (one, by_channel):
+        assert w.attrs["status"].startswith("PRELIMINARY")
+        record = json.loads(w.attrs["analysis"])
+        assert record["variable"] == "brightness_temperature"
+        assert record["spacing_order"] == ["along_track", "cross_track"]
+    for w in (one, by_channel):  # no background needed: horizontal only
+        with pytest.warns(UserWarning, match="potential energy"):
+            p = wave_parameters(w)
+        assert "potential_energy" not in p and "background_temperature" not in p
+        assert p["direction"].dims == w["amplitude_voice"].dims
+        inner = p["horizontal_wavelength"].values[INTERIOR[:2]]
+        assert np.isfinite(inner).all()
+    for preset in ("swath_3d", "swath_2dp1"):
+        with pytest.raises(ValueError, match="swath_2d also takes"):
+            analyse_waves(brightness_swath(field), preset)
+
+
+_SWATH_2D_NAMES = ("amplitude_voice", "amplitude_boosted", "wavenumber_along_track",
+                   "wavenumber_cross_track", "phase", "wave_flag")
+
+
 def test_outputs_keep_the_inputs_coordinates_and_geolocation():
     ds = make_swath(plane(1))
     ds = ds.assign_coords(along_track=np.arange(NA) + 100)

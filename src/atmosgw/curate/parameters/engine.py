@@ -255,51 +255,62 @@ def wave_parameters(records, background=None, *, var="temperature",
     if n_fixed and geometry == "bands":
         warnings.warn(_N_WARNING, UserWarning, stacklevel=2)
 
-    # background state on the records' points
-    sample = _Sampler(records, background, geometry, point_dims, legacy)
-    temp = _given(background_temperature, point_dims)
-    if temp is None:
-        temp = sample(f"{var}_background", geometric=False)
-    pres = _given(pressure, point_dims)
-    if pres is None:
-        if background is not None and "pressure" in background:
-            pres = sample("pressure", geometric=True)
-        else:
-            alt = sample.altitude()
-            pres = alt.copy(data=height_to_pressure(alt.values))
-    rho = _given(density, point_dims)
+    # a 2-D field (swath_2d on brightness temperature, no level): only the
+    # horizontal wavevector is used, so no background state is needed
+    two_d = (records.attrs.get("preset") == "swath_2d" and "level" not in point_dims
+             and "wavenumber_level" not in records)
     gas_constant = (bg.GAS_CONSTANT_DRY_AIR_LEGACY if legacy
                     else bg.GAS_CONSTANT_DRY_AIR)
-    if rho is None:
-        rho = xr.apply_ufunc(bg.air_density, pres, temp,
-                             kwargs={"gas_constant": gas_constant})
-    grav = _given(g_value, point_dims)
-    unstable = None
-    if from_background:
-        n_freq, unstable, n_how = _background_n(
-            records, background, var, geometry, point_dims, legacy, g_value,
-            gas_constant, float(buoyancy_window_km))
+    if two_d:
+        temp = pres = rho = n_freq = None
+        grav = _given(g_value, point_dims)
+        out = records.copy()
+        n_note = ""
     else:
-        n_freq = _given(n_mode, point_dims)
-    if check_units:
-        _check_plausible(None if from_background else n_freq, grav, temp, pres,
-                         None if density is None else rho)
+        # background state on the records' points
+        sample = _Sampler(records, background, geometry, point_dims, legacy)
+        temp = _given(background_temperature, point_dims)
+        if temp is None:
+            temp = sample(f"{var}_background", geometric=False)
+        pres = _given(pressure, point_dims)
+        if pres is None:
+            if background is not None and "pressure" in background:
+                pres = sample("pressure", geometric=True)
+            else:
+                alt = sample.altitude()
+                pres = alt.copy(data=height_to_pressure(alt.values))
+        rho = _given(density, point_dims)
+        if rho is None:
+            rho = xr.apply_ufunc(bg.air_density, pres, temp,
+                                 kwargs={"gas_constant": gas_constant})
+        grav = _given(g_value, point_dims)
+        unstable = None
+        if from_background:
+            n_freq, unstable, n_how = _background_n(
+                records, background, var, geometry, point_dims, legacy, g_value,
+                gas_constant, float(buoyancy_window_km))
+        else:
+            n_freq = _given(n_mode, point_dims)
+        if check_units:
+            _check_plausible(None if from_background else n_freq, grav, temp, pres,
+                             None if density is None else rho)
 
-    out = records.copy()
-    points = wave.isel(wave=0, drop=True) if "wave" in wave.dims else wave
-    out["background_temperature"] = _f32(_on(temp, points), "K")
-    out["background_pressure"] = _f32(_on(pres, points), "hPa")
-    out["background_density"] = _f32(_on(rho, points), "kg m-3")
-    out["buoyancy_frequency"] = _f32(
-        _on(n_freq, points), "rad s-1",
-        n_how if from_background else
-        f"fixed {float(n_mode):g} rad s-1, not from the data" if n_fixed else "given")
-    n_note = f"; N is a fixed {float(n_mode):g} rad s-1" if n_fixed else ""
-    if unstable is not None:
-        _add_flags(out, xr.where(unstable, UNSTABLE, 0),
-                   ((UNSTABLE, "unstable_background"),))
-    if geometry == "bands" and "band" in point_dims:
-        _add_tropopause(out, records, background, var)
+        out = records.copy()
+        points = wave.isel(wave=0, drop=True) if "wave" in wave.dims else wave
+        out["background_temperature"] = _f32(_on(temp, points), "K")
+        out["background_pressure"] = _f32(_on(pres, points), "hPa")
+        out["background_density"] = _f32(_on(rho, points), "kg m-3")
+        out["buoyancy_frequency"] = _f32(
+            _on(n_freq, points), "rad s-1",
+            n_how if from_background else
+            f"fixed {float(n_mode):g} rad s-1, not from the data" if n_fixed
+            else "given")
+        n_note = f"; N is a fixed {float(n_mode):g} rad s-1" if n_fixed else ""
+        if unstable is not None:
+            _add_flags(out, xr.where(unstable, UNSTABLE, 0),
+                       ((UNSTABLE, "unstable_background"),))
+        if geometry == "bands" and "band" in point_dims:
+            _add_tropopause(out, records, background, var)
 
     # energy [C-R6]: amplitude form, variance form (Wang et al. eq. 2)
     has_m = "wavenumber_level" in records
@@ -428,6 +439,9 @@ def wave_parameters(records, background=None, *, var="temperature",
         record.update(shear_correction=bool(shear_correction),
                       max_frequency_ratio=float(max_frequency_ratio),
                       direction="upward energy assumed")
+    if two_d:
+        for key in ("buoyancy_frequency", "temperature", "pressure", "density"):
+            record[key] = "not used (2-D field: no energy or flux)"
     out.attrs["parameters"] = json.dumps(record)
     return out
 

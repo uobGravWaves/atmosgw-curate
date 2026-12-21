@@ -161,7 +161,9 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
         (STRIVE): cross_track = plane, ``distance_cross`` = plane offsets (km,
         regular), ``link="cross_track"``.
         ``"swath_2d"``: each level alone at its ``n_scales`` strongest 2-D
-        components; no vertical information.
+        components; no vertical information. Also takes a 2-D field (AIRS or
+        CrIS brightness temperature, PRELIMINARY): as one level, or each
+        ``channel`` alone; output on the input's dimensions.
         ``"grid_3dp1"`` (a "grid_4d" Dataset, PRELIMINARY, no MATLAB
         version): every time step transformed in 3-D (x, y, level) at the
         ``n_scales`` strongest components of the 3-D power summed over steps;
@@ -1458,7 +1460,12 @@ _P_AT_SEA_LEVEL = ((1013.25, 0), (226.3210, 11), (54.7489, 20), (8.6802, 32),
 
 def _analyse_swath(ds, preset, var, set_name, opt, faithful, say=_noop, start=0.0):
     """The swath presets: each along-track segment is transformed on its own."""
-    var = var or "temperature"
+    if var is None:  # (2-D swaths: brightness temperature unless renamed)
+        var = ("brightness_temperature" if "temperature_perturbation" not in ds
+               and "brightness_temperature_perturbation" in ds else "temperature")
+    original, stand_in = ds, None
+    if preset == "swath_2d":
+        ds, stand_in = _two_d_as_levels(ds, var)
     data = _prepare_swath(ds, var, preset, opt.get("link", "level"))
     n_a, n_c, n_l = data["tp"].shape
     shape = (n_a, n_c, n_l)
@@ -1518,7 +1525,62 @@ def _analyse_swath(ds, preset, var, set_name, opt, faithful, say=_noop, start=0.
     out["wave_flag"] = flag
     result = _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out,
                              segments)
+    if stand_in is not None:
+        result = _levels_back(result, original, stand_in)
     say(f"--> Wave analysis done in {perf_counter() - start:.1f} s")
+    return result
+
+
+def _two_d_as_levels(ds, var):
+    """swath_2d on a 2-D field (no level: brightness temperature): the field,
+    and its flag, as one level, or each channel as a level. (ds, None) for a
+    3-D swath; else (a copy with those two as [along x cross x level], what
+    stood in for level: None or "channel")."""
+    name = f"{var}_perturbation"
+    if name not in ds or "level" in ds[name].dims:
+        return ds, None
+    dims = set(ds[name].dims)
+    if dims == {"along_track", "cross_track"}:
+        stand_in = "single"
+    elif dims == {"along_track", "cross_track", "channel"}:
+        stand_in = "channel"
+    else:
+        return ds, None  # (refused in _prepare_swath)
+    work = ds.copy()
+    for key in (name, f"{name}_flag"):
+        if key not in ds:
+            continue
+        da = ds[key]
+        if stand_in == "single":
+            values = da.transpose("along_track", "cross_track").values[..., None]
+        else:
+            values = da.transpose("along_track", "cross_track", "channel").values
+        work[key] = xr.DataArray(values, dims=SWATH_DIMS, attrs=dict(da.attrs))
+    return work, stand_in
+
+
+def _levels_back(result, ds, stand_in):
+    """Undo _two_d_as_levels on the wave record; label it preliminary."""
+    if stand_in == "single":
+        result = result.isel(level=0, drop=True)
+    else:
+        result = result.rename({"level": "channel"})
+        for key in ("channel_wavenumber", "channel_name"):
+            if key in ds and ds[key].dims == ("channel",):
+                result[key] = (("channel",), ds[key].values, dict(ds[key].attrs))
+        if "channel" in ds.coords:
+            result = result.assign_coords(channel=ds["channel"])
+    record = json.loads(result.attrs["analysis"])
+    record["spacing_km"] = record["spacing_km"][:2]
+    record["spacing_order"] = record["spacing_order"][:2]
+    record["two_d_input"] = ("one level" if stand_in == "single"
+                             else "each channel alone")
+    result.attrs["analysis"] = json.dumps(record)
+    result.attrs["status"] = ("PRELIMINARY: swath_2d on a 2-D field (no level, "
+                              "e.g. brightness temperature), each "
+                              + ("channel" if stand_in == "channel" else "field")
+                              + " alone; amplitudes are of that field (no Ep or "
+                              "flux); interfaces may change")
     return result
 
 
@@ -1536,7 +1598,10 @@ def _prepare_swath(ds, var, preset, link="level"):
         raise ValueError(f"missing {name}: run analysis.detrend first.")
     if set(ds[name].dims) != set(SWATH_DIMS):
         raise ValueError(f"{name} has dimensions {ds[name].dims}; a 3-D swath "
-                         f"{SWATH_DIMS} is needed.")
+                         f"{SWATH_DIMS} is needed" + (
+                             "" if preset == "swath_2d" else
+                             " (swath_2d also takes a 2-D field, with or "
+                             "without a channel dimension)") + ".")
     pert = np.asarray(ds[name].transpose(*SWATH_DIMS).values, dtype=np.float64)
     n_a, n_c, n_l = pert.shape
     n_l_min = {"swath_3d": 2, "swath_2dp1": 3 if link == "level" else 2,
