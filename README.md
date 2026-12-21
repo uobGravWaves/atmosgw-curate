@@ -76,29 +76,21 @@ of [docs/usage.md](docs/usage.md#examples).
 
 ## Workflow
 
-```mermaid
-flowchart TD
-    L["load_*<br/>native observations"] --> GO["grid_*(obs)<br/>= obs_g"]
-    L --> S["sample_model<br/>(obs, model, instrument)"]
-    GO --> D["detrend"]
-    S --> GM["grid_*(model,<br/>like=obs_g)"]
-    GM --> D
-    D --> W["analyse_waves"]
-    W --> P["wave_parameters"]
-    GO -. alternative: profiles only .-> S2["sample_model<br/>(obs_g, ...)"]
-    S2 -.-> D
-    GO -.-> TP["to_profiles<br/>(swaths, ALOMAR,<br/>radiosondes)"]
-    GM -.-> TP
-    S2 -.-> TP
-    TP -.-> D
-    D -.-> NF["make_noise_floor"]
-    NF -.-> ANF["apply_noise_floor"]
-    W -.-> ANF
-    ANF -.-> P
-```
+![Workflow: load_*, grid_*, detrend, analyse_waves, wave_parameters, with optional side steps](docs/images/workflow.svg)
 
-Dashed lines indicate optional or alternative processing steps, where
-supported by the data format and analysis method.
+**Most users only need the blue core path**: load the data, grid it,
+detrend, analyse the waves, and derive wave parameters. Everything in grey
+is for particular data or extra steps, and can be ignored until you need it:
+
+- comparing with a model (`sample_model`, top right);
+- converting swaths, time-height series or radiosondes to profiles
+  (`to_profiles`, dashed);
+- removing instrument noise (`make_noise_floor`, `apply_noise_floor`);
+- data types with their own route (dotted): models and other 4-D data
+  (`grid_4d`, then `"grid_3dp1"`), and superpressure balloon or aircraft
+  trajectories (`"trajectory_wavelet"`);
+- several limb instruments together: detrend each, then `combine_profiles`
+  and `find_profile_groups` before `analyse_waves` (`"limb_triplets"`).
 
 All functions are `gw.<name>` after `import atmosgw as gw`. Loaded, gridded
 and detrended Datasets, and `analyse_waves` / `wave_parameters` output
