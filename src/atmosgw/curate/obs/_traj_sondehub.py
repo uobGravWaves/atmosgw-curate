@@ -48,6 +48,10 @@ from atmosgw.curate.obs._traj_dwd_sondes import _station_filter
 KELVIN = 273.15
 MIN_SAMPLES = 10
 RISING = 1.0  # m s-1: vel_v from which the sonde is taken as launched
+# a serial's frames more than this apart are different flights (reused serials)
+SAME_FLIGHT_HOURS = 12
+# fetch also takes flights first heard this long before time_range (on the ground)
+EARLY_HOURS = 3
 # reader extras -> file variables
 EXTRAS = {"RH": "humidity", "vel_v": "vel_v", "sats": "sats", "n_copies": "n_copies",
           "GPS_HEIGHT": "alt"}
@@ -99,10 +103,12 @@ def fetch_sondehub(time_range, *, stations=None, lat_range=(-90, 90),
     root = str(file_path) if file_path is not None else str(
         dataset_dir("SondeHub", "raw", must_exist=False))
     os.makedirs(root, exist_ok=True)
-    # summaries (first, highest and last frames) of every flight of each day;
-    # a flight crossing midnight can be listed under both days
-    firsts = {}
-    for day in range(int(np.floor(start)), int(np.floor(end)) + 1):
+    # summaries (first, highest and last frames) of every flight of each day; a
+    # flight can be listed under two days, and a serial can be reused (other
+    # flights months apart: split at gaps of SAME_FLIGHT_HOURS)
+    summaries = {}
+    first_day = int(np.floor(start - EARLY_HOURS / 24))
+    for day in range(first_day, int(np.floor(end)) + 1):
         stamp = datenum_to_datetime(day).astype("datetime64[D]").item()
         if verbose:
             print(f"----> Listing SondeHub flights of {stamp}")
@@ -110,49 +116,71 @@ def fetch_sondehub(time_range, *, stations=None, lat_range=(-90, 90),
             serial = frame.get("serial")
             if serial is None or "datetime" not in frame:
                 continue
-            frame = dict(frame, _time=_datenum(frame["datetime"]))
-            if serial not in firsts or frame["_time"] < firsts[serial]["_time"]:
-                site = firsts.get(serial, {}).get("launch_site")
-                firsts[serial] = frame
-                if frame.get("launch_site") is None and site is not None:
-                    frame["launch_site"] = site
+            summaries.setdefault(serial, []).append(
+                dict(frame, _time=_datenum(frame["datetime"])))
     written = []
-    for serial, first in sorted(firsts.items()):
-        if not start <= first["_time"] <= end:
-            continue
-        site = first.get("launch_site")
-        if wanted is not None and _site_id(site) not in wanted:
-            continue
-        if not in_box(np.array([first.get("lat", np.nan)], dtype=float),
-                      np.array([first.get("lon", np.nan)], dtype=float),
-                      lat_range, lon_range)[0]:
-            continue
-        stamp = datenum_to_datetime(first["_time"]).astype("datetime64[D]").item()
-        path = os.path.join(root, f"{stamp:%Y}",
-                            f"{stamp:%Y%m%d}_{_safe(serial)}.nc")
-        if os.path.exists(path) and not overwrite:
-            continue
-        if verbose:
-            print(f"----> Fetching SondeHub flight {serial}")
-        frames = sondehub.download(serial=serial)
-        flight = deduplicate(frames)
-        if flight is None:
-            continue
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        write_flight(path, flight, sondehub.__version__)
-        written.append(path)
+    for serial, found in sorted(summaries.items()):
+        for use in _split(found, lambda f: f["_time"]):
+            first = use[0]
+            # (a sonde can be heard on the ground a while before launch; the
+            # reader selects by launch time)
+            if not start - EARLY_HOURS / 24 <= first["_time"] <= end:
+                continue
+            sites = Counter(str(f["launch_site"]) for f in use
+                            if f.get("launch_site") is not None)
+            site = sites.most_common(1)[0][0] if sites else None
+            if wanted is not None and _site_id(site) not in wanted:
+                continue
+            if not in_box(np.array([first.get("lat", np.nan)], dtype=float),
+                          np.array([first.get("lon", np.nan)], dtype=float),
+                          lat_range, lon_range)[0]:
+                continue
+            stamp = datenum_to_datetime(first["_time"]).astype(
+                "datetime64[D]").item()
+            path = os.path.join(root, f"{stamp:%Y}",
+                                f"{stamp:%Y%m%d}_{_safe(serial)}.nc")
+            if os.path.exists(path) and not overwrite:
+                continue
+            if verbose:
+                print(f"----> Fetching SondeHub flight {serial}")
+            flight = deduplicate(sondehub.download(serial=serial),
+                                 near=first["_time"])
+            if flight is None:
+                continue
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            write_flight(path, flight, sondehub.__version__)
+            written.append(path)
     return written
 
 
-def deduplicate(frames):
+def _split(items, time_of):
+    """items in time order, split where SAME_FLIGHT_HOURS pass with none."""
+    items = sorted(items, key=time_of)
+    out = []
+    for item in items:
+        if out and time_of(item) - time_of(out[-1][-1]) <= SAME_FLIGHT_HOURS / 24:
+            out[-1].append(item)
+        else:
+            out.append([item])
+    return out
+
+
+def deduplicate(frames, near=None):
     """One copy per frame number, in time order: dict of arrays (``_FIELDS``,
     ``time`` datenum, ``n_copies``) and text (``_TEXT``, ``ref_position``); None
-    if under MIN_SAMPLES frames.
+    if under MIN_SAMPLES frames. A reused serial's frames are split into flights
+    at gaps of SAME_FLIGHT_HOURS: the one starting nearest ``near`` (datenum;
+    None: the last) is kept.
     """
+    frames = [dict(f, _time=_datenum(f["datetime"])) for f in frames
+              if f.get("frame") is not None and f.get("datetime") is not None]
+    if not frames:
+        return None
+    uses = _split(frames, lambda f: f["_time"])
+    frames = (uses[-1] if near is None else
+              min(uses, key=lambda u: abs(u[0]["_time"] - near)))
     best, copies = {}, Counter()
     for frame in frames:
-        if frame.get("frame") is None or frame.get("datetime") is None:
-            continue
         key = frame["frame"]
         copies[key] += 1
         score = sum(frame.get(name) is not None for name in _SENSORS)
@@ -161,7 +189,7 @@ def deduplicate(frames):
     if len(best) < MIN_SAMPLES:
         return None
     kept = [frame for _, frame in best.values()]
-    times = np.array([_datenum(f["datetime"]) for f in kept])
+    times = np.array([f["_time"] for f in kept])
     order = np.argsort(times, kind="stable")
     kept = [kept[k] for k in order]
     out = {"time": times[order],

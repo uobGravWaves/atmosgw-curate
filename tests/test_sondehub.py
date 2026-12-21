@@ -54,8 +54,11 @@ def fake_sondehub(monkeypatch):
         if serial:
             return flights[serial]
         if datetime_prefix == "2026/12/20/":
-            # summaries: first, highest and last frame of each flight
-            return [f for fl in flights.values() for f in (fl[0], fl[-12], fl[-1])]
+            # summaries: first, highest and last frame of each flight; the
+            # launch site often only on a later one
+            first = {k: v for k, v in flights["S1"][0].items() if k != "launch_site"}
+            return [first, flights["S1"][-12], flights["S1"][-1],
+                    *(flights["S2"][k] for k in (0, -12, -1))]
         return []
 
     module = types.SimpleNamespace(download=download, __version__="0.3.3")
@@ -82,7 +85,8 @@ def test_fetch_and_load(tmp_path, fake_sondehub):
     # already there: not fetched again
     n_calls = len(fake_sondehub)
     assert gw.fetch_sondehub("2026-12-20", stations=3808, file_path=tmp_path) == []
-    assert len(fake_sondehub) == n_calls + 1  # the day's listing only
+    # (only the listings of the day and the day before)
+    assert all(serial is None for serial, _ in fake_sondehub[n_calls:])
 
     ds = gw.load_trajectories("2026-12-20", "SondeHub", file_path=tmp_path,
                               additional_vars=["n_copies", "GPS_HEIGHT"])
@@ -126,6 +130,16 @@ def test_fetch_needs_package(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "sondehub", None)
     with pytest.raises(ImportError, match="sondehub"):
         gw.fetch_sondehub("2026-12-20", file_path=tmp_path)
+
+
+def test_reused_serial_keeps_the_flight_asked_for():
+    old = [dict(f, datetime=f["datetime"].replace("2026-12-20", "2026-07-01"))
+           for f in frames(n=30)]
+    new = frames(n=20)
+    flight = sh.deduplicate(old + new, near=sh._datenum(LAUNCH))
+    assert flight["time"].size == 20
+    assert flight["time"][0] == pytest.approx(sh._datenum(LAUNCH), abs=1e-8)
+    assert sh.deduplicate(old + new)["time"].size == 20  # default: the last
 
 
 def test_not_in_allsondes():
