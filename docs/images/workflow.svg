@@ -10,8 +10,8 @@
 <path d="M285 42 H130 V116" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
 <path d="M130 172 V226" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
 <path d="M130 282 V376 H340 V396" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M515 160 H545 V346 H574" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M235 256 H545" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M515 160 H541 V346 H561" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M235 256 H541" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4"/>
 <path d="M515 140 H690 V226" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
 <path d="M690 282 V316" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
 <path d="M690 372 V414 H519" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
@@ -49,7 +49,7 @@
 <rect x="570.0" y="230" width="240" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="690" y="252" class="fn" fill="#424a53">sample_model(obs_g, ...)</text>
 <text x="690" y="270" class="sub" fill="#424a53">profiles only</text>
-<rect x="575.0" y="320" width="230" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
+<rect x="565.0" y="320" width="250" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="690" y="342" class="fn" fill="#424a53">to_profiles</text>
-<text x="690" y="360" class="sub" fill="#424a53">swaths, ALOMAR, radiosondes</text>
+<text x="690" y="360" class="sub" fill="#424a53">swaths, time-height series, trajectories</text>
 </svg>
