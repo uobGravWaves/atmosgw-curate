@@ -76,29 +76,10 @@ of [docs/usage.md](docs/usage.md#examples).
 
 ## Workflow
 
-```mermaid
-flowchart TD
-    L["load_*<br/>native observations"] --> GO["grid_*(obs)<br/>= obs_g"]
-    L --> S["sample_model<br/>(obs, model, instrument)"]
-    GO --> D["detrend"]
-    S --> GM["grid_*(model,<br/>like=obs_g)"]
-    GM --> D
-    D --> W["analyse_waves"]
-    W --> P["wave_parameters"]
-    GO -. alternative: profiles only .-> S2["sample_model<br/>(obs_g, ...)"]
-    S2 -.-> D
-    GO -.-> TP["to_profiles<br/>(swaths, ALOMAR,<br/>radiosondes)"]
-    GM -.-> TP
-    S2 -.-> TP
-    TP -.-> D
-    D -.-> NF["make_noise_floor"]
-    NF -.-> ANF["apply_noise_floor"]
-    W -.-> ANF
-    ANF -.-> P
-```
+![Workflow: load_*, grid_*, detrend, analyse_waves, wave_parameters, with optional side steps](docs/images/workflow.svg)
 
-Dashed lines indicate optional or alternative processing steps, where
-supported by the data format and analysis method.
+Blue is the usual path. Grey dashed boxes are optional or alternative
+steps, where the data format and analysis method support them.
 
 All functions are `gw.<name>` after `import atmosgw as gw`. Loaded, gridded
 and detrended Datasets, and `analyse_waves` / `wave_parameters` output
