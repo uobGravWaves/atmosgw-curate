@@ -105,21 +105,16 @@ one = gw.grid_limb_sounders(gw.load_limb_sounders("2007-01-20", "SABER"))
 d1 = gw.detrend(one, "ern18", fit="saber_2007-01_ern18.nc")
 ```
 
-`fit_days` keeps the padding days out of the output (they are NaN there).
-With `fit=`, the options and heights must be the same as when the file was
-made, and the day must be in the file; other options, heights, method or fit
-version are an error. To fit after a change of resolution, put the step last
+`fit_days` leaves the padding days NaN in the output; `gw.select_profiles`
+removes them. With `fit=`, the options and heights must be the same as when
+the file was made, and the day must be in the file; other options, heights,
+method or fit version are an error. The instrument is not checked: use a fit
+only with the data it was made from. To fit after a change of resolution, put the step last
 in a chain, e.g. `steps=[("gaussian", {...}), "ern18"]`; one planetary-wave
 step per chain. The output also has `temperature_background_modes`
 (profile, level, mode), the fitted parts (names in its `modes` attribute).
 Uncertainty is not propagated through these steps.
-The fits run with one BLAS thread, which is much faster for their many small
-matrix calls; set the environment variable `ATMOSGW_FIT_THREADS` to a number,
-or "default", to change it.
-`ern18` can fit several latitudes at once: set the environment variable
-`ATMOSGW_FIT_WORKERS` to the number of threads (default 1), e.g. half the
-physical cores of a desktop. The results do not change (to rounding). Leave it
-at 1 when running many fits side by side on a shared machine.
+Faster fits: `ATMOSGW_FIT_WORKERS` ([reference.md](reference.md), `detrend`).
 
 ### Swaths (swath_3d)
 
@@ -187,7 +182,7 @@ g = gw.grid_4d(t, centre=(-55, -65), x_km=np.arange(-1500, 1501, 50),
 d4 = gw.detrend(g, steps=["savgol", ("smooth", {"filter": "highpass", "dim": "time",
                                                 "window": 9})])
 w4 = gw.analyse_waves(d4, "grid_3dp1")                # adds frequency (1/period, s^-1)
-# or: w4 = gw.analyse_waves(d4, "grid_4dst")          # same outputs, one 4-D transform
+# or: w4 = gw.analyse_waves(d4, "grid_4dst")          # one 4-D transform; no amplitude_covarying
 p4 = gw.wave_parameters(w4, d4)                       # also period, phase_speed
 ```
 
@@ -224,9 +219,10 @@ Every loader takes `time_range` as one time or `[start, end]` (ISO strings,
 | `["2007-01-01", "2007-01-02"]` | 1 and 2 Jan | 1 and 2 Jan | 1 Jan 00:00 to 2 Jan 00:00 |
 
 Nothing is split: profiles
-and granules are selected by their mean time, flights by their start time.
+and granules are selected by their mean time, flights by their start time
+(except Loon, which is cut to the time range).
 MATLAB datenums are refused (convert with
-`atmosgw.curate.matlab_time.datenum_to_datetime`), and so are impossible
+`gw.curate.matlab_time.datenum_to_datetime`), and so are impossible
 dates such as "2022-01-34".
 
 ## Loading
@@ -277,25 +273,13 @@ ds = gw.load_trajectories("2025-07-09", "FAAM", sample_rate="full")   # 32 Hz
 - `lat_range`, `lon_range` select on native positions: limb keeps profiles
   with any level in the box, nadir along-track rows with any pixel in it,
   trajectories whole sonde ascents launched in it or aircraft flights that enter it.
-- Planetary-wave fits are made by `detrend`, not the loader
-  ([Planetary-wave background](#planetary-wave-background)): `"hindley23"`,
-  the group's daily zonal-wave 1-9 fit (MATLAB `pw_hindley_v2`, after N.
-  Hindley; unpublished; `fwhm=(4, 2, 1)`: window in degrees latitude, km and
-  days; `interval_hours=24`: time between fits). `"ern18"`, after
-  [Ern et al. (2018)](https://doi.org/10.5194/essd-10-857-2018): a 31-day
-  longitude-time fit of zonal waves 0-6 with tides by orbit leg, then the
-  strongest >= 40 km vertical oscillation per profile; it needs 15 days either
-  side and takes minutes a day. GNSS needs `tides=False`. Tides use orbit legs
-  found from the latitude change between neighbouring profiles within 10
-  minutes (this works after thinning or pair averaging if neighbours stay
-  within 10 minutes). `"pwgrid"`: mean and zonal waves 1-3 fitted daily to 20 x
-  5 degree bins (MATLAB `PWgrid`, corrected). Common options: `outlier_removal`
-  (True), `fit_days`, `save_fit`, `fit`. Every fit also
-  removes some gravity-wave signal: of random-phase 1 K waves on SABER
-  sampling (2007-01-20, 25-60 km), `"pwgrid"` keeps 0.91, `"hindley23"` 0.77,
-  `"ern18"` 0.69. Trade-offs: [choosing_a_detrend.md](choosing_a_detrend.md).
+- Planetary-wave fits are made by `detrend`, not the loader:
+  [Planetary-wave background](#planetary-wave-background); methods and
+  trade-offs in [choosing_a_detrend.md](choosing_a_detrend.md). GNSS needs
+  `tides=False` with `"ern18"`.
 - Aeolus gives winds (`hlos_wind`), mostly below 18 km, so grid it with your
-  own `height_scale`, e.g. `np.arange(0, 25.5, 0.5)`.
+  own `height_scale`, e.g. `np.arange(0, 25.5, 0.5)`, and give
+  `var="hlos_wind"` to `detrend` and `analyse_waves`.
 - Nadir swaths are split into `segment`s at time gaps (AIRS 180 s; IASI and
   CrIS 12 s, so one missing scan splits); each segment is gridded on its own.
   IASI has an outlier screen on by default (`screen="rolling"`).
@@ -306,7 +290,7 @@ ds = gw.load_trajectories("2025-07-09", "FAAM", sample_rate="full")   # 32 Hz
   `sample_model` output with `gw.to_netcdf` and read it back with `gw.load_netcdf`.
 - Sondes in a region: `gw.load_trajectories(day, "GLOBALsondes", lat_range=(35, 60),
   lon_range=(-10, 30))`. The launch position decides, and the whole ascent is kept.
-- `"ALLsondes"` loads every sonde set with each launch once (`source_set` says from
+- `"ALLsondes"` loads every sonde set except SondeHub and Rocketsondes, with each launch once (`source_set` says from
   which; national sets are preferred to the global one). The network grows and
   precision differs between sets, so fix the stations for trends. A day can be 800
   ascents of 10,000 samples: load long periods in pieces.
@@ -326,13 +310,14 @@ obs_g = gw.grid_limb_sounders(obs, height_scale=np.arange(20, 100.5, 1), dx=True
 airs_g = gw.grid_nadir_sounders(airs)                       # 90 x 135 per granule, 3 km levels
 airs_g = gw.grid_nadir_sounders(airs, dx_cross=20, dx_along=20)
 airs_g = gw.grid_nadir_sounders(airs, cross_width_km="data")  # axes from the loaded scans
-th = gw.grid_time_height(gw.load_time_height("2007-06-04", "ALOMAR"))   # 300 s bins
+th = gw.grid_time_height(gw.load_time_height("2007-06-04", "ALOMAR"))   # about 300 s bins (ALOMAR's step)
 prof = gw.to_profiles(airs_g)        # gridded swath or time-height series -> profiles
 sondes = gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes"))  # sondes as loaded
 ```
 
 - Every gridder writes a `gridding` attribute ([formats.md](formats.md)):
-  the settings and a hash of the native positions, which `like=` reuses.
+  the settings and, for the limb, nadir and time-height gridders, a hash of
+  the native positions, which their `like=` reuses.
 - `like=gridded` reuses those settings exactly (no other gridding option
   may be given) and refuses input whose native hash differs. It guarantees
   the same grid and treatment; it does not guarantee the same valid data
@@ -341,19 +326,14 @@ sondes = gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes"))  # sond
   (`fill_gaps="linear"`, up to `fill_max_scans=5` rows; `"none"` to turn
   off), marking filled values `filled`. AIRS and CrIS are filled only if
   asked.
-- The nadir cross-track axis has a fixed width (`cross_width_km`, AIRS: the
-  narrowest real swath), because swath widths vary with latitude and a granule
-  is an arbitrary time chunk: a scan then grids the same alone, with its
-  neighbours or in a whole day; wider scans lose their outermost sliver.
-  AIRS also keeps one row per native scan along track (`n_along="native"`),
-  so rows never fall between scans. IASI rows are spread evenly over
-  each run of consecutive granules, which damps short waves when several
-  granules are gridded in one call: grid IASI one granule per call.
+- The nadir cross-track axis has a fixed width (`cross_width_km`), so wider
+  scans lose their outermost sliver. Grid IASI one granule per call: several
+  in one call damp short waves ([instruments.md](instruments.md), "IASI").
 - The default nadir height grid starts at the input's lowest level, so a
   loader `height_range` shifts it; give vertical ranges to the gridder.
-- `to_profiles` turns trajectories (radiosonde ascents, 0.05 km by default)
-  and time-height series into profiles directly; swaths must be gridded
-  first. Aircraft are refused.
+- `to_profiles` turns radiosonde ascents into profiles directly (0.05 km by
+  default); swaths and time-height series must be gridded first. Aircraft
+  are refused.
 
 ## Sampling models
 
@@ -523,13 +503,8 @@ out = gw.detrend(obs_g, fill_nan="zero", fill_ends=True)  # as MATLAB before its
 
 ## Waves and parameters
 
-Status: the limb, swath and radiosonde presets are established, checked
-against MATLAB and published studies ([validation.md](validation.md)), but
-their options and output names may still change. `trajectory_wavelet` is
-established for balloons (checked against Green et al. 2024 sample by
-sample); for aircraft it has been run on one FAAM campaign only, with no
-published comparison.
-`grid_3dp1`, `grid_4dst` and the noise floor are preliminary.
+`grid_3dp1`, `grid_4dst`, the noise floor and aircraft `trajectory_wavelet`
+are preliminary (README, "Status"; checks: [validation.md](validation.md)).
 
 | Input | Preset | Main quantities (with `wave_parameters`) |
 |---|---|---|
@@ -579,10 +554,10 @@ momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
   `horizontal_wavelength` (e.g. 100-8000 km) before averaging.
 - `"trajectory_wavelet"` balloons need `temperature_gradient` (dT/dz at the
   balloon, e.g. from
-  `atmosgw.curate.parameters.trajectory.colocated_profiles` with GNSS RO);
+  `gw.curate.parameters.trajectory.colocated_profiles` with GNSS RO);
   take the background temperature from the same profiles, as
   [Green et al. (2024)](https://doi.org/10.1029/2023JD039927) and
-  [validation.md](validation.md) do (Loon temperatures read high in daylight). Segment and leg rules: `help(atmosgw.curate.analysis.trajectory_wavelet)`.
+  [validation.md](validation.md) do (Loon temperatures read high in daylight). Segment and leg rules: `help(gw.curate.analysis.trajectory_wavelet)`.
 - `"sonde_bands"` (radiosondes) gives, per band, the normalised temperature
   variance (for Ep) and the energy-weighted mean vertical wavenumber; with
   winds also the Stokes parameters, degree of polarisation, hodograph axis
@@ -591,7 +566,7 @@ momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
   filled temperature or winds in the band, bit 1024 `wind_not_analysed` winds
   that are not finite throughout it (temperature results kept). `wave_parameters` turns
   them into [Wang et al. (2005)](https://doi.org/10.1175/JAS-3364.1) parameters, with N from each band's
-  background as Wang et al. (a fixed N warns: 0.02 s^-1 is about 2x too high
+  background as [Wang et al. (2005)](https://doi.org/10.1175/JAS-3364.1) (a fixed N warns: 0.02 s^-1 is about 2x too high
   in the troposphere). It adds `tropopause_altitude` (WMO lapse-rate rule)
   and sets bit 8192 where a band contains it (common in winter in the
   2-8.9 km band). omega-hat/f above
@@ -643,7 +618,8 @@ momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
   `wave_parameters(..., amplitude="boosted")` (`limb_1d`, swaths, `grid_3dp1`, `grid_4dst`)
   uses the boosted one; energy and flux go as amplitude squared, so the
   choice matters.
-- Nothing is set to NaN by a failed test: `wave_flag` is a bit mask.
+- A failed test sets a `wave_flag` bit and leaves the values (exceptions:
+  [formats.md](formats.md), "Wave outputs").
   As MATLAB: `wp.amplitude_covarying.where(wp.wave_flag == 0)`.
 - Levels (and, for swaths, every transformed axis) must be regular and
   ascending.
@@ -661,7 +637,7 @@ w = gw.apply_noise_floor(w, floor)                   # noise_percentile; wave_fl
 
 The floor is memory-hungry (pairs x levels x scales per window): restrict
 the region and levels for a first try. Options:
-`help(atmosgw.curate.analysis.noise_floor)`.
+`help(gw.curate.analysis.noise_floor)`.
 
 ## Saving
 

@@ -104,7 +104,7 @@ levels, so results can differ a little. The option names are the same.
 |---|---|---|
 | Savitzky-Golay ([Savitzky and Golay 1964](https://doi.org/10.1021/ac60214a047)) | `detrend(g, "savgol")` | 2nd-order polynomial fitted in a sliding 18 km frame of each profile; the fit is the background |
 | Wang-style bands | `detrend(g, "wang05", window=((20, 27), (27, 34), ...))` | one quadratic per profile in each 7 km band, tiled from the grid bottom ([Wang et al. 2005](https://doi.org/10.1175/JAS-3364.1) use two fixed bands; the tiling is ours) |
-| [Zink & Vincent](https://doi.org/10.1029/2000JD900847) band-pass | `detrend(g, "zink01", wavelengths_km=(1.5, 11.0), bottom_km=<grid bottom>)` | 5th-order zero-phase Butterworth band-pass in height; keeps vertical wavelengths 1.5-11 km. The radiosonde defaults (0.45-11 km from 12 km) need a grid finer than 0.5 km |
+| [Zink & Vincent](https://doi.org/10.1029/2000JD900847) band-pass | `detrend(g, "zink01", wavelengths_km=(1.5, 11.0), bottom_km=<grid bottom>)` | 5th-order zero-phase Butterworth band-pass in height; keeps vertical wavelengths 1.5-11 km. The radiosonde defaults (0.45-11 km from 12 km) need levels less than 0.225 km apart |
 | Butterworth, 15 km | as above, `wavelengths_km=(1.5, 15.0)` | the same filter with a 15 km long limit ([Ehard et al. 2015](https://doi.org/10.5194/amt-8-4645-2015) / [Strube et al. 2020](https://doi.org/10.5194/amt-13-4927-2020) style) |
 | Hindley | `detrend(g, "hindley23")` | N. Hindley's method (MATLAB `pw_hindley_v2`, unpublished): mean and zonal waves 1-9 at each latitude and height, Gaussian weights (FWHM 4°, 2 km, 1 day), one fit every 24 h, interpolated in time |
 | Hindley, 6-hourly | `interval_hours=6` | as above, a fit every 6 h |

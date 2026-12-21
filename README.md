@@ -17,8 +17,8 @@ utility in atmospheric science.
     - Satellite wind lidar: Aeolus.
     - User-supplied profile data.
   - **Trajectories (`trajectory`)**
-    - Radiosondes: Met Office, DWD, BAS, US (NOAA NCEI), Ny-Ålesund and the
-      global ECMWF archive.
+    - Radiosondes: Met Office, DWD, BAS, US (NOAA NCEI), Ny-Ålesund, the
+      global ECMWF archive and SondeHub (preliminary).
     - Aircraft: FAAM and IAGOS (including MOZAIC).
     - Superpressure balloons: Loon.
   - **Time-height series (`time_height`)**
@@ -58,18 +58,12 @@ AtmosGW-Curate, and all their main functions are accessible through:
 import atmosgw as gw
 ```
 
-**Status:** v0.18.0 is the release candidate for v1.0. Unless problems
-turn up in use, v1.0 will have the same interfaces and data formats, so please
-report anything that looks wrong or awkward now. The established loading,
-gridding, sampling and detrending functionality is intended for research
-use. Wave
-analysis and parameter retrieval have been validated against published
-studies ([docs/validation.md](docs/validation.md)); their interfaces may
-also change. Balloon momentum flux (`trajectory_wavelet`) matches a
-published study sample by sample; its aircraft analysis has been run on one
-FAAM campaign only, with no published comparison. Noise-floor estimation and
-4-D grid analysis remain preliminary, as do some of the newer gridders; these
-may still change after v1.0.
+**Status:** v0.18.0 is a release candidate for v1.0. Data formats and function
+interfaces will stay as they are unless a problem is found, so please report
+anything that looks wrong or awkward now. Still preliminary, and may change
+after v1.0: 4-D grid analysis (`grid_3dp1`, `grid_4dst`), the noise floor,
+`grid_time_height`, SondeHub, Rocketsondes and aircraft `trajectory_wavelet`.
+What has been checked: [docs/validation.md](docs/validation.md).
 
 **Examples:** one short example per kind of data and analysis is at the top
 of [docs/usage.md](docs/usage.md#examples).
@@ -107,9 +101,8 @@ settings ([example](docs/usage.md#a-model-as-the-instrument-sees-it)).
 
 ## Install
 
-Use Python 3.11 or later. Reading MATLAB `.mat` files (Misc `.mat`
-inputs, v7.3 MATLAB sampler inputs) needs the
-`matlab` extra, whose `mat-io` dependency has ready-made builds for
+Use Python 3.11 or later. Reading MATLAB `.mat` files (your own Misc
+inputs) needs the `matlab` extra, whose `mat-io` dependency has ready-made builds for
 Python 3.11–3.13 only.
 
 The package is not currently on PyPI. To install the tagged release
@@ -153,11 +146,11 @@ data_dir = "D:/Data"
 
 [datasets.SABER]
 raw = "E:/big_disk/saber"     # absolute: used as it is
-pws = "SABER_v2/pws"          # relative: under data_dir
+orbit = "SABER_v2/orbit"      # relative: under data_dir
 ```
 
 Which files each loader reads: [docs/instruments.md](docs/instruments.md).
-Lookup rules: `help(atmosgw.curate.paths)`.
+Lookup rules: `help(gw.curate.paths)`.
 
 ## Where to look
 

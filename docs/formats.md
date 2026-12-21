@@ -2,9 +2,9 @@
 
 Every loader, gridder, `grid_4d` and `to_profiles` returns an `xarray.Dataset`
 in one of five named, versioned formats. The code is the specification
-(`atmosgw.curate.data.formats`, `atmosgw.curate.data.states`);
-`atmosgw.curate.data.validate(ds, format)` checks a Dataset and raises with a
-list of every problem. Status: proposal; the formats may still change.
+(`gw.curate.data.formats`, `gw.curate.data.states`);
+`gw.curate.data.validate(ds, format)` checks a Dataset and raises with a
+list of every problem.
 
 | Format | Current version | Returned by | Used for |
 |---|---|---|---|
@@ -168,7 +168,7 @@ format: each is returned where the data have it, and is otherwise listed in
 the attribute `availability` with a reason, not returned as an all-NaN
 array. (Pressure is required in profiles, so it is always returned there.)
 Other tracked variables follow the same rule.
-`atmosgw.curate.data.availability(ds, name)` returns `"present"` or the
+`gw.curate.data.availability(ds, name)` returns `"present"` or the
 reason.
 
 | Reason | Meaning |
@@ -192,7 +192,7 @@ plain, good value; several bits may be set.
 | 8 | `bad_geolocation` | NaN | latitude or longitude out of range (nadir: also NaN, missing time, implausible scan width) |
 | 16 | `outside_physical_range` | NaN | temperature < 100 K (IASI <= 100 K) or > 400 K (limb, time-height, trajectory: only below 100 km) |
 | 32 | `statistical_outlier` | NaN | the instrument's statistical screen (IASI by default) |
-| 64 | `instrument_flag` | NaN | the provider's QC (with `instrument_qc`: MLS, SOFIE, ROMEX, Aeolus; always: USsondes, FAAM, IAGOS, with our check of MOZAIC temperatures); rule in the variable's `comment` |
+| 64 | `instrument_flag` | NaN | the provider's QC (with `instrument_qc`: MLS, SOFIE, ROMEX, Aeolus; always: USsondes, Rocketsondes, FAAM, IAGOS, with our check of MOZAIC temperatures); rule in the variable's `comment` |
 | 128 | `derived` | value | computed, not measured or retrieved (e.g. pressure from height; sampled model data) |
 | 256 | `filled` | value | filled from neighbours (`grid_nadir_sounders` `fill_gaps`, IASI default; `grid_limb_sounders`, `to_profiles` across native levels with no height; `detrend` `fill_nan`); counts in `comment` |
 | 512 | `extrapolated` | value | outside the source data's coverage, set by a gridder |
@@ -210,6 +210,7 @@ With `keep_outliers`, bits 8-64 are still set but the values are kept.
 
 Each data variable has `origin`: `measured`, `retrieved`, `derived` (with a
 `comment` saying how) or `mixed` (the `derived` state marks the points).
+
 ### Uncertainties: `<var>_uncertainty`
 
 Per-point uncertainties, where the files have them, are `<var>_uncertainty`:
@@ -257,7 +258,7 @@ and `to_profiles` for radiosondes:
 `settings` holds every setting resolved to its values (the actual height grid,
 a swath's cross-track axis and spacings, the gap fill); `native` the hash of
 the native latitude, longitude, time and (except 2-D swaths) altitude, and the
-shape. `like=` reuses `settings` and refuses data with another hash
+shape (`grid_4d` and `to_profiles`: no hash, and no `like=`). `like=` reuses `settings` and refuses data with another hash
 ([`usage.md`](usage.md)). `detrend` requires `gridding`.
 
 ## Wave outputs
@@ -295,8 +296,8 @@ and joined again by `load_netcdf`. Every variable, unit and flag bit:
   noise) at the point, not of the chosen wave. `amplitude_covarying`
   (`limb_pairs`, `swath_2dp1`, `grid_3dp1`): the square root of the magnitude
   of the cospectrum of two members, the amplitude they share.
-  `wave_parameters` uses `amplitude_covarying` where present, else
-  `amplitude_voice`; `amplitude="boosted"` or `"hilbert"` uses those. Energy and
+  `wave_parameters` uses `amplitude_covarying` for `limb_pairs` and
+  `limb_triplets`, else `amplitude_voice`; `amplitude="boosted"` or `"hilbert"` uses those. Energy and
   flux go as amplitude squared.
 - **Wavevectors.** `analyse_waves` gives wavenumbers as 1/wavelength (km^-1)
   along the data's own axes (`wavenumber_level`, `wavenumber_along_track`,
@@ -322,4 +323,4 @@ compression, times as int64 microseconds; `pack=True` stores temperatures at
 0.01 K, uncertainties at 0.001 K, positions at 1e-7 degree, altitude and `dx`
 at 1e-6 km as int16/int32 (float32 variables only as int16: one whose range
 needs int32 is stored unpacked). Missing text values are stored as empty text.
-Details: `help(atmosgw.curate.data.netcdf)`.
+Details: `help(gw.curate.data.netcdf)`.
