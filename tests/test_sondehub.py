@@ -161,6 +161,13 @@ def test_list_keys_reads_every_page(monkeypatch):
     assert "continuation-token=t1" in urls[1]
 
 
+def test_to_profiles_takes_sondehub(tmp_path, fake_sondehub):
+    gw.fetch_sondehub("2026-12-20", stations=3808, file_path=tmp_path)
+    ds = gw.load_trajectories("2026-12-20", "SondeHub", file_path=tmp_path)
+    profiles = gw.to_profiles(ds, dz_km=0.05)
+    assert profiles.sizes["profile"] == 1
+
+
 def test_reused_serial_keeps_the_flight_asked_for():
     old = [dict(f, datetime=f["datetime"].replace("2026-12-20", "2026-07-01"))
            for f in frames(n=30)]
