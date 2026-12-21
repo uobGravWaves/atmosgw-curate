@@ -75,11 +75,11 @@ Private arguments (leading underscore) are omitted.
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `time_range` | required | One time (that day) or (start, end), as `load_limb_sounders`; flights selected by start time. |
-| `instrument` | required | "ALLsondes" (every sonde set, each launch once), "DWDsondes", "UKMOsondes", "USsondes", "GLOBALsondes", "BASsondes", "NYAsondes", "Rocketsondes" (historical rockets, not in ALLsondes), "SondeHub" (fetched with `fetch_sondehub`; not in ALLsondes), "IAGOS", "FAAM" or "Loon". |
+| `time_range` | required | One time (that day) or (start, end), as `load_limb_sounders`; flights selected by start time (Loon: cut to the time range). |
+| `instrument` | required | "ALLsondes" (every sonde set but SondeHub and Rocketsondes, each launch once), "DWDsondes", "UKMOsondes", "USsondes", "GLOBALsondes", "BASsondes", "NYAsondes", "TEAMXsondes", "STRATNAVsondes", "Rocketsondes" (historical rockets, not in ALLsondes), "SondeHub" (fetched with `fetch_sondehub`; not in ALLsondes), "IAGOS", "FAAM" or "Loon". |
 | `lat_range` | `(-90, 90)` | (min, max) degrees; keep sondes launched, or aircraft flights with any sample, in the box. |
 | `lon_range` | `(-180, 180)` | (west, east) degrees, eastwards from the first; any convention, may cross the dateline. |
-| `stations` | `None` | Sondes only (not NYAsondes, one station): station id(s) or name(s), e.g. 1757, "01757", "Greifswald", "camborne", "KREV"; rocketsondes by number or README name, e.g. 72402, "Wallops Island"; SondeHub launch-site ids only; None: all. |
+| `stations` | `None` | Sondes only (not NYAsondes, TEAMXsondes or STRATNAVsondes, one station each): station id(s) or name(s), e.g. 1757, "01757", "Greifswald", "camborne", "KREV"; rocketsondes by number or README name, e.g. 72402, "Wallops Island"; SondeHub launch-site ids only; None: all. |
 | `sample_rate` | `'1hz'` | FAAM only: "1hz" (mean of each second's unflagged 32 Hz samples) or "full". |
 | `time_handling` | `'fuzzy'` | "fuzzy", "strict" or "generous", as `load_limb_sounders`. |
 | `keep_outliers` | `False` | Keep values removed as bad (states still set; `bad_geolocation` positions stay NaN). |
@@ -230,7 +230,7 @@ The profiles of a "profile" Dataset (loaded, gridded or detrended) that pass eve
 | `fill_ends` | `False` | With `fill_nan`: also set the perturbation to 0 beyond each row's first and last value. |
 | `verbose` | `False` | Print progress and timings. |
 | `check_units` | `True` | Refuse `altitude` above 1000 (metres for km); False skips (e.g. another planet). |
-| `**params` | — | Override the preset: `filter` ("highpass"/"lowpass"), `order`, `dim`, `window` ("all", sliding length, km bands, or dict by dimension), `kernel` ("box"/"gaussian"), `sigma` (Gaussian sd as a fraction of the half-width, 0.65), `min_points`; "ern18", "hindley23", "pwgrid": the method's options (`docs/usage.md`) and `outlier_removal`, `fit_days`, `save_fit`, `fit`; "zink01": `order`, `wavelengths_km`, `bottom_km`, `min_levels` (40, UNVERIFIED: fewer levels above `bottom_km` are not filtered; `analyse_waves` "zink01" always needs 40). |
+| `**params` | — | Override the preset: `filter` ("highpass"/"lowpass"), `order`, `dim`, `window` ("all", sliding length, km bands, or dict by dimension), `kernel` ("box"/"gaussian"), `sigma` (Gaussian sd as a fraction of the half-width, 0.65), `min_points`; "ern18", "hindley23", "pwgrid": the method's options (`docs/usage.md`) and `outlier_removal`, `fit_days`, `save_fit`, `fit` (environment variables: `ATMOSGW_FIT_WORKERS`, threads for "ern18" latitudes, default 1, same results; `ATMOSGW_FIT_THREADS`, BLAS threads, default 1); "zink01": `order`, `wavelengths_km`, `bottom_km`, `min_levels` (40, UNVERIFIED: fewer levels above `bottom_km` are not filtered; `analyse_waves` "zink01" always needs 40). |
 
 ## Waves and parameters
 
@@ -239,7 +239,7 @@ The profiles of a "profile" Dataset (loaded, gridded or detrended) that pass eve
 | Argument | Default | Meaning |
 |---|---|---|
 | `ds` | required | Output of `detrend` with `<var>_perturbation` (NaN-free: use `fill_nan="zero", fill_ends=True`). |
-| `preset` | required | "limb_1d", "limb_pairs", "limb_triplets" (groups of 3+ nearby profiles, one or several instruments), "swath_3d", "swath_2dp1", "swath_2d", "grid_3dp1" and "grid_4dst" (a `grid_4d` Dataset; preliminary), "sonde_bands" (band-detrended radiosondes), "zink01" (wavelet packets in radiosondes) or "trajectory_wavelet" (balloons and aircraft, a trajectory Dataset as loaded; options in `help(atmosgw.curate.analysis.trajectory_wavelet)`). |
+| `preset` | required | "limb_1d", "limb_pairs", "limb_triplets" (groups of 3+ nearby profiles, one or several instruments), "swath_3d", "swath_2dp1", "swath_2d", "grid_3dp1" and "grid_4dst" (a `grid_4d` Dataset; preliminary), "sonde_bands" (band-detrended radiosondes), "zink01" (wavelet packets in radiosondes) or "trajectory_wavelet" (balloons and aircraft, a trajectory Dataset as loaded; options in `help(gw.curate.analysis.trajectory_wavelet)`). |
 | `var` | `None` | Detrended variable; None: "temperature". |
 | `engine` | `'ndst'` | "ndst" or "juwavelet" (optional package; "limb_1d" and "limb_pairs" only). |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour; False uses the clean option set. |
@@ -291,7 +291,7 @@ Several profile Datasets, each loaded, gridded (same `height_scale`) and detrend
 | `check_units` | `True` | Refuse values clearly in a wrong unit for Earth (N median below 0.005 or any value above 0.1 rad s-1, g outside 9-10 m s-2, background temperature 100-500 K, p 1e-6-1100 hPa, density 0-2 kg m-3); False skips (e.g. another planet). |
 | `buoyancy_window_km` | `5.0` | N^2 from the background averaged over this height (point and pair records; at least 3 levels); 0: none. |
 | `temperature_gradient` | `None` | "trajectory_wavelet" balloons only, required: dT/dz at the balloon (K/km; number or (flight, sample) DataArray, e.g. from `parameters.trajectory.colocated_profiles` with GNSS RO), for the isentrope factor (theory C-R18). |
-| `n_bands` | `3` | "trajectory_wavelet": flux sub-bands, equal steps in log(scale) (Green et al. 2024 Sect. 6). |
+| `n_bands` | `3` | "trajectory_wavelet": flux sub-bands, equal steps in log(scale) ([Green et al. (2024)](https://doi.org/10.1029/2023JD039927) Sect. 6). |
 | `pseudo_momentum` | `False` | "trajectory_wavelet" balloons: multiply by (1 - f^2/omega^2). |
 
 ### `buoyancy_frequency`

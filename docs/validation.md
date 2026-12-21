@@ -39,8 +39,8 @@ Qualifications:
   (the test uses the private `_cross_axis="first_scan"`).
 - Not compared with MATLAB, analysis: `skip_nan`, the tropopause kink mask and
   `find_tropopause_kink`, `detrend` chains other than smoothing then
-  polynomial, radiosonde and time-height `detrend`; the `Hindley23` and
-  `PWgrid` filters in `analyse_waves`; `limb_1d` with `taper`; `taper` with
+  polynomial, radiosonde and time-height `detrend`; the planetary-wave fits in
+  `detrend`; `limb_1d` with `taper`; `taper` with
   `n_waves` > 1; the clean pair background and the default rotation in
   `wave_parameters` against any independent data.
 - No MATLAB version (synthetic known answers only): `detrend` band windows
@@ -145,7 +145,7 @@ Negative results and qualifications:
   (SNPP 2016-01-17) where no scan is missing. AIRS minus CrIS brightness
   temperature medians -1.2 to +0.9 K by channel (CrIS channel sets not published).
 - IASI default screen (rolling, 5 x IQR) was chosen from four dates
-  (`help(atmosgw.curate.obs._screen)`); a pooled screen on a single granule
+  (`help(gw.curate.obs._screen)`); a pooled screen on a single granule
   removed wave crests (up to 13.5 % rms at 54 km). The study is not in the
   repository.
 - New readers: the Aeolus profile rebuilding is not checked against the L2B
@@ -295,7 +295,7 @@ Without a paper:
   temperatures gives the files' own perturbations to 1e-5 K (2003-2011, every
   10th day).
 
-Faults in the Hindley23 planetary-wave MAT-files (no longer read since v0.18.0, and the saved-fit files of `save_planetary_waves` gone with it;
+Faults in the Hindley23 planetary-wave MAT-files (no longer read, nor the saved-fit files of `save_planetary_waves`;
 kept here for results made from them):
 
 - GNSS, 2001-2023: longitudes 180 degrees wrong on many levels (made with the

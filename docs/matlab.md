@@ -61,11 +61,11 @@ change it, and give it back with `gw_dataset`; the result goes on to
 `grid_limb_sounders`, `detrend` or `analyse_waves` like any other:
 
 ```matlab
+obs = gw_call('load_limb_sounders', {'2006-12-17', '2007-02-15'}, 'SABER');
 g = gw_call('grid_limb_sounders', obs, 'height_scale', 18:72);
 S = gw_struct(g);
-S.temperature = conv2(S.temperature, Kernel, 'same');   % profiles x levels
-S = reduce_struct(S, Keep, {'dims', 'var_attrs', 'attrs'}, 1);   % drop profiles
-g = gw_dataset(S, 'note', 'LIMS V6 kernel');
+S.temperature = conv2(S.temperature, [0.25 0.5 0.25], 'same');   % along levels (profiles x levels)
+g = gw_dataset(S, 'note', '1-2-1 vertical smoothing');
 d = gw_call('detrend', g, 'ern18', 'fit_days', {'2007-01-01', '2007-01-31'});
 d = gw_call('select_profiles', d, 'time_range', {'2007-01-01', '2007-01-31'});
 ```

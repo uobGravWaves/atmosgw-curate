@@ -13,7 +13,7 @@ gives: [usage.md, Waves and parameters](usage.md#waves-and-parameters).
 |---|---|---|
 | Limb sounders (HIRDLS, SABER, MLS, MIPAS, ACE, SOFIE, LIMS) | `limb_1d`, `limb_pairs`, `limb_triplets` (anchor, with GNSS-RO) | `"savgol"` (default), or a planetary-wave step (`"ern18"`, `"hindley23"`, `"pwgrid"`) |
 | GNSS-RO, ROMEX | `limb_1d`, `limb_pairs`, `limb_triplets` (cluster; anchor with a limb sounder) | as limb sounders |
-| Aeolus (winds), ALOMAR lidar (`to_profiles`) | `limb_1d` (Aeolus: no Ep without a temperature background) | `"savgol"` |
+| Aeolus (winds), ALOMAR lidar (`to_profiles`) | `limb_1d` (Aeolus: `var="hlos_wind"`; no Ep without a temperature background) | `"savgol"` |
 | Nadir 3-D swaths (AIRS, IASI) | `swath_3d`, `swath_2dp1`, `swath_2d`; `limb_1d` via `to_profiles` | `"polynomial"` across track (default) |
 | Nadir 2-D brightness temperature (AIRS, CrIS), one channel | `swath_2d` | `"polynomial"` |
 | 4-D grids (`grid_4d`: models, gridded observations) | `grid_3dp1`, `grid_4dst` (preliminary) | no default: give `steps` |
@@ -24,7 +24,7 @@ gives: [usage.md, Waves and parameters](usage.md#waves-and-parameters).
 ## Where the loaders look
 
 - **Data root**: `ATMOSGW_DATA`, else `data_dir` in `~/.config/atmosgw/config.toml`
-  (or the file named by `ATMOSGW_CONFIG`). Details: `help(atmosgw.curate.paths)`.
+  (or the file named by `ATMOSGW_CONFIG`). Details: `help(gw.curate.paths)`.
 - **Dataset folders**: relative to the root, in `src/atmosgw/curate/datasets.toml`;
   override any entry in your settings file under `[datasets.<NAME>]`, or pass
   `file_path=` to a loader. Besides `raw`, some datasets have `pws`
@@ -344,7 +344,7 @@ Descents are dropped (after the highest height that passed quality control;
 heights that failed it are removed). In about 1 % of ascents the winds stop early.
 
 **Provenance.** Merged GNSS files: made by C. Wright from the profiles at
-https://gnss-ro-data.s3.amazonaws.com/. Planetary-wave files: made by C. Wright.
+https://gnss-ro-data.s3.amazonaws.com/.
 US radiosondes: the `BBUFR` files. Ny-Ålesund: also the later sets linked from the
 PANGAEA record.
 Not yet documented: ROMEX (who made them, how to obtain them).
@@ -389,7 +389,7 @@ Caveats:
   best' vertically for the 2005-on mode; 3 km is used for both modes, though the
   files' retrieved levels are 1.5-2 km apart below 30 km from 2005 and 5-8 km
   apart above about 42 km before 2004. Not represented: the 50-100 km displacement of the
-  temperature information towards the satellite (von Clarmann et al. 2009), the
+  temperature information towards the satellite ([von Clarmann et al. 2009](https://doi.org/10.5194/amt-2-47-2009)), the
   growth of the along width with height, and per-level tangent positions (the
   files give one position per profile). The line of sight is the track bearing
   minus 180 (no file variable; load without `line_of_sight=True`).
@@ -397,7 +397,7 @@ Caveats:
   profiles of the V7 Data Quality Document's Fig. 5.1.1 (to about 0.1 km;
   UNVERIFIED for other latitudes and seasons).
 - SABER: the vertical width is 2 km at all heights; no source found gives
-  its growth in the mesosphere (Russell et al. 1999 and
+  its growth in the mesosphere ([Russell et al. 1999](https://doi.org/10.1117/12.366382) and
   [Remsberg et al. 2008](https://doi.org/10.1029/2008JD010013) give about 2 km
   with no height dependence).
 - AIRS 3-D: below 20 km the table's widths exceed 20 km, so those levels
