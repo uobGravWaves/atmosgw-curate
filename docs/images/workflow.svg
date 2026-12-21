@@ -9,12 +9,12 @@
 </defs>
 <path d="M265 42 H621" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
 <path d="M740 68 V116" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M740 172 V256" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M265 140 H590 V286 H611" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M740 172 V226" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M265 140 H590 V256 H611" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
 <path d="M265 160 H440 V226" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
 <path d="M560 256 H590" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4"/>
 <path d="M440 282 V410 H269" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M740 312 V428 H269" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M740 282 V428 H269" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
 <path d="M230 452 V476 H440 V496" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
 <path d="M440 552 V576" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
 <path d="M265 526 H305 V606 H331" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
@@ -44,9 +44,9 @@
 <rect x="320.0" y="230" width="240" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="440" y="252" class="fn" fill="#424a53">sample_model(obs_g, ...)</text>
 <text x="440" y="270" class="sub" fill="#424a53">profiles only</text>
-<rect x="615.0" y="260" width="250" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
-<text x="740" y="282" class="fn" fill="#424a53">to_profiles (if needed)</text>
-<text x="740" y="300" class="sub" fill="#424a53">swaths, time-height series, trajectories</text>
+<rect x="615.0" y="230" width="250" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="740" y="252" class="fn" fill="#424a53">to_profiles (if needed)</text>
+<text x="740" y="270" class="sub" fill="#424a53">swaths, time-height series, trajectories</text>
 <rect x="335.0" y="500" width="210" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="440" y="531" class="fn" fill="#424a53">make_noise_floor</text>
 <rect x="335.0" y="580" width="210" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
