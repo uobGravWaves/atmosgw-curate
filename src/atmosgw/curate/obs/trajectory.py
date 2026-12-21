@@ -16,13 +16,16 @@ instrument : "DWDsondes", "UKMOsondes", "USsondes", "GLOBALsondes",
     "ALLsondes", every sonde set with each launch once (``source_set``: where
     from; the national sets are preferred, see ``obs/_traj_all_sondes.py``).
     Campaign sets (also in ALLsondes): "TEAMXsondes", "STRATNAVsondes".
+    "SondeHub" (receivers' telemetry, from 2018) reads flights downloaded first
+    with ``fetch_sondehub``; it is NOT in ALLsondes: load it with its own call.
     "Rocketsondes" (historical meteorological rockets, 1959-1992, rocket
     levels only, about 20-90 km, GEOMETRIC heights) is not in ALLsondes.
 lat_range, lon_range : (min, max), (west, east) degrees, as for
     ``load_limb_sounders``, default the whole globe. Whole flights are kept:
     sondes launched inside the box (not those that drift into it), aircraft
     flights with any sample inside.
-stations : sondes only (not NYAsondes, one station); station ids or names
+stations : sondes only (not NYAsondes, one station; SondeHub: launch-site ids
+    only); station ids or names
     (e.g. 1757, "01757", "Greifswald"; 3808, "camborne"; 72489, "KREV"), or a
     list; None: all. Missing ones are listed in ``files_not_found``.
 sample_rate : FAAM only; "1hz" (default; mean of each second's unflagged
@@ -74,6 +77,7 @@ from atmosgw.curate.obs import (
     _traj_loon,
     _traj_nya_sondes,
     _traj_rocketsondes,
+    _traj_sondehub,
     _traj_stratnav_sondes,
     _traj_teamx_sondes,
     _traj_ukmo_sondes,
@@ -168,6 +172,16 @@ INSTRUMENTS = {
                        "not_in_files": (), "not_measured": ("upward_wind",),
                        "per_flight": _SONDE_TEXT, "flight_times": {},
                        "options": ()},
+    # SondeHub (receivers' telemetry; fetch_sondehub first; not in ALLsondes)
+    "SondeHub": {"time_range": (datenum(2018, 1, 1), _FAR),
+                 "reader": _traj_sondehub, "product": "sounding",
+                 "variables": ("Pres", "Temp", "U", "V"),
+                 "not_in_files": (), "not_measured": ("upward_wind",),
+                 "per_flight": {**_SONDE_TEXT,
+                                "platform_id": "SondeHub launch site",
+                                "platform_name": "SondeHub launch site",
+                                "platform_type": "sonde type and serial number"},
+                 "flight_times": {}, "options": ("stations",)},
     "BASsondes": {"time_range": (datenum(2001, 1, 1), datenum(2018, 2, 1)),
                   "reader": _traj_ukmo_sondes, "product": "sounding",
                   "variables": ("Pres", "Temp", "U", "V"),

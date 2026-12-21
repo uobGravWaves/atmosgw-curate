@@ -51,6 +51,9 @@ raw = "sondes/Rocketsondes"
 [datasets.TEAMXsondes]
 raw = "sondes/TEAMXsondes"
 
+[datasets.SondeHub]
+raw = "sondes/SondeHub"
+
 [datasets.STRATNAVsondes]
 raw = "sondes/STRATNAVsondes"
 
