@@ -86,9 +86,9 @@ is for particular data or extra steps, and can be ignored until you need it:
 - converting swaths, time-height series or radiosondes to profiles
   (`to_profiles`, dashed);
 - removing instrument noise (`make_noise_floor`, `apply_noise_floor`);
-- models and other 4-D data (`grid_4d`, then `"grid_3dp1"`) and
-  superpressure balloon or aircraft trajectories (`"trajectory_wavelet"`),
-  which skip steps (dotted);
+- data types with their own route (dotted): models and other 4-D data
+  (`grid_4d`, then `"grid_3dp1"`), and superpressure balloon or aircraft
+  trajectories (`"trajectory_wavelet"`);
 - several limb instruments together: detrend each, then `combine_profiles`
   and `find_profile_groups` before `analyse_waves` (`"limb_triplets"`).
 
