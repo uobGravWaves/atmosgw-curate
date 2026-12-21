@@ -1,4 +1,4 @@
-"""SondeHub: fetch_sondehub with a stand-in for the sondehub package (no network),
+"""SondeHub: fetch_sondehub with the archive stubbed (no network),
 the per-frame de-duplication, and the "SondeHub" trajectory reader.
 
 Synthetic frames in the archive's layout (field names as in the SondeHub
@@ -6,8 +6,6 @@ telemetry format). Tolerances: converted values to 1e-9; times to 1 ms.
 """
 
 import os
-import sys
-import types
 
 import numpy as np
 import pytest
@@ -46,24 +44,28 @@ def frames(serial="S1", site="03808", n=40, start_min=0, copies=2, ground=3):
 
 @pytest.fixture
 def fake_sondehub(monkeypatch):
-    """A stand-in sondehub module serving two flights on 2026-12-20."""
+    """The archive's listing and files for two flights on 2026-12-20, no network
+    (calls: the keys and files asked for)."""
     flights = {"S1": frames("S1", "03808"), "S2": frames("S2", "10393")}
+    # summaries: first, highest and last frame; the launch site often only on a
+    # later one
+    first = {k: v for k, v in flights["S1"][0].items() if k != "launch_site"}
+    files = {"date/2026/12/20/S1.json": [first, flights["S1"][-12],
+                                         flights["S1"][-1]],
+             "date/2026/12/20/S2.json": [flights["S2"][k] for k in (0, -12, -1)],
+             "serial/S1.json.gz": flights["S1"], "serial/S2.json.gz": flights["S2"]}
     calls = []
 
-    def download(serial=None, datetime_prefix=None):
-        calls.append((serial, datetime_prefix))
-        if serial:
-            return flights[serial]
-        if datetime_prefix == "2026/12/20/":
-            # summaries: first, highest and last frame of each flight; the
-            # launch site often only on a later one
-            first = {k: v for k, v in flights["S1"][0].items() if k != "launch_site"}
-            return [first, flights["S1"][-12], flights["S1"][-1],
-                    *(flights["S2"][k] for k in (0, -12, -1))]
-        return []
+    def list_keys(prefix):
+        calls.append(prefix)
+        return [k for k in files if k.startswith(prefix)]
 
-    module = types.SimpleNamespace(download=download, __version__="0.3.3")
-    monkeypatch.setitem(sys.modules, "sondehub", module)
+    def get_json(key):
+        calls.append(key)
+        return files[key]
+
+    monkeypatch.setattr(sh, "list_keys", list_keys)
+    monkeypatch.setattr(sh, "get_json", get_json)
     return calls
 
 
@@ -86,8 +88,8 @@ def test_fetch_and_load(tmp_path, fake_sondehub):
     # already there: not fetched again
     n_calls = len(fake_sondehub)
     assert gw.fetch_sondehub("2026-12-20", stations=3808, file_path=tmp_path) == []
-    # (only the listings of the day and the day before)
-    assert all(serial is None for serial, _ in fake_sondehub[n_calls:])
+    # (only the listings and summaries, no whole flight)
+    assert not any(c.startswith("serial/") for c in fake_sondehub[n_calls:])
 
     ds = gw.load_trajectories("2026-12-20", "SondeHub", file_path=tmp_path,
                               additional_vars=["n_copies", "GPS_HEIGHT"])
@@ -127,10 +129,36 @@ def test_fetch_region(tmp_path, fake_sondehub):
     assert len(gw.fetch_sondehub("2026-12-20", file_path=tmp_path)) == 2
 
 
-def test_fetch_needs_package(tmp_path, monkeypatch):
-    monkeypatch.setitem(sys.modules, "sondehub", None)
-    with pytest.raises(ImportError, match="sondehub"):
-        gw.fetch_sondehub("2026-12-20", file_path=tmp_path)
+def test_download_retries_then_reports(monkeypatch):
+    tries = []
+
+    def urlopen(request, timeout):
+        tries.append(timeout)
+        raise OSError("network down")
+
+    monkeypatch.setattr(sh, "urlopen", urlopen)
+    monkeypatch.setattr(sh.time, "sleep", lambda s: None)
+    with pytest.raises(OSError, match="SondeHub download failed"):
+        sh.get_json("serial/S1.json.gz")
+    assert len(tries) == sh.RETRIES + 1 and tries[0] == sh.TIMEOUT_S
+
+
+def test_list_keys_reads_every_page(monkeypatch):
+    space = 'xmlns="http://s3.amazonaws.com/doc/2006-03-01/"'
+    pages = [f"<ListBucketResult {space}><IsTruncated>true</IsTruncated>"
+             "<Contents><Key>a</Key></Contents>"
+             "<NextContinuationToken>t1</NextContinuationToken></ListBucketResult>",
+             f"<ListBucketResult {space}><IsTruncated>false</IsTruncated>"
+             "<Contents><Key>b</Key></Contents></ListBucketResult>"]
+    urls = []
+
+    def get(url):
+        urls.append(url)
+        return pages[len(urls) - 1].encode()
+
+    monkeypatch.setattr(sh, "_get", get)
+    assert sh.list_keys("date/2026/12/20/") == ["a", "b"]
+    assert "continuation-token=t1" in urls[1]
 
 
 def test_reused_serial_keeps_the_flight_asked_for():

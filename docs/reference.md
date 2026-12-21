@@ -98,7 +98,7 @@ Private arguments (leading underscore) are omitted.
 
 ### `fetch_sondehub`
 
-Downloads SondeHub flights for `load_trajectories(..., "SondeHub")`; returns the files written. Needs the optional `sondehub` package.
+Downloads SondeHub flights (public archive, HTTPS) for `load_trajectories(..., "SondeHub")`; returns the files written.
 
 | Argument | Default | Meaning |
 |---|---|---|

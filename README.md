@@ -137,7 +137,7 @@ With conda, make the environment with
 and `conda activate atmosgw`, then run the same `pip install`.
 
 Optional extras use pip's usual syntax,
-`"atmosgw-curate[matlab] @ git+..."` (or `[matlab,juwavelet,sondehub]`; `sondehub` for `fetch_sondehub`).
+`"atmosgw-curate[matlab] @ git+..."` (or `[matlab,juwavelet]`).
 
 Alternatively, to work directly from the repository using `uv`:
 

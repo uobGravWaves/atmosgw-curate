@@ -3,14 +3,15 @@ archive (https://sondehub.org, data CC BY-SA 2.0) into a local folder, and the
 trajectory reader ("SondeHub") reads that folder. PRELIMINARY: not reviewed.
 
 SondeHub collects telemetry decoded by amateur receivers (radiosonde_auto_rx and
-others) from operational and other launches, from 2018. Fetching needs the
-optional ``sondehub`` package (the ``sondehub`` extra; GPL-3.0-or-later); reading
-does not, and never goes online.
+others) from operational and other launches, from 2018. Fetching reads the public
+archive (``ARCHIVE``, an S3 bucket: ``date/YYYY/MM/DD/<serial>.json`` summaries,
+``serial/<serial>.json.gz`` whole flights) over HTTPS; reading never goes online.
 
 - the archive keeps every receiver's copy of every frame (9-60 copies per frame
   in flights of 20 Dec 2026; copies agree to 0.1 K, but some decoders leave out
   temperature, humidity or pressure): one copy per frame is kept, the one with
-  most of temp, humidity and pressure, then the first. ``n_copies`` counts them.
+  most of temp, humidity and pressure, then radiosonde_auto_rx's, then by
+  receiver callsign. ``n_copies`` counts them.
 - one file per flight ``YYYY/YYYYMMDD_<serial>.nc`` (date of the first frame),
   every frame kept, descent included; the reader drops the frames before the
   sonde starts rising (``vel_v`` under 1 m/s at the start: on the ground) and
@@ -33,9 +34,17 @@ Output: ``Lat``, ``Lon``, ``Time`` (datenum), ``Alt`` (km, geopotential),
 (m s-1), ``sats``, ``n_copies``, ``GPS_HEIGHT`` (m).
 """
 
+import gzip
+import http.client
+import json
 import os
+import time
+import xml.etree.ElementTree as ET
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from urllib.parse import quote, urlencode
+from urllib.request import Request, urlopen
 
 import netCDF4
 import numpy as np
@@ -60,7 +69,11 @@ _FIELDS = ("lat", "lon", "alt", "temp", "humidity", "pressure", "vel_h", "vel_v"
            "heading", "sats")
 _SENSORS = ("temp", "humidity", "pressure")
 _TEXT = ("serial", "type", "subtype", "manufacturer", "launch_site")
-INSTALL = 'uv pip install "atmosgw-curate[sondehub]" (or: uv pip install sondehub)'
+# the public archive (S3 bucket sondehub-history), and how it is read
+ARCHIVE = "https://history.sondehub.org"
+TIMEOUT_S = 60
+RETRIES = 3
+THREADS = 8
 _EPOCH = datenum(1970, 1, 1)
 
 
@@ -71,23 +84,19 @@ def fetch_sondehub(time_range, *, stations=None, lat_range=(-90, 90),
     "SondeHub")``.
 
     Flights whose first received frame is in ``time_range`` (one day, or
-    (start, end), as for ``load_trajectories``) and that were launched at one of
+    (start, end), as for ``load_trajectories``; also up to 3 h before, as a sonde
+    can be heard on the ground before launch) and that were launched at one of
     ``stations`` (SondeHub launch-site ids, e.g. 3808 or "03808"; None: any) and
     first heard inside ``lat_range``, ``lon_range``. Each flight is saved, one
     copy of each frame, to ``YYYY/YYYYMMDD_<serial>.nc`` under ``file_path``
     (default: the SondeHub data folder, created if missing); flights already
     there are skipped unless ``overwrite``. The archive can lag by up to a day.
-    Needs the optional ``sondehub`` package.
+    Every flight of each day is listed (about 700 small files, 20-30 s a day).
 
     Returns the list of files written.
 
     >>> gw.fetch_sondehub("2026-12-20", stations="03808")  # doctest: +SKIP
     """
-    try:
-        import sondehub
-    except ImportError as error:
-        raise ImportError("fetch_sondehub needs the optional sondehub package: "
-                          + INSTALL) from error
     from atmosgw.curate.obs._common import (
         check_lon_range,
         expand_time_range,
@@ -97,38 +106,41 @@ def fetch_sondehub(time_range, *, stations=None, lat_range=(-90, 90),
     from atmosgw.curate.profiles import in_box
 
     (start, end), _ = expand_time_range(to_datenums(time_range), "fuzzy")
-    wanted = _station_filter(stations)
     lat_range = tuple(sorted(float(x) for x in lat_range))
     lon_range = check_lon_range(lon_range)
     root = str(file_path) if file_path is not None else str(
         dataset_dir("SondeHub", "raw", must_exist=False))
     os.makedirs(root, exist_ok=True)
-    # summaries (first, highest and last frames) of every flight of each day; a
-    # flight can be listed under two days, and a serial can be reused (other
-    # flights months apart: split at gaps of SAME_FLIGHT_HOURS)
-    summaries = {}
+    # summaries (first, highest and last frames) of every flight of each day
+    # (date/: the launchsites/ index misses flights); a flight can be listed under
+    # two days, and a serial can be reused (other flights months apart: split at
+    # gaps of SAME_FLIGHT_HOURS)
+    keys = []
     first_day = int(np.floor(start - EARLY_HOURS / 24))
     for day in range(first_day, int(np.floor(end)) + 1):
         stamp = datenum_to_datetime(day).astype("datetime64[D]").item()
         if verbose:
             print(f"----> Listing SondeHub flights of {stamp}")
-        for frame in sondehub.download(datetime_prefix=f"{stamp:%Y/%m/%d}/"):
-            serial = frame.get("serial")
-            if serial is None or "datetime" not in frame:
-                continue
-            summaries.setdefault(serial, []).append(
-                dict(frame, _time=_datenum(frame["datetime"])))
+        keys += list_keys(f"date/{stamp:%Y/%m/%d}/")
+    summaries = {}
+    with ThreadPoolExecutor(THREADS) as pool:
+        for found in pool.map(get_json, keys):
+            for frame in found if isinstance(found, list) else [found]:
+                serial = frame.get("serial")
+                if serial is None or "datetime" not in frame:
+                    continue
+                summaries.setdefault(serial, []).append(
+                    dict(frame, _time=_datenum(frame["datetime"])))
+    wanted = _station_filter(stations)
     written = []
     for serial, found in sorted(summaries.items()):
         for use in _split(found, lambda f: f["_time"]):
             first = use[0]
-            # (a sonde can be heard on the ground a while before launch; the
-            # reader selects by launch time)
             if not start - EARLY_HOURS / 24 <= first["_time"] <= end:
                 continue
-            sites = Counter(str(f["launch_site"]) for f in use
-                            if f.get("launch_site") is not None)
-            site = sites.most_common(1)[0][0] if sites else None
+            counts = Counter(str(f["launch_site"]) for f in use
+                             if f.get("launch_site") is not None)
+            site = counts.most_common(1)[0][0] if counts else None
             if wanted is not None and _site_id(site) not in wanted:
                 continue
             if not in_box(np.array([first.get("lat", np.nan)], dtype=float),
@@ -143,14 +155,52 @@ def fetch_sondehub(time_range, *, stations=None, lat_range=(-90, 90),
                 continue
             if verbose:
                 print(f"----> Fetching SondeHub flight {serial}")
-            flight = deduplicate(sondehub.download(serial=serial),
+            flight = deduplicate(get_json(f"serial/{quote(serial)}.json.gz"),
                                  near=first["_time"])
             if flight is None:
                 continue
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            write_flight(path, flight, sondehub.__version__)
+            write_flight(path, flight)
             written.append(path)
     return written
+
+
+def list_keys(prefix):
+    """Keys of the archive below prefix (S3 ListObjectsV2, every page)."""
+    keys, token = [], None
+    while True:
+        query = {"list-type": "2", "prefix": prefix}
+        if token:
+            query["continuation-token"] = token
+        root = ET.fromstring(_get(f"{ARCHIVE}/?{urlencode(query)}"))
+        space = {"s3": root.tag.split("}")[0].strip("{")} if "}" in root.tag else {}
+        tag = (lambda n: f"s3:{n}") if space else (lambda n: n)
+        keys += [c.findtext(tag("Key"), namespaces=space)
+                 for c in root.findall(tag("Contents"), space)]
+        token = root.findtext(tag("NextContinuationToken"), namespaces=space)
+        if root.findtext(tag("IsTruncated"), namespaces=space) != "true" or not token:
+            return keys
+
+
+def get_json(key):
+    """One archive file (gzipped or not) as JSON."""
+    body = _get(f"{ARCHIVE}/{key}")
+    if body[:2] == b"\x1f\x8b":
+        body = gzip.decompress(body)
+    return json.loads(body)
+
+
+def _get(url):
+    """The body at url, with a timeout, retried RETRIES times."""
+    for attempt in range(RETRIES + 1):
+        try:
+            with urlopen(Request(url, headers={"User-Agent": "atmosgw-curate"}),
+                         timeout=TIMEOUT_S) as response:
+                return response.read()
+        except (OSError, http.client.HTTPException) as error:
+            if getattr(error, "code", None) == 404 or attempt == RETRIES:
+                raise OSError(f"SondeHub download failed: {url} ({error})") from error
+            time.sleep(2 ** attempt)
 
 
 def _split(items, time_of):
@@ -183,7 +233,11 @@ def deduplicate(frames, near=None):
     for frame in frames:
         key = frame["frame"]
         copies[key] += 1
-        score = sum(frame.get(name) is not None for name in _SENSORS)
+        # (most sensor fields; ties: radiosonde_auto_rx, then by receiver, so
+        # that the choice does not depend on the order of the archive's file)
+        score = (sum(frame.get(name) is not None for name in _SENSORS),
+                 frame.get("software_name") == "radiosonde_auto_rx",
+                 _negated(str(frame.get("uploader_callsign", ""))))
         if key not in best or score > best[key][0]:
             best[key] = (score, frame)
     if len(best) < MIN_SAMPLES:
@@ -205,7 +259,7 @@ def deduplicate(frames, near=None):
     return out
 
 
-def write_flight(path, flight, version):
+def write_flight(path, flight):
     """Save one flight (``deduplicate``'s dict) as netCDF."""
     tmp = path + ".part"
     with netCDF4.Dataset(tmp, "w") as nc:
@@ -224,9 +278,8 @@ def write_flight(path, flight, version):
             var[:] = flight[name]
         for name in (*_TEXT, "ref_position"):
             setattr(nc, name, flight[name])
-        nc.source = (f"SondeHub archive https://history.sondehub.org, serial/"
-                     f"{flight['serial']}.json.gz, via sondehub {version}; one copy "
-                     "per frame")
+        nc.source = (f"SondeHub archive {ARCHIVE}, serial/{flight['serial']}"
+                     ".json.gz; one copy per frame")
         nc.license = "CC BY-SA 2.0 (SondeHub)"
         nc.fetched = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     os.replace(tmp, path)
@@ -331,6 +384,11 @@ def _datenum(text):
     """ISO time (``...Z``, any fraction) to datenum."""
     stamp = np.datetime64(str(text).rstrip("Z")[:26], "us")
     return _EPOCH + stamp.astype(np.int64) / 86400e6
+
+
+def _negated(text):
+    """A key that sorts text in reverse (the first callsign scores highest)."""
+    return tuple(-ord(c) for c in text) + (1,)
 
 
 def _safe(serial):

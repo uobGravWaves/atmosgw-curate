@@ -49,9 +49,6 @@ dev = ["pytest", "ruff>=0.17,<0.18", "mat-io>=1.0"]
 # and v7.3 MATLAB sampler inputs). mat-io 1.0.2 has wheels
 # for Python 3.11-3.13 only (PyPI, 2026-12-13)
 matlab = ["mat-io>=1.0"]
-# fetch_sondehub: the SondeHub archive's own package, GPL-3.0-or-later; imports
-# boto3 and paho-mqtt (<2)
-sondehub = ["sondehub>=0.3.3"]
 # analyse_waves(engine="juwavelet"): not on PyPI, AGPL-3.0-or-later; imports numba, tqdm
 # and scipy without listing them all
 juwavelet = [
