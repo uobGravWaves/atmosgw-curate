@@ -27,6 +27,7 @@ from atmosgw.curate.grid import (
     grid_trajectories,
 )
 from atmosgw.curate.obs import (
+    fetch_sondehub,
     list_stations,
     load_limb_sounders,
     load_nadir_sounders,
@@ -55,7 +56,7 @@ from atmosgw.sample.weights import apply_weights, build_weights, mask_from_field
 __all__ = [
     "__version__",
     "load_limb_sounders", "load_nadir_sounders", "load_time_height",
-    "load_trajectories", "list_stations",
+    "load_trajectories", "list_stations", "fetch_sondehub",
     "grid_limb_sounders", "grid_nadir_sounders", "grid_time_height",
     "grid_trajectories", "grid_4d",
     "to_profiles", "select_profiles", "to_netcdf", "load_netcdf",

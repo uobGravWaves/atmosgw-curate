@@ -93,6 +93,7 @@ open-ended.
 | Global `"GLOBALsondes"` | 2014-10-01 on | [ECMWF's BUFR archive at NOAA NCEI](https://www.ncei.noaa.gov/data/ecmwf-global-upper-air-bufr/archive/) | `BTE?0001<yyyymmddHH>.*` |
 | Met Office `"UKMOsondes"` | 1990-03-01 on | [CEDA `badc/ukmo-rad-hires`](https://data.ceda.ac.uk/badc/ukmo-rad-hires) | `metoffice-*radiosonde_<station>_<yyyymmddHH[MMSS]>` `.edt`, `.spf`, `_autosonde-launch.tsv` |
 | Ny-Ålesund `"NYAsondes"` | 1993-01-01 on | homogenized record on [PANGAEA](https://doi.org/10.1594/PANGAEA.845373), 1993-2025 | `*PANGAEA.<number>.tab` |
+| SondeHub `"SondeHub"` (not in `"ALLsondes"`) | 2018 on | [SondeHub](https://sondehub.org) archive of receivers' telemetry (CC BY-SA 2.0), downloaded with `fetch_sondehub` | `yyyy/yyyymmdd_<serial>.nc` |
 | Rocketsondes `"Rocketsondes"` (not in `"ALLsondes"`) | 1959-1992 (by station) | [SPARC Data Center](https://www.sparc-climate.org/data-centre/data-access/rocketsonde/) netCDF (M. Baldwin, NWRA, 2000), `ftp://sparc-ftp.ceda.ac.uk/sparc/rocket/`, 48 stations | `*.nc`, one per station |
 | US `"USsondes"` | 2005-08-01 on | [NOAA NCEI](https://www.ncei.noaa.gov/data/us-radiosonde-bufr/archive/) 1 s "B-BUFR", from August 2005 | `<WBAN station>_<yyyymmddHH>[.gz]` |
 
@@ -305,6 +306,22 @@ Sterzing, 27 Jan-27 Feb 2025, `sondes/TEAMXsondes/**/Sonde_YYYYMMDD-HHMM{a,b}.nc
 `sondes/STRATNAVsondes/**/*.digicora`; failed or very short soundings are skipped
 and copies of one sonde give one flight. Both: 1 s ascents, geopotential heights,
 descents dropped. Details in `obs/_traj_teamx_sondes.py`, `obs/_traj_stratnav_sondes.py`.
+
+**SondeHub** (`SondeHub`, PRELIMINARY; not in `ALLsondes`: load it with its own
+`load_trajectories` call). Telemetry decoded by amateur receivers, mostly of
+operational launches already in the national and global sets. Download first:
+`gw.fetch_sondehub(time_range, stations=..., lat_range=..., lon_range=...)` reads
+SondeHub's public archive over HTTPS. It reads the whole day's flight list (about
+20-30 s a day) and saves each chosen flight, one copy per frame, as
+`sondes/SondeHub/yyyy/yyyymmdd_<serial>.nc`; the archive can lag by a day. Loading
+never goes online. `stations` are SondeHub launch-site ids (WMO numbers for
+operational sites, e.g. 3808 Camborne), not names. What could surprise: SondeHub
+calls the sensor data uncalibrated; most sondes (e.g. RS41-SG) send no pressure
+(`pressure` NaN); heights are GPS (ellipsoid or sea level, seldom stated) converted
+to geopotential; winds are the raw 1 s GPS velocity; the lowest part of an ascent
+can be missing where no receiver was near. Data licence CC BY-SA 2.0: attribute
+SondeHub, and a published derived dataset must be shared alike. See
+`obs/_traj_sondehub.py`.
 
 **ROMEX.** `altitude` is geometric height; the files do not say so (inferred
 from hypsometric and ERA5 checks, [`validation.md`](validation.md)). About 0.1 %
