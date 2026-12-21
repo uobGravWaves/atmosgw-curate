@@ -45,7 +45,7 @@ DEFAULTS = {"max_wave": 3, "window_days": 1.0, "interval_hours": 24.0,
 _DAY = _hindley._DAY
 # raise by one whenever a change here alters the fitted values: fit files
 # (detrend save_fit) with another number are refused
-FIT_VERSION = 1
+FIT_VERSION = 2  # (1: windows held the profiles whose first time was in them)
 
 
 def check_options(options, instrument=None):

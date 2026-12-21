@@ -529,7 +529,7 @@ Dataset as its second argument. N^2 is averaged over 5 km
 (`buoyancy_window_km`), or over the band or packet for sondes. Where N < 0.005
 rad s^-1 (unstable or near neutral), N, Ep and flux are NaN (`wave_flag`
 4096). Without a temperature background (Aeolus winds, airglow) they are NaN,
-with a warning. Override with `buoyancy_frequency=`: a number (`0.02` gives
+with a warning; Ep and flux are NaN for any amplitude not in K. Override with `buoyancy_frequency=`: a number (`0.02` gives
 the values of v0.17 and earlier, as `matlab_compat=True` does) or an array,
 e.g. from a reanalysis sampled to the data:
 `gw.buoyancy_frequency(t_era5, altitude, pressure)`. Against N = 0.02, Ep and

@@ -355,10 +355,9 @@ def test_values_in_a_wrong_unit_are_refused(given, hint):
     # an N profile with a near-neutral layer passes on its median; cyclic
     # stratospheric N (0.02 / 2 pi) does not
     rec, background = _pairs()
-    n = np.full(background["temperature_background"].shape, 0.02)
+    n = np.full(rec["amplitude_covarying"].shape, 0.02)
     n.flat[0] = 0.0005
-    wave_parameters(rec, background, buoyancy_frequency=background[
-        "temperature_background"].copy(data=n))
+    wave_parameters(rec, background, buoyancy_frequency=n)
     with pytest.raises(ValueError, match="cyclic"):
         wave_parameters(rec, background, buoyancy_frequency=0.02 / (2 * np.pi))
 

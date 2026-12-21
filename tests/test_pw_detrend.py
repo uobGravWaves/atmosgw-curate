@@ -15,6 +15,7 @@ from atmosgw.curate.analysis import _pw_pwgrid as pwgrid
 from atmosgw.curate.analysis.detrend import IncompleteFitWindowWarning, detrend
 from atmosgw.curate.data import states
 from atmosgw.curate.data.formats import validate
+from atmosgw.curate.data.select import select_profiles
 
 START = np.datetime64("2007-01-01", "us")
 ALT = np.arange(20.0, 31.0, 1.0)
@@ -393,3 +394,32 @@ def test_ern18_with_tides_on_misc_files(tmp_path):
     np.testing.assert_allclose(again.temperature_background.values,
                                out.temperature_background.values[
                                    day == np.datetime64("2007-01-04")], atol=2e-3)
+
+
+# ---------------------------------------------------------------- midnight
+
+
+@pytest.mark.parametrize("name, options", [
+    ("ern18", ERN_SMALL), ("hindley23", {}), ("pwgrid", {})])
+def test_profile_across_midnight(name, options, tmp_path):
+    """A profile from 23:59:55 to 00:00:15 is on its mean time's day in the fits,
+    in fit_days and in select_profiles, with a saved fit too."""
+    ds, _ = orbit_profiles(3, step_minutes=2.0)
+    i = int(np.flatnonzero(ds.time.values[:, 0] == START + np.timedelta64(1, "D"))[0])
+    time = ds.time.values.copy()
+    time[i] = (np.datetime64("2007-01-01T23:59:55", "us")
+               + (np.linspace(0, 20, ALT.size) * 1e6).astype("m8[us]"))
+    ds["time"] = (ds.time.dims, time)
+    day = ("2007-01-02", "2007-01-02")
+    path = tmp_path / "fit.nc"
+    whole = quiet(ds=ds, steps=[(name, {**options, "fit_days": day,
+                                        "save_fit": str(path)})])
+    kept = select_profiles(whole, time_range=day[0])
+    assert kept.sizes["profile"] == 720
+    np.testing.assert_array_equal(kept["time"][0], time[i])
+    assert np.all(np.isfinite(kept["temperature_background"][0]))
+    one = quiet(ds=select_profiles(ds, time_range=day[0]),
+                steps=[(name, {**options, "fit": str(path)})])
+    inner = slice(3, -3)  # (orbit legs of the cut day's first and last profiles)
+    np.testing.assert_allclose(one["temperature_background"][inner],
+                               kept["temperature_background"][inner], atol=2e-4)

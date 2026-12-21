@@ -32,6 +32,7 @@ import numpy as np
 import xarray as xr
 
 from atmosgw.curate.analysis._fit_threads import limited
+from atmosgw.curate.data.select import profile_mean_times
 
 # raise by one whenever a change here alters the fitted values: fit files
 # (detrend save_fit) with another number are refused
@@ -276,16 +277,18 @@ def evaluate(coefficients, day, ds, heights, o, legs=None):
          "mean": (dims, coefficients["mean"])},
         coords={"time": day_times(day, o), "latitude": LATITUDES,
                 "height": heights, "wave": WAVES})
-    return evaluate_waves(fits, ds)
+    # (a profile across midnight: its levels past the day's end use the fit there)
+    times = fits["time"].values
+    time = np.asarray(ds["time"].values).astype("datetime64[us]")
+    return evaluate_waves(fits, ds.assign(
+        time=(ds["time"].dims, np.clip(time, times[0], times[-1]))))
 
 
 def fit_and_evaluate(ctx_ds, ds, o, heights):
     """[profile x level x mode] the waves at the points of ds, fitted to ctx_ds
     (which must cover ds's days +- the windows)."""
     out = np.full(np.shape(ds.latitude.values) + (_N,), np.nan)
-    time = np.asarray(ds.time.values)
-    first = time if time.ndim == 1 else time[:, 0]
-    day_of = first.astype("datetime64[D]")
+    day_of = profile_mean_times(ds.time.values).astype("datetime64[D]")
     days = np.unique(day_of[~np.isnat(day_of)])
     for day, coefficients in fit_days(ctx_ds, days, heights, o):
         p = np.flatnonzero(day_of == day)

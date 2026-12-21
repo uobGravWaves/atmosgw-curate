@@ -38,6 +38,7 @@ from scipy.linalg.lapack import dpotrs as _potrs
 from atmosgw.curate.analysis import _fit_threads
 from atmosgw.curate.analysis import _pw_hindley23 as _hindley
 from atmosgw.curate.analysis._fit_threads import limited
+from atmosgw.curate.data.select import profile_mean_times
 
 DEFAULTS = {"window_days": 31.0, "max_wave": 6, "min_period_days": 2.0,
             "tides": True, "tide_window_days": 5.0, "long_vertical_km": 40.0,
@@ -243,11 +244,8 @@ def orbit_legs(ds):
 
 
 def _profile_times(ds):
-    """[profile] the first valid time of each profile."""
-    time = np.asarray(ds.time.values)
-    if time.ndim == 2:
-        time = time[np.arange(time.shape[0]), np.argmax(~np.isnat(time), axis=1)]
-    return time
+    """[profile] the mean time of each profile (as select_profiles)."""
+    return profile_mean_times(ds.time.values)
 
 
 def fit_day(ctx, centre, heights, o, legs=None, planetary=None):

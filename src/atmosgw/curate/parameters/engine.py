@@ -33,6 +33,11 @@ NOT_UPWARD = 2048  # wave_flag bit: grid_3dp1 intrinsic frequency < 0 after the
 # (k_h/|m| after the flip = -k_h/m raw) is flip-invariant, so its sign stands;
 # wavevector direction and phase speeds are what may be reversed.
 
+# (names of the wave_flag bits set here; cleared at the start of each run)
+_OWN_FLAGS = ("unstable_background", "band_contains_tropopause",
+              "frequency_not_upward", "high_frequency", "no_intrinsic_frequency")
+_WHERE = ("latitude", "longitude", "time", "altitude")
+
 _AMPLITUDES = ("amplitude_voice", "amplitude_covarying", "amplitude_boosted")
 _N_WARNING = (
     "buoyancy_frequency is the fixed 0.02 s-1, not from the data. "
@@ -62,7 +67,10 @@ def wave_parameters(records, background=None, *, var="temperature",
         The detrended Dataset given to ``analyse_waves``: supplies
         ``<var>_background``, ``pressure`` if present and, for band records,
         ``eastward_wind_background``/``northward_wind_background``. Not needed
-        if ``background_temperature`` is given.
+        if both ``background_temperature`` and ``buoyancy_frequency`` are given
+        (or ``matlab_compat=True``, whose N is 0.02). Its profiles must be those
+        analysed, in the same order: a latitude, longitude, time or altitude
+        that differs from the records' is a ValueError.
     var : str, default "temperature"
     amplitude : {"voice", "boosted", "hilbert"}
         voice: ``amplitude_covarying`` (profile pairs) or ``amplitude_voice``;
@@ -86,12 +94,15 @@ def wave_parameters(records, background=None, *, var="temperature",
         neutral: Ep ~ 1/N^2 would blow up). A number or array overrides
         it (0.02: the values before v0.18; a reanalysis: ``buoyancy_frequency()``
         in ``parameters.background``); a fixed number warns for band records.
+        Given values <= 0: NaN and bit 4096 (one number: ValueError).
     buoyancy_window_km : float, default 5
         Vertical averaging of N^2 from the background (point records), at
         least 3 levels; 0: none. UNVERIFIED choice (ours).
     gravity, background_temperature, pressure, density : optional
-        Number, array on the records' point dimensions, or broadcastable
-        DataArray. Defaults: g 9.81 m s^-2;
+        Number, array on the records' point dimensions, or DataArray with some
+        of them (others, e.g. ``profile`` for pair records, are a ValueError).
+        Defaults: g 9.81 m s^-2 (N from the background uses the same g, so a g
+        varying over pairs, groups, bands or packets needs N given too);
         background_temperature (K) the detrender's ``<var>_background`` (the
         background, never the raw or perturbation temperature);
         pressure (hPa) ``background.pressure`` else ``height_to_pressure``;
@@ -178,7 +189,8 @@ def wave_parameters(records, background=None, *, var="temperature",
                                      omega-hat >= f) [C-R11]
         ===========================  ============================================
 
-        Amplitudes without wavenumber_level (``swath_2d``, brightness
+        Amplitudes not in K (winds, airglow emission): energy and flux are NaN,
+        with a warning. Amplitudes without wavenumber_level (``swath_2d``, brightness
         temperature): no energy or flux, with a warning. Grid wavenumbers
         without wavenumber_level are ambiguous by 180 degrees. Directions are
         degrees clockwise from north, [0, 360). Units: wavenumbers km^-1
@@ -238,6 +250,15 @@ def wave_parameters(records, background=None, *, var="temperature",
         amp_name = _amplitude_name(records, amplitude)
         wave = records[amp_name].astype(float)
     point_dims = tuple(d for d in wave.dims if d != "wave")
+    # the energy and flux relations [C-R6] hold for temperature amplitudes only
+    units = None if not has_amplitude else records[amp_name].attrs.get("units")
+    not_temperature = units not in (None, "", "K", "kelvin", "Kelvin")
+    if not_temperature:
+        warnings.warn(
+            f"{amp_name} is in {units}, not K: potential_energy and momentum_flux "
+            "are NaN (their relations need a temperature amplitude).",
+            UserWarning, stacklevel=2)
+        wave = wave.where(False)
     geometry = ("pairs" if "pair" in point_dims else
                 "groups" if "group" in point_dims else
                 "bands" if "band" in point_dims or "packet" in point_dims
@@ -263,39 +284,55 @@ def wave_parameters(records, background=None, *, var="temperature",
                     else bg.GAS_CONSTANT_DRY_AIR)
     if two_d:
         temp = pres = rho = n_freq = None
-        grav = _given(g_value, point_dims)
+        grav = _given(g_value, point_dims, records, "gravity")
         out = records.copy()
+        _clear_flags(out)
         n_note = ""
     else:
         # background state on the records' points
         sample = _Sampler(records, background, geometry, point_dims, legacy)
-        temp = _given(background_temperature, point_dims)
+        if background is not None:
+            _check_same_profiles(records, background, geometry, legacy)
+        temp = _given(background_temperature, point_dims, records,
+                      "background_temperature")
         if temp is None:
             temp = sample(f"{var}_background", geometric=False)
-        pres = _given(pressure, point_dims)
+            if not_temperature and background[f"{var}_background"].attrs.get(
+                    "units") == units:
+                temp = temp.where(False)  # (a wind or emission, no temperature)
+        pres = _given(pressure, point_dims, records, "pressure")
         if pres is None:
             if background is not None and "pressure" in background:
                 pres = sample("pressure", geometric=True)
             else:
                 alt = sample.altitude()
                 pres = alt.copy(data=height_to_pressure(alt.values))
-        rho = _given(density, point_dims)
+        rho = _given(density, point_dims, records, "density")
         if rho is None:
             rho = xr.apply_ufunc(bg.air_density, pres, temp,
                                  kwargs={"gas_constant": gas_constant})
-        grav = _given(g_value, point_dims)
+        grav = _given(g_value, point_dims, records, "gravity")
         unstable = None
         if from_background:
             n_freq, unstable, n_how = _background_n(
-                records, background, var, geometry, point_dims, legacy, g_value,
+                records, background, var, geometry, point_dims, legacy, grav,
                 gas_constant, float(buoyancy_window_km))
         else:
-            n_freq = _given(n_mode, point_dims)
+            n_freq = _given(n_mode, point_dims, records, "buoyancy_frequency")
         if check_units:
             _check_plausible(None if from_background else n_freq, grav, temp, pres,
                              None if density is None else rho)
+        if not from_background:  # (N <= 0 is no wave-supporting layer)
+            if np.ndim(n_freq) == 0:
+                if float(n_freq) <= 0:
+                    raise ValueError(f"buoyancy_frequency {float(n_freq):g}: must "
+                                     "be above 0 rad s-1")
+            elif bool((n_freq <= 0).any()):
+                unstable = n_freq <= 0
+                n_freq = n_freq.where(~unstable)
 
         out = records.copy()
+        _clear_flags(out)
         points = wave.isel(wave=0, drop=True) if "wave" in wave.dims else wave
         out["background_temperature"] = _f32(_on(temp, points), "K")
         out["background_pressure"] = _f32(_on(pres, points), "hPa")
@@ -498,8 +535,7 @@ def _background_n(records, background, var, geometry, point_dims, legacy,
         form = ("pressure form" if share == 1.0 else "height form" if share == 0.0
                 else f"pressure form at {100 * share:.0f} % of points, height "
                      "form elsewhere")
-    g = float(gravity) if np.ndim(gravity) == 0 and not isinstance(
-        gravity, xr.DataArray) else bg.GRAVITY
+    g = _profile_gravity(gravity, field)
     n2 = bg.buoyancy_frequency_squared(field.values, altitude, pres, use_p,
                                        axis=axis, gravity=g,
                                        gas_constant=gas_constant)
@@ -517,6 +553,23 @@ def _background_n(records, background, var, geometry, point_dims, legacy,
     n_freq = np.sqrt(n2.where(n2 >= floor))
     return n_freq, unstable, how + (f"; NaN where N < {bg.MIN_BUOYANCY_FREQUENCY:g} "
                                     "rad s-1 (wave_flag 4096)")
+
+
+def _profile_gravity(gravity, field):
+    """gravity (from _given) as a number or an array on field's dimensions, for N
+    on the background's profiles."""
+    if np.ndim(gravity) == 0:
+        return float(gravity)
+    values = gravity.values
+    finite = values[np.isfinite(values)]
+    if finite.size and np.all(finite == finite[0]):
+        return float(finite[0])
+    if set(gravity.dims) <= set(field.dims):
+        return xr.Variable(gravity.dims, values).set_dims(
+            dict(field.sizes)).transpose(*field.dims).values
+    raise ValueError(
+        f"gravity varies over {gravity.dims}, which N from the background "
+        f"{field.dims} cannot use: pass buoyancy_frequency= too, or one gravity.")
 
 
 def _add_tropopause(out, records, background, var):
@@ -567,6 +620,19 @@ def _amplitude_name(records, amplitude):
         raise ValueError("the boosted amplitude is defined for the dominant wave "
                          "only: use n_waves=1 or amplitude='voice'")
     return "amplitude_boosted"
+
+
+def _clear_flags(out):
+    """Clear the wave_flag bits an earlier wave_parameters set (found by name: the
+    bits of the detection and noise floor are kept)."""
+    if "wave_flag" not in out:
+        return
+    flag = out["wave_flag"]
+    masks = np.atleast_1d(flag.attrs.get("flag_masks", []))
+    names = flag.attrs.get("flag_meanings", "").split()
+    owned = sum(int(b) for b, name in zip(masks, names) if name in _OWN_FLAGS)
+    if owned:
+        out["wave_flag"] = (flag & ~flag.dtype.type(owned)).assign_attrs(flag.attrs)
 
 
 def _add_flags(out, bits, owned_bits=((HIGH_FREQUENCY, "high_frequency"),
@@ -627,14 +693,110 @@ def _check_plausible(n_freq, grav, temp, pres, rho):
                              "check_units=False.")
 
 
-def _given(value, point_dims):
-    """A given number or array as something that broadcasts to the points."""
-    if value is None or isinstance(value, xr.DataArray):
+def _given(value, point_dims, records, name):
+    """A given number or array as something that broadcasts to the points; a
+    DataArray with other dimensions, sizes or labels than the records' is a
+    ValueError (xarray would pair every record with every value)."""
+    if value is None:
+        return None
+    if isinstance(value, xr.DataArray):
+        extra = [d for d in value.dims if d not in point_dims]
+        if extra:
+            raise ValueError(
+                f"{name} has dimension {', '.join(map(str, extra))}, which the "
+                f"records' points {point_dims} do not: give it on those (pairs: "
+                "e.g. the mean of profiles profile_a and profile_b).")
+        for d in value.dims:
+            if value.sizes[d] != records.sizes[d]:
+                raise ValueError(f"{name} has {value.sizes[d]} values along {d}, "
+                                 f"the records {records.sizes[d]}.")
+            if (d in value.indexes and d in records.indexes
+                    and not value.indexes[d].equals(records.indexes[d])):
+                raise ValueError(f"{name} has other {d} labels than the records.")
         return value
     value = np.asarray(value, dtype=float)
     if value.ndim == 0:
         return float(value)
     return xr.DataArray(value, dims=point_dims)
+
+
+# largest difference between the records' and the background's positions: rounding
+# (float32, MATLAB datenums), far below the spacing of profiles or levels
+_SAME_KM = 1.0
+_SAME_ALTITUDE_KM = 0.01
+_SAME_TIME = np.timedelta64(100, "ms")
+
+
+def _check_same_profiles(records, background, geometry, legacy):
+    """ValueError if the background's latitude, longitude, time or altitude, put on
+    the records' points as analyse_waves does, differ from the records'. A variable
+    missing from either is not checked; NaN and NaT are ignored."""
+    from atmosgw.curate.analysis._groups import _centroid, _mean_time
+
+    def both(name):
+        return name in records and name in background
+
+    def refuse(what):
+        raise ValueError(
+            f"`background` does not match the records: {what}. Pass the Dataset "
+            "given to analyse_waves, with the same profiles in the same order.")
+
+    # (Variables: labels must not reorder anything)
+    ours = {n: records[n].variable for n in _WHERE if both(n)}
+    theirs = {n: background[n].variable for n in _WHERE if both(n)}
+    if geometry in ("pairs", "groups"):
+        members = (records["profile_index"].values.T if geometry == "groups" else
+                   np.stack([records["profile_a"].values,
+                             records["profile_b"].values])) - 1  # [member x record]
+        n_prof = background.sizes.get("profile", 0)
+        if members.size and members.max() >= n_prof:
+            refuse(f"it has {n_prof} profiles, the records use profile "
+                   f"{members.max() + 1}")
+        dim = "pair" if geometry == "pairs" else "group"
+        on = {n: v.set_dims({"profile": n_prof, **v.sizes})
+              .transpose("profile", ...).values[members] for n, v in theirs.items()}
+        dims = {n: (dim, *(d for d in v.dims if d != "profile"))
+                for n, v in theirs.items()}
+        if "latitude" in on and "longitude" in on:
+            on["latitude"], on["longitude"] = _centroid(on["latitude"],
+                                                        on["longitude"])
+        if "time" in on:
+            on["time"] = _mean_time(on["time"].astype("datetime64[us]"))
+        if "altitude" in on:
+            on["altitude"] = np.mean(on["altitude"], axis=0)
+        theirs = {n: xr.Variable(dims[n], v) for n, v in on.items()}
+    for name in ours:
+        for d in set(ours[name].dims) & set(theirs[name].dims):
+            if ours[name].sizes[d] != theirs[name].sizes[d]:
+                refuse(f"{theirs[name].sizes[d]} values along {d}, not "
+                       f"{ours[name].sizes[d]}")
+    # bands and packets: at one of the profile's levels
+    reduce = ("level",) if geometry == "bands" else ()
+
+    def apart(difference, limit):
+        difference = abs(difference)
+        if reduce:
+            difference = difference.min(reduce)  # (skips NaN, NaT)
+        return bool((difference > limit).any())
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN profiles)
+        if "latitude" in ours and "longitude" in ours:
+            lat1, lon1, lat2, lon2 = xr.broadcast(*(
+                xr.DataArray(v[n]) for v in (ours, theirs)
+                for n in ("latitude", "longitude")))
+            distance = lat1.copy(data=haversine(
+                *(np.asarray(v.values, float) for v in (lat1, lon1, lat2, lon2))))
+            if apart(distance, _SAME_KM):
+                refuse("the latitudes and longitudes differ")
+        if "time" in ours and np.issubdtype(ours["time"].dtype, np.datetime64) \
+                and np.issubdtype(theirs["time"].dtype, np.datetime64):
+            if apart(ours["time"] - theirs["time"], _SAME_TIME):
+                refuse("the times differ")
+        if "altitude" in ours and geometry != "bands":
+            if apart(ours["altitude"].astype(float) - theirs["altitude"],
+                     _SAME_ALTITUDE_KM):
+                refuse("the altitudes (km) differ")
 
 
 class _Sampler:
