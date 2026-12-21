@@ -5,6 +5,7 @@ Synthetic frames in the archive's layout (field names as in the SondeHub
 telemetry format). Tolerances: converted values to 1e-9; times to 1 ms.
 """
 
+import os
 import sys
 import types
 
@@ -80,7 +81,7 @@ def test_deduplicate_keeps_most_complete_copy():
 
 def test_fetch_and_load(tmp_path, fake_sondehub):
     written = gw.fetch_sondehub("2026-12-20", stations=3808, file_path=tmp_path)
-    assert [p.split("/")[-1] for p in written] == ["20261220_S1.nc"]
+    assert [os.path.basename(p) for p in written] == ["20261220_S1.nc"]
     assert (tmp_path / "2026" / "20261220_S1.nc").exists()
     # already there: not fetched again
     n_calls = len(fake_sondehub)
