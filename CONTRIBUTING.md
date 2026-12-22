@@ -51,7 +51,7 @@ the job, no new layers, tooling or process unless agreed.
 - Every change, code or docs, goes in as a pull request from a branch; nobody
   pushes to `main` directly. CI (Linux and Windows) must pass before merging.
   Report problems as GitHub issues. No releases or tags unless agreed; users install from the
-  latest tag (now `v0.19.0`, in the README), developers from `main`.
+  latest tag (now `v0.20.0`, in the README), developers from `main`.
   Don't commit data, large reference outputs or environments.
 
 ## Argument reference
