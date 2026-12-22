@@ -251,7 +251,7 @@ Without a paper:
   on 3 km levels: 0.84 and 1.20 at 25 and 35 km; `swath_2dp1` 1.00). Before any
   instrument effect, limb voice amplitude is 0.82-0.94 for lambda_z 6-10 km and 0.25
   at 18 km (Savitzky-Golay), so flux 0.70-0.92. The weighting blobs dominate: amplitude
-  at lambda_z 6 km is 0.70 (HIRDLS), 0.40 (SABER), 0.62 (GNSS), 0.12 (MLS); AIRS
+  at lambda_z 6 km is 0.70 (HIRDLS), 0.40 (SABER), 0.62 (GNSS, at its earlier 250 / 1.2 km widths), 0.12 (MLS); AIRS
   0.53 at 25 km and 0.21 at 15 km. Where the wave is mostly filtered out, noise takes
   over: AIRS lambda_z 15 km gives lambda_h 0.10x and `swath_2dp1` flux 3x; MLS pair k
   2-3x. Sondes: drift and ascent change nothing by more than 5 %; noise (0.2 K, 0.5 m/s
@@ -375,7 +375,7 @@ relations S-R* in [theory](theory.md).
 | Model readers (ERA5 old/new, JAWARA, JRA-3Q, MERRA-2); L137 coefficients | synthetic decode 1e-9 K; ERA5 reader equals MATLAB `Model_era5` exactly (12 million values) | `tests/sample/test_sample_readers.py`, `tests/sample/test_real_matlab_era5.py` |
 | Real models, HIRDLS/SABER/MLS 2007-01-01 | blob minus point value rms 0.12-0.21 K (HIRDLS), 0.32-0.42 K (SABER), 1.27-1.65 K (MLS) | `tests/sample/test_real_models.py` |
 | Plans and weight tables in files | identical after round trip | `tests/sample/test_files.py` |
-| Matching mode (`matlab_compat=True`) against MATLAB Model-Sampling | committed fixture: `T` within 9.2e-5 K, steps and nodes bit-identical; larger synthetic and ERA5 references: largest 8.5e-4 K (tolerance 2e-3 K) | `tests/sample/test_matlab_fixture.py`, `tests/sample/test_matlab_reference.py`, `tests/sample/test_matlab_arithmetic.py`, `tests/sample/test_compat.py`, `tests/sample/test_matlab_steps.py`, `tests/sample/test_matlab_sampler.py` |
+| Matching mode (`matlab_compat=True`) against MATLAB Model-Sampling (commit 9e2c32b) | committed fixture: `T` within 9.2e-5 K, steps and nodes bit-identical; larger synthetic and ERA5 references: largest 8.5e-4 K (tolerance 2e-3 K) | `tests/sample/test_matlab_fixture.py`, `tests/sample/test_matlab_reference.py`, `tests/sample/test_matlab_arithmetic.py`, `tests/sample/test_compat.py`, `tests/sample/test_matlab_steps.py`, `tests/sample/test_matlab_sampler.py` |
 | Default mode against MATLAB, ERA5, limb | rms 0.020 K (HIRDLS), 0.034 K (SABER), 0.199 K (MLS; largest 0.73 K); with MATLAB's node range and cut and its vertical node spacing, within 0.006 K rms (see [MATLAB differences](matlab_differences.md)) | `validation/compare_default_with_matlab.py`; [record][hs-stage2] |
 | Default mode against MATLAB, AIRS (ERA5 2020-01-20, 3 granules) | 3-D 0.44-0.63 K rms; 2-D channel means -0.7 to +1.4 K (node range and cut, vertical node spacing, real surface pressure). Given MATLAB's inputs and rules, 2-D reproduced to 0.01-0.02 K rms; 3-D not emulated | [record][hs-airs] |
 | Node counts (targets: 0.1 % of amplitude analytic; 0.01 K rms, 0.1 K largest on ERA5) | instrument `[sampling]` counts meet the ERA5 target (rms <= 1.2e-3 K); automatic counts: true error <= 6.2e-3 K rms, 0.064 K largest in all 9 cases | `validation/sensitivity_analytic.py`, `validation/sensitivity_era5.py`, `validation/sensitivity_era5_analyse.py`, `validation/sensitivity_combinations.py`, `validation/sensitivity_geos.py`, `validation/sensitivity_auto.py`, `tests/sample/test_fine_grid.py`; [record][hs-stage4] |
