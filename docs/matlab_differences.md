@@ -37,12 +37,14 @@ Other analysis differences (`limb_pairs` background, R_d = 286.9 [C-R8], flags i
 
 ## Sampler (`sample_model`)
 
-Reference: `sampling_core_v3.m` and `common/gaussian_blob.m`, corwin365/Model-Sampling commit 9e2c32b. `matlab_compat=True` reproduces the MATLAB computation step by step (undoes SQ1-SQ3 and SQ6, sigma = FWHM / 2.355).
+Reference: `sampling_core_v3.m` and `common/gaussian_blob.m`, corwin365/Model-Sampling commit 9e2c32b (2 December 2026). `matlab_compat=True` reproduces that commit's computation step by step (undoes SQ1-SQ3 and SQ6, sigma = FWHM / 2.355).
+
+MATLAB has changed since (commit d058cfa, 5 December 2026), towards the defaults here: vertical weights are per km (each node times its height step), tabulated kernels are zero outside their heights, the AIRS ray is traced on a spherical Earth, and the MLS cross-track width and table heights are those of `mls.toml`. `matlab_compat=True` does not follow these changes. On a standard-atmosphere profile it is below the current rule by up to 0.30 K for MLS (60-70 km) and 0.02 K for SABER and HIRDLS (the rule re-implemented in Python, not run in MATLAB).
 
 | ID | What differs | Representative size | Revert |
 |---|---|---|---|
 | SQ1 | Nodes span +/- 4 sigma (`extent_sigma`), all used, counts set to 0.01 K rms. MATLAB: 3 sigma, cut at 97 % of weight (`MinSignal`). | 0.015-0.14 K rms (ERA5, 2007-01-01; MLS largest). | `matlab_compat=True` |
-| SQ2 | Vertical nodes even in standard-atmosphere height; MATLAB even in log10 pressure with no change-of-variable factor. | 0.014-0.20 K rms (MLS largest, mean +0.13 K). | `matlab_compat=True` |
+| SQ2 | Vertical nodes even in standard-atmosphere height. MATLAB: even in log10 pressure, without the height-step factor at 9e2c32b (as `matlab_compat=True`), with it since. | Against 9e2c32b: 0.014-0.20 K rms (MLS largest, mean +0.13 K). | `matlab_compat=True` |
 | SQ3 | Float64 throughout (MATLAB single for node positions and pressures). | Not measured separately. | `matlab_compat=True` |
 | SQ4 | Pressure in hPa, interpolation linear in log(pressure) (MATLAB stores log10 p). | — | — |
 | SQ5 | Line of sight set per instrument by its characterisation file (`file_variable`, `saber_los`, `track_offset`); `horizontal_viewing_angle` returned. | — | — |
@@ -54,8 +56,9 @@ Reference: `sampling_core_v3.m` and `common/gaussian_blob.m`, corwin365/Model-Sa
 | SQ11 | MERRA-2: reads the group's `merra2_t_YYYYDDD.nc` with the files' `PL` (MATLAB: another product, fixed 72 pressures). | Not compared. | — |
 | SQ12 | Model sampled at the instrument's native levels, then gridded like the observations (`grid_limb_sounders(model, like=obs_g)`); MATLAB samples a 5-60 km, 0.5 km grid. | 0.011-0.13 K rms (ERA5, 2007-01-01; MLS largest). | sample gridded observations instead |
 | SQ13 | With `time="nearest"`, a measurement more than half the first (last) model interval outside the model's times is not sampled (a one-step model is used for all times, with a warning). | — | `matlab_compat=True` |
+| Widths | From each instrument's file in `characterisations/` ([`instruments.md`](instruments.md)). MATLAB's `oif_mergedlimb.m` differs for HIRDLS (150 km along; here 200), GNSS (250 / 1.2 / 1.2 km; here 270 / 1.5 / 1.5) and MLS along the line of sight above about 65 km (165 km; here 170-370). | GNSS, plane wave: amplitude 0.92 of MATLAB's at a vertical wavelength of 6 km, 0.83 at 4 km; 0.90 at 600 km along the line of sight. | a characterisation of your own (mapping or file) |
 | P1-P4 | [Wright and Hindley (2018, ACP 18, 13703, App. A)](https://doi.org/10.5194/acp-18-13703-2018) differs from the MATLAB code in time interpolation (linear vs nearest), weight cut (99 % vs 97 %), viewing angle beta and AIRS geometry. Here beta is from the local downward vertical (limb 90, AIRS the footprint zenith angle). `matlab_compat=True` follows the code. | — | — |
-| AIRS | Kernels weight per km (MATLAB per log-pressure step); shear on a sphere; footprints grow with slant range; widths and kernels per footprint. | With MATLAB's rules 0.01-0.02 K rms; with these 0.44-0.63 K rms (3-D), up to 1.4 K in 2-D channel means. | private plan attribute `slant="flat"` for MATLAB's earlier flat shear only |
+| AIRS | Footprints grow with slant range; widths and kernels per footprint. Kernels weighted per km and the ray traced on a sphere, as MATLAB since d058cfa (9e2c32b: per log-pressure step, flat shear). | With MATLAB's rules 0.01-0.02 K rms; with these 0.44-0.63 K rms (3-D), up to 1.4 K in 2-D channel means. | private plan attribute `slant="flat"` for MATLAB's earlier flat shear only |
 
 ### Kept as MATLAB
 
@@ -71,7 +74,7 @@ Reference: `sampling_core_v3.m` and `common/gaussian_blob.m`, corwin365/Model-Sa
 - Limb plans with a vertical viewing angle other than 90 degrees raise `NotImplementedError`; nadir plans use the column or direct method only (not factored, table or `matlab_compat=True`).
 - Not sampled: GNSS-RO profiles from JPL (no `Azim`; about 6 % of points on 2007-01-01); AIRS scan lines missing footprint 45 or 46; AIRS 3-D levels outside 15-63 km; AIRS 2-D channel 8mu.
 - AIRS slant is traced from 0 km, not the model surface; an AIRS 2-D value is a kernel average of kinetic temperature, not a brightness temperature.
-- Widths constant with height for HIRDLS, SABER and GNSS; the MLS line-of-sight width does not grow above about 65 km.
+- Widths constant with height for SABER, GNSS and MIPAS, and horizontally for HIRDLS.
 - No interpolation between the last latitude row and the pole.
 - No minimum `valid_weight_fraction`: filter on it and on `on_grid_fraction` yourself.
 - Automatic node counts are estimated on a 2 % subsample, not guaranteed per measurement.
