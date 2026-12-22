@@ -397,24 +397,17 @@ gridded.
 observations can be NaN where the model has a value, and the reverse
 (outside a regional model, above its top). `detrend` and `analyse_waves`
 fill or zero NaN along whole rows, so such differences change the spectra
-beyond the points concerned. To compare on the same support, mask both
-gridded datasets before `detrend`:
+beyond the points concerned. `match_gaps` gives both the same gaps:
 
 ```python
-from atmosgw.curate.data import states
-
-gone = np.isnan(obs_g["temperature"].values) | np.isnan(model_g["temperature"].values)
-no_value_bits = sum(s.bit for s in states.STATES if s.no_value)
-for ds in (obs_g, model_g):
-    ds["temperature"] = ds["temperature"].where(~gone)
-    flag = ds["temperature_flag"].values.copy()
-    flag[gone] &= no_value_bits
-    states.set_state(flag, gone & ~states.no_value_mask(flag), "missing")
-    ds["temperature_flag"] = ds["temperature_flag"].copy(data=flag)
+obs_g, model_g = gw.match_gaps(obs_g, model_g)   # after gridding, before detrend
 ```
 
-(2-D swaths: the observations' variable is `brightness_temperature`; mask
-`temperature_uncertainty` and `temperature_simple` too if you use them.)
+A point with no value in either Dataset becomes NaN in both (flag `missing`,
+unless it already had a reason), in the main variable, its uncertainty and
+`temperature_simple`; `gap_matching` records how many values each lost. This
+makes the comparison like for like; it does not undo what the gaps do to the
+analysis of either.
 
 ### Many fields on one set of observations
 
