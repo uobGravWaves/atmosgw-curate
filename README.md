@@ -58,7 +58,7 @@ AtmosGW-Curate, and all their main functions are accessible through:
 import atmosgw as gw
 ```
 
-**Status:** v0.19.0 is a release candidate for v1.0. Data formats and function
+**Status:** v0.19.1 is a release candidate for v1.0. Data formats and function
 interfaces will stay as they are unless a problem is found, so please report
 anything that looks wrong or awkward now. Still preliminary, and may change
 after v1.0: 4-D grid analysis (`grid_3dp1`, `grid_4dst`), the noise floor,
@@ -111,7 +111,7 @@ in a new Python environment:
 ```bash
 python -m venv atmosgw-env
 source atmosgw-env/bin/activate      # Windows: atmosgw-env\Scripts\activate
-pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.19.0"
+pip install "atmosgw-curate @ git+https://github.com/uobGravWaves/atmosgw-curate@v0.19.1"
 ```
 
 `git` must be installed, as pip fetches both AtmosGW-Curate and
