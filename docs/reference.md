@@ -6,7 +6,7 @@ Private arguments (leading underscore) are omitted.
 ## Contents
 
 - **[Load](#load)**: [`load_limb_sounders`](#load_limb_sounders), [`load_nadir_sounders`](#load_nadir_sounders), [`load_time_height`](#load_time_height), [`load_trajectories`](#load_trajectories), [`list_stations`](#list_stations), [`fetch_sondehub`](#fetch_sondehub)
-- **[Grid and convert](#grid-and-convert)**: [`grid_limb_sounders`](#grid_limb_sounders), [`grid_nadir_sounders`](#grid_nadir_sounders), [`grid_time_height`](#grid_time_height), [`grid_4d`](#grid_4d), [`to_profiles`](#to_profiles), [`select_profiles`](#select_profiles)
+- **[Grid and convert](#grid-and-convert)**: [`grid_limb_sounders`](#grid_limb_sounders), [`grid_nadir_sounders`](#grid_nadir_sounders), [`grid_time_height`](#grid_time_height), [`grid_4d`](#grid_4d), [`to_profiles`](#to_profiles), [`select_profiles`](#select_profiles), [`match_gaps`](#match_gaps)
 - **[Save](#save)**: [`to_netcdf`](#to_netcdf), [`load_netcdf`](#load_netcdf)
 - **[Detrend](#detrend)**: [`detrend`](#detrend-1)
 - **[Waves and parameters](#waves-and-parameters)**: [`analyse_waves`](#analyse_waves), [`find_profile_groups`](#find_profile_groups), [`combine_profiles`](#combine_profiles), [`wave_parameters`](#wave_parameters), [`buoyancy_frequency`](#buoyancy_frequency), [`make_noise_floor`](#make_noise_floor), [`apply_noise_floor`](#apply_noise_floor)
@@ -224,6 +224,17 @@ The profiles of a "profile" Dataset (loaded, gridded or detrended) that pass eve
 | `ds` | required | A "profile" Dataset. |
 | `time_range` | `None` | One or two times, read as `load_limb_sounders` reads its time_range (one date: that whole day; an end at midnight: that whole day too, so ("2007-01-01", "2007-01-31") is all of January). A profile is kept if its mean time over its levels is in the range; profiles with no time are dropped. |
 | `profiles` | `None` | 1-based profile positions, or a True/False mask with one value per profile. |
+
+---
+
+### `match_gaps`
+
+Two Datasets on the same grid (observations, and a model gridded with `like=`) with the same gaps: a point with no value in either is NaN in both, flagged `missing` unless it already had a "no value" state. Use after gridding and before `detrend`. Returns the two new Datasets in the order given; `state_counts` is recounted; `gap_matching` records how many values each lost.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `obs_g` | required | Gridded Dataset. |
+| `model_g` | required | Dataset on the same grid (equal `gridding` record), e.g. gridded with `like=obs_g`. |
 
 [Back to contents](#contents)
 

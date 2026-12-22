@@ -76,7 +76,8 @@ of [docs/usage.md](docs/usage.md#examples).
 detrend, analyse the waves, and derive wave parameters. Everything in grey
 is for particular data or extra steps, and can be ignored until you need it:
 
-- comparing with a model (`sample_model`, top right);
+- comparing with a model (`sample_model`, then `match_gaps` so that both
+  have the same gaps; right);
 - converting swaths, time-height series or radiosondes to profiles
   (`to_profiles`, dashed);
 - removing instrument noise (`make_noise_floor`, `apply_noise_floor`);
@@ -98,6 +99,8 @@ surprises: [docs/matlab.md](docs/matlab.md).
 For model-observation comparisons, the model is normally sampled where
 the instrument measured, then gridded with the observations' own
 settings ([example](docs/usage.md#a-model-as-the-instrument-sees-it)).
+Then pass both through `match_gaps` before `detrend`, and carry on with
+the two Datasets it returns.
 
 ## Install
 
