@@ -81,6 +81,10 @@ pa = gw.wave_parameters(wa, both)      # direction, lambda_h, zonal and meridion
 Screen `horizontal_wavelength` (e.g. 100-8000 km) before averaging fluxes:
 a few very short ones dominate the mean.
 
+In groups of four or more, the wavevector depends slightly on which profile is
+listed first: typically by 0.2 of its reported uncertainty, up to about 1 for
+some groups ([theory.md](theory.md), C-R16). Triplets do not have this dependence.
+
 ### Planetary-wave background
 
 `detrend` fits the planetary-wave background (`"ern18"`, `"hindley23"` or
@@ -626,7 +630,9 @@ momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
   not `amplitude_boosted` ([formats.md](formats.md), "Wave outputs").
   `wave_parameters(..., amplitude="boosted")` (`limb_1d`, swaths, `grid_3dp1`, `grid_4dst`)
   uses the boosted one; energy and flux go as amplitude squared, so the
-  choice matters.
+  choice matters. MATLAB `gwanalyse_limb` Analysis 1 (one peak) computes Ep
+  from the boosted amplitude, about twice the Ep given here by default, also
+  with `matlab_compat=True` ([matlab_differences.md](matlab_differences.md), Q30).
 - A failed test sets a `wave_flag` bit and leaves the values (exceptions:
   [formats.md](formats.md), "Wave outputs").
   As MATLAB: `wp.amplitude_covarying.where(wp.wave_flag == 0)`.
