@@ -331,6 +331,11 @@ sondes = gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes"))  # sond
   in one call damp short waves ([instruments.md](instruments.md), "IASI").
 - The default nadir height grid starts at the input's lowest level, so a
   loader `height_range` shifts it; give vertical ranges to the gridder.
+- `swath_3d` transforms the levels as a periodic volume with no vertical
+  padding (as MATLAB), so amplitudes in the outer levels (for AIRS the lowest
+  and about the top three) mix the top and bottom of the volume: biased low
+  at the top by default, high with `height_scaling`. Use `swath_2dp1`
+  amplitudes there, or analyse extra levels and discard the outer ones.
 - `to_profiles` turns radiosonde ascents into profiles directly (0.05 km by
   default); swaths and time-height series must be gridded first. Aircraft
   are refused.
