@@ -120,7 +120,7 @@ statistics in the [record][h-mls].
 | `UKMOsondes`, `BASsondes`, `NYAsondes` | ERA5 (gross errors only); drift; hydrostatic heights | heights geopotential to about 5 m (UKMO, BAS); NYA within 50 m | `tests/test_new_loaders.py` |
 | `Rocketsondes` (PRELIMINARY) | a synthetic file with the layout and values of a real Wallops sounding (3 Jan 1979: rawinsonde base, rocket and constant-pressure levels, fill codes, questionable layers); the real 1978-79 files on eepc | rocket levels only, from the bottom up; fill codes NaN; winds from the polar pair match `uwind`, `vwind_corrected` | `tests/test_new_loaders.py` |
 | `ALLsondes`; trajectory `lat_range`, `lon_range` | the separate sets, 17 days of 1995-2026 | no launch lost or repeated; regions equal filtering by first position | `tests/test_new_loaders.py` |
-| `to_profiles`; `detrend` (`fill_nan`, `fill_ends`, tropopause kink) | known answers | as in the tests | `tests/test_convert_trajectory.py`, `tests/test_profiles.py`, `tests/test_detrend.py` |
+| `grid_trajectories`; `to_profiles`; `detrend` (`fill_nan`, `fill_ends`, tropopause kink) | known answers | as in the tests | `tests/test_grid_trajectories.py`, `tests/test_data_convert.py`, `tests/test_profiles.py`, `tests/test_detrend.py` |
 | `analyse_waves` known answers | synthetic plane waves, packets, noise | plane wave: wavenumber to float32, amplitude 0.994-1.000 | `tests/test_waves.py` |
 | `grid_4d`, `analyse_waves` `"grid_3dp1"`, its `wave_parameters` | the ndst voices; synthetic 4-D plane waves (both signs of frequency) and a drifting Gaussian packet; a field linear in latitude and ln p; ERA5 (1.5 degree, 3-hourly: plumbing only) | voices equal ndst's to 1e-6; plane wave: k, l, m to the grid's Fourier bin, frequency and period within 1 %, amplitude within 5 %; interpolation to 1e-4 K; ERA5 10-12 Jan 2007, 17 x 61 x 41 x 21 points: 95 s, 0.53 GB | `tests/test_grid_4d.py` |
 | `analyse_waves` `"grid_4dst"`, its `wave_parameters` | ndst (vector scales; `matlab_compat=True`: guided mode); synthetic 4-D plane waves (both signs of frequency, along x, stationary, off the Fourier bins), two packets at one wavevector with 6 h and 3 h periods, white noise, a missing step; `grid_3dp1` on the same wave | amplitudes and bin values equal ndst's to 1e-6; refined k, l, m, f medians within 1.5 % (bin values up to 20 % off); two packets' periods within 5 %; period, phase speed, direction within 1 % of `grid_3dp1`; 19 M values, 50 scales: 35 s, 4 GB peak (4 cores) | `tests/test_grid_4dst.py` |
@@ -329,6 +329,17 @@ kept here for results made from them):
   -0.28. The 3x noise screen changes fluxes by under 5 %. Isentrope factor
   median 3.2 (theirs "typically 3-4"). A first version with our own segment
   rules (100 m jumps, 15 min gaps) kept only 3,209 days and ran 25-45 % low.
+- **Aircraft leg thresholds (trajectory_wavelet)**, 27 FAAM [TEAMx](https://www.teamx-programme.org)
+  flights (July–August 2025; usable flux from 21). Straight, level flight was
+  identified independently from roll angle and pressure altitude (110 legs,
+  10,068 km). The defaults (2 degrees, 30 m, 50 km) keep 88 % of it; 3 degrees
+  94 %. Mean absolute zonal flux 41.5-42.4 mPa for 2-5 degrees and 30-60 m,
+  against a 95 % interval over flights (bootstrap) of about 30-55 mPa; net zonal flux
+  indistinguishable from zero throughout. A 15 m altitude limit lowers the
+  median flux by 17 %. Gap limits of 1-5 km change it by under 3 %. Share of leg
+  distance usable (outside the cone of influence): 58 % at 20 km, 21 % at 40 km, 4 % at
+  60 km, none at 80 km. Limits: one campaign, legs up to 147 km; not tested on
+  IAGOS or other long legs, and not a check of the flux itself.
 
 ## Synthetic and real-data checks (December 2026)
 

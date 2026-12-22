@@ -81,6 +81,10 @@ pa = gw.wave_parameters(wa, both)      # direction, lambda_h, zonal and meridion
 Screen `horizontal_wavelength` (e.g. 100-8000 km) before averaging fluxes:
 a few very short ones dominate the mean.
 
+In groups of four or more, the wavevector depends slightly on which profile is
+listed first: typically by 0.2 of its reported uncertainty, up to about 1 for
+some groups ([theory.md](theory.md), C-R16). Triplets do not have this dependence.
+
 ### Planetary-wave background
 
 `detrend` fits the planetary-wave background (`"ern18"`, `"hindley23"` or
@@ -133,7 +137,7 @@ p3 = gw.wave_parameters(w3, d3)                             # lambda_h, lambda_z
 ### Radiosondes (sonde_bands, zink01)
 
 ```python
-sondes = gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes"))  # 0.05 km levels
+sondes = gw.grid_trajectories(gw.load_trajectories("2010-01-15", "DWDsondes"))  # 0.05 km levels
 
 # Wang et al. (2005): one record per (profile, band), 2-8.9 and 18-24.9 km
 ds = gw.detrend(sondes, "wang05", skip_nan=True, fill_nan="linear", fill_max_points=10)
@@ -241,7 +245,7 @@ named after the loaders) put them on regular grids, which `detrend` and
 | `load_limb_sounders` | `grid_limb_sounders` | profile (profile, level) |
 | `load_nadir_sounders` | `grid_nadir_sounders` | swath (along_track, cross_track, level) |
 | `load_time_height` | `grid_time_height` (preliminary) | time_height (time, level) |
-| `load_trajectories` | none: `to_profiles` (radiosondes) | trajectory (flight, sample) |
+| `load_trajectories` | `grid_trajectories` (radiosondes only; returns profiles) | trajectory (flight, sample) |
 
 ```python
 # limb: (profile, level) on each profile's own heights
@@ -315,8 +319,8 @@ airs_g = gw.grid_nadir_sounders(airs)                       # 90 x 135 per granu
 airs_g = gw.grid_nadir_sounders(airs, dx_cross=20, dx_along=20)
 airs_g = gw.grid_nadir_sounders(airs, cross_width_km="data")  # axes from the loaded scans
 th = gw.grid_time_height(gw.load_time_height("2007-06-04", "ALOMAR"))   # about 300 s bins (ALOMAR's step)
+sondes = gw.grid_trajectories(gw.load_trajectories("2010-01-15", "DWDsondes"))  # radiosondes -> profiles, 0.05 km levels
 prof = gw.to_profiles(airs_g)        # gridded swath or time-height series -> profiles
-sondes = gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes"))  # sondes as loaded
 ```
 
 - Every gridder writes a `gridding` attribute ([formats.md](formats.md)):
@@ -340,9 +344,12 @@ sondes = gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes"))  # sond
   and about the top three) mix the top and bottom of the volume: biased low
   at the top by default, high with `height_scaling`. Use `swath_2dp1`
   amplitudes there, or analyse extra levels and discard the outer ones.
-- `to_profiles` turns radiosonde ascents into profiles directly (0.05 km by
-  default); swaths and time-height series must be gridded first. Aircraft
-  are refused.
+- `grid_trajectories` puts radiosonde ascents on regular heights (0.05 km by
+  default) and returns profiles. It currently takes radiosondes only:
+  aircraft and balloons go as loaded to `analyse_waves` with
+  `"trajectory_wavelet"`, which does its own gridding.
+- `to_profiles` relabels gridded swaths and time-height series as profiles;
+  it does no gridding.
 
 ## Sampling models
 
@@ -393,24 +400,17 @@ gridded.
 observations can be NaN where the model has a value, and the reverse
 (outside a regional model, above its top). `detrend` and `analyse_waves`
 fill or zero NaN along whole rows, so such differences change the spectra
-beyond the points concerned. To compare on the same support, mask both
-gridded datasets before `detrend`:
+beyond the points concerned. `match_gaps` gives both the same gaps:
 
 ```python
-from atmosgw.curate.data import states
-
-gone = np.isnan(obs_g["temperature"].values) | np.isnan(model_g["temperature"].values)
-no_value_bits = sum(s.bit for s in states.STATES if s.no_value)
-for ds in (obs_g, model_g):
-    ds["temperature"] = ds["temperature"].where(~gone)
-    flag = ds["temperature_flag"].values.copy()
-    flag[gone] &= no_value_bits
-    states.set_state(flag, gone & ~states.no_value_mask(flag), "missing")
-    ds["temperature_flag"] = ds["temperature_flag"].copy(data=flag)
+obs_g, model_g = gw.match_gaps(obs_g, model_g)   # after gridding, before detrend
 ```
 
-(2-D swaths: the observations' variable is `brightness_temperature`; mask
-`temperature_uncertainty` and `temperature_simple` too if you use them.)
+A point with no value in either Dataset becomes NaN in both (flag `missing`,
+unless it already had a reason), in the main variable, its uncertainty and
+`temperature_simple`; `gap_matching` records how many values each lost. This
+makes the comparison like for like; it does not undo what the gaps do to the
+analysis of either.
 
 ### Many fields on one set of observations
 
@@ -477,7 +477,7 @@ out = gw.detrend(obs_g)                                # the default for the dat
 out = gw.detrend(obs_g, "savgol", window=10, order=3)
 out = gw.detrend(airs_g, steps=[("smooth", {"window": {"cross_track": 3, "along_track": 3}}),
                                 "polynomial"])         # lowpass, then highpass
-sondes = gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes"))
+sondes = gw.grid_trajectories(gw.load_trajectories("2010-01-15", "DWDsondes"))
 out = gw.detrend(sondes)                               # savgol, 5 km
 out = gw.detrend(sondes, "wang05", skip_nan=True, fill_nan="linear", fill_max_points=10)
 out = gw.detrend(obs_g, skip_nan=True)                 # fits use the values present
@@ -517,7 +517,7 @@ are preliminary (README, "Status"; checks: [validation.md](validation.md)).
 
 | Input | Preset | Main quantities (with `wave_parameters`) |
 |---|---|---|
-| Gridded limb profiles; time-height series or sondes via `to_profiles` | `"limb_1d"`: each profile alone; at each level the strongest wave in the vertical | amplitude, lambda_z, Ep |
+| Gridded limb profiles; time-height series via `to_profiles`; sondes via `grid_trajectories` | `"limb_1d"`: each profile alone; at each level the strongest wave in the vertical | amplitude, lambda_z, Ep |
 | Gridded limb profiles, all on the same heights | `"limb_pairs"`: each profile with the next along the orbit ([Alexander et al. 2008](https://doi.org/10.1029/2007JD008807)); on `pair`, one shorter than `profile` | shared amplitude, lambda_z, wavenumber along the line joining the pair (lambda_h an overestimate, momentum flux a lower limit), Ep |
 | Gridded limb profiles on the same heights, one instrument or several (`gw.combine_profiles`, each detrended first) | `"limb_triplets"`: groups of 3+ nearby profiles (`gw.find_profile_groups`: `"cluster"`, any close profiles, e.g. GNSS-RO; `"anchor"`, a fixed-track sounder plus another instrument); on `group` | horizontal wavevector from the members' phases, so direction, lambda_h, zonal and meridional momentum flux; lambda_z, Ep; groups of 4+ also a fit residual |
 | Gridded 3-D swath (AIRS, IASI) | `"swath_3d"`: 3-D transform | full 3-D wavevector, direction, lambda_h, lambda_z, Ep, zonal and meridional momentum flux |
@@ -626,7 +626,9 @@ momentum flux sign is unaffected (it goes as -k_h/m, unchanged by the flip).
   not `amplitude_boosted` ([formats.md](formats.md), "Wave outputs").
   `wave_parameters(..., amplitude="boosted")` (`limb_1d`, swaths, `grid_3dp1`, `grid_4dst`)
   uses the boosted one; energy and flux go as amplitude squared, so the
-  choice matters.
+  choice matters. MATLAB `gwanalyse_limb` Analysis 1 (one peak) computes Ep
+  from the boosted amplitude, about twice the Ep given here by default, also
+  with `matlab_compat=True` ([matlab_differences.md](matlab_differences.md), Q30).
 - A failed test sets a `wave_flag` bit and leaves the values (exceptions:
   [formats.md](formats.md), "Wave outputs").
   As MATLAB: `wp.amplitude_covarying.where(wp.wave_flag == 0)`.

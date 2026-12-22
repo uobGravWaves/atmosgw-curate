@@ -1,6 +1,7 @@
 """Keep some of a profile Dataset's profiles: ``select_profiles`` (exported by
 ``atmosgw``), e.g. to cut the padding days loaded for a planetary-wave fit once
-``detrend`` has used them.
+``detrend`` has used them. Give two gridded Datasets the same gaps:
+``match_gaps`` (exported too), for observations and a model sampled as them.
 
 >>> import atmosgw as gw  # doctest: +SKIP
 >>> d = gw.detrend(g, "ern18", fit_days=("2007-01-01", "2007-01-31"))  # doctest: +SKIP
@@ -10,6 +11,8 @@
 import numpy as np
 
 from atmosgw.curate.data import states
+from atmosgw.curate.data.formats import swath_main_variable
+from atmosgw.curate.grid._common import read_gridding
 from atmosgw.curate.matlab_time import datenum_to_datetime, datetime_to_datenum
 from atmosgw.curate.obs._common import expand_time_range, to_datenums
 
@@ -91,6 +94,77 @@ def select_profiles(ds, time_range=None, profiles=None):
         (f"{previous} | " if previous else "")
         + f"{text}: {int(keep.sum())} of {n} profiles kept")
     return out
+
+
+def match_gaps(obs_g, model_g):
+    """Two gridded Datasets with the same gaps: a point with no value (NaN) in
+    either has none in both. For observations and a model gridded with
+    ``like=`` (or two sets of observations on one grid), after gridding and
+    before ``detrend``, which fills or zeroes NaN along whole rows. The
+    comparison is then like for like; what the gaps do to the analysis is not
+    undone.
+
+    obs_g, model_g : Datasets on the same grid (equal ``gridding`` records).
+        The variable matched is ``temperature``, or for a swath without it
+        ``brightness_temperature``; each Dataset's own is used.
+
+    Returns (obs_g, model_g) as new Datasets; the inputs are not changed. At
+    the points removed the flag keeps its "no value" states, loses the others,
+    and gets ``missing`` if it had none. ``<var>_uncertainty`` and
+    ``temperature_simple`` are set NaN there too. ``state_counts`` is recounted
+    and ``gap_matching`` records how many values each Dataset lost.
+    """
+    pair = (obs_g, model_g)
+    records = [read_gridding(ds) for ds in pair]
+    if None in records:
+        raise ValueError("match_gaps takes gridded Datasets (with a 'gridding' "
+                         "attribute): grid both first, the second with like= "
+                         "the first.")
+    if records[0] != records[1]:
+        raise ValueError("match_gaps needs two Datasets on the same grid; their "
+                         "'gridding' records differ: grid the second with like= "
+                         "the first.")
+    names = [swath_main_variable(ds) if ds.attrs.get("format") == "swath"
+             else "temperature" for ds in pair]
+    for ds, name in zip(pair, names):
+        if name not in ds.variables:
+            raise ValueError(f"match_gaps matches {name!r}, which one of the "
+                             "Datasets does not have.")
+    values = [ds[name].values for ds, name in zip(pair, names)]
+    if values[0].shape != values[1].shape:
+        raise ValueError(f"match_gaps needs two Datasets on the same grid; "
+                         f"{names[0]!r} has shape {values[0].shape} in the first "
+                         f"and {names[1]!r} {values[1].shape} in the second.")
+
+    gone = np.isnan(values[0]) | np.isnan(values[1])  # no value in either
+    lost = [int(np.count_nonzero(gone & ~np.isnan(v))) for v in values]
+    no_value_bits = states.FLAG_DTYPE(sum(s.bit for s in states.STATES if s.no_value))
+    out = []
+    for k, (ds, var) in enumerate(zip(pair, names)):
+        new = ds.copy()  # (shallow: variables are replaced below, not changed)
+        new.attrs = dict(ds.attrs)
+        for name in (var, f"{var}_uncertainty", "temperature_simple"):
+            if name not in new.variables or new[name].shape != gone.shape:
+                continue
+            new[name] = new[name].where(~gone)
+            if f"{name}_flag" in new.variables:
+                flag = new[f"{name}_flag"].values.copy()
+                flag[gone] &= no_value_bits
+                states.set_state(flag, gone & ~states.no_value_mask(flag), "missing")
+                new[f"{name}_flag"] = new[f"{name}_flag"].copy(data=flag)
+        flags = {name[:-5]: new[name].values for name in new.data_vars
+                 if name.endswith("_flag") and name[:-5] in new.variables}
+        if "state_counts" in ds.attrs:
+            new.attrs["state_counts"] = states.counts_text(flags)
+        previous = ds.attrs.get("gap_matching")
+        new.attrs["gap_matching"] = (
+            (f"{previous} | " if previous else "")
+            + f"{lost[k]} of {int(np.count_nonzero(~np.isnan(values[k])))} {var} "
+            f"values removed to match the other Dataset's gaps (it lost "
+            f"{lost[1 - k]}); {int(gone.sum())} of {gone.size} points now empty "
+            "in both")
+        out.append(new)
+    return out[0], out[1]
 
 
 def _iso(datenum):

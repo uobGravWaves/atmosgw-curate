@@ -303,7 +303,7 @@ def _first_in_groups(value, group, size, rank):
     return out.reshape((size,) + value.shape[1:])
 
 
-ON_SAMPLE = 1e-9  # (weight; as data.convert: ~1e-8 m at 10 m spacing)
+ON_SAMPLE = 1e-9  # (weight; as grid.trajectories: ~1e-8 m at 10 m spacing)
 
 
 def linear_plan(x, new_x):

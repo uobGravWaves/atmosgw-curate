@@ -17,7 +17,7 @@ gives: [usage.md, Waves and parameters](usage.md#waves-and-parameters).
 | Nadir 3-D swaths (AIRS, IASI) | `swath_3d`, `swath_2dp1`, `swath_2d`; `limb_1d` via `to_profiles` | `"polynomial"` across track (default) |
 | Nadir 2-D brightness temperature (AIRS, CrIS) | `swath_2d` (preliminary; each channel alone) | `"polynomial"` |
 | 4-D grids (`grid_4d`: models, gridded observations) | `grid_3dp1`, `grid_4dst` (preliminary) | no default: give `steps` |
-| Radiosondes (`to_profiles`) | `sonde_bands`; `zink01`; `limb_1d` | `"wang05"` or `"allen95"`; `"zink01"`; `"savgol"` (5 km) |
+| Radiosondes (`grid_trajectories`) | `sonde_bands`; `zink01`; `limb_1d` | `"wang05"` or `"allen95"`; `"zink01"`; `"savgol"` (5 km) |
 | Balloons (Loon) | `trajectory_wavelet` | none: as loaded |
 | Aircraft (FAAM, IAGOS) | `trajectory_wavelet` (no published comparison yet; IAGOS no flux) | none: as loaded |
 
@@ -218,6 +218,10 @@ file, the one in its own year's folder is used, else the largest.
 **FAAM.** Of several copies, the highest core version, then revision.
 Temperature is the de-iced sensor's (`TAT_DI_R`, a choice: FAAM documentation
 gives no preference); flagged samples, including in-cloud ones, are removed.
+For `trajectory_wavelet`, quote the wavelengths your legs support, not the
+nominal 5-200 km: the longest is about half the leg length. In 27 FAAM
+[TEAMx](https://www.teamx-programme.org) flights (July–August 2025; legs up to
+147 km) nothing remains at 80 km ([validation.md](validation.md)).
 
 **Global radiosondes** (`GLOBALsondes`). Folders `<yyyy>/<mm>/`. Only reports of 300
 levels or more are read, one per ascent. Stations are WMO numbers (ships: call
@@ -296,7 +300,7 @@ aerodynamic-heating correction (`temperature_correction`, e.g. Wagner: about
 in the files checked (1978-79). Winds come from the polar direction and speed (on
 rocket levels the files' `vwind` has the wrong sign). Questionable layers from the
 files get `instrument_flag`. Launches were mostly near local noon, about 1-3 a week
-at the busy stations. For `to_profiles`, choose `dz_km` near the level spacing
+at the busy stations. For `grid_trajectories`, choose `dz_km` near the level spacing
 (e.g. 0.25-1). See `obs/_traj_rocketsondes.py`.
 
 **Campaign radiosondes** (group use; in `ALLsondes`, after the other sets). `TEAMXsondes`: TEAMx,

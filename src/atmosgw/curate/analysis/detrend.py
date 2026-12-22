@@ -27,6 +27,7 @@ from atmosgw.curate.analysis import _detrend_uncertainty, _pw_fit
 from atmosgw.curate.analysis._pw_fit import IncompleteFitWindowWarning  # noqa: F401
 from atmosgw.curate.analysis.smooth import smooth_array
 from atmosgw.curate.data import states
+from atmosgw.curate.data.convert import is_radiosondes
 from atmosgw.curate.data.formats import swath_main_variable
 
 # presets: the options of the polynomial-fit family (the planetary-wave fits,
@@ -125,8 +126,8 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
             fill_ends=False, verbose=False, check_units=True, **params):
     """Add ``<var>_perturbation`` and ``<var>_background`` to a copy of ``ds``.
 
-    ``ds`` must be gridded (have the ``gridding`` attribute of a gridder or
-    ``to_profiles``); native data are a ValueError naming the gridder.
+    ``ds`` must be gridded (have the ``gridding`` attribute of a gridder);
+    native data are a ValueError naming the gridder.
     ``altitude`` must be in km (a maximum above 1000 is refused as metres).
 
     Every preset except the planetary-wave fits (``"ern18"``,
@@ -143,7 +144,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
         time_height                   ``"savgol"``, 18 km
         swath (3-D or 2-D)            ``"polynomial"``, cross-track
         grid_4d                       none: name a preset or steps
-        trajectory                    refused: use ``to_profiles`` first
+        trajectory                    refused: ``grid_trajectories`` first
         ============================  =====================================
 
         ======================  ========  =====  ===============================
@@ -338,10 +339,14 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     start = time.perf_counter()
     kind = ds.attrs.get("format")
     if kind == "trajectory":
+        if is_radiosondes(ds):
+            raise ValueError(
+                "detrend has no method for data along a path: put the radiosonde "
+                "ascents on a height grid with grid_trajectories(ds) first.")
         raise ValueError(
-            "detrend has no method for data along a path. Radiosondes: put the "
-            "ascents on a height grid with data.to_profiles(ds) first. There is "
-            "no current method for aircraft.")
+            "detrend has no method for data along a path. Aircraft and balloon "
+            "trajectories go as loaded to analyse_waves(ds, "
+            "\"trajectory_wavelet\"), which does its own detrending.")
     if kind not in _GRIDDERS:
         raise ValueError(f"detrend needs a Dataset from a loader; its 'format' "
                          f"attribute is {kind!r}.")
@@ -937,7 +942,7 @@ def _require_gridded(ds, kind):
         return
     source = ds.attrs.get("converted_from")
     if source == "trajectory":
-        how = ("convert the radiosondes again with data.to_profiles, which now "
+        how = ("grid the radiosondes again with grid_trajectories, which "
                "records its height grid")
     elif source in _GRIDDERS:
         how = (f"grid the {source} Dataset with atmosgw.curate.grid."

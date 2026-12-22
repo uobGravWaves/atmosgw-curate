@@ -74,13 +74,16 @@ of [docs/usage.md](docs/usage.md#examples).
 
 **Most users only need the blue core path**: load the data, grid it,
 detrend, analyse the waves, and derive wave parameters. Everything in grey
-is for particular data or extra steps, and can be ignored until you need it:
+is for particular data or extra steps, and can be ignored until you need it.
+Solid grey boxes are optional steps; dashed ones are only for certain types
+of data:
 
-- comparing with a model (`sample_model`, top right);
-- converting swaths, time-height series or radiosondes to profiles
+- comparing with a model (`sample_model`, then `match_gaps` so that both
+  have the same gaps; right);
+- converting gridded swaths or time-height series to profiles
   (`to_profiles`, dashed);
 - removing instrument noise (`make_noise_floor`, `apply_noise_floor`);
-- data types with their own route (dotted): models and other 4-D data
+- data types with their own route (dashed): models and other 4-D data
   (`grid_4d`, then `"grid_3dp1"`), and superpressure balloon or aircraft
   trajectories (`"trajectory_wavelet"`);
 - several limb instruments together: detrend each, then `combine_profiles`
@@ -98,6 +101,8 @@ surprises: [docs/matlab.md](docs/matlab.md).
 For model-observation comparisons, the model is normally sampled where
 the instrument measured, then gridded with the observations' own
 settings ([example](docs/usage.md#a-model-as-the-instrument-sees-it)).
+Then pass both through `match_gaps` before `detrend`, and carry on with
+the two Datasets it returns.
 
 ## Install
 

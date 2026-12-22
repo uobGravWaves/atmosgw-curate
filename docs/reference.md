@@ -3,7 +3,19 @@
 One line per argument of each function exported by `import atmosgw as gw`; full details in `help(gw.<name>)`.
 Private arguments (leading underscore) are omitted.
 
-## Load
+## Contents
+
+- **[Load](#load)**: [`load_limb_sounders`](#load_limb_sounders), [`load_nadir_sounders`](#load_nadir_sounders), [`load_time_height`](#load_time_height), [`load_trajectories`](#load_trajectories), [`list_stations`](#list_stations), [`fetch_sondehub`](#fetch_sondehub)
+- **[Grid and convert](#grid-and-convert)**: [`grid_limb_sounders`](#grid_limb_sounders), [`grid_nadir_sounders`](#grid_nadir_sounders), [`grid_time_height`](#grid_time_height), [`grid_trajectories`](#grid_trajectories), [`grid_4d`](#grid_4d), [`to_profiles`](#to_profiles), [`select_profiles`](#select_profiles), [`match_gaps`](#match_gaps)
+- **[Save](#save)**: [`to_netcdf`](#to_netcdf), [`load_netcdf`](#load_netcdf)
+- **[Detrend](#detrend)**: [`detrend`](#detrend-1)
+- **[Waves and parameters](#waves-and-parameters)**: [`analyse_waves`](#analyse_waves), [`find_profile_groups`](#find_profile_groups), [`combine_profiles`](#combine_profiles), [`wave_parameters`](#wave_parameters), [`buoyancy_frequency`](#buoyancy_frequency), [`make_noise_floor`](#make_noise_floor), [`apply_noise_floor`](#apply_noise_floor)
+- **[Sample models](#sample-models)**: [`sample_model`](#sample_model), [`open_model`](#open_model), [`open_era5`](#open_era5), [`open_jawara`](#open_jawara), [`open_jra3q`](#open_jra3q), [`open_merra2`](#open_merra2), [`from_dataset`](#from_dataset), [`synthetic_field`](#synthetic_field), [`PlaneWave`](#planewave), [`field_on_grid`](#field_on_grid)
+- **[Plans and weights](#plans-and-weights)**: [`make_plan`](#make_plan), [`check_plan`](#check_plan), [`save_plan`](#save_plan), [`load_plan`](#load_plan), [`build_weights`](#build_weights), [`apply_weights`](#apply_weights), [`save_weights`](#save_weights), [`load_weights`](#load_weights), [`mask_from_field`](#mask_from_field), [`choose_fine_grid`](#choose_fine_grid), [`read_characterisation`](#read_characterisation), [`find_characterisation`](#find_characterisation)
+
+---
+
+# Load
 
 ### `load_limb_sounders`
 
@@ -32,6 +44,8 @@ Private arguments (leading underscore) are omitted.
 | `sampled_from` | `None` | Name of the model the data were sampled from (marks data "sampled"). |
 | `mls_height` | `None` | MLS only: level heights from "gph" (default), "hydrostatic" or "pressure". |
 
+---
+
 ### `load_nadir_sounders`
 
 | Argument | Default | Meaning |
@@ -56,6 +70,8 @@ Private arguments (leading underscore) are omitted.
 | `date_warning` | `True` | Warn about missing dates, files or data. |
 | `verbose` | `False` | Print progress. |
 
+---
+
 ### `load_time_height`
 
 | Argument | Default | Meaning |
@@ -70,6 +86,8 @@ Private arguments (leading underscore) are omitted.
 | `file_path` | `None` | Read files from this folder instead of the data root. |
 | `verbose` | `False` | Print progress. |
 | `date_warning` | `True` | Warn about missing dates, files or data. |
+
+---
 
 ### `load_trajectories`
 
@@ -89,12 +107,16 @@ Private arguments (leading underscore) are omitted.
 | `verbose` | `False` | Print progress. |
 | `date_warning` | `True` | Warn about missing dates, files or data. |
 
+---
+
 ### `list_stations`
 
 | Argument | Default | Meaning |
 |---|---|---|
 | `instrument` | `'DWDsondes'` | "DWDsondes", "UKMOsondes", "USsondes", "GLOBALsondes" or "BASsondes". |
 | `file_path` | `None` | Folder to list instead of the data folder. |
+
+---
 
 ### `fetch_sondehub`
 
@@ -110,7 +132,11 @@ Downloads SondeHub flights (public archive, HTTPS) for `load_trajectories(..., "
 | `overwrite` | `False` | Download flights already saved again. |
 | `verbose` | `False` | Print progress. |
 
-## Grid and convert
+[Back to contents](#contents)
+
+---
+
+# Grid and convert
 
 ### `grid_limb_sounders`
 
@@ -123,6 +149,8 @@ Downloads SondeHub flights (public archive, HTTPS) for `load_trajectories(..., "
 | `extrapolate` | `None` | Extrapolate beyond each profile's heights; None: False. |
 | `dx` | `None` | Also return `dx`, km from the previous profile at each level; None: False. |
 | `like` | `None` | Dataset: grid exactly as `like` was; no other option allowed. |
+
+---
 
 ### `grid_nadir_sounders`
 
@@ -145,6 +173,8 @@ Downloads SondeHub flights (public archive, HTTPS) for `load_trajectories(..., "
 | `cross_width_km` | `None` | Total cross-track axis width (km), the same whatever is loaded; any two of it, `n_cross`, `dx_cross` fix the axis; None: the instrument's (narrowest real scan: AIRS 1755, IASI 2085; CrIS "data"); "data": over the median loaded scan. |
 | `cross_centre_km` | `None` | Axis centre (km) from the scan's middle pixel, positive towards its last pixel (CrIS: right of track); None: the instrument's (AIRS 5.6, IASI 15.8, CrIS 0); not allowed with "data". |
 
+---
+
 ### `grid_time_height`
 
 | Argument | Default | Meaning |
@@ -154,6 +184,20 @@ Downloads SondeHub flights (public archive, HTTPS) for `load_trajectories(..., "
 | `height_scale` | `None` | Heights (km) to interpolate to; None: native heights (must lie on a regular lattice). |
 | `height_range` | `None` | (min, max) km clipping the heights; None: no clipping. |
 | `like` | `None` | Dataset: grid exactly as `like` was; no other option allowed. |
+
+---
+
+### `grid_trajectories`
+
+Grids radiosonde ascents onto regular heights and returns profiles (one per flight). Radiosondes only: aircraft and balloons go as loaded to `analyse_waves` with `"trajectory_wavelet"`, which does its own gridding.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `ds` | required | Native radiosonde trajectory Dataset (`load_trajectories`). |
+| `dz_km` | `0.05` | Level spacing, km. |
+| `height_range` | `None` | (low, high) km of levels; None: span of the ascents. |
+
+---
 
 ### `grid_4d`
 
@@ -171,13 +215,15 @@ Downloads SondeHub flights (public archive, HTTPS) for `load_trajectories(..., "
 | `product` | `'4d'` | Recorded in the attributes. |
 | `data` | `'raw'` | Recorded in the attributes. |
 
+---
+
 ### `to_profiles`
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `ds` | required | Gridded 3-D swath, time_height series or radiosonde trajectory Dataset. |
-| `dz_km` | `0.05` | Trajectories only: level spacing, km. |
-| `height_range` | `None` | Trajectories only: (low, high) km of levels; None: span of the ascents. |
+| `ds` | required | Gridded 3-D swath or time_height series (radiosondes: `grid_trajectories`). |
+
+---
 
 ### `select_profiles`
 
@@ -189,7 +235,22 @@ The profiles of a "profile" Dataset (loaded, gridded or detrended) that pass eve
 | `time_range` | `None` | One or two times, read as `load_limb_sounders` reads its time_range (one date: that whole day; an end at midnight: that whole day too, so ("2007-01-01", "2007-01-31") is all of January). A profile is kept if its mean time over its levels is in the range; profiles with no time are dropped. |
 | `profiles` | `None` | 1-based profile positions, or a True/False mask with one value per profile. |
 
-## Save
+---
+
+### `match_gaps`
+
+Two Datasets on the same grid (observations, and a model gridded with `like=`) with the same gaps: a point with no value in either is NaN in both, flagged `missing` unless it already had a "no value" state. Use after gridding and before `detrend`. Returns the two new Datasets in the order given; `state_counts` is recounted; `gap_matching` records how many values each lost.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `obs_g` | required | Gridded Dataset. |
+| `model_g` | required | Dataset on the same grid (equal `gridding` record), e.g. gridded with `like=obs_g`. |
+
+[Back to contents](#contents)
+
+---
+
+# Save
 
 ### `to_netcdf`
 
@@ -201,13 +262,19 @@ The profiles of a "profile" Dataset (loaded, gridded or detrended) that pass eve
 | `clobber` | `False` | Replace an existing file; otherwise FileExistsError. |
 | `drop` | `None` | A name or list of names: variables left out of the file (names not present are ignored); the rest must still be valid. |
 
+---
+
 ### `load_netcdf`
 
 | Argument | Default | Meaning |
 |---|---|---|
 | `path` | required | netCDF file written by `to_netcdf`; must hold a valid Dataset (wave records are not checked). |
 
-## Detrend
+[Back to contents](#contents)
+
+---
+
+# Detrend
 
 ### `detrend`
 
@@ -232,7 +299,11 @@ The profiles of a "profile" Dataset (loaded, gridded or detrended) that pass eve
 | `check_units` | `True` | Refuse `altitude` above 1000 (metres for km); False skips (e.g. another planet). |
 | `**params` | — | Override the preset: `filter` ("highpass"/"lowpass"), `order`, `dim`, `window` ("all", sliding length, km bands, or dict by dimension), `kernel` ("box"/"gaussian"), `sigma` (Gaussian sd as a fraction of the half-width, 0.65), `min_points`; "ern18", "hindley23", "pwgrid": the method's options (`docs/usage.md`) and `outlier_removal`, `fit_days`, `save_fit`, `fit` (environment variables: `ATMOSGW_FIT_WORKERS`, threads for "ern18" latitudes, default 1, same results; `ATMOSGW_FIT_THREADS`, BLAS threads, default 1); "zink01": `order`, `wavelengths_km`, `bottom_km`, `min_levels` (40, UNVERIFIED: fewer levels above `bottom_km` are not filtered; `analyse_waves` "zink01" always needs 40). |
 
-## Waves and parameters
+[Back to contents](#contents)
+
+---
+
+# Waves and parameters
 
 ### `analyse_waves`
 
@@ -246,6 +317,8 @@ The profiles of a "profile" Dataset (loaded, gridded or detrended) that pass eve
 | `verbose` | `False` | Print progress (about every 10 %, elapsed seconds). |
 | `check_units` | `True` | Refuse `altitude` above 1000 (metres for km); False skips (e.g. another planet). |
 | `**options` | — | Override single options of the preset, e.g. `c`, `pad`, `scales`, `n_waves`, `taper`; "swath_2dp1" and "grid_3dp1": `link_weight_min` (0.2: linked steps averaged where their Gaussian weight exceeds it); "swath_2dp1": `link` ("level"; "along_track" or "cross_track": that dimension linked by adjacent-step cospectra, the other two transformed, e.g. across parallel limb planes; with only 3-6 linked steps the linked wavenumber's sign, and so the direction, is unreliable); "grid_3dp1": `c` (0.25; one value or four: x, y, level, time), `n_scales` (1000), `min_wavelength_km`/`max_wavelength_km` (x, y, level), `link` ("time"; "level", "x" or "y": that dimension is linked by adjacent-step cospectra instead, the other three transformed; pick the worst-sampled one; the period then comes from the transformed time axis, at its frequency-bin resolution), `boost` (True: adds `amplitude_boosted` and `boost_factor`, as the swath presets); "grid_4dst": `c`, `n_scales`, `min_wavelength_km`/`max_wavelength_km` and `boost` as "grid_3dp1", and `refine` (True: each wavenumber and the frequency from the local phase change of the chosen voice, not quantised to Fourier bins; False: the bin values; `matlab_compat=True`: plain ndst guided mode, no zero scales, no refinement); swath presets, "grid_3dp1" and "grid_4dst": `zero_horizontal_wavenumbers` (True; False: zero horizontal scales dropped, as MATLAB and ndst's default, which loses waves along a grid or swath axis); "swath_3d", "swath_2d": `n_batches` (groups of scales run at the same time, speed only; None: automatic); engine "juwavelet": `dj` (wavelength step, octaves); "limb_triplets": the options of `find_profile_groups` (below) or `groups` (your own (group, member) array of 1-based profile positions), `wave_match` ("cospectrum": one scale for all members from their summed cospectra; "per_profile": each member's own strongest scale, flagged where their wavelengths differ by more than `max_wavelength_difference_km`, 2), `max_residual_deg` (groups of 4+: flag a larger phase misfit; None), `phase_error_deg` (24: per-pair phase error, for the wavenumber uncertainties only; validation.md), `mixed_phase_error_deg` (8: added in quadrature for mixed-instrument groups; validation.md), and the `limb_pairs` options; "zink01": `power_threshold`, `boundary_fraction`, `wavelengths_km`. |
+
+---
 
 ### `find_profile_groups`
 
@@ -264,6 +337,8 @@ Groups of nearby profiles for "limb_triplets" (positions at `reference_height_km
 | `group_size` | `3` | Members per group (anchor: 3 or 4). Groups of 4+ give a least-squares fit with a `fit_residual`. |
 | `track_instrument` | `None` | anchor: the fixed-track instrument; None: the only one that is not GNSS. |
 
+---
+
 ### `combine_profiles`
 
 Several profile Datasets, each loaded, gridded (same `height_scale`) and detrended on its own, as one for "limb_triplets". Adds `instrument` on `profile`; keeps the variables all share (`dropped_variables` lists the rest); the perturbation's `detrending` becomes a JSON object by instrument. Attributes are kept only where every input has the same; each input's own are in `instrument_attributes` (JSON by instrument), on the Dataset and on any variable whose attributes differ (`origin` then "mixed"). With `file_source=True` in every input, `original_files` lists all their files and `source_file` points into it.
@@ -271,6 +346,8 @@ Several profile Datasets, each loaded, gridded (same `height_scale`) and detrend
 | Argument | Default | Meaning |
 |---|---|---|
 | `datasets` | required | List of detrended profile Datasets. |
+
+---
 
 ### `wave_parameters`
 
@@ -280,7 +357,7 @@ Several profile Datasets, each loaded, gridded (same `height_scale`) and detrend
 | `background` | `None` | The detrended Dataset given to `analyse_waves` (background temperature, pressure; band records also the wind backgrounds). |
 | `var` | `'temperature'` | Detrended variable whose `<var>_background` is used. |
 | `amplitude` | `'voice'` | "voice" (`amplitude_covarying`/`amplitude_voice`), "boosted" (`amplitude_boosted`) or "hilbert" (`amplitude_hilbert`, ndst's HA: the envelope of all waves at the point, not of the chosen one); "limb_triplets" records also "amplitude_covarying_max" (largest member-pair covariance, as [Alexander 2015](https://doi.org/10.1002/2015GL065234)) or "amplitude_voice_max" (largest member, as [Schmidt et al. 2016](https://doi.org/10.1002/2015JD024135)). |
-| `matlab_compat` | `False` | MATLAB-compatible behaviour. |
+| `matlab_compat` | `False` | MATLAB-compatible behaviour. Does not change `amplitude`: for the Ep of MATLAB `gwanalyse_limb` Analysis 1 (one peak) also set `amplitude="boosted"` ([matlab_differences.md](matlab_differences.md), Q30). |
 | `buoyancy_frequency` | `None` | N (rad s^-1). None: `"background"` (from `<var>_background`, theory C-R14; a background not in K, e.g. airglow, gives NaN N with a warning), or 0.02 with `matlab_compat=True`. A number or array overrides it (a fixed number warns for band records). |
 | `gravity` | `None` | Gravitational acceleration (m s^-2); None: 9.81. |
 | `background_temperature` | `None` | Background temperature (K; never the raw or perturbation temperature); None: `<var>_background` of `background`. |
@@ -294,6 +371,8 @@ Several profile Datasets, each loaded, gridded (same `height_scale`) and detrend
 | `n_bands` | `3` | "trajectory_wavelet": flux sub-bands, equal steps in log(scale) ([Green et al. (2024)](https://doi.org/10.1029/2023JD039927) Sect. 6). |
 | `pseudo_momentum` | `False` | "trajectory_wavelet" balloons: multiply by (1 - f^2/omega^2). |
 
+---
+
 ### `buoyancy_frequency`
 
 N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled to the data, for `wave_parameters(buoyancy_frequency=)`. NaN where N < 0.005 rad s^-1.
@@ -306,6 +385,8 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `dim` | `'level'` | Vertical dimension. |
 | `window_km` | `5.0` | N^2 averaged over this height (at least 3 levels) before the square root; 0: none. |
 | `gravity` | `9.81` | m s^-2. |
+
+---
 
 ### `make_noise_floor`
 
@@ -333,6 +414,8 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `verbose` | `False` | Print progress. |
 | `**wave_options` | — | `analyse_waves` ("limb_pairs") options; the floor is valid only for these. |
 
+---
+
 ### `apply_noise_floor`
 
 | Argument | Default | Meaning |
@@ -345,7 +428,11 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `records` | `None` | Dataset given to `analyse_waves`; needed with `keys` or a normalised floor. |
 | `method` | `None` | Table interpolation in day, latitude, longitude: "linear" or "nearest"; None by layout. "sliding": a point farther than the half-width from both neighbouring centres (a gap between given centres) has no floor (`no_noise_floor`). |
 
-## Sample models
+[Back to contents](#contents)
+
+---
+
+# Sample models
 
 ### `sample_model`
 
@@ -367,6 +454,8 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `batch_points` | `None` | Starting batch size (nodes or stencil entries). |
 | `fine_grid_tolerance` | `(0.01, 0.1)` | (rms, largest) error target in K for the automatic `fine_grid`. |
 
+---
+
 ### `open_model`
 
 | Argument | Default | Meaning |
@@ -375,6 +464,8 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `time_range` | required | (first, last) datetime64, one time, or a Dataset with `time`. |
 | `path` | `None` | Model data folder; None: configured dataset folder or data root. |
 | `**options` | — | Keyword options of the chosen `open_*` reader. |
+
+---
 
 ### `open_era5`
 
@@ -387,6 +478,8 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `min_pressure` | `None` | Keep levels at or above this pressure (hPa); needs `matlab_compat=True`, else ValueError. |
 | `max_pressure` | `None` | Keep levels at or below this pressure (hPa); needs `matlab_compat=True`, else ValueError. |
 
+---
+
 ### `open_jawara`
 
 | Argument | Default | Meaning |
@@ -394,6 +487,8 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `time_range` | required | As `open_model`. |
 | `path` | `None` | JAWARA data folder; None as `open_model`. |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour: also drop both end levels. |
+
+---
 
 ### `open_jra3q`
 
@@ -403,12 +498,16 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `path` | `None` | JRA-3Q data folder; None as `open_model`. |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour: also drop both end levels. |
 
+---
+
 ### `open_merra2`
 
 | Argument | Default | Meaning |
 |---|---|---|
 | `time_range` | required | As `open_model`. |
 | `path` | `None` | MERRA-2 data folder; None as `open_model`. |
+
+---
 
 ### `from_dataset`
 
@@ -423,6 +522,8 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `longitude` | `'longitude'` | Name of the longitude dimension (ascending, regular). |
 | `latitude` | `'latitude'` | Name of the latitude dimension. |
 
+---
+
 ### `synthetic_field`
 
 | Argument | Default | Meaning |
@@ -430,6 +531,8 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `waves` | required | Sequence of `PlaneWave` objects. |
 | `background` | `None` | Background temperature: constant (K) or callable of altitude (km); None: 0. |
 | `description` | `None` | Text describing the field. |
+
+---
 
 ### `PlaneWave`
 
@@ -444,6 +547,8 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `lon0` | required | Reference longitude (degrees). |
 | `z0` | required | Reference altitude (km). |
 
+---
+
 ### `field_on_grid`
 
 | Argument | Default | Meaning |
@@ -454,7 +559,11 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `pressure` | required | Grid pressure levels (hPa). |
 | `times` | `None` | Times (datetime64) to repeat the field at; None: no time axis. |
 
-## Plans and weights
+[Back to contents](#contents)
+
+---
+
+# Plans and weights
 
 ### `make_plan`
 
@@ -465,11 +574,15 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `line_of_sight` | `None` | Azimuths (degrees), (profile,) or (profile, level), replacing the characterisation's rule. |
 | `matlab_compat` | `False` | MATLAB-compatible behaviour: arithmetic longitude mean for `track_offset`. |
 
+---
+
 ### `check_plan`
 
 | Argument | Default | Meaning |
 |---|---|---|
 | `plan` | required | Sampling plan to check. |
+
+---
 
 ### `save_plan`
 
@@ -478,11 +591,15 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `plan` | required | Sampling plan from `make_plan`. |
 | `path` | required | Output file. |
 
+---
+
 ### `load_plan`
 
 | Argument | Default | Meaning |
 |---|---|---|
 | `path` | required | File written by `save_plan`. |
+
+---
 
 ### `build_weights`
 
@@ -498,6 +615,8 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `batch_points` | `None` | Starting batch size (nodes or stencil entries). |
 | `fine_grid_tolerance` | `(0.01, 0.1)` | (rms, largest) error target in K for the automatic `fine_grid`. |
 
+---
+
 ### `apply_weights`
 
 | Argument | Default | Meaning |
@@ -508,6 +627,8 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `memory_budget` | 1 GiB | Limit (bytes) on model blocks read. |
 | `batch_points` | `None` | Starting batch size (nodes or stencil entries). |
 
+---
+
 ### `save_weights`
 
 | Argument | Default | Meaning |
@@ -515,11 +636,15 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `table` | required | `WeightTable` from `build_weights`. |
 | `path` | required | Output file. |
 
+---
+
 ### `load_weights`
 
 | Argument | Default | Meaning |
 |---|---|---|
 | `path` | required | File written by `save_weights`. |
+
+---
 
 ### `mask_from_field`
 
@@ -527,6 +652,8 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 |---|---|---|
 | `field` | required | `GriddedField` to read. |
 | `time_index` | `None` | Time step (0-based); None: the first step. |
+
+---
 
 ### `choose_fine_grid`
 
@@ -543,6 +670,8 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `subsample` | `None` | Measurements to check; None: 2 % of valid ones (300 to 2000). |
 | `coarsen_margin` | `0.5` | Fraction of tolerance allowed when coarsening verified counts, in (0, 1]; 0 or None: off. |
 
+---
+
 ### `read_characterisation`
 
 | Argument | Default | Meaning |
@@ -550,9 +679,13 @@ N (rad s^-1) from temperature profiles (theory C-R14), e.g. a reanalysis sampled
 | `path_or_name` | required | Path, name or id of a characterisation, or a mapping (checked and copied). |
 | `folder` | `None` | Folder to search first; None: the checkout's `characterisations/`. |
 
+---
+
 ### `find_characterisation`
 
 | Argument | Default | Meaning |
 |---|---|---|
 | `name` | required | Path, file name or id (e.g. "HIRDLS-TEMPERATURE-gaussian/3"). |
 | `folder` | `None` | Folder to search first; None: the checkout's `characterisations/`. |
+
+[Back to contents](#contents)
