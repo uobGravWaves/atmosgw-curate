@@ -491,7 +491,7 @@ def _assemble(ds, flights, scale, platform, opt, step, step_units):
     # provenance as the other presets: the loader's record carried over (as
     # loaded: instrument ... multiple_matches; its call arguments as
     # load_options), the input variables' attributes, ndst's version and commit
-    from atmosgw.curate.analysis.waves import _ndst_commit
+    from atmosgw.curate.analysis._waves_common import _ndst_commit
     try:
         ndst_version = version("ndst")
     except PackageNotFoundError:

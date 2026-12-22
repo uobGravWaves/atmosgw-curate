@@ -22,11 +22,11 @@ import numpy as np
 import xarray as xr
 
 from atmosgw.curate import __version__
+from atmosgw.curate.analysis._waves_limb import _pair_peaks
 from atmosgw.curate.analysis.detrend import _noop, _progress
 from atmosgw.curate.analysis.waves import (
     FLAG_BITS,
     FLAG_DTYPE,
-    _pair_peaks,
     _prepare,
     analyse_waves,
 )

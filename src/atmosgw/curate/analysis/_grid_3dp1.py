@@ -406,7 +406,7 @@ def _window(vectors, scale, c, spacing=None):
 
 
 def _assemble(ds, var, opt, c, spacing, dt, n_s, weights, out, flag, link_step):
-    from atmosgw.curate.analysis.waves import (
+    from atmosgw.curate.analysis._waves_common import (
         _BOOSTED_COMMENT,
         _HILBERT_COMMENT,
         _HILBERT_NAME,

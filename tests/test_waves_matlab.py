@@ -70,7 +70,7 @@ The bounds are the worst of the 2 granules x 2 cases per route (measured
 2026-11-30, noted beside each) with a margin of 1.5 to 2.
 
 Tight check: ``test_swath_tight_against_gwanalyse_airs_3d`` and
-``test_swath_2d_tight_against_nph_ndst`` replace ``ndst`` inside waves.py by the
+``test_swath_2d_tight_against_nph_ndst`` replace ``ndst`` inside _waves_swath.py by the
 faithful (uncorrected) port of nph_ndst.m, ``tests/nph_ndst.py`` of the ``ndst``
 repository, and ``guided_fourier_scales`` by MATLAB's scale choice, then compare
 with the reference at single-precision tolerances (stated at ``TIGHT``). The port
@@ -503,8 +503,8 @@ class _Guided:
 
 
 def _install_port(monkeypatch, port):
-    """Run waves.py's ndst calls and scale choice through the faithful port."""
-    waves = importlib.import_module("atmosgw.curate.analysis.waves")
+    """Run _waves_swath.py's ndst calls and scale choice through the faithful port."""
+    waves = importlib.import_module("atmosgw.curate.analysis._waves_swath")
 
     def finddomfreqs(x, nfreqs):
         """nph_finddomfreqs of nph_2dst_plus1.m: MATLAB's sort and pairing."""

@@ -233,7 +233,7 @@ def _refine(voice, part, missing, step, shape):
 
 
 def _assemble(ds, var, opt, matlab_compat, c, spacing, dt, n_s, out, flag):
-    from atmosgw.curate.analysis.waves import (
+    from atmosgw.curate.analysis._waves_common import (
         _BOOSTED_COMMENT,
         _HILBERT_COMMENT,
         _HILBERT_NAME,
