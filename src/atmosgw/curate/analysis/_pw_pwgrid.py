@@ -80,8 +80,9 @@ def on_heights(ds, heights):
     neighbouring levels; NaN outside a profile or next to a missing level."""
     lat, lon, alt, temp = (np.asarray(ds[n].values, dtype=float) for n in
                            ("latitude", "longitude", "altitude", "temperature"))
-    if alt.shape[1:] == heights.shape and np.array_equal(
-            alt, np.broadcast_to(heights, alt.shape)):  # (already on the heights)
+    # (already on the heights; a grid point the gridder removed has NaN altitude
+    # and temperature, and stays NaN)
+    if alt.shape[1:] == heights.shape and np.all(np.isnan(alt) | (alt == heights)):
         return np.stack([lat, lon, temp])
     out = np.full((3, alt.shape[0], heights.size), np.nan)
     for i in range(alt.shape[0]):

@@ -331,6 +331,42 @@ def test_pwgrid_fast_path_on_heights():
                                fast[2][:, 1:-1])
 
 
+def test_pwgrid_points_removed_by_the_gridder_are_not_bridged():
+    # the gridder sets a removed point NaN in every variable, altitude too; the
+    # fit then took a temperature interpolated across it from the levels beside
+    time, lat, lon, legs = orbit(3)
+    rng = np.random.default_rng(1)
+    t = (field(lat, lon, (time - START) / np.timedelta64(1, "D"), legs)[:, None]
+         + 3 * rng.standard_normal((time.size, ALT.size)))
+    removed = rng.random(t.shape) < 0.02
+    removed[:, [0, -1]] = False
+    kept = gridded(time, lat, lon, t[:, 0])
+    kept["temperature"] = (kept.temperature.dims, np.where(removed, np.nan, t),
+                           kept.temperature.attrs)
+    as_gridded = kept.copy()
+    for name in ("latitude", "longitude", "altitude"):
+        as_gridded[name] = kept[name].where(~removed)
+    as_gridded["time"] = kept["time"].where(~removed)
+    assert np.isnan(pwgrid.on_heights(as_gridded, ALT)[2][removed]).all()
+    np.testing.assert_array_equal(
+        detrend(as_gridded, "pwgrid")["temperature_background"].values[~removed],
+        detrend(kept, "pwgrid")["temperature_background"].values[~removed])
+
+
+def test_overwrite_drops_the_earlier_modes_and_steps():
+    # a second detrend kept the first's temperature_background_modes (and
+    # keep_steps outputs) beside its own background
+    ds, _ = orbit_profiles(2)
+    first = detrend(ds, "pwgrid", keep_steps=True)
+    assert "temperature_background_modes" in first
+    assert "temperature_perturbation_step1" in first
+    again = detrend(first, "polynomial", order=1, overwrite=True)
+    fresh = detrend(ds, "polynomial", order=1)
+    assert set(again.data_vars) == set(fresh.data_vars)
+    np.testing.assert_array_equal(again["temperature_background"],
+                                  fresh["temperature_background"])
+
+
 def test_no_default_planetary_wave_preset():
     ds, _ = orbit_profiles(n_days=1, step_minutes=8.0)
     out = detrend(ds, window=6.0, mask_tropopause_kink=False)

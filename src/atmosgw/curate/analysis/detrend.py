@@ -16,6 +16,7 @@ are new and preliminary.
 
 import json
 import os
+import re
 import time
 import warnings
 
@@ -525,9 +526,12 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     # assemble the output
     out = ds.copy()
     if overwrite:
+        # (with the earlier run's planetary-wave modes and keep_steps outputs)
         out = out.drop_vars([n for n in out.variables
                              if n in names or n in [f"{m}_{s}" for m in names
-                                                    for s in ("flag", "uncertainty")]])
+                                                    for s in ("flag", "uncertainty")]
+                             or n == f"{names[1]}_modes"
+                             or re.fullmatch(rf"{re.escape(names[0])}_step\d+", n)])
     detrending = {"variable": base, "steps": record, "skip_nan": bool(skip_nan),
                   "tropopause_kink_mask": mask_note}
     if uncertainty_note is not None:  # (absent without an input uncertainty)

@@ -1,6 +1,6 @@
 """wave_parameters refuses or masks inputs that would give plausible but wrong
 values: other variables, other dimensions, other profiles, N <= 0, gravity
-arrays, flags of an earlier run."""
+arrays, flags and variables of an earlier run, reversed pairs."""
 
 import numpy as np
 import pytest
@@ -146,3 +146,88 @@ def test_rerun_clears_only_its_own_flags():
     np.testing.assert_array_equal(again["wave_flag"], w["wave_flag"])
     np.testing.assert_array_equal(gw.wave_parameters(again, d)["wave_flag"],
                                   first["wave_flag"])
+
+
+def _same_as_fresh(first, records, background, **kw):
+    """A rerun on the result of an earlier run equals a fresh run."""
+    fresh = gw.wave_parameters(records, background, **kw)
+    xr.testing.assert_identical(gw.wave_parameters(first, background, **kw), fresh)
+    return fresh
+
+
+def test_rerun_drops_what_it_no_longer_computes():
+    # grid_3dp1: with zero background winds every intrinsic frequency was negative
+    # and flagged; a rerun without winds kept the values and lost the flags
+    from test_grid_4d import plane_wave
+    g = plane_wave(1 / 200, 1 / 600, 1 / 6.5, 1 / (8 * 3600), n_t=12)
+    d = gw.detrend(g, steps=[("polynomial", {"order": 0, "dim": "x"})])
+    r = gw.analyse_waves(d, "grid_3dp1", n_scales=20, verbose=False)
+    r["wave_flag"][0] |= 64  # below_noise_floor: not ours, kept
+    r["wave_flag"].attrs["flag_masks"] = np.append(
+        r["wave_flag"].attrs["flag_masks"], 64).astype("u2")
+    r["wave_flag"].attrs["flag_meanings"] += " below_noise_floor"
+    r["mine"] = r["amplitude_voice"] * 2  # (an unrelated variable, kept)
+    winds = d.assign({name: d.temperature * 0 for name in (
+        "eastward_wind_background", "northward_wind_background")})
+    first = gw.wave_parameters(r, winds)
+    assert np.all(first["wave_flag"] & 2048) and "intrinsic_frequency" in first
+    fresh = _same_as_fresh(first, r, d)
+    assert "intrinsic_frequency" not in fresh and "mine" in fresh
+    assert np.all(fresh["wave_flag"][0] & 64)
+    _same_as_fresh(fresh, r, winds)  # (and back)
+
+
+def test_rerun_of_bands_without_the_raw_temperature():
+    # sonde_bands: the tropopause altitude stayed while its flag was cleared
+    from test_sonde_parameters import _wave
+    rec, det = _wave(30.0)
+    first = gw.wave_parameters(rec, det)
+    assert "tropopause_altitude" in first and np.any(first["wave_flag"] & 8192)
+    fresh = _same_as_fresh(first, rec, det.drop_vars("temperature"))
+    assert "tropopause_altitude" not in fresh
+    with pytest.warns(UserWarning, match="fixed 0.02"):
+        _same_as_fresh(first, rec, det, buoyancy_frequency=0.02)
+
+
+def _two_profiles():
+    """Two profiles (220 and 240 K) one degree and 60 s apart."""
+    d = detrended().isel(profile=[0, 1])
+    d["time"] = (PL, d.time.values + (np.arange(2)[:, None] * 60).astype(
+        "timedelta64[s]"))
+    return d
+
+
+@pytest.mark.parametrize("matlab_compat", [True, False])
+def test_reversed_pair_is_refused(matlab_compat):
+    # the midpoint of a reversed pair is the same; with matlab_compat=True the
+    # background is the first profile's, and the flux changed by a quarter
+    d = _two_profiles()
+    w = analysed(d)
+    gw.wave_parameters(w, d, matlab_compat=matlab_compat)
+    with pytest.raises(ValueError, match="time_difference of the profiles of a pair"):
+        gw.wave_parameters(w, d.isel(profile=[1, 0]), matlab_compat=matlab_compat)
+
+
+def test_other_group_members_with_the_same_centroid_are_refused():
+    d = detrended()
+    d["longitude"] = (PL, np.array([179.0, -179.5, 179.0])[:, None] + 0 * Z)
+    d["time"] = (PL, d.time.values + (np.arange(3)[:, None] * 60).astype(
+        "timedelta64[s]"))
+    w = analysed(d, "limb_triplets", groups=np.array([[1, 2, 3]]))
+    gw.wave_parameters(w, d)
+    with pytest.raises(ValueError, match="of the profiles of a group"):
+        gw.wave_parameters(w, d.isel(profile=[2, 0, 1]))
+
+
+def test_given_n_mostly_at_or_below_zero_is_masked_not_refused():
+    # the unit check took the median of all values: negative for this array
+    d = detrended()
+    w = analysed(d)
+    n = np.full((2, Z.size), 0.02)
+    n[:, :70] = -0.01
+    p = gw.wave_parameters(w, d, buoyancy_frequency=n)
+    np.testing.assert_array_equal(np.isnan(p["buoyancy_frequency"]), n <= 0)
+    np.testing.assert_array_equal((p["wave_flag"].values & 4096) > 0, n <= 0)
+    n[:, 70:] = 0.02 / (2 * np.pi)  # (cyclic: still refused)
+    with pytest.raises(ValueError, match="must be angular"):
+        gw.wave_parameters(w, d, buoyancy_frequency=n)

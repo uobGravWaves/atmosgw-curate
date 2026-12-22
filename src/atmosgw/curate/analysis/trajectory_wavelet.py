@@ -23,8 +23,12 @@ cuts and their screen of u and v against noise (under 5 % on fluxes here).
 Aircraft (FAAM, IAGOS: fast platforms, so the signal is spatial): straight
 and level legs (heading of 5 km chords within 2 degrees, altitude within 30 m
 of the leg's start; at least 50 km; UNVERIFIED thresholds), a regular 1 km
-distance grid (linear, bridging gaps in a variable of up to ``max_gap_km``,
-2 km, UNVERIFIED; a longer gap splits that variable's leg into pieces
+distance grid (samples closer than half a grid step, e.g. FAAM at 1 Hz, are
+averaged over each grid cell, so that scales below 2 km do not alias into the
+band, and the coefficients divided by the cell mean's response sinc(step /
+wavelength), 0.94 at 5 km; otherwise linear; gaps in a variable of up to
+``max_gap_km``, 2 km, bridged linearly, UNVERIFIED; a longer gap splits that
+variable's leg into pieces
 analysed on their own if at least ``min_leg_km`` long, else NaN, so patchy w
 is not filled across), each piece linearly detrended, wavelengths
 5-200 km (UNVERIFIED band), coefficients within the cone of influence
@@ -276,6 +280,8 @@ def _aircraft(ds, opt, say):
                 if dd[-1] - dd[0] < opt["min_leg_km"] or np.any(np.diff(dd) <= 0):
                     continue
                 gd = np.arange(dd[0], dd[-1] + 1e-9, step)
+                # (samples finer than the grid: cell means, not point samples)
+                average = np.median(np.diff(dd)) < step / 2
                 g = {"time": np.interp(gd, dd, t[sel]),
                      "latitude": np.interp(gd, dd, lat[sel]),
                      "longitude": (np.interp(gd, dd, np.rad2deg(np.unwrap(
@@ -284,7 +290,7 @@ def _aircraft(ds, opt, say):
                 for n in ("pressure", "temperature", *names):
                     v = (np.asarray(f[n].values, dtype=float)[sel] if n in f
                          else np.full(sel.size, np.nan))
-                    g[n] = _fill_short_gaps(gd, dd, v, opt["max_gap_km"])
+                    g[n] = _fill_short_gaps(gd, dd, v, opt["max_gap_km"], average)
                 coef = {}
                 for n in names:
                     key = "upward_velocity" if n == "upward_wind" else n
@@ -297,6 +303,8 @@ def _aircraft(ds, opt, say):
                         if pos[-1] < opt["min_leg_km"]:
                             continue
                         part = _transform(_detrend(g[n][run]), step, lengths)
+                        if average:  # (undo the cell mean's damping of each voice)
+                            part = part / np.sinc(step / lengths)[:, None]
                         near = np.minimum(pos, pos[-1] - pos)[None, :] < (
                             COI_PER_WAVELENGTH * lengths[:, None])
                         part[near] = np.nan
@@ -317,14 +325,23 @@ def _aircraft(ds, opt, say):
     return _assemble(ds, out, scale, "aircraft", opt, step, "km")
 
 
-def _fill_short_gaps(gd, dd, v, max_gap):
-    """v (at distances dd) on the grid gd, linear; NaN inside gaps between good
-    samples longer than max_gap (km) and outside the good samples."""
+def _fill_short_gaps(gd, dd, v, max_gap, average=False):
+    """v (at distances dd) on the grid gd, linear, or with average the mean of
+    the good samples within half a grid step (linear where there are none); NaN
+    inside gaps between good samples longer than max_gap (km) and outside the
+    good samples."""
     good = np.isfinite(v)
     if good.sum() < 2:
         return np.full(gd.shape, np.nan)
     x, y = dd[good], v[good]
     out = np.interp(gd, x, y, left=np.nan, right=np.nan)
+    if average and gd.size > 1:
+        cell = np.floor((x - gd[0]) / (gd[1] - gd[0]) + 0.5).astype(int)
+        inside = (cell >= 0) & (cell < gd.size)
+        count = np.bincount(cell[inside], minlength=gd.size)
+        total = np.bincount(cell[inside], y[inside], gd.size)
+        out = np.where((count > 0) & np.isfinite(out), total / np.maximum(count, 1),
+                       out)
     j = np.clip(np.searchsorted(x, gd), 1, x.size - 1)
     out[(x[j] - x[j - 1]) > max_gap] = np.nan
     return out
