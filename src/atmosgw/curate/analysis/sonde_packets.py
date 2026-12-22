@@ -97,7 +97,7 @@ def analyse_sonde_packets(ds, var, matlab_compat, say, options):
                          "0.45 * 2 ** (np.arange(40) / 8)).")
     var = var or "temperature"
     if ds.attrs.get("format") != "profile":
-        raise ValueError("'zink01' needs profiles (data.to_profiles of the sondes), "
+        raise ValueError("'zink01' needs profiles (grid_trajectories of the sondes), "
                          "detrended (e.g. detrend(ds, 'zink01') for T and winds).")
     names = [f"{var}_perturbation", f"{var}_background"] + [
         f"{w}_perturbation" for w in WINDS]

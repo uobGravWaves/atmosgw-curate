@@ -8,7 +8,7 @@ list of every problem.
 
 | Format | Current version | Returned by | Used for |
 |---|---|---|---|
-| `profile` | 3 (1, 2 accepted) | `load_limb_sounders`, `grid_limb_sounders`, `to_profiles` | limb sounders, occultation, lidar, Aeolus winds |
+| `profile` | 3 (1, 2 accepted) | `load_limb_sounders`, `grid_limb_sounders`, `grid_trajectories`, `to_profiles` | limb sounders, occultation, lidar, Aeolus winds, gridded radiosondes |
 | `swath` | 2 (1 accepted) | `load_nadir_sounders`, `grid_nadir_sounders` | nadir sounders |
 | `time_height` | 1 | `load_time_height`, `grid_time_height` | series at one site (ALOMAR lidar) |
 | `trajectory` | 1 | `load_trajectories` | radiosondes, aircraft, balloons |
@@ -17,7 +17,8 @@ list of every problem.
 `profile`, `swath` and `time_height` have a **native** form (loader output:
 data where they were measured) and a **gridded** form (gridder output, or
 `to_profiles`), told apart by the attribute `gridding`, present only on gridded
-data. `trajectory` is native only (radiosondes go to `to_profiles`). `grid_4d`
+data. `trajectory` is native only (`grid_trajectories` returns radiosondes as
+gridded profiles). `grid_4d`
 is gridded only. `analyse_waves` and `wave_parameters` output is not one of these
 formats ("Wave outputs" below).
 
@@ -194,7 +195,7 @@ plain, good value; several bits may be set.
 | 32 | `statistical_outlier` | NaN | the instrument's statistical screen (IASI by default) |
 | 64 | `instrument_flag` | NaN | the provider's QC (with `instrument_qc`: MLS, SOFIE, ROMEX, Aeolus; always: USsondes, Rocketsondes, FAAM, IAGOS, with our check of MOZAIC temperatures); rule in the variable's `comment` |
 | 128 | `derived` | value | computed, not measured or retrieved (e.g. pressure from height; sampled model data) |
-| 256 | `filled` | value | filled from neighbours (`grid_nadir_sounders` `fill_gaps`, IASI default; `grid_limb_sounders`, `to_profiles` across native levels with no height; `detrend` `fill_nan`); counts in `comment` |
+| 256 | `filled` | value | filled from neighbours (`grid_nadir_sounders` `fill_gaps`, IASI default; `grid_limb_sounders`, `grid_trajectories` across native levels with no height; `detrend` `fill_nan`); counts in `comment` |
 | 512 | `extrapolated` | value | outside the source data's coverage, set by a gridder |
 | 1024 | `a_priori_dominated` | value | provider marks little information (HIRDLS negative precision, MLS precision <= 0) |
 | 2048 | `qc_incomplete` | value | a quality field the provider's QC needs is missing (MLS) |
@@ -246,8 +247,7 @@ attributes (`saber_files`, `satellite`, `sample_rate`, `aeolus_channel` ...).
 
 ### Gridding record
 
-Gridded data carry `gridding` (JSON), written by the three gridders, `grid_4d`
-and `to_profiles` for radiosondes:
+Gridded data carry `gridding` (JSON), written by the gridders:
 
 ```json
 {"gridder": "grid_limb_sounders", "version": 1,
@@ -258,7 +258,7 @@ and `to_profiles` for radiosondes:
 `settings` holds every setting resolved to its values (the actual height grid,
 a swath's cross-track axis and spacings, the gap fill); `native` the hash of
 the native latitude, longitude, time and (except 2-D swaths) altitude, and the
-shape (`grid_4d` and `to_profiles`: no hash, and no `like=`). `like=` reuses `settings` and refuses data with another hash
+shape (`grid_4d`: no hash; `grid_4d` and `grid_trajectories`: no `like=`). `like=` reuses `settings` and refuses data with another hash
 ([`usage.md`](usage.md)). `detrend` requires `gridding`.
 
 ## Wave outputs

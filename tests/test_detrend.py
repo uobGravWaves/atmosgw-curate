@@ -327,7 +327,7 @@ def test_native_data_refused_naming_the_gridder():
     del native.attrs["gridding"]
     with pytest.raises(ValueError, match="grid_time_height before data.to_profiles"):
         detrend(native.assign_attrs(converted_from="time_height"))
-    with pytest.raises(ValueError, match="data.to_profiles"):
+    with pytest.raises(ValueError, match="grid_trajectories"):
         detrend(native.assign_attrs(converted_from="trajectory"))
 
 
@@ -823,9 +823,11 @@ def test_defaults_by_format():
 
 
 def test_trajectory_refused():
-    ds = xr.Dataset(attrs={"format": "trajectory"})
-    with pytest.raises(ValueError, match="to_profiles"):
+    ds = xr.Dataset(attrs={"format": "trajectory", "instrument": "DWDsondes"})
+    with pytest.raises(ValueError, match="grid_trajectories"):
         detrend(ds)
+    with pytest.raises(ValueError, match="trajectory_wavelet"):
+        detrend(ds.assign_attrs(instrument="FAAM"))
     with pytest.raises(ValueError, match="format"):
         detrend(xr.Dataset())
 

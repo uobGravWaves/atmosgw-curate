@@ -6,7 +6,7 @@ Private arguments (leading underscore) are omitted.
 ## Contents
 
 - **[Load](#load)**: [`load_limb_sounders`](#load_limb_sounders), [`load_nadir_sounders`](#load_nadir_sounders), [`load_time_height`](#load_time_height), [`load_trajectories`](#load_trajectories), [`list_stations`](#list_stations), [`fetch_sondehub`](#fetch_sondehub)
-- **[Grid and convert](#grid-and-convert)**: [`grid_limb_sounders`](#grid_limb_sounders), [`grid_nadir_sounders`](#grid_nadir_sounders), [`grid_time_height`](#grid_time_height), [`grid_4d`](#grid_4d), [`to_profiles`](#to_profiles), [`select_profiles`](#select_profiles), [`match_gaps`](#match_gaps)
+- **[Grid and convert](#grid-and-convert)**: [`grid_limb_sounders`](#grid_limb_sounders), [`grid_nadir_sounders`](#grid_nadir_sounders), [`grid_time_height`](#grid_time_height), [`grid_trajectories`](#grid_trajectories), [`grid_4d`](#grid_4d), [`to_profiles`](#to_profiles), [`select_profiles`](#select_profiles), [`match_gaps`](#match_gaps)
 - **[Save](#save)**: [`to_netcdf`](#to_netcdf), [`load_netcdf`](#load_netcdf)
 - **[Detrend](#detrend)**: [`detrend`](#detrend-1)
 - **[Waves and parameters](#waves-and-parameters)**: [`analyse_waves`](#analyse_waves), [`find_profile_groups`](#find_profile_groups), [`combine_profiles`](#combine_profiles), [`wave_parameters`](#wave_parameters), [`buoyancy_frequency`](#buoyancy_frequency), [`make_noise_floor`](#make_noise_floor), [`apply_noise_floor`](#apply_noise_floor)
@@ -187,6 +187,18 @@ Downloads SondeHub flights (public archive, HTTPS) for `load_trajectories(..., "
 
 ---
 
+### `grid_trajectories`
+
+Grids radiosonde ascents onto regular heights and returns profiles (one per flight). Radiosondes only: aircraft and balloons go as loaded to `analyse_waves` with `"trajectory_wavelet"`, which does its own gridding.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `ds` | required | Native radiosonde trajectory Dataset (`load_trajectories`). |
+| `dz_km` | `0.05` | Level spacing, km. |
+| `height_range` | `None` | (low, high) km of levels; None: span of the ascents. |
+
+---
+
 ### `grid_4d`
 
 | Argument | Default | Meaning |
@@ -209,9 +221,7 @@ Downloads SondeHub flights (public archive, HTTPS) for `load_trajectories(..., "
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `ds` | required | Gridded 3-D swath, time_height series or radiosonde trajectory Dataset. |
-| `dz_km` | `0.05` | Trajectories only: level spacing, km. |
-| `height_range` | `None` | Trajectories only: (low, high) km of levels; None: span of the ascents. |
+| `ds` | required | Gridded 3-D swath or time_height series (radiosondes: `grid_trajectories`). |
 
 ---
 
