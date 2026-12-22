@@ -22,12 +22,12 @@ cuts and their screen of u and v against noise (under 5 % on fluxes here).
 
 Aircraft (FAAM, IAGOS: fast platforms, so the signal is spatial): straight
 and level legs (heading of 5 km chords within 2 degrees, altitude within 30 m
-of the leg's start; at least 50 km; UNVERIFIED thresholds), a regular 1 km
+of the leg's start; at least 50 km), a regular 1 km
 distance grid (samples closer than half a grid step, e.g. FAAM at 1 Hz, are
 averaged over each grid cell, so that scales below 2 km do not alias into the
 band, and the coefficients divided by the cell mean's response sinc(step /
 wavelength), 0.94 at 5 km; otherwise linear; gaps in a variable of up to
-``max_gap_km``, 2 km, bridged linearly, UNVERIFIED; a longer gap splits that
+``max_gap_km``, 2 km, bridged linearly; a longer gap splits that
 variable's leg into pieces
 analysed on their own if at least ``min_leg_km`` long, else NaN, so patchy w
 is not filled across), each piece linearly detrended, wavelengths
@@ -35,6 +35,15 @@ is not filled across), each piece linearly detrended, wavelengths
 (0.93 x wavelength of a leg end, Torrence and Compo 1998 Sect. 3g for the
 omega0 = 4 Morlet) set to NaN. w is FAAM's measured ``upward_wind``; IAGOS has
 none (variances only).
+
+The leg thresholds and gap limit are choices, tested on 27 FAAM TEAMx flights
+(July-August 2025) only: against roll angle and pressure altitude they keep
+88 % of straight, level distance (3 degrees: 94 %). Campaign-mean absolute flux
+is insensitive to 3-5 degrees or 60 m; a 15 m altitude limit lowers the median
+flux by 17 %. Gap limits of 1-5 km make little difference there. The longest
+usable wavelength is about half the leg length: a 100 km leg gives nothing
+beyond about 54 km. In the FAAM test (legs up to 147 km) nothing remains at
+80 km, and 21 % of leg distance is usable at 40 km (docs/validation.md).
 
 The transform is ndst at c = omega0 / (2 pi), omega0 = 4 (Green et al.): its
 1-D voice is an analytic Morlet, normalised so that a sinusoid of amplitude A
@@ -356,7 +365,7 @@ def _finite_runs(v):
 def _legs(d, lat, lon, alt, opt):
     """Straight and level legs (slices): the bearing of each chord_km chord within
     max_heading_change of the leg's first, altitude within max_altitude_change_m
-    of the leg's first (UNVERIFIED thresholds)."""
+    of the leg's first (thresholds: module docstring)."""
     half = opt["chord_km"] / 2
     a = np.clip(np.searchsorted(d, d - half), 0, d.size - 1)
     b = np.clip(np.searchsorted(d, d + half), 0, d.size - 1)
