@@ -7,10 +7,10 @@
 <marker id="ac" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0969da"/></marker>
 <marker id="ao" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8c959f"/></marker>
 </defs>
-<path d="M35 42 H-210 V356 H-189" fill="none" stroke="#8c959f" stroke-width="1.8" stroke-dasharray="1.5 3.5" stroke-linecap="round" marker-end="url(#ao)"/>
-<path d="M15 356 H31" fill="none" stroke="#8c959f" stroke-width="1.8" stroke-dasharray="1.5 3.5" stroke-linecap="round" marker-end="url(#ao)"/>
-<path d="M-85 186 V226" fill="none" stroke="#8c959f" stroke-width="1.8" stroke-dasharray="1.5 3.5" stroke-linecap="round" marker-end="url(#ao)"/>
-<path d="M15 256 H31" fill="none" stroke="#8c959f" stroke-width="1.8" stroke-dasharray="1.5 3.5" stroke-linecap="round" marker-end="url(#ao)"/>
+<path d="M35 42 H-210 V356 H-189" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M15 356 H31" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M-85 186 V226" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M15 256 H31" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
 <path d="M265 42 H306" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
 <path d="M500 42 H541" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
 <path d="M265 146 H306" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
@@ -50,17 +50,17 @@
 <rect x="545.0" y="120" width="180" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
 <text x="635" y="142" class="fn" fill="#424a53">match_gaps</text>
 <text x="635" y="160" class="sub" fill="#424a53">(obs_g, model_g)</text>
-<rect x="310.0" y="120" width="190" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
+<rect x="310.0" y="120" width="190" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 4"/>
 <text x="405" y="142" class="fn" fill="#424a53">to_profiles</text>
 <text x="405" y="160" class="sub" fill="#424a53">swaths, time-height series</text>
 <rect x="310.0" y="230" width="190" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
 <text x="405" y="261" class="fn" fill="#424a53">make_noise_floor</text>
 <rect x="310.0" y="330" width="190" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
 <text x="405" y="361" class="fn" fill="#424a53">apply_noise_floor</text>
-<rect x="-185.0" y="330" width="200" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="1.5 3.5" stroke-linecap="round"/>
+<rect x="-185.0" y="330" width="200" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 4"/>
 <text x="-85" y="352" class="sub" style="font-size:15px" fill="#424a53">trajectories</text>
 <text x="-85" y="370" class="sub" fill="#424a53">superpressure balloons, aircraft</text>
-<rect x="-185.0" y="230" width="200" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="1.5 3.5" stroke-linecap="round"/>
+<rect x="-185.0" y="230" width="200" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 4"/>
 <text x="-85" y="252" class="fn" fill="#424a53">grid_4d</text>
 <text x="-85" y="270" class="sub" fill="#424a53">models, 4-D data</text>
 </svg>
