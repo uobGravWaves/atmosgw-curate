@@ -126,6 +126,26 @@ def test_aircraft_flux_known_answer():
     assert np.all(np.isfinite(par.momentum_flux_zonal.values[0][mid]))
 
 
+def test_aircraft_fine_samples_are_averaged_not_point_sampled():
+    # 1 Hz at 125 m/s: a 1.25 km wave in w, point-sampled onto the 1 km grid,
+    # appeared at 5 km with its full amplitude; a 5 km wave keeps its amplitude
+    n, step_km = 4000, 0.125
+    x = np.arange(n) * step_km
+    lat = 50.0 + x / 111.2
+
+    def amplitudes(wavelength):
+        w = np.cos(2 * np.pi * x / wavelength)
+        ds = track(n, 1.0, "FAAM", lat, -3.0, np.full(n, 10.0), 3 * w, np.zeros(n),
+                   w=w, temp=220.0, pres=250.0)
+        rec = analyse_waves(ds, "trajectory_wavelet")
+        d = rec.distance.values[0]
+        mid = (d > 200) & (d < 300)
+        return np.abs(rec["wavelet_upward_velocity"].values[0][mid]).mean(axis=0)
+
+    assert amplitudes(1.25).max() < 0.3  # (1.0 before)
+    np.testing.assert_allclose(amplitudes(5.0).max(), 1.0, rtol=0.03)
+
+
 def test_aircraft_gaps_give_nan_not_zero():
     # a 400 km leg with u, v, w and T waves; a 20 km gap in one variable at a
     # time: the quantities that need it are NaN there (not zero), the others
