@@ -109,7 +109,11 @@ d1 = gw.detrend(one, "ern18", fit="saber_2007-01_ern18.nc")
 removes them. With `fit=`, the options and heights must be the same as when
 the file was made, and the day must be in the file; other options, heights,
 method or fit version are an error. The instrument is not checked: use a fit
-only with the data it was made from. To fit after a change of resolution, put the step last
+only with the data it was made from. Save the fit with a spare day at each end
+of the days you will use (`fit_days` one day wider): a profile that crosses
+midnight can fall on the day before or after the one loaded, and stops with
+"has no fit for" if that day is not in the file. To fit after a change of
+resolution, put the step last
 in a chain, e.g. `steps=[("gaussian", {...}), "ern18"]`; one planetary-wave
 step per chain. The output also has `temperature_background_modes`
 (profile, level, mode), the fitted parts (names in its `modes` attribute).
