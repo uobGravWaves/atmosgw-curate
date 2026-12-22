@@ -218,6 +218,10 @@ file, the one in its own year's folder is used, else the largest.
 **FAAM.** Of several copies, the highest core version, then revision.
 Temperature is the de-iced sensor's (`TAT_DI_R`, a choice: FAAM documentation
 gives no preference); flagged samples, including in-cloud ones, are removed.
+For `trajectory_wavelet`, quote the wavelengths your legs support, not the
+nominal 5-200 km: the longest is about half the leg length. In 27 FAAM
+[TEAMx](https://www.teamx-programme.org) flights (July–August 2025; legs up to
+147 km) nothing remains at 80 km ([validation.md](validation.md)).
 
 **Global radiosondes** (`GLOBALsondes`). Folders `<yyyy>/<mm>/`. Only reports of 300
 levels or more are read, one per ascent. Stations are WMO numbers (ships: call

@@ -329,6 +329,17 @@ kept here for results made from them):
   -0.28. The 3x noise screen changes fluxes by under 5 %. Isentrope factor
   median 3.2 (theirs "typically 3-4"). A first version with our own segment
   rules (100 m jumps, 15 min gaps) kept only 3,209 days and ran 25-45 % low.
+- **Aircraft leg thresholds (trajectory_wavelet)**, 27 FAAM [TEAMx](https://www.teamx-programme.org)
+  flights (July–August 2025; usable flux from 21). Straight, level flight was
+  identified independently from roll angle and pressure altitude (110 legs,
+  10,068 km). The defaults (2 degrees, 30 m, 50 km) keep 88 % of it; 3 degrees
+  94 %. Mean absolute zonal flux 41.5-42.4 mPa for 2-5 degrees and 30-60 m,
+  against a 95 % interval over flights (bootstrap) of about 30-55 mPa; net zonal flux
+  indistinguishable from zero throughout. A 15 m altitude limit lowers the
+  median flux by 17 %. Gap limits of 1-5 km change it by under 3 %. Share of leg
+  distance usable (outside the cone of influence): 58 % at 20 km, 21 % at 40 km, 4 % at
+  60 km, none at 80 km. Limits: one campaign, legs up to 147 km; not tested on
+  IAGOS or other long legs, and not a check of the flux itself.
 
 ## Synthetic and real-data checks (December 2026)
 
