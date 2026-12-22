@@ -69,6 +69,9 @@ _RENAMED = {"length_km": "window (km along level)",
             "size": "window (odd points per dimension, km along level)",
             "abscissa": "nothing: fits use the index (the grids are regular)"}
 BAND_TOLERANCE_KM = 1e-6  # a level this close to a band end is inside it
+# largest abscissa ** order fitted as raw powers by window="all" (the AIRS default,
+# 135 ** 4, is 3e8: unchanged, as MATLAB); above it the abscissa is scaled
+POLYNOMIAL_RAW_LIMIT = 1e10
 # Savitzky-Golay frame for radiosondes (as Wright et al. 2016, AMT 9, 877,
 # https://doi.org/10.5194/amt-9-877-2016)
 SONDE_LENGTH_KM = 5.0
@@ -1201,6 +1204,13 @@ def _polynomial_step(ds, current, dims, options, skip_nan, say=_noop):
         x = np.asarray(ds[options["abscissa"]].values, dtype=np.float64)
         if not np.all(np.isfinite(x)):
             raise ValueError(f"abscissa {options['abscissa']!r} has missing values.")
+    # powers of the raw abscissa (pixel number, as MATLAB) lose rank on long rows
+    # or high orders (order 6 from about 400 points, order 4 from about 7000) and
+    # the fit is then meaningless: beyond MATLAB's use (order 4, about 100
+    # pixels) centre and scale to -1..1, which spans the same polynomials
+    if np.abs(x).max() ** order > POLYNOMIAL_RAW_LIMIT:
+        half_range = (x.max() - x.min()) / 2 or 1.0
+        x = (x - (x.max() + x.min()) / 2) / half_range
     design = x[:, None] ** np.arange(order + 1)[None, :]
     background = np.full(rows.shape, np.nan)
     complete = np.all(np.isfinite(rows), axis=1)

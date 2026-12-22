@@ -480,6 +480,20 @@ def test_polynomial_equals_a_least_squares_fit_per_row():
                                        atol=KNOWN)
 
 
+def test_polynomial_on_long_rows_and_high_orders():
+    # powers of the raw pixel number lost rank here (order 6 from about 400
+    # points, order 4 from about 7000): the background was not a fit at all
+    dims = ("along_track", "cross_track", "level")
+    for n, order in ((701, 6), (8000, 4)):
+        x = np.linspace(-1, 1, n)
+        wave = np.sin(2 * np.pi * np.arange(n) / 37.0)
+        t = (250 + 30 * x - 20 * x ** 2 + 10 * x ** order + wave)[None, :, None]
+        bg, _ = DT._polynomial_step(None, t, dims, {**POLY, "order": order}, False)
+        c = np.polynomial.polynomial.polyfit(x, t[0, :, 0], order)
+        np.testing.assert_allclose(bg[0, :, 0], np.polynomial.polynomial.polyval(x, c),
+                                   atol=1e-7)
+
+
 def test_polynomial_abscissa_coordinate():
     x = 10 * np.arange(11, dtype=float) ** 1.5  # km, not linear in pixel number
     t = (250 + 0.05 * x - 2e-4 * x ** 2)[None, :, None] * np.ones((2, 1, 3))

@@ -459,7 +459,10 @@ def apply_noise_floor(waves, floor, *, null="values", floor_percentile=99.0,
         ``engine``, ``dj``) and the analysed variable must agree, and an
         unnormalised floor must be in the units of ``amplitude_covarying`` (a
         normalised floor is dimensionless), else ValueError.
-    null : "values" (default) or "peaks".
+    null : "values" (default, the paper's) or "peaks". "values" percentiles are
+        per height and wavenumber, while the detector picks the largest of many
+        scales: more than 1 % of picked noise waves exceed its 99th percentile.
+        "peaks" is the distribution of the picked waves themselves.
     floor_percentile : float, 99.0.
     mask : None/False: flag only. True (``floor_percentile``) or a percentile:
         set every float wave quantity with the dims of ``amplitude_covarying``
