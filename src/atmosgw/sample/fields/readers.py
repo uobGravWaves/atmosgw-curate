@@ -339,6 +339,12 @@ def _decode_times(var):
                      r"(?::\d{2}(?:\.\d*)?)?))?", var.units)
     if not match or match.group(1) not in _UNITS:
         raise ValueError(f"cannot read the time units {var.units!r}.")
+    # a reference time of day in another form (e.g. "6:00:00", "T06") was read
+    # as 00:00, shifting every model time; only UTC markers may follow
+    rest = var.units[match.end():].strip()
+    if rest and not re.fullmatch(r"Z|UTC|[+-]0{1,2}:?0{2}", rest, re.IGNORECASE):
+        raise ValueError(f"cannot read the time units {var.units!r}: the reference "
+                         "time must be YYYY-MM-DD or YYYY-MM-DD hh:mm[:ss].")
     base = np.datetime64(match.group(2) + ("T" + match.group(3)
                                            if match.group(3) else ""), "us")
     seconds = np.asarray(var[:], dtype=np.float64) * _UNITS[match.group(1)]

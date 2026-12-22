@@ -230,6 +230,25 @@ def _set_units(file, name, units):
         ds[name].units = units
 
 
+def test_time_units_with_an_unread_reference_time_are_refused():
+    class Variable:
+        def __init__(self, units):
+            self.units = units
+
+        def __getitem__(self, key):
+            return np.array([0.0, 6.0])
+
+    for units, first in (("hours since 1900-01-01 00:00:00.0", "1900-01-01T00"),
+                         ("hours since 2007-01-01T06:00:00Z", "2007-01-01T06"),
+                         ("hours since 2007-01-01 06:00 UTC", "2007-01-01T06"),
+                         ("hours since 2007-01-01", "2007-01-01T00")):
+        assert readers._decode_times(Variable(units))[0] == np.datetime64(first)
+    # these were read with the reference at 00:00 (every time 6 h early)
+    for units in ("hours since 2007-01-01 6:00:00", "hours since 2007-01-01T06"):
+        with pytest.raises(ValueError, match="reference time"):
+            readers._decode_times(Variable(units))
+
+
 def test_pressure_units_are_checked(tmp_path):
     levels_hpa = np.array([500.0, 50.0, 5.0, 0.5, 0.05, 1e-6])
     for day in (DAY1, DAY2):
