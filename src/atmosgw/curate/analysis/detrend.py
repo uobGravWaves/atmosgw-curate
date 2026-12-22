@@ -348,23 +348,8 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     _require_gridded(ds, kind)
     if check_units:
         check_altitude_km(ds)
-    if fill_nan not in (None, "linear", "zero"):
-        raise ValueError(f"fill_nan is {fill_nan!r}; it must be None, 'linear' or "
-                         "'zero'.")
-    if not isinstance(fill_ends, (bool, np.bool_)):
-        raise ValueError(f"fill_ends is {fill_ends!r}; it must be True or False.")
-    fill_ends = bool(fill_ends)
-    if fill_nan is None and (fill_dim is not None or fill_max_points is not None
-                             or fill_ends):
-        raise ValueError("fill_dim, fill_max_points and fill_ends need fill_nan "
-                         "('linear' or 'zero').")
-    if fill_max_points is not None and (isinstance(fill_max_points, bool) or not
-                                        isinstance(fill_max_points, (int, np.integer))
-                                        or fill_max_points < 1):
-        raise ValueError(f"fill_max_points is {fill_max_points!r}; it must be None "
-                         "or a whole number of at least 1.")
-    if fill_max_points is not None:
-        fill_max_points = int(fill_max_points)  # (e.g. np.int64: for the JSON record)
+    fill_ends, fill_max_points = _check_fill(fill_nan, fill_dim, fill_max_points,
+                                             fill_ends)
     # the tropopause kink mask: off by default; None turns it on only for given heights
     mask_by_default = mask_tropopause_kink is None
     mask_tropopause_kink = (tropopause_kink_km is not None if mask_by_default
@@ -471,38 +456,9 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     fill_info = None
     if fill_nan is not None:
         say(f"--> Filling NaN ({fill_nan}) along {fill_dim}")
-        segment = (np.asarray(ds["segment"].values) if fill_dim == "along_track"
-                   and "segment" in ds and ds["segment"].dims == ("along_track",)
-                   else None)
-        axis = dims.index(fill_dim)
-        current, was_filled[names[0]], left, end_filled, end_left = _fill_gaps(
-            current, flag, axis, fill_nan, fill_max_points, segment, fill_ends)
-        n_background = 0
-        if fill_nan == "linear":  # ("zero": the background stays NaN there)
-            # (the background's ends are never filled)
-            background, was_filled[names[1]], *_ = _fill_gaps(
-                background, flag, axis, fill_nan, fill_max_points, segment)
-        if outside is not None:  # (never fill outside the bands fitted)
-            current = np.where(outside, np.nan, current)
-            background = np.where(outside, np.nan, background)
-            for mask in list(was_filled.values()) + [end_filled]:
-                mask[outside] = False
-            # (NaN outside the fitted bands are not gaps left unfilled)
-            left = int(np.count_nonzero(np.isnan(current) & ~outside))
-        if fill_nan == "linear":
-            n_background = int(np.count_nonzero(was_filled[names[1]]))
-        n_end = int(np.count_nonzero(end_filled))
-        n_filled = int(np.count_nonzero(was_filled[names[0]])) - n_end  # (interior)
-        fill_info = {"method": fill_nan, "dim": fill_dim,
-                     "max_points": fill_max_points,
-                     "within_segments": segment is not None,
-                     "perturbation_values_filled": n_filled,
-                     "background_values_filled": n_background,
-                     "perturbation_interior_nan_left": left}
-        if fill_ends:  # (absent when off: the record as before)
-            fill_info.update({"fill_ends": True,
-                              "perturbation_end_values_filled": n_end,
-                              "perturbation_end_nan_left": end_left})
+        current, background, was_filled, fill_info = _fill_outputs(
+            ds, current, background, flag, dims, names, outside, fill_nan,
+            fill_dim, fill_max_points, fill_ends)
         _warn_filled(fill_info, int(np.count_nonzero(np.isfinite(current))))
 
     # the input's per-point uncertainty, propagated exactly (independent errors)
@@ -510,21 +466,9 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     given = f"{source}_uncertainty"
     if given in ds and ds[given].dims == tuple(dims):
         say("--> Propagating " + given)
-        if chain[0][0] == "none":  # (copied: nothing done to the values)
-            sd_p = np.asarray(ds[given].values, dtype=np.float64)
-            sd_b, uncertainty_note = np.full(sd_p.shape, np.nan), None
-        else:
-            sd_p, sd_b, uncertainty_note = _detrend_uncertainty.propagate(
-                ds, tuple(dims), chain, start_values,
-                np.asarray(ds[given].values, dtype=np.float64), skip_nan)
-        if sd_p is not None:
-            for name, values, sd in ((names[0], current, sd_p),
-                                     (names[1], background, sd_b)):
-                keep = np.isfinite(values) & ~was_filled.get(
-                    name, np.zeros(values.shape, dtype=bool))
-                sds[name] = np.where(keep, sd, np.nan)
-            uncertainty_note = (f"propagated from {given} (independent errors, "
-                                "exact for the linear steps)")
+        sds, uncertainty_note = _propagate_uncertainty(
+            ds, given, dims, chain, start_values, skip_nan, names, current,
+            background, was_filled)
 
     # assemble the output
     out = ds.copy()
@@ -545,44 +489,9 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
     flags = {}
     for name, values, what in ((names[0], current, "perturbation"),
                                (names[1], background, "background")):
-        this_flag = flag.copy()
-        # (a value that exists is not "missing": e.g. a Hindley23 background
-        # where the residual is missing; "removed as bad" states are kept)
-        this_flag[np.isfinite(values)] &= ~_ABSENT_BITS
-        states.set_state(this_flag, np.isfinite(values), "derived")
-        states.set_state(this_flag,
-                         np.isnan(values) & ~states.no_value_mask(flag),
-                         "not_computed")
-        comment = (f"{what} from analysis.detrend ("
-                   + ", ".join(step["preset"] for step in record) + ")")
-        if name in was_filled:
-            # (a filled value: "filled" and "derived", no "no value" state,
-            # as the nadir loader's fill_gaps)
-            here = was_filled[name]
-            this_flag[here] = (this_flag[here] & ~_NO_VALUE_BITS) | states.FLAG_DTYPE(
-                states.state("filled").bit)
-            n_interior = (fill_info["perturbation_values_filled"]
-                          if what == "perturbation"
-                          else int(np.count_nonzero(here)))
-            comment += (f"; {n_interior} NaN between two values "
-                        f"along {fill_dim} filled ({fill_nan}), state 'filled'"
-                        + (f", {fill_info['perturbation_interior_nan_left']} left"
-                           if what == "perturbation" else ""))
-            if fill_ends and what == "perturbation":
-                comment += (f"; {fill_info['perturbation_end_values_filled']} NaN "
-                            f"beyond the first or last value along {fill_dim} set "
-                            f"to 0 (fill_ends), state 'filled', "
-                            f"{fill_info['perturbation_end_nan_left']} left")
-            elif fill_ends:
-                comment += "; the ends not filled (fill_ends: perturbation only)"
-        elif fill_info is not None and (fill_info["perturbation_values_filled"]
-                                        or fill_info.get(
-                                            "perturbation_end_values_filled", 0)):
-            comment += "; background not filled (fill_nan='zero')"
-        # (no "filled" on a NaN output: e.g. an input value filled by the nadir
-        # loader but NaN here; it keeps a "no value" state: the input's, or
-        # not_computed)
-        this_flag[np.isnan(values)] &= ~states.FLAG_DTYPE(states.state("filled").bit)
+        this_flag, comment = _output_flag(flag, values, name, what, record,
+                                          was_filled, fill_info, fill_nan,
+                                          fill_dim, fill_ends)
         flags[name] = this_flag
         out[name] = (dims, values.astype(np.float32), {
             "units": attrs.get("units", ""),
@@ -601,19 +510,7 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
                            "before any tropopause kink mask"})
     for name, (var_dims, values, var_attrs) in extra.items():
         out[name] = (var_dims, values, var_attrs)
-    given_attrs = ds[given].attrs if given in ds else {}
-    for name, sd in sds.items():
-        what = "perturbation" if name == names[0] else "background"
-        out[f"{name}_uncertainty"] = (dims, sd.astype(np.float32), {
-            "units": attrs.get("units", ""),
-            "long_name": f"uncertainty of {name.replace('_', ' ')}",
-            "uncertainty_kind": given_attrs.get("uncertainty_kind", "unknown"),
-            "uncertainty_source": given,
-            "comment": (f"1-sigma uncertainty of the {what}: {given} propagated "
-                        "through the detrending steps, input errors assumed "
-                        "independent between grid levels (output errors are correlated "
-                        "along the fit dimension); NaN at filled values")})
-        out[name].attrs["ancillary_variables"] += f" {name}_uncertainty"
+    _add_uncertainties(out, ds, given, sds, names, dims, attrs)
     listed = states.parse_availability(out.attrs.get("availability", ""))
     listed.update({f"{n}_uncertainty": "not_provided" for n in names
                    if n not in sds})
@@ -661,6 +558,160 @@ def find_tropopause_kink(altitude, temperature, min_strength=3.0, depth_km=2.0,
             best = np.flatnonzero(ok)[np.argmax(change[ok])]
             height[p], strength[p] = z[best], change[best]
     return height, strength
+
+
+# supporting functions: the stages of detrend, in the order they run
+
+
+def _check_fill(fill_nan, fill_dim, fill_max_points, fill_ends):
+    """ValueError for fill options that do not go together. Returns fill_ends
+    as a bool and fill_max_points as an int (or None)."""
+    if fill_nan not in (None, "linear", "zero"):
+        raise ValueError(f"fill_nan is {fill_nan!r}; it must be None, 'linear' or "
+                         "'zero'.")
+    if not isinstance(fill_ends, (bool, np.bool_)):
+        raise ValueError(f"fill_ends is {fill_ends!r}; it must be True or False.")
+    fill_ends = bool(fill_ends)
+    if fill_nan is None and (fill_dim is not None or fill_max_points is not None
+                             or fill_ends):
+        raise ValueError("fill_dim, fill_max_points and fill_ends need fill_nan "
+                         "('linear' or 'zero').")
+    if fill_max_points is not None and (isinstance(fill_max_points, bool) or not
+                                        isinstance(fill_max_points, (int, np.integer))
+                                        or fill_max_points < 1):
+        raise ValueError(f"fill_max_points is {fill_max_points!r}; it must be None "
+                         "or a whole number of at least 1.")
+    if fill_max_points is not None:
+        fill_max_points = int(fill_max_points)  # (e.g. np.int64: for the JSON record)
+    return fill_ends, fill_max_points
+
+
+def _fill_outputs(ds, current, background, flag, dims, names, outside, fill_nan,
+                  fill_dim, fill_max_points, fill_ends):
+    """fill_nan: fill NaN of the perturbation (current) and, for "linear", of the
+    background along fill_dim; never outside the bands fitted (outside).
+    Returns (current, background, the points filled by output name, the fill
+    record of the detrending attribute)."""
+    was_filled = {}
+    segment = (np.asarray(ds["segment"].values) if fill_dim == "along_track"
+               and "segment" in ds and ds["segment"].dims == ("along_track",)
+               else None)
+    axis = dims.index(fill_dim)
+    current, was_filled[names[0]], left, end_filled, end_left = _fill_gaps(
+        current, flag, axis, fill_nan, fill_max_points, segment, fill_ends)
+    n_background = 0
+    if fill_nan == "linear":  # ("zero": the background stays NaN there)
+        # (the background's ends are never filled)
+        background, was_filled[names[1]], *_ = _fill_gaps(
+            background, flag, axis, fill_nan, fill_max_points, segment)
+    if outside is not None:  # (never fill outside the bands fitted)
+        current = np.where(outside, np.nan, current)
+        background = np.where(outside, np.nan, background)
+        for mask in list(was_filled.values()) + [end_filled]:
+            mask[outside] = False
+        # (NaN outside the fitted bands are not gaps left unfilled)
+        left = int(np.count_nonzero(np.isnan(current) & ~outside))
+    if fill_nan == "linear":
+        n_background = int(np.count_nonzero(was_filled[names[1]]))
+    n_end = int(np.count_nonzero(end_filled))
+    n_filled = int(np.count_nonzero(was_filled[names[0]])) - n_end  # (interior)
+    fill_info = {"method": fill_nan, "dim": fill_dim,
+                 "max_points": fill_max_points,
+                 "within_segments": segment is not None,
+                 "perturbation_values_filled": n_filled,
+                 "background_values_filled": n_background,
+                 "perturbation_interior_nan_left": left}
+    if fill_ends:  # (absent when off: the record as before)
+        fill_info.update({"fill_ends": True,
+                          "perturbation_end_values_filled": n_end,
+                          "perturbation_end_nan_left": end_left})
+    return current, background, was_filled, fill_info
+
+
+def _propagate_uncertainty(ds, given, dims, chain, start_values, skip_nan, names,
+                           current, background, was_filled):
+    """The input uncertainty (variable given) through the chain. Returns
+    (1-sigma arrays by output name: none if it cannot be propagated, the note for
+    the detrending attribute or None)."""
+    sds = {}
+    if chain[0][0] == "none":  # (copied: nothing done to the values)
+        sd_p = np.asarray(ds[given].values, dtype=np.float64)
+        sd_b, uncertainty_note = np.full(sd_p.shape, np.nan), None
+    else:
+        sd_p, sd_b, uncertainty_note = _detrend_uncertainty.propagate(
+            ds, tuple(dims), chain, start_values,
+            np.asarray(ds[given].values, dtype=np.float64), skip_nan)
+    if sd_p is not None:
+        for name, values, sd in ((names[0], current, sd_p),
+                                 (names[1], background, sd_b)):
+            keep = np.isfinite(values) & ~was_filled.get(
+                name, np.zeros(values.shape, dtype=bool))
+            sds[name] = np.where(keep, sd, np.nan)
+        uncertainty_note = (f"propagated from {given} (independent errors, "
+                            "exact for the linear steps)")
+    return sds, uncertainty_note
+
+
+def _output_flag(flag, values, name, what, record, was_filled, fill_info, fill_nan,
+                 fill_dim, fill_ends):
+    """(flag, comment) of an output: values of name, what "perturbation" or
+    "background"; flag is the input's (copied)."""
+    this_flag = flag.copy()
+    # (a value that exists is not "missing": e.g. a Hindley23 background
+    # where the residual is missing; "removed as bad" states are kept)
+    this_flag[np.isfinite(values)] &= ~_ABSENT_BITS
+    states.set_state(this_flag, np.isfinite(values), "derived")
+    states.set_state(this_flag,
+                     np.isnan(values) & ~states.no_value_mask(flag),
+                     "not_computed")
+    comment = (f"{what} from analysis.detrend ("
+               + ", ".join(step["preset"] for step in record) + ")")
+    if name in was_filled:
+        # (a filled value: "filled" and "derived", no "no value" state,
+        # as the nadir loader's fill_gaps)
+        here = was_filled[name]
+        this_flag[here] = (this_flag[here] & ~_NO_VALUE_BITS) | states.FLAG_DTYPE(
+            states.state("filled").bit)
+        n_interior = (fill_info["perturbation_values_filled"]
+                      if what == "perturbation"
+                      else int(np.count_nonzero(here)))
+        comment += (f"; {n_interior} NaN between two values "
+                    f"along {fill_dim} filled ({fill_nan}), state 'filled'"
+                    + (f", {fill_info['perturbation_interior_nan_left']} left"
+                       if what == "perturbation" else ""))
+        if fill_ends and what == "perturbation":
+            comment += (f"; {fill_info['perturbation_end_values_filled']} NaN "
+                        f"beyond the first or last value along {fill_dim} set "
+                        f"to 0 (fill_ends), state 'filled', "
+                        f"{fill_info['perturbation_end_nan_left']} left")
+        elif fill_ends:
+            comment += "; the ends not filled (fill_ends: perturbation only)"
+    elif fill_info is not None and (fill_info["perturbation_values_filled"]
+                                    or fill_info.get(
+                                        "perturbation_end_values_filled", 0)):
+        comment += "; background not filled (fill_nan='zero')"
+    # (no "filled" on a NaN output: e.g. an input value filled by the nadir
+    # loader but NaN here; it keeps a "no value" state: the input's, or
+    # not_computed)
+    this_flag[np.isnan(values)] &= ~states.FLAG_DTYPE(states.state("filled").bit)
+    return this_flag, comment
+
+
+def _add_uncertainties(out, ds, given, sds, names, dims, attrs):
+    """Add <name>_uncertainty for each output in sds to out (in place)."""
+    given_attrs = ds[given].attrs if given in ds else {}
+    for name, sd in sds.items():
+        what = "perturbation" if name == names[0] else "background"
+        out[f"{name}_uncertainty"] = (dims, sd.astype(np.float32), {
+            "units": attrs.get("units", ""),
+            "long_name": f"uncertainty of {name.replace('_', ' ')}",
+            "uncertainty_kind": given_attrs.get("uncertainty_kind", "unknown"),
+            "uncertainty_source": given,
+            "comment": (f"1-sigma uncertainty of the {what}: {given} propagated "
+                        "through the detrending steps, input errors assumed "
+                        "independent between grid levels (output errors are correlated "
+                        "along the fit dimension); NaN at filled values")})
+        out[name].attrs["ancillary_variables"] += f" {name}_uncertainty"
 
 
 # supporting functions: the chain and its starting values

@@ -25,7 +25,7 @@ import pytest
 import xarray as xr
 from ndst import nph_hilbertmask
 
-from atmosgw.curate.analysis import analyse_waves
+from atmosgw.curate.analysis import _waves_limb, _waves_swath, analyse_waves
 from atmosgw.curate.analysis import waves as waves_module
 from atmosgw.curate.data import states
 from atmosgw.curate.parameters import wave_parameters
@@ -379,17 +379,17 @@ def two_waves(dphi_8=0.0, dphi_20=0.0, n_prof=1):
 
 
 def test_findpeaks_follows_matlab():
-    fp = waves_module._findpeaks
+    fp = _waves_limb._findpeaks
     assert fp(np.array([1.0, 3, 2, 5, 4])).tolist() == [1, 3]
     assert fp(np.array([5.0, 1, 2, 1, 5])).tolist() == [2]  # never an end point
     assert fp(np.array([1.0, 3, 3, 2])).tolist() == [1]  # a flat peak: its first point
     assert fp(np.array([np.nan, 3, 1, 4, 2])).tolist() == [3]  # not next to a NaN
     assert fp(np.array([1.0, 2, 2, 3])).tolist() == []  # a shelf is not a peak
     size = np.array([[9.0, 1], [1, 2], [4, 3], [1, 2], [6, 1]])  # [scale x level]
-    assert waves_module._choose_peaks(size, 1, "findpeaks").tolist() == [[0, 2]]
-    assert waves_module._choose_peaks(size, 3, "consistent").tolist() == [
+    assert _waves_limb._choose_peaks(size, 1, "findpeaks").tolist() == [[0, 2]]
+    assert _waves_limb._choose_peaks(size, 3, "consistent").tolist() == [
         [0, 2], [2, -1], [-1, -1]]
-    assert waves_module._choose_peaks(size, 3, "findpeaks").tolist() == [
+    assert _waves_limb._choose_peaks(size, 3, "findpeaks").tolist() == [
         [2, 2], [-1, -1], [-1, -1]]
 
 
@@ -1163,8 +1163,8 @@ def test_zero_phase_difference_becomes_nan_only_with_zero_phase_nan(monkeypatch)
             st["ST"] = np.abs(st["ST"]).astype(np.complex64)
         return st
 
-    real_ndst.original = waves_module.ndst
-    monkeypatch.setattr(waves_module, "ndst", real_ndst)
+    real_ndst.original = _waves_swath.ndst
+    monkeypatch.setattr(_waves_swath, "ndst", real_ndst)
     ds = make_swath(signed_plane(1, 1, 1))
     keep = analyse_waves(ds, "swath_2dp1", n_scales=50)
     assert (inside(keep, "phase_difference") == 0).all()
@@ -1180,7 +1180,7 @@ def test_zero_phase_difference_becomes_nan_only_with_zero_phase_nan(monkeypatch)
     assert json.loads(m.attrs["analysis"])["options"]["zero_phase_nan"] is True
     assert np.isnan(inside(m, "wavenumber_level")).all()
     # the helper alone: exact zeros only
-    ph, k = waves_module._zero_phase_to_nan(np.array([0.0, 1e-12, -0.5]),
+    ph, k = _waves_swath._zero_phase_to_nan(np.array([0.0, 1e-12, -0.5]),
                                             np.array([0.0, 2.0, 3.0]))
     assert np.isnan(ph[0]) and np.isnan(k[0])
     assert ph[1] == 1e-12 and k[1] == 2.0 and ph[2] == -0.5 and k[2] == 3.0
@@ -1437,12 +1437,12 @@ def test_batches_and_boosting_are_those_of_one_ndst_run(shape):
     and with boosting (the boosting lines are repeated from ndst)."""
     x = np.random.default_rng(3).standard_normal(shape)
     spacing, c = [20.0, 18.0, 3.0][:x.ndim], [0.25] * x.ndim
-    scales, _ = waves_module.guided_fourier_scales(x, 100, spacing)
-    plain = waves_module.ndst(x, scales, spacing, c, "noboost")
-    boosted = waves_module.ndst(x, scales, spacing, c)
+    scales, _ = _waves_swath.guided_fourier_scales(x, 100, spacing)
+    plain = _waves_swath.ndst(x, scales, spacing, c, "noboost")
+    boosted = _waves_swath.ndst(x, scales, spacing, c)
     for n_batches in (None, 1, 3, 8):
-        got = waves_module._batched_ndst(x, scales, spacing, c, n_batches)
-        got_boosted = waves_module._boost(x, got)
+        got = _waves_swath._batched_ndst(x, scales, spacing, c, n_batches)
+        got_boosted = _waves_swath._boost(x, got)
         for key in got:  # (HA too: the largest window over all batches)
             assert np.array_equal(got[key], plain[key]), (n_batches, key)
             if key != "HA":
@@ -1462,7 +1462,7 @@ def test_amplitude_hilbert_is_ndst_ha_and_the_envelope_of_all_waves(preset):
         opt = dict(waves_module.CLEAN)
         pad = opt["pad"]
         scales = waves_module._choose_voices(opt, N_LEV)
-        st = waves_module.ndst(np.pad(pert[1], pad), scales, [DZ], [opt["c"]])
+        st = _waves_limb.ndst(np.pad(pert[1], pad), scales, [DZ], [opt["c"]])
         assert np.allclose(w["amplitude_hilbert"].values[1],
                            st["HA"][0, pad:pad + N_LEV], rtol=1e-6)
     else:

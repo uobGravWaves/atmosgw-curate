@@ -375,7 +375,7 @@ def analyse_groups(data, scales, opt, ds, transform, choose, say):
         out["wavenumber_east_subsets"] = full(n_grp, n_lev, len(subsets))
         out["wavenumber_north_subsets"] = full(n_grp, n_lev, len(subsets))
     times = np.full((n_grp, n_lev), np.datetime64("NaT", "us"), dtype=time.dtype)
-    from atmosgw.curate.analysis.waves import _BIT
+    from atmosgw.curate.analysis._waves_common import _BIT
     flag = np.zeros((n_grp, n_lev), dtype=np.uint16)
     cache = {}
     level = np.arange(n_lev)
