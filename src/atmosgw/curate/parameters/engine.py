@@ -9,6 +9,7 @@ Amplitude and wavevector parts ported from ``gwanalyse_limb.m`` (lines
 observational-filter corrections, merging waves at one point, packet extents.
 """
 
+import itertools
 import json
 import warnings
 
@@ -37,6 +38,17 @@ NOT_UPWARD = 2048  # wave_flag bit: grid_3dp1 intrinsic frequency < 0 after the
 _OWN_FLAGS = ("unstable_background", "band_contains_tropopause",
               "frequency_not_upward", "high_frequency", "no_intrinsic_frequency")
 _WHERE = ("latitude", "longitude", "time", "altitude")
+# (variables added here: those of an earlier run are dropped at the start, so a
+# rerun with other inputs holds what a fresh run would)
+_OUTPUTS = (
+    "background_temperature", "background_pressure", "background_density",
+    "buoyancy_frequency", "tropopause_altitude", "potential_energy",
+    "kinetic_energy", "vertical_wavelength", "horizontal_wavelength",
+    "momentum_flux", "momentum_flux_zonal", "momentum_flux_meridional",
+    "wavenumber_vertical", "wavenumber_zonal", "wavenumber_meridional",
+    "direction", "period", "phase_speed", "intrinsic_frequency",
+    "intrinsic_phase_speed", "shear_term", "intrinsic_frequency_ratio",
+    "coriolis_parameter", "upward_fraction")
 
 _AMPLITUDES = ("amplitude_voice", "amplitude_covarying", "amplitude_boosted")
 _N_WARNING = (
@@ -70,7 +82,8 @@ def wave_parameters(records, background=None, *, var="temperature",
         if both ``background_temperature`` and ``buoyancy_frequency`` are given
         (or ``matlab_compat=True``, whose N is 0.02). Its profiles must be those
         analysed, in the same order: a latitude, longitude, time or altitude
-        that differs from the records' is a ValueError.
+        that differs from the records' is a ValueError (pairs and groups: also
+        the separation or time difference of their profiles).
     var : str, default "temperature"
     amplitude : {"voice", "boosted", "hilbert"}
         voice: ``amplitude_covarying`` (profile pairs) or ``amplitude_voice``;
@@ -110,7 +123,8 @@ def wave_parameters(records, background=None, *, var="temperature",
         geometric-mean pressure of the two profiles (matlab_compat: the
         first's). Bands: means over the band's levels (pressure geometric);
         packets ("zink01"): over packet_bottom to packet_top. A finite value
-        outside N 0.005-0.1 (N: its median below 0.005), g 9-10, background
+        outside N 0.005-0.1 (N: the median of its values above 0 below 0.005), g
+        9-10, background
         temperature 100-500 K,
         p 1e-6-1100 hPa or density 0-2 kg m^-3 (given or from ``background``)
         is a ValueError (wrong unit).
@@ -144,7 +158,8 @@ def wave_parameters(records, background=None, *, var="temperature",
     Returns
     -------
     xarray.Dataset
-        Copy of ``records`` plus (float32) ``background_temperature`` (K),
+        Copy of ``records`` (without the variables and flags of an earlier
+        ``wave_parameters`` run) plus (float32) ``background_temperature`` (K),
         ``background_pressure`` (hPa), ``background_density`` (kg m^-3),
         ``buoyancy_frequency`` (rad s^-1); band records (sonde_bands) with the
         temperature in ``background`` also ``tropopause_altitude`` (km, WMO
@@ -232,6 +247,8 @@ def wave_parameters(records, background=None, *, var="temperature",
             density=density, gravity=gravity, n_bands=n_bands,
             pseudo_momentum=pseudo_momentum, check_units=check_units)
     legacy = bool(matlab_compat)
+    if "parameters" in records.attrs:  # (already run: start from the wave records)
+        records = records.drop_vars([n for n in _OUTPUTS if n in records])
     has_amplitude = any(name in records for name in _AMPLITUDES)
     has_variance = "temperature_variance" in records
     hodograph = "axial_ratio" in records
@@ -623,8 +640,8 @@ def _amplitude_name(records, amplitude):
 
 
 def _clear_flags(out):
-    """Clear the wave_flag bits an earlier wave_parameters set (found by name: the
-    bits of the detection and noise floor are kept)."""
+    """Clear the wave_flag bits an earlier wave_parameters set, and their names
+    (found by name: the bits of the detection and noise floor are kept)."""
     if "wave_flag" not in out:
         return
     flag = out["wave_flag"]
@@ -632,7 +649,10 @@ def _clear_flags(out):
     names = flag.attrs.get("flag_meanings", "").split()
     owned = sum(int(b) for b, name in zip(masks, names) if name in _OWN_FLAGS)
     if owned:
-        out["wave_flag"] = (flag & ~flag.dtype.type(owned)).assign_attrs(flag.attrs)
+        kept = [(b, name) for b, name in zip(masks, names) if name not in _OWN_FLAGS]
+        out["wave_flag"] = (flag & ~flag.dtype.type(owned)).assign_attrs({
+            **flag.attrs, "flag_masks": np.array([b for b, _ in kept], flag.dtype),
+            "flag_meanings": " ".join(name for _, name in kept)})
 
 
 def _add_flags(out, bits, owned_bits=((HIGH_FREQUENCY, "high_frequency"),
@@ -677,13 +697,16 @@ def _check_plausible(n_freq, grav, temp, pres, rho):
             continue
         v = np.asarray(getattr(value, "values", value), dtype=float)
         v = v[np.isfinite(v)]
+        if name == "buoyancy_frequency":
+            v = v[v > 0]  # (N <= 0 is refused or masked by the caller)
         if v.size == 0:
             continue
         low, high, hint = _PLAUSIBLE[name]
         lo, hi = float(v.min()), float(v.max())
         if name == "buoyancy_frequency":
-            # (the median, so weakly stable or mixed layers in an N profile
-            # pass; cyclic N or N^2 moves the whole profile below 0.005)
+            # (the median of the values above 0, so weakly stable or mixed layers
+            # in an N profile pass; cyclic N or N^2 moves the whole profile below
+            # 0.005)
             lo = float(np.median(v))
         if lo < low or hi > high or (name == "density" and lo <= 0.0):
             what = "median" if name == "buoyancy_frequency" else "lowest"
@@ -757,6 +780,42 @@ def _check_same_profiles(records, background, geometry, legacy):
               .transpose("profile", ...).values[members] for n, v in theirs.items()}
         dims = {n: (dim, *(d for d in v.dims if d != "profile"))
                 for n, v in theirs.items()}
+        # the members themselves (a midpoint is the same for a reversed pair):
+        # separation and signed time difference of each member pair, as stored
+        if geometry == "pairs":
+            first, second = np.array([0]), np.array([1])
+        else:
+            first, second = np.array(list(itertools.combinations(
+                range(members.shape[0]), 2))).T
+        between = {}
+        if "latitude" in on and "longitude" in on and "separation" in records:
+            between["separation"] = (dims["latitude"], haversine(
+                on["latitude"][first], on["longitude"][first],
+                on["latitude"][second], on["longitude"][second]), _SAME_KM)
+        if "time" in on and "time_difference" in records and np.issubdtype(
+                on["time"].dtype, np.datetime64):
+            step = on["time"][second] - on["time"][first]
+            seconds = np.where(np.isnat(step), np.nan,
+                               step / np.timedelta64(1, "us") / 1e6)
+            # (stored as float32: 1e-6 relative)
+            between["time_difference"] = (dims["time"], seconds,
+                                          0.1 + 1e-6 * np.abs(seconds))
+        for name, (dims_b, values, limit) in between.items():
+            stored = records[name].variable.astype(float)
+            if geometry == "pairs":
+                found, limit = values[0], np.broadcast_to(limit, values.shape)[0]
+            else:
+                dims_b = (*dims_b, "member_pair")
+                found = np.moveaxis(values, 0, -1)
+                limit = np.moveaxis(np.broadcast_to(limit, values.shape), 0, -1)
+            if set(dims_b) <= set(stored.dims) and all(
+                    stored.sizes[d] == n for d, n in zip(dims_b, found.shape)):
+                with np.errstate(invalid="ignore"):
+                    wrong = abs(stored - xr.Variable(dims_b, found)) > xr.Variable(
+                        dims_b, limit)
+                if bool(wrong.any()):
+                    refuse(f"the {name} of the profiles of a {dim} differs (other "
+                           "profiles, or in another order)")
         if "latitude" in on and "longitude" in on:
             on["latitude"], on["longitude"] = _centroid(on["latitude"],
                                                         on["longitude"])
