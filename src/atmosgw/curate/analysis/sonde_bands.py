@@ -73,7 +73,7 @@ def analyse_sonde_bands(ds, var, matlab_compat, say, options):
         raise TypeError(f"'sonde_bands' has no options; got {sorted(options)}.")
     var = var or "temperature"
     if ds.attrs.get("format") != "profile":
-        raise ValueError("'sonde_bands' needs profiles (data.to_profiles of the "
+        raise ValueError("'sonde_bands' needs profiles (grid_trajectories of the "
                          "sondes), detrended with a band preset.")
     pert, back = f"{var}_perturbation", f"{var}_background"
     for name in (pert, back):
@@ -124,7 +124,7 @@ def analyse_sonde_bands(ds, var, matlab_compat, say, options):
                 raise ValueError(
                     "'sonde_bands' needs evenly spaced levels, but the steps "
                     f"vary by {100 * abs(_spread(steps)):.2g} % in a band: use "
-                    "data.to_profiles of gridded sondes.")
+                    "sondes gridded by grid_trajectories.")
             dz = float(np.mean(steps))
             out["temperature_variance"][p, b] = np.mean(t_hat ** 2)
             out["wavenumber_level"][p, b] = _mean_wavenumber(t_hat, dz)

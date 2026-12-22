@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="586" viewBox="-230 -40 1060 586" role="img" aria-label="atmosgw-curate workflow: load, grid, detrend, analyse_waves, wave_parameters, with optional model sampling and gap matching, profile conversion, noise-floor steps, direct trajectory analysis and 4-D grids">
+<svg xmlns="http://www.w3.org/2000/svg" width="970" height="586" viewBox="-230 -40 970 586" role="img" aria-label="atmosgw-curate workflow: load, grid, detrend, analyse_waves, wave_parameters, with optional model sampling and gap matching, profile conversion, noise-floor steps, direct trajectory analysis and 4-D grids">
 <style>
 .fn{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px;text-anchor:middle}
 .sub{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:12.5px;text-anchor:middle}
@@ -7,22 +7,22 @@
 <marker id="ac" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0969da"/></marker>
 <marker id="ao" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8c959f"/></marker>
 </defs>
-<path d="M35 42 H-210 V356 H-189" fill="none" stroke="#8c959f" stroke-width="1.8" stroke-dasharray="1.5 3.5" stroke-linecap="round" marker-end="url(#ao)"/>
-<path d="M15 356 H31" fill="none" stroke="#8c959f" stroke-width="1.8" stroke-dasharray="1.5 3.5" stroke-linecap="round" marker-end="url(#ao)"/>
-<path d="M-85 186 V226" fill="none" stroke="#8c959f" stroke-width="1.8" stroke-dasharray="1.5 3.5" stroke-linecap="round" marker-end="url(#ao)"/>
-<path d="M15 256 H31" fill="none" stroke="#8c959f" stroke-width="1.8" stroke-dasharray="1.5 3.5" stroke-linecap="round" marker-end="url(#ao)"/>
-<path d="M265 42 H321" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
-<path d="M555 42 H601" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
-<path d="M265 146 H311" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M605 146 H569" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M710 172 V200 H447" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
-<path d="M710 68 V116" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
-<path d="M440 172 V193" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
-<path d="M440 200 H220 V226" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
-<path d="M265 256 H331" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
-<path d="M440 282 V326" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
-<path d="M265 356 H331" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
-<path d="M440 382 V456 H269" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M35 42 H-210 V356 H-189" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M15 356 H31" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M-85 186 V226" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M15 256 H31" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M265 42 H306" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M500 42 H541" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M265 146 H306" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M545 146 H504" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M635 172 V200 H412" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M635 68 V116" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M405 172 V193" fill="none" stroke="#8c959f" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ao)"/>
+<path d="M405 200 H220 V226" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M265 256 H306" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M405 282 V326" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M265 356 H306" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
+<path d="M405 382 V456 H269" fill="none" stroke="#8c959f" stroke-width="1.6" marker-end="url(#ao)"/>
 <path d="M150 -32 V12" fill="none" stroke="#0969da" stroke-width="5" marker-end="url(#ac)"/>
 <path d="M150 482 V522" fill="none" stroke="#0969da" stroke-width="5" marker-end="url(#ac)"/>
 <path d="M150 68 V112" fill="none" stroke="#0969da" stroke-width="5" marker-end="url(#ac)"/>
@@ -41,26 +41,26 @@
 <text x="150" y="361" class="fn" fill="#ffffff" font-weight="bold">analyse_waves</text>
 <rect x="35.0" y="430" width="230" height="52" rx="8" fill="#0969da" stroke="#0550ae" stroke-width="2"/>
 <text x="150" y="461" class="fn" fill="#ffffff" font-weight="bold">wave_parameters</text>
-<rect x="325.0" y="16" width="230" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
-<text x="440" y="38" class="fn" fill="#424a53">sample_model</text>
-<text x="440" y="56" class="sub" fill="#424a53">(obs, model, instrument)</text>
-<rect x="605.0" y="16" width="210" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
-<text x="710" y="38" class="fn" fill="#424a53">grid_*(model)</text>
-<text x="710" y="56" class="sub" fill="#424a53">like=obs_g; = model_g</text>
-<rect x="605.0" y="120" width="210" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
-<text x="710" y="142" class="fn" fill="#424a53">match_gaps</text>
-<text x="710" y="160" class="sub" fill="#424a53">(obs_g, model_g)</text>
-<rect x="315.0" y="120" width="250" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 3"/>
-<text x="440" y="142" class="fn" fill="#424a53">to_profiles</text>
-<text x="440" y="160" class="sub" fill="#424a53">swaths, time-height series, radiosondes</text>
-<rect x="335.0" y="230" width="210" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
-<text x="440" y="261" class="fn" fill="#424a53">make_noise_floor</text>
-<rect x="335.0" y="330" width="210" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
-<text x="440" y="361" class="fn" fill="#424a53">apply_noise_floor</text>
-<rect x="-185.0" y="330" width="200" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="1.5 3.5" stroke-linecap="round"/>
+<rect x="310.0" y="16" width="190" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
+<text x="405" y="38" class="fn" fill="#424a53">sample_model</text>
+<text x="405" y="56" class="sub" fill="#424a53">(obs, model, instrument)</text>
+<rect x="545.0" y="16" width="180" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
+<text x="635" y="38" class="fn" fill="#424a53">grid_*(model)</text>
+<text x="635" y="56" class="sub" fill="#424a53">like=obs_g; = model_g</text>
+<rect x="545.0" y="120" width="180" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
+<text x="635" y="142" class="fn" fill="#424a53">match_gaps</text>
+<text x="635" y="160" class="sub" fill="#424a53">(obs_g, model_g)</text>
+<rect x="310.0" y="120" width="190" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="405" y="142" class="fn" fill="#424a53">to_profiles</text>
+<text x="405" y="160" class="sub" fill="#424a53">swaths, time-height series</text>
+<rect x="310.0" y="230" width="190" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
+<text x="405" y="261" class="fn" fill="#424a53">make_noise_floor</text>
+<rect x="310.0" y="330" width="190" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5"/>
+<text x="405" y="361" class="fn" fill="#424a53">apply_noise_floor</text>
+<rect x="-185.0" y="330" width="200" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 4"/>
 <text x="-85" y="352" class="sub" style="font-size:15px" fill="#424a53">trajectories</text>
 <text x="-85" y="370" class="sub" fill="#424a53">superpressure balloons, aircraft</text>
-<rect x="-185.0" y="230" width="200" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="1.5 3.5" stroke-linecap="round"/>
+<rect x="-185.0" y="230" width="200" height="52" rx="8" fill="#eaeef2" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="5 4"/>
 <text x="-85" y="252" class="fn" fill="#424a53">grid_4d</text>
 <text x="-85" y="270" class="sub" fill="#424a53">models, 4-D data</text>
 </svg>

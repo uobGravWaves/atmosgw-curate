@@ -137,7 +137,7 @@ p3 = gw.wave_parameters(w3, d3)                             # lambda_h, lambda_z
 ### Radiosondes (sonde_bands, zink01)
 
 ```python
-sondes = gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes"))  # 0.05 km levels
+sondes = gw.grid_trajectories(gw.load_trajectories("2010-01-15", "DWDsondes"))  # 0.05 km levels
 
 # Wang et al. (2005): one record per (profile, band), 2-8.9 and 18-24.9 km
 ds = gw.detrend(sondes, "wang05", skip_nan=True, fill_nan="linear", fill_max_points=10)
@@ -245,7 +245,7 @@ named after the loaders) put them on regular grids, which `detrend` and
 | `load_limb_sounders` | `grid_limb_sounders` | profile (profile, level) |
 | `load_nadir_sounders` | `grid_nadir_sounders` | swath (along_track, cross_track, level) |
 | `load_time_height` | `grid_time_height` (preliminary) | time_height (time, level) |
-| `load_trajectories` | none: `to_profiles` (radiosondes) | trajectory (flight, sample) |
+| `load_trajectories` | `grid_trajectories` (radiosondes only; returns profiles) | trajectory (flight, sample) |
 
 ```python
 # limb: (profile, level) on each profile's own heights
@@ -319,8 +319,8 @@ airs_g = gw.grid_nadir_sounders(airs)                       # 90 x 135 per granu
 airs_g = gw.grid_nadir_sounders(airs, dx_cross=20, dx_along=20)
 airs_g = gw.grid_nadir_sounders(airs, cross_width_km="data")  # axes from the loaded scans
 th = gw.grid_time_height(gw.load_time_height("2007-06-04", "ALOMAR"))   # about 300 s bins (ALOMAR's step)
+sondes = gw.grid_trajectories(gw.load_trajectories("2010-01-15", "DWDsondes"))  # radiosondes -> profiles, 0.05 km levels
 prof = gw.to_profiles(airs_g)        # gridded swath or time-height series -> profiles
-sondes = gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes"))  # sondes as loaded
 ```
 
 - Every gridder writes a `gridding` attribute ([formats.md](formats.md)):
@@ -344,9 +344,12 @@ sondes = gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes"))  # sond
   and about the top three) mix the top and bottom of the volume: biased low
   at the top by default, high with `height_scaling`. Use `swath_2dp1`
   amplitudes there, or analyse extra levels and discard the outer ones.
-- `to_profiles` turns radiosonde ascents into profiles directly (0.05 km by
-  default); swaths and time-height series must be gridded first. Aircraft
-  are refused.
+- `grid_trajectories` puts radiosonde ascents on regular heights (0.05 km by
+  default) and returns profiles. It currently takes radiosondes only:
+  aircraft and balloons go as loaded to `analyse_waves` with
+  `"trajectory_wavelet"`, which does its own gridding.
+- `to_profiles` relabels gridded swaths and time-height series as profiles;
+  it does no gridding.
 
 ## Sampling models
 
@@ -474,7 +477,7 @@ out = gw.detrend(obs_g)                                # the default for the dat
 out = gw.detrend(obs_g, "savgol", window=10, order=3)
 out = gw.detrend(airs_g, steps=[("smooth", {"window": {"cross_track": 3, "along_track": 3}}),
                                 "polynomial"])         # lowpass, then highpass
-sondes = gw.to_profiles(gw.load_trajectories("2010-01-15", "DWDsondes"))
+sondes = gw.grid_trajectories(gw.load_trajectories("2010-01-15", "DWDsondes"))
 out = gw.detrend(sondes)                               # savgol, 5 km
 out = gw.detrend(sondes, "wang05", skip_nan=True, fill_nan="linear", fill_max_points=10)
 out = gw.detrend(obs_g, skip_nan=True)                 # fits use the values present
@@ -514,7 +517,7 @@ are preliminary (README, "Status"; checks: [validation.md](validation.md)).
 
 | Input | Preset | Main quantities (with `wave_parameters`) |
 |---|---|---|
-| Gridded limb profiles; time-height series or sondes via `to_profiles` | `"limb_1d"`: each profile alone; at each level the strongest wave in the vertical | amplitude, lambda_z, Ep |
+| Gridded limb profiles; time-height series via `to_profiles`; sondes via `grid_trajectories` | `"limb_1d"`: each profile alone; at each level the strongest wave in the vertical | amplitude, lambda_z, Ep |
 | Gridded limb profiles, all on the same heights | `"limb_pairs"`: each profile with the next along the orbit ([Alexander et al. 2008](https://doi.org/10.1029/2007JD008807)); on `pair`, one shorter than `profile` | shared amplitude, lambda_z, wavenumber along the line joining the pair (lambda_h an overestimate, momentum flux a lower limit), Ep |
 | Gridded limb profiles on the same heights, one instrument or several (`gw.combine_profiles`, each detrended first) | `"limb_triplets"`: groups of 3+ nearby profiles (`gw.find_profile_groups`: `"cluster"`, any close profiles, e.g. GNSS-RO; `"anchor"`, a fixed-track sounder plus another instrument); on `group` | horizontal wavevector from the members' phases, so direction, lambda_h, zonal and meridional momentum flux; lambda_z, Ep; groups of 4+ also a fit residual |
 | Gridded 3-D swath (AIRS, IASI) | `"swath_3d"`: 3-D transform | full 3-D wavevector, direction, lambda_h, lambda_z, Ep, zonal and meridional momentum flux |
