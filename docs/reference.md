@@ -336,7 +336,7 @@ Several profile Datasets, each loaded, gridded (same `height_scale`) and detrend
 | `background` | `None` | The detrended Dataset given to `analyse_waves` (background temperature, pressure; band records also the wind backgrounds). |
 | `var` | `'temperature'` | Detrended variable whose `<var>_background` is used. |
 | `amplitude` | `'voice'` | "voice" (`amplitude_covarying`/`amplitude_voice`), "boosted" (`amplitude_boosted`) or "hilbert" (`amplitude_hilbert`, ndst's HA: the envelope of all waves at the point, not of the chosen one); "limb_triplets" records also "amplitude_covarying_max" (largest member-pair covariance, as [Alexander 2015](https://doi.org/10.1002/2015GL065234)) or "amplitude_voice_max" (largest member, as [Schmidt et al. 2016](https://doi.org/10.1002/2015JD024135)). |
-| `matlab_compat` | `False` | MATLAB-compatible behaviour. |
+| `matlab_compat` | `False` | MATLAB-compatible behaviour. Does not change `amplitude`: for the Ep of MATLAB `gwanalyse_limb` Analysis 1 (one peak) also set `amplitude="boosted"` ([matlab_differences.md](matlab_differences.md), Q30). |
 | `buoyancy_frequency` | `None` | N (rad s^-1). None: `"background"` (from `<var>_background`, theory C-R14; a background not in K, e.g. airglow, gives NaN N with a warning), or 0.02 with `matlab_compat=True`. A number or array overrides it (a fixed number warns for band records). |
 | `gravity` | `None` | Gravitational acceleration (m s^-2); None: 9.81. |
 | `background_temperature` | `None` | Background temperature (K; never the raw or perturbation temperature); None: `<var>_background` of `background`. |
