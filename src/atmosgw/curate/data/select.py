@@ -14,6 +14,20 @@ from atmosgw.curate.matlab_time import datenum_to_datetime, datetime_to_datenum
 from atmosgw.curate.obs._common import expand_time_range, to_datenums
 
 
+def profile_mean_times(time):
+    """[profile] datetime64[us]: the mean of each profile's valid times (NaT if
+    none), from times [profile] or [profile x level]. This is the time that puts
+    a profile on a day, here and in the planetary-wave fits."""
+    time = np.asarray(time).astype("datetime64[us]")
+    if time.ndim == 1:
+        return time
+    valid = ~np.isnat(time)
+    first = time[np.arange(time.shape[0]), np.argmax(valid, axis=1)]
+    offset = np.where(valid, (time - first[:, None]).astype(np.int64), 0)
+    mean = offset.sum(axis=1) // np.maximum(valid.sum(axis=1), 1)
+    return first + mean.astype("timedelta64[us]")
+
+
 def select_profiles(ds, time_range=None, profiles=None):
     """The profiles of a "profile" Dataset that pass every selection given, in
     their original order.
@@ -61,16 +75,8 @@ def select_profiles(ds, time_range=None, profiles=None):
 
     if time_range is not None:
         (start, end), _ = expand_time_range(to_datenums(time_range), "fuzzy")
-        times = datetime_to_datenum(np.asarray(ds["time"].values))
-        times = times.reshape(n, -1)
-        has_time = np.any(np.isfinite(times), axis=1)
-        mean_time = np.full(n, np.nan)
-        for i in np.flatnonzero(has_time):
-            mean_time[i] = np.mean(times[i][np.isfinite(times[i])])
-        inside = np.zeros(n, dtype=bool)
-        inside[has_time] = ((mean_time[has_time] >= start)
-                            & (mean_time[has_time] <= end))
-        keep &= inside
+        mean_time = datetime_to_datenum(profile_mean_times(ds["time"].values))
+        keep &= (mean_time >= start) & (mean_time <= end)  # (no time: NaN, dropped)
         record.append(f"time_range {_iso(start)} to {_iso(end)} (profile mean time)")
 
     out = ds.isel(profile=np.flatnonzero(keep))
