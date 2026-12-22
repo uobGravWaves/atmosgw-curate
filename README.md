@@ -79,7 +79,8 @@ is for particular data or extra steps, and can be ignored until you need it:
 - comparing with a model (`sample_model`, then `match_gaps` so that both
   have the same gaps; right);
 - converting swaths, time-height series or radiosondes to profiles
-  (`to_profiles`, dashed);
+  (`to_profiles`, dashed; radiosondes go straight in from
+  `load_trajectories`, without gridding);
 - removing instrument noise (`make_noise_floor`, `apply_noise_floor`);
 - data types with their own route (dotted): models and other 4-D data
   (`grid_4d`, then `"grid_3dp1"`), and superpressure balloon or aircraft
