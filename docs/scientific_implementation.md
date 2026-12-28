@@ -200,8 +200,23 @@ The loaders keep their settings in a dict: `settings["height_range"]` (MATLAB
 options = {k: v for k, v in locals().items() if k not in ("time_range", "instrument")}
 ```
 
-`locals()` is the dict of the function's current variables, here its
-arguments. The private functions then read `settings["..."]`. In the analysis
+This is a loop written on one line (a "dict comprehension"). Read it from the
+middle: `locals()` is the dict of the function's current variables, which at
+its first line are exactly its arguments; `.items()` gives its name-value
+pairs; `for k, v in ...` takes each pair in turn, `k` the name and `v` the
+value; `if k not in (...)` skips the two positional arguments; `{k: v ...}`
+puts the remaining pairs into a new dict. Written out:
+
+```python
+options = {}
+for k, v in locals().items():
+    if k not in ("time_range", "instrument"):
+        options[k] = v
+```
+
+The result is `{"keep_outliers": False, "height_range": None, ...}`, one
+entry per named argument. MATLAB equivalent: `Opts = rmfield(Args, {'TimeRange', 'Instrument'})`
+for an `arguments`-block struct `Args`. The private functions then read `settings["..."]`. In the analysis
 code the dict is called `opt`; `_resolve_options`
 ([`_waves_common.py`][waves-common]) builds it from the preset's defaults
 (`CLEAN` or `CLEAN_SWATH`), the MATLAB-matching overrides if
