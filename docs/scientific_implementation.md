@@ -63,6 +63,15 @@ folder). In this repository every `__init__.py` does one job: it re-exports
 public functions from the files beside it, so that users need not know the
 file layout. None contains scientific code.
 
+"Re-export" means: the file imports a function from the file where it is
+written and so offers it again under its own, shorter address. For example
+`load_limb_sounders` is written in `curate/obs/limb.py`;
+`curate/obs/__init__.py` imports it, so it is also `atmosgw.curate.obs.load_limb_sounders`;
+`atmosgw/__init__.py` imports it again, so it is also `gw.load_limb_sounders`.
+All three names are the same function. Nothing is copied or changed. MATLAB
+has no equivalent because every function on the path is already visible by
+its bare name.
+
 | `__init__.py` | Re-exports |
 |---|---|
 | [`atmosgw/__init__.py`][pkg-init] | every public name (table below) |
