@@ -89,6 +89,15 @@ the order load, grid, detrend, analyse, parameters ([Section 3](#3-overall-scien
 
 ### Public scientific entry points
 
+A public function is one that users are meant to call and whose name,
+arguments and results the project undertakes to keep stable: here, the names
+listed in `__all__` in [`atmosgw/__init__.py`][pkg-init], reached as
+`gw.<name>`. Everything else is private: internal working parts that may be
+renamed or rewritten without notice. Private names begin with an underscore
+(`_load_limb_arrays`, `_limb_saber.py`). Python does not enforce the
+distinction; a private function can be called, and calling one is the normal
+way to test or debug a single stage.
+
 "Passes control on" means the function checks arguments and calls another
 function that does the work. "Calculates" means the arithmetic is in that
 function or in private functions (names beginning `_`) of the same file.
