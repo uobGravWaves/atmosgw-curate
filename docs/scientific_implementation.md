@@ -310,6 +310,94 @@ text recording the options used (`gridding`, `detrending`, `analysis`,
 `x.f(...)` calls a function belonging to `x`: `a.astype(float)`,
 `ds.copy()`, `reader.load(...)`. A dot never means element-wise arithmetic.
 
+### Compressed idioms, written out
+
+The source uses several one-line forms that have no MATLAB counterpart. Each
+is shown once from the code, with its longhand meaning.
+
+**One-line loop that builds a list** (list comprehension), `_load_limb_arrays`
+in [`obs/limb.py`][limb]:
+
+```python
+var_names = [name for name in var_names if name not in ("SourceProf", "SourceFile")]
+```
+
+```python
+kept = []                                        # longhand
+for name in var_names:
+    if name not in ("SourceProf", "SourceFile"):
+        kept.append(name)
+var_names = kept
+```
+
+MATLAB: `VarNames = VarNames(~ismember(VarNames, {'SourceProf', 'SourceFile'}))`.
+The same form in curly brackets with `name: value` builds a dict (the
+`options` line above); in round brackets it feeds the items to a function one
+at a time.
+
+**Inline if/else**, `analyse_waves` in [`analysis/waves.py`][waves]:
+
+```python
+set_name = "legacy" if matlab_compat else "default"
+```
+
+```matlab
+if matlab_compat, set_name = 'legacy'; else, set_name = 'default'; end
+```
+
+The value before `if` is used when the condition is true.
+
+**Default with `or`**, same function:
+
+```python
+var = var or "temperature"       # if var is None (not given), use "temperature"
+```
+
+**Text with values inserted** (f-string), `_prepare` in
+[`_waves_limb.py`][waves-limb]:
+
+```python
+name = f"{var}_perturbation"     # MATLAB: name = [var '_perturbation']
+```
+
+**Unnamed one-line function** (`lambda`), [`obs/_screen.py`][screen]:
+
+```python
+PADDING = {"rolling": lambda s: s.get("window_minutes", 10.0) / 2 + 3.0}
+```
+
+MATLAB: `Padding.rolling = @(s) getfield_or(s, 'window_minutes', 10) / 2 + 3`,
+an anonymous function stored in a struct field (`getfield_or` is not a real
+MATLAB function; `s.get(name, default)` returns the dict entry `name`, or the
+default if there is none).
+
+**Function defined inside a function**, `_pairs` in
+[`_waves_limb.py`][waves-limb]:
+
+```python
+def _pairs(data, scales, opt, say=_noop):
+    tp, missing = data["tp"], data["missing"]
+    ...
+    def transform(i):            # can use tp, data, scales, opt of _pairs directly
+        spec = _transform(tp[i], data["dz"][i], scales, opt, False, data["core"], data["count"])
+        ...
+        return spec
+```
+
+MATLAB: a nested function, which likewise sees the variables of the function
+that contains it. It exists only while `_pairs` runs.
+
+**Several assignments in one line** (unpacking), same function and `detrend`:
+
+```python
+tp, missing = data["tp"], data["missing"]        # tp = data["tp"]; missing = data["missing"]
+for k, (name, options) in enumerate(chain, start=1):
+```
+
+The second line loops over `chain`, a list of `(name, options)` pairs:
+`k` counts 1, 2, 3, ... and each pair is split into its two parts. MATLAB:
+`for k = 1:numel(Chain), name = Chain{k}{1}; options = Chain{k}{2}; ... end`.
+
 ---
 
 ## 3. Overall scientific processing
