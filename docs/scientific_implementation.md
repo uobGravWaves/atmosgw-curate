@@ -215,8 +215,9 @@ for k, v in locals().items():
 ```
 
 The result is `{"keep_outliers": False, "height_range": None, ...}`, one
-entry per named argument. MATLAB equivalent: `Opts = rmfield(Args, {'TimeRange', 'Instrument'})`
-for an `arguments`-block struct `Args`. The private functions then read `settings["..."]`. In the analysis
+entry per named argument. In MATLAB an `arguments` block delivers the
+name-value options already collected as one struct; this line builds that
+struct by hand. The private functions then read `settings["..."]`. In the analysis
 code the dict is called `opt`; `_resolve_options`
 ([`_waves_common.py`][waves-common]) builds it from the preset's defaults
 (`CLEAN` or `CLEAN_SWATH`), the MATLAB-matching overrides if
