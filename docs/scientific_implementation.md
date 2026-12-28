@@ -70,7 +70,7 @@ written and so offers it again under its own, shorter address. For example
 `atmosgw/__init__.py` imports it again, so it is also `gw.load_limb_sounders`.
 All three names are the same function. Nothing is copied or changed. MATLAB
 has no equivalent because every function on the path is already visible by
-its bare name.
+its name alone.
 
 | `__init__.py` | Re-exports |
 |---|---|
@@ -143,7 +143,7 @@ from atmosgw.curate.obs import _limb_saber                            # a whole 
 import numpy as np
 ```
 
-The first line makes two functions of another file usable by bare name. The
+The first line makes two functions of another file usable by name alone, with no prefix. The
 second makes the whole file available, so `_limb_saber.load(...)` calls the
 function `load` in `_limb_saber.py`. `np.` always means NumPy. MATLAB has no
 equivalent: there, every function on the path is visible. Here a name is
@@ -176,18 +176,24 @@ def load_nadir_sounders(time_range, instrument, *, product="3d", day_night=False
 ```
 
 - `time_range`, `instrument` are positional: given in order.
-- Everything after the bare `*` must be given by name: `day_night=True`
+- Everything after the `*` that stands alone must be given by name: `day_night=True`
   (MATLAB name-value pairs). The value after `=` in the definition is the default.
 - `**options` in a definition collects all other named arguments into a
-  dict called `options`; `analyse_waves(ds, preset, var=None, *, ..., **options)`
-  receives preset-specific settings such as `n_waves=2` this way. In a call,
-  `f(**d)` spreads a dict out as named arguments.
+  dict called `options`. A dict (dictionary) is a set of name-value pairs,
+  like a MATLAB struct with one value per field: `options["n_waves"]` is
+  MATLAB `Options.n_waves`. `analyse_waves(ds, preset, var=None, *, ..., **options)`
+  receives preset-specific settings such as `n_waves=2` this way.
+- In a call, `**` does the reverse: it passes each pair of a dict as if it
+  had been typed `name=value`. In `load_limb_sounders`,
+  `_load_limb_arrays(time_range, instrument, **options)` is the same as
+  writing `keep_outliers=keep_outliers, height_range=height_range, ...` for
+  every option. MATLAB: `args = namedargs2cell(Opts); f(TimeRange, Instrument, args{:})`.
 - `*args` does the same for positional arguments; `ndst(*args)` in
   `_transform` ([`_waves_limb.py`][waves-limb]) passes a list built at run time.
 
 ### Settings dictionaries
 
-A dict is a set of name-value pairs: `settings["height_range"]` (MATLAB
+The loaders keep their settings in a dict: `settings["height_range"]` (MATLAB
 `Settings.HeightRange`). The loaders collect their own arguments into one:
 
 ```python
