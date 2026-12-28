@@ -173,6 +173,7 @@ Lookup rules: `help(gw.curate.paths)`.
 | Physical relations, equations and their sources | [docs/theory.md](docs/theory.md) |
 | What has been checked, and how | [docs/validation.md](docs/validation.md) |
 | Adding an instrument (later: models, climatologies) | [docs/extending.md](docs/extending.md) |
+| Where each calculation is made in the source, for auditing or changing it | [docs/scientific_implementation.md](docs/scientific_implementation.md) |
 | Code layout, style, tests | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
 ## Licence, citation and contact
