@@ -49,6 +49,10 @@ PHASE_ERROR_DEG = 24.0
 # of HIRDLS, MLS and SABER against GNSS of 7.6-9.7 deg at 20-35 km (pairs within
 # 150 km and 20 min, 2007; docs/validation.md)
 MIXED_PHASE_ERROR_DEG = 8.0
+# groups of 4+: a subset's solution that misfits the group's phases (rms over the
+# pairs) by more than this is an alias and used only if every subset's does (three
+# phase errors; a judgement)
+MAX_CANDIDATE_MISFIT_DEG = 3 * PHASE_ERROR_DEG
 
 GROUP_OPTIONS = {
     "select": "cluster", "max_distance_km": None, "max_time_s": None,
@@ -512,11 +516,31 @@ def resolve_group_options(given):
     for key in ("phase_error_deg", "mixed_phase_error_deg"):
         if not float(analysis[key]) >= 0:
             raise ValueError(f"{key} must be 0 or more.")
+    if given.get("groups") is not None:
+        for key, value in _recorded_selection(given["groups"], given).items():
+            given.setdefault(key, value)
+        given["groups"] = np.asarray(given["groups"])
     sel = _group_options({k: given.pop(k, v) for k, v in GROUP_OPTIONS.items()})
     return {**sel, **analysis}
 
 
 # supporting functions
+
+
+def _recorded_selection(groups, given):
+    """The options that find_profile_groups recorded on the groups it returned (its
+    ``selection`` attribute); empty for groups without it (a list, plain array)."""
+    text = getattr(groups, "attrs", {}).get("selection")
+    if text is None:
+        return {}
+    recorded = json.loads(text)
+    del recorded["groups"]
+    spacing = recorded["min_separation_km"]
+    if (isinstance(spacing, str) and spacing != "schmidt16"
+            and given.get("min_separation_km") is None):
+        raise ValueError("groups were selected with a function as min_separation_km, "
+                         "which they do not carry: give min_separation_km again.")
+    return recorded
 
 
 def _group_options(opt):
@@ -628,9 +652,10 @@ def _solve(phi, x, y, subsets, sigma_p):
 
     Triplet: of the solutions that fit the phases (each difference to member 0
     up to whole cycles), the one with the smallest |k| (no reference profile is
-    preferred). Groups of 4+: of the triplet solutions (every subset), the one
-    with the fewest member pairs wrapped past pi, then the smallest misfit,
-    refined by least squares; residual = rms phase misfit over
+    preferred). Groups of 4+: of the triplet solutions (every subset) with a misfit
+    up to MAX_CANDIDATE_MISFIT_DEG (all of them if none has), the one with the
+    fewest member pairs wrapped past pi, then the smallest misfit, refined by least
+    squares; residual = rms phase misfit over
     all pairs, degrees. Returns None for collinear members, else (k, l, sigma k,
     sigma l, sigma |k|, number of member pairs whose phase change passes pi,
     largest phase change in cycles, residual, subset solutions [subset x 2]).
@@ -641,13 +666,16 @@ def _solve(phi, x, y, subsets, sigma_p):
             r = _triplet(phi[list(tri)], x[list(tri)], y[list(tri)])
             if r is not None:
                 subs[s] = r
-        # fewest baselines wrapped first (with 4+ members an alias with a short
-        # wavelength can fit any phases), then the smallest misfit
-        best, best_key = None, (np.inf, np.inf)
+        # solutions that do not fit the whole group last; then the fewest baselines
+        # wrapped (with 4+ members an alias with a short wavelength can fit any
+        # phases); then the smallest misfit
+        limit = np.deg2rad(MAX_CANDIDATE_MISFIT_DEG)
+        best, best_key = None, (np.inf, np.inf, np.inf)
         for cand in subs:
             if not np.isfinite(cand).all():
                 continue
-            key = (_n_wrapped(cand, x, y), _residual(cand, phi, x, y))
+            misfit = _residual(cand, phi, x, y)
+            key = (misfit > limit, _n_wrapped(cand, x, y), misfit)
             if key < best_key:
                 best, best_key = cand, key
         if best is None:

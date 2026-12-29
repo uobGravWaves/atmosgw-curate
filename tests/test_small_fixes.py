@@ -38,3 +38,12 @@ def test_alomar_session_across_new_year(tmp_path):
     assert th.sizes["time"] > 0
     assert limb.sizes["profile"] == th.sizes["time"]
     assert limb.original_files.values.tolist() == [th.attrs["files_read"]]
+
+
+def test_hot_values_without_an_altitude_are_outside_the_physical_range():
+    # above 400 K is accepted only at a known altitude of 100 km or more
+    from atmosgw.curate.obs._common import outside_physical_range
+    temperature = np.array([773.0, 773.0, 773.0, 250.0, np.nan])
+    altitude = np.array([np.nan, 50.0, 120.0, np.nan, np.nan])
+    np.testing.assert_array_equal(outside_physical_range(temperature, altitude),
+                                  [True, True, False, False, False])

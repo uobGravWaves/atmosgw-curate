@@ -594,26 +594,39 @@ IRREGULAR_SCAN_STEP = 0.05  # native rows: a step this far from the median split
 
 def _split_irregular_scans(lat, lon, segment, placeable):
     """Segment numbers with a new segment wherever successive native scans are
-    a step more than IRREGULAR_SCAN_STEP from the median of the nearest 9 (e.g. a
-    missing or misplaced AIRS scan, which the 180 s time rule cannot see), so
-    native rows stay evenly spaced within each segment. The step alone decides,
-    so the split does not depend on the granules loaded with it.
+    a step more than IRREGULAR_SCAN_STEP from the median of the nearest 9 (fewer
+    near the ends of a segment; e.g. a missing or misplaced AIRS scan, which the
+    180 s time rule cannot see), so native rows stay evenly spaced within each
+    segment. The step alone decides, so the split does not depend on the granules
+    loaded with it.
     """
     breaks = np.zeros(segment.size, dtype=bool)
     breaks[1:] = segment[1:] != segment[:-1]
-    for seg in np.unique(segment):
-        rows = np.flatnonzero(segment == seg)
-        if rows.size < 3 or not placeable[rows[0]]:
-            continue
-        step = np.diff(swath.swath_distances(lat[:, rows], lon[:, rows])["along"])
-        # (against the median of the nearest 9 steps, so the slow change of
-        # the native step with latitude never splits)
-        pad = np.pad(step, 4, mode="edge")
-        local = np.median(np.lib.stride_tricks.sliding_window_view(pad, 9), axis=1)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            odd = np.abs(step / local - 1) > IRREGULAR_SCAN_STEP
-        breaks[rows[1:][odd]] = True
+    # repeated within the pieces until none splits further: a step next to a jump is
+    # then compared with the steps on its own side of it only
+    n_before = -1
+    while np.count_nonzero(breaks) > n_before:
+        n_before = np.count_nonzero(breaks)
+        piece = np.cumsum(breaks)
+        for number in np.unique(piece):
+            rows = np.flatnonzero(piece == number)
+            if rows.size < 4 or not placeable[rows[0]]:
+                continue  # (of two different steps, neither is known to be the odd one)
+            distance = swath.swath_distances(lat[:, rows], lon[:, rows])["along"]
+            odd = _irregular_steps(np.diff(distance))
+            breaks[rows[1:][odd]] = True
     return 1.0 + np.cumsum(breaks)
+
+
+def _irregular_steps(step):
+    """True where a step is more than IRREGULAR_SCAN_STEP from the median of itself
+    and up to 4 steps either side (nearby ones, so the slow change of the native step
+    with latitude never splits)."""
+    local = np.empty(step.size)
+    for i in range(step.size):
+        local[i] = np.median(step[max(i - 4, 0):i + 5])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.abs(step / local - 1) > IRREGULAR_SCAN_STEP
 
 
 def _regrid_footprints(data, flags, settings, info, extra, placeable, nearest=()):

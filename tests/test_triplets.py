@@ -279,6 +279,44 @@ def test_combine_profiles_keeps_each_instruments_provenance(syn, tmp_path):
     assert "source_file" not in mixed and "original_files" not in mixed.coords
 
 
+def test_groups_keep_the_options_that_made_them():
+    """Groups handed back as find_profile_groups returned them are checked with the
+    options that selected them (they were checked with the cluster defaults: every
+    level ILL_CONDITIONED here), unless the call gives its own."""
+    ds = make([0, 1, 2, 3, 4, 2.1], [0, 0, 0, 0, 0, 0.7], [0, 15, 30, 45, 60, 1000],
+              instrument=["HIRDLS"] * 5 + ["GNSS"])
+    options = dict(select="anchor", group_size=4)
+    groups = find_profile_groups(ds, **options)
+    assert groups.sizes["group"] == 1
+    inside = gw.analyse_waves(ds, "limb_triplets", **options)
+    given = gw.analyse_waves(ds, "limb_triplets", groups=groups)
+    assert inside["wave_flag"].values[0, MID].max() == 0
+    np.testing.assert_array_equal(given["wave_flag"], inside["wave_flag"])
+    strict = gw.analyse_waves(ds, "limb_triplets", groups=groups,
+                              min_separation_km=150)
+    assert np.all(strict["wave_flag"].values[0, MID] & ILL_CONDITIONED)
+    # a function cannot be read back from the attribute: ask for it
+    by_function = find_profile_groups(ds, min_separation_km=lambda lat: 0 * lat,
+                                      **options)
+    with pytest.raises(ValueError, match="min_separation_km"):
+        gw.analyse_waves(ds, "limb_triplets", groups=by_function)
+
+
+@pytest.mark.parametrize("wavelength, direction", [(260, 60), (300, 120), (340, 240)])
+def test_group_of_four_rejects_an_alias_that_misfits(wavelength, direction):
+    """Three track profiles and one beside them, a clean wave whose phase changes by
+    more than half a cycle across a pair: a solution of the nearly collinear track
+    profiles wraps fewer pairs but misfits the fourth profile by about 100 degrees.
+    It used to win (eastward wavenumber -0.8 to -1.4 times the true one, no flag)."""
+    k = np.cos(np.deg2rad(direction)) / wavelength
+    l = np.sin(np.deg2rad(direction)) / wavelength  # noqa: E741
+    ds = make([-1.0, 0, 1.0, 0.1], [0, 0, 0, 1.5], [0, 15, 30, 600], k=k, l=l)
+    w = run(ds, group_size=4, max_distance_km=400)
+    assert np.allclose(w["wavenumber_east"].values[0, MID], k, rtol=5e-3)
+    assert np.allclose(w["wavenumber_north"].values[0, MID], l, rtol=5e-3)
+    assert np.nanmax(w["fit_residual"].values[0, MID]) < 1.0
+
+
 def test_collinear_subset_not_reported():
     """Anchor group of 4: the three track profiles lie on a line, so that subset
     has no wavevector; the group's own is unchanged."""

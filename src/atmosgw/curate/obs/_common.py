@@ -381,15 +381,15 @@ def _append_note(notes, name, text):
 
 
 def outside_physical_range(temp, alt=None, floor_is_bad=False):
-    """True where temp < 100 K or > 400 K (with alt given, only below 100 km, as
-    the MATLAB limb loader); with floor_is_bad also exactly 100 K. NaN is not
-    flagged; alt broadcasts against temp.
+    """True where temp < 100 K or > 400 K (with alt given, not at 100 km and above,
+    as the MATLAB limb loader; a NaN alt does not excuse it); with floor_is_bad also
+    exactly 100 K. NaN temp is not flagged; alt broadcasts against temp.
     """
     temp = np.asarray(temp)
     with np.errstate(invalid="ignore"):
         hot = temp > 400
         if alt is not None:
-            hot = hot & (np.asarray(alt) < 100)
+            hot = hot & ~(np.asarray(alt) >= 100)
         cold = temp <= 100 if floor_is_bad else temp < 100
         return cold | hot
 

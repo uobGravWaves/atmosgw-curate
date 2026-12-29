@@ -12,6 +12,7 @@ import xarray as xr
 from atmosgw.curate.analysis import analyse_waves
 from atmosgw.curate.parameters import background as bg
 from atmosgw.curate.parameters import wave_parameters
+from atmosgw.curate.parameters.trajectory import colocated_profiles
 
 
 def track(n, step_s, instrument, lat, lon, alt_km, u, v, w=None, temp=210.0,
@@ -82,13 +83,60 @@ def test_balloon_manoeuvre_and_short_segments():
 
 
 def test_colocated_profiles_no_segments():
-    from atmosgw.curate.parameters.trajectory import colocated_profiles
-
     n, step = 1440, 60.0  # one day: shorter than a segment
     ds = track(n, step, "Loon", 30.0, 0.0, np.full(n, 18.0), np.zeros(n), np.zeros(n))
     rec = analyse_waves(ds, "trajectory_wavelet")
     with pytest.raises(ValueError, match="no analysed samples"):
         colocated_profiles(rec, ds)
+
+
+def _balloon_records(n_samples, longitude):
+    """Balloon records (2-minute samples at 18 km, 30 N) for colocated_profiles."""
+    dims = ("flight", "sample")
+    start = np.datetime64("2019-01-01T00:00:00", "us")
+    time = start + np.arange(n_samples) * np.timedelta64(120, "s")
+    return xr.Dataset({
+        "time": (dims, time[None]),
+        "altitude": (dims, np.full((1, n_samples), 18.0)),
+        "latitude": (dims, np.full((1, n_samples), 30.0)),
+        "longitude": (dims, np.full((1, n_samples), longitude))})
+
+
+def _one_profile(longitudes):
+    """One profile at 30 N, 2019-01-01 00:00, 200 K + 2 K/km above 10 km."""
+    altitude = np.arange(10.0, 26.0)
+    dims = ("profile", "level")
+    shape = (1, altitude.size)
+    time = np.full(shape, np.datetime64("2019-01-01T00:00:00", "us"))
+    return xr.Dataset({
+        "temperature": (dims, (200 + 2 * (altitude - 10))[None]),
+        "altitude": (dims, altitude[None]),
+        "latitude": (dims, np.full(shape, 30.0)),
+        "longitude": (dims, np.asarray(longitudes, dtype=float)[None]),
+        "time": (dims, time)})
+
+
+def test_colocated_profiles_beyond_the_limits_give_nan():
+    # one profile at the start of a 5-day flight, max_days=1: samples more than a
+    # day later have no profile near them (they used to take the last value found)
+    records = _balloon_records(5 * 720, longitude=10.0)
+    temperature, gradient = colocated_profiles(records, _one_profile(np.full(16, 10.0)))
+    days = np.arange(5 * 720) * 120 / 86400
+    np.testing.assert_allclose(temperature.values[0, days < 0.9], 216.0)
+    np.testing.assert_allclose(gradient.values[0, days < 0.9], 2.0)
+    assert np.all(np.isnan(temperature.values[0, days > 1]))
+    assert np.all(np.isnan(gradient.values[0, days > 1]))
+
+
+def test_colocated_profile_across_the_dateline():
+    # levels at 179.x E and 179.x W: the profile is at 180, not at 0 degrees
+    longitudes = np.where(np.arange(16) < 8, 179.5, -179.5)
+    at_dateline, _ = colocated_profiles(_balloon_records(100, longitude=179.0),
+                                        _one_profile(longitudes))
+    np.testing.assert_allclose(at_dateline.values, 216.0)
+    at_greenwich, _ = colocated_profiles(_balloon_records(100, longitude=0.0),
+                                         _one_profile(longitudes))
+    assert np.all(np.isnan(at_greenwich.values))
 
 
 def test_aircraft_flux_known_answer():

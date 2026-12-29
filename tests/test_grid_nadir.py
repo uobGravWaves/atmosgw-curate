@@ -45,6 +45,7 @@ from atmosgw.curate.grid.nadir import (
     _grid_arrays,
     _resolve,
     _scan_cross_distances,
+    _split_irregular_scans,
 )
 from atmosgw.curate.matlab_time import datenum_to_datetime
 from atmosgw.curate.obs import load_nadir_sounders
@@ -703,7 +704,16 @@ def test_a_scan_grids_the_same_however_a_segment_is_cut_into_granules(tmp_path):
         return native, grid_nadir_sounders(native, **options)
 
     native, whole = grid([53, 54, 55])
-    assert whole.sizes["along_track"] == 3 * 135
+    # (granule 55 of this fixture starts with a misplaced scan and crosses the pole,
+    # where the step jumps from 18.7 to 23.6 km: 3 scans are left on their own there,
+    # and a single row is not gridded, whatever is loaded with it)
+    split = _split_irregular_scans(native.latitude.values.T, native.longitude.values.T,
+                                   np.ones(3 * 135), np.ones(3 * 135, dtype=bool))
+    _, piece, rows_in_piece = np.unique(split, return_inverse=True, return_counts=True)
+    alone = np.flatnonzero(rows_in_piece[piece] == 1)
+    assert alone[0] == 270 and alone.size == 3
+    native = native.isel(along_track=np.setdiff1d(np.arange(3 * 135), alone))
+    assert whole.sizes["along_track"] == 3 * 135 - 3
     assert json.loads(whole.attrs["gridding"])["settings"]["n_along"] == "native"
     # (this fixture's granules do not join smoothly, and its track crosses the
     # pole, where its steps alternate: native rows split there, at irregular
@@ -910,3 +920,20 @@ def test_native_rows_split_where_a_scan_step_is_irregular(tmp_path):
     plain = grid_nadir_sounders(load_nadir_sounders(
         None, "AIRS", granules=[(D, 53)], file_path=tmp_path, height_range=(0, np.inf)))
     assert np.unique(plain.segment.values).size == 1
+
+
+@pytest.mark.parametrize("missing", [1, 70, 133])
+def test_native_rows_split_at_a_missing_scan_anywhere(tmp_path, missing):
+    # a missing scan leaves a 36 km step among 18 km ones; one next to the end of
+    # the granule (scan 1 or 133 of 0-134) used to stay in one segment. The lone
+    # scan then left at that end is not gridded (a single row has no along-track axis)
+    import atmosgw as gw
+    _wavy(tmp_path, 53, 1.0)
+    native = load_nadir_sounders(None, "AIRS", granules=[(D, 53)], file_path=tmp_path,
+                                 height_range=(0, np.inf))
+    kept = np.flatnonzero(np.arange(135) != missing)
+    grid = grid_nadir_sounders(native.isel(along_track=kept))
+    _, rows_per_segment = np.unique(grid.segment.values, return_counts=True)
+    expected = {1: [133], 70: [70, 64], 133: [133]}
+    assert rows_per_segment.tolist() == expected[missing]
+    gw.analyse_waves(gw.detrend(grid), "swath_3d")  # (not refused)

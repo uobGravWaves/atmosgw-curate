@@ -207,7 +207,8 @@ def colocated_profiles(records, profiles, *, max_days=1.0, max_lat=2.5,
     every : evaluate at every n-th sample (30: hourly at 2 min) and interpolate
         in time between; the flux uses segment means anyway.
 
-    Returns (temperature, temperature_gradient) DataArrays on (flight, sample).
+    Returns (temperature, temperature_gradient) DataArrays on (flight, sample),
+    NaN where an evaluated sample either side has no profile within the limits.
     """
     ts = ("flight", "sample")
     if not np.isfinite(records["altitude"].values).any():
@@ -225,7 +226,7 @@ def colocated_profiles(records, profiles, *, max_days=1.0, max_lat=2.5,
                           temp.shape)
     if p_t.ndim > 1:  # (time per level: the mid-profile one)
         p_t = np.nanmean(p_t, axis=-1)
-        p_lat, p_lon = np.nanmean(p_lat, axis=-1), np.nanmean(p_lon, axis=-1)
+        p_lat, p_lon = np.nanmean(p_lat, axis=-1), _mean_longitude(p_lon)
     # (0.1 km grid over the records' heights, 2 km margin)
     r_alt = records["altitude"].values
     grid = np.arange(np.floor(np.nanmin(r_alt)) - 2, np.ceil(np.nanmax(r_alt)) + 2.05,
@@ -245,7 +246,11 @@ def colocated_profiles(records, profiles, *, max_days=1.0, max_lat=2.5,
     t_out = np.full(r_t.shape, np.nan)
     g_out = np.full(r_t.shape, np.nan)
     for k in range(r_t.shape[0]):
-        idx = np.flatnonzero(np.isfinite(r_t[k]))[::every]
+        todo = np.flatnonzero(np.isfinite(r_t[k]))
+        if todo.size == 0:
+            continue
+        # every n-th sample, and the last one
+        idx = np.unique(np.append(todo[::every], todo[-1]))
         for i in idx:
             a, b = np.searchsorted(p_t, [r_t[k, i] - max_days * 86400,
                                          r_t[k, i] + max_days * 86400 + 1e-6])
@@ -262,13 +267,22 @@ def colocated_profiles(records, profiles, *, max_days=1.0, max_lat=2.5,
                                     right=np.nan)
             g_out[k, i] = np.interp(r_alt[k, i], grid, mean_g, left=np.nan,
                                     right=np.nan)
+        # between the evaluated samples; one without profiles is NaN and so are the
+        # samples up to the next (max_days, max_lat and max_lon hold everywhere)
         for out in (t_out, g_out):
-            have = np.flatnonzero(np.isfinite(out[k]))
-            todo = np.flatnonzero(np.isfinite(r_t[k]))
-            if have.size:
-                out[k, todo] = np.interp(r_t[k, todo], r_t[k, have], out[k, have])
+            out[k, todo] = np.interp(r_t[k, todo], r_t[k, idx], out[k, idx])
     return (xr.DataArray(t_out, dims=ts, attrs={"units": "K"}),
             xr.DataArray(g_out, dims=ts, attrs={"units": "K km-1"}))
+
+
+def _mean_longitude(lon):
+    """Mean longitude (degrees, -180 to 180) of each profile [profile x level], NaN
+    ignored: the direction of the mean unit vector, so that a profile across the
+    dateline is placed there and not near 0."""
+    angle = np.deg2rad(lon)
+    east = np.nanmean(np.sin(angle), axis=-1)
+    north = np.nanmean(np.cos(angle), axis=-1)
+    return np.rad2deg(np.arctan2(east, north))
 
 
 def _seconds(t):

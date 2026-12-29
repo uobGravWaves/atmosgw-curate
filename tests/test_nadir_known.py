@@ -144,7 +144,9 @@ def test_missing_granule_gives_two_segments(tmp_path):
     assert set(seg[gran == 53]).isdisjoint(seg[gran == 55])
     assert sorted(set(gran)) == [53, 55]
     assert "2007-01-01 granule 54" in ds.attrs["files_not_found"]
-    assert ds.sizes["along_track"] == 2 * 135
+    # (granule 55 of this fixture starts with a misplaced scan and crosses the pole:
+    # 3 scans are left on their own by irregular steps, and a single row is not gridded)
+    assert ds.sizes["along_track"] == 2 * 135 - 3
     # each segment's along-track distance starts at 0
     for s in set(seg):
         assert ds.distance_along.values[seg == s][0] == 0
