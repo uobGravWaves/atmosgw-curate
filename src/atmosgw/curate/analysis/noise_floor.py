@@ -268,6 +268,8 @@ def _profile_std(data):
 def _profile_position(records):
     """Latitude, longitude, time (NaT if none) of each profile: median over levels."""
     n = records.sizes["profile"]
+    if n == 0:
+        return np.empty(0), np.empty(0), np.empty(0, "datetime64[us]")
 
     def table(name):  # [profile x level or 1]
         return records[name].transpose("profile", ...).values.reshape(n, -1)
@@ -331,7 +333,9 @@ def _windows(layout, lat, lon, day, time, valid, lat_c, lon_c, day_c, lat_hw, lo
     in_lat = np.abs(lat[None, :] - lat_c[:, None]) <= lat_hw
     in_lon = np.abs(_wrap(lon[None, :] - lon_c[:, None], 360.0)) <= lon_hw
     if per_year:
-        if day_c is None:
+        if day_c is None and not valid.any():  # (no profile: no years, no windows)
+            day_c = np.empty(0, dtype="datetime64[D]")
+        elif day_c is None:
             first = time[valid].min().astype("datetime64[D]")
             last = time[valid].max().astype("datetime64[D]") + np.timedelta64(1, "D")
             day_c = np.arange(first, last, np.timedelta64(15, "D"))
@@ -684,7 +688,9 @@ class _Lookup:
         self.alt = floor["altitude"].values.astype(float)
         self.wavenumber = floor["wavenumber"].values.astype(float)
         day = floor["day"].values
-        self.reference = day[0] if self.per_year else None
+        self.reference = None
+        if self.per_year:  # (no days: a floor made from no valid profile)
+            self.reference = day[0] if day.size else np.datetime64("NaT", "us")
         self.day = ((day - self.reference) / np.timedelta64(1, "D") if self.per_year
                     else day.astype(float))
         self.half = {n: float(floor.attrs[f"{n}_half_width"])
@@ -737,6 +743,9 @@ def _locate(centres, x, half_width, period, nearest, gaps=False):
     """
     n = centres.size
     x = np.asarray(x, float)
+    if n == 0:  # (a floor made from no valid profile: nothing is covered)
+        nowhere = np.zeros(x.shape, int)
+        return nowhere, nowhere, np.zeros(x.shape), np.zeros(x.shape, bool)
     step = np.diff(centres)
     cyclic = (period is not None and n > 1
               and 0 < centres[0] + period - centres[-1] <= 1.5 * np.median(step))

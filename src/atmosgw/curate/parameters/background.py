@@ -83,6 +83,8 @@ def smooth_levels(values, altitude, window_km, axis=-1):
     v = np.moveaxis(np.asarray(values, dtype=float), axis, -1)
     z = np.moveaxis(np.broadcast_to(np.asarray(altitude, dtype=float),
                                     np.shape(values)), axis, -1)
+    if v.size == 0:  # (no profiles)
+        return np.array(values, dtype=float)
     n = v.shape[-1]
     index = np.arange(n)
     finite = np.isfinite(v)

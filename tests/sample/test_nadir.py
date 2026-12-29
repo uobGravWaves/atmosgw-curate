@@ -353,6 +353,20 @@ def test_slant_column_equals_the_direct_method(product, kind, time):
         np.testing.assert_allclose(b, a, rtol=0, atol=tol, err_msg=name)
 
 
+@pytest.mark.parametrize("empty", ["no geolocation", "below the kernel table"])
+def test_swath_with_no_valid_measurement_samples_as_nan(empty):
+    obs = make_swath(n_rows=2)
+    if empty == "no geolocation":
+        obs["latitude"] = obs["latitude"] * np.nan
+    else:
+        obs = obs.isel(level=[0])
+        obs["altitude"] = obs["altitude"] * 0 + 5.0
+    field = synthetic_field([], background=lambda z: 250.0 - 0.5 * z)
+    sampled = sample_model(obs, field, "airs-3d", fine_grid=(3, 3, 101))
+    assert sampled["temperature"].shape == obs["temperature"].shape
+    assert np.isnan(sampled["temperature"].values).all()
+
+
 def test_a_saved_nadir_plan_samples_as_the_observations(tmp_path):
     obs = make_swath(n_rows=2, product="2d")
     plan = make_plan(obs, "airs-2d")

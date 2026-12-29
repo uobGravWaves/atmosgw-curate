@@ -8,6 +8,7 @@ import warnings
 from importlib.metadata import PackageNotFoundError, distribution
 
 import numpy as np
+import xarray as xr
 
 from atmosgw.curate.analysis.detrend import _heights, _level_last, _spread
 
@@ -52,6 +53,23 @@ CLEAN_SWATH = {
 }
 # swath_2dp1: the dimension linked by cospectra (the other two are transformed)
 LINKS = ("level", "along_track", "cross_track")
+
+
+# the analysis record
+
+
+def record_json(record):
+    """An analysis record as JSON text: DataArrays and NumPy arrays as lists,
+    NumPy scalars as plain numbers."""
+    def plain(value):  # (called for what json cannot write itself)
+        if isinstance(value, xr.DataArray):
+            value = value.values
+        if isinstance(value, (np.ndarray, np.generic)):
+            return value.tolist()
+        raise TypeError(f"an analysis option of type {type(value).__name__} cannot "
+                        "be recorded as JSON")
+
+    return json.dumps(record, default=plain)
 
 
 # options

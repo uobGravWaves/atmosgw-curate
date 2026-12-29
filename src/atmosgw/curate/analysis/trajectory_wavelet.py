@@ -528,7 +528,8 @@ def _assemble(ds, flights, scale, platform, opt, step, step_units):
             "step": step, "step_units": step_units,
             "cospectrum_k2": COSPECTRUM_K2,
             "dln_scale": float(np.log(2) / VOICES_PER_OCTAVE),
-            **{k: float(v) for k, v in opt.items()},
+            # (None: no limit, as max_gap_s for balloons; JSON has no infinity)
+            **{k: float(v) if np.isfinite(v) else None for k, v in opt.items()},
             "input_variables": inputs,
             "ndst_version": ndst_version, "ndst_commit": _ndst_commit(),
             "atmosgw_curate_version": __version__,

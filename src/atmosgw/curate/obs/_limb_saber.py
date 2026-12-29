@@ -122,6 +122,12 @@ def _day_store(path, info, events, var_names):
         elif name != "Time":
             store[name] = working[FILE_NAMES.get(name, name)]
 
+    # one value per event: repeated over the levels here, so that the pieces of
+    # two month files can be joined
+    for name, value in store.items():
+        if np.ndim(value) == 1 and value.dtype.kind in "biuf":
+            store[name] = np.tile(value[:, None], (1, n_lev))
+
     # bad heights break the interpolation
     store["Alt"] = np.where(store["Alt"] > 1000, np.nan, store["Alt"])
 
@@ -152,6 +158,8 @@ def start_days(orbit, date_day, time_ms):
     late = _median_time(time_ms) >= DAY_MS
     vote = date_day - late
     start = np.full(vote.shape, np.nan)
+    if orbit.size == 0:  # (a file with no events)
+        return start
     _, group = np.unique(orbit, return_inverse=True)
     group = np.asarray(group).reshape(-1)
     no_orbit = np.isnan(orbit)  # (NaN orbits: each its own group, as MATLAB unique)
