@@ -118,6 +118,9 @@ def load(settings, inst_info, var_names):
             else:
                 store[name] = get(name)
 
+        if not np.any(np.isfinite(store["Alt"])):
+            return None  # (no profiles, or none with a height)
+
         # per-profile and per-level variables onto [profiles x levels]
         n_prof, n_lev = store["Temp"].shape
         for name in ("Lat", "Lon", "Time", "SourceProf", "SourceFile"):

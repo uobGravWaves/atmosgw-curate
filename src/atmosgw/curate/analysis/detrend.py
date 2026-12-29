@@ -1424,6 +1424,8 @@ def _warn_low_unmasked(altitude, filtered):
     """Warn (once) when the mask is off by default and the values given to the
     vertical filter reach below UNMASKED_WARN_BELOW_KM, where a tropopause is
     likely to be in the data."""
+    if filtered.size == 0:  # (no profiles)
+        return
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN)
         lowest = np.nanmin(np.where(np.isfinite(filtered), altitude, np.nan))

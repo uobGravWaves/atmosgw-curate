@@ -151,7 +151,8 @@ def find_profile_groups(ds, *, select="cluster", max_distance_km=None,
             "units": "degrees", "long_name": "smallest interior angle at the "
             "reference height (groups of 4+: of their best triangle)"})},
         attrs={"long_name": "members of each group, 1-based positions in the "
-                            "input", "selection": json.dumps(_jsonable(opt))})
+                            "input", "selection": json.dumps(_jsonable(opt),
+                                                         default=_plain)})
 
 
 # public: several instruments in one Dataset

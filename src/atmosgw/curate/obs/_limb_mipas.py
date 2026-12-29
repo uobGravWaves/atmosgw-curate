@@ -64,6 +64,8 @@ def load(settings, inst_info, var_names):
             raise KeyError(f"Variable {error} not found in {path}") from error
         note_version(inst_info, path, _version(path))
         hours = next_day_hours(working["time"])
+        if hours.size == 0:  # (a file with no profiles)
+            return None
         keep = first_copies(hours, working, ("latitude", "longitude", "TEM"))
         store = {}
         for name in var_names:
@@ -96,7 +98,10 @@ def load(settings, inst_info, var_names):
 
     def read_requested(path, file_count, day):
         out = read_file(path, file_count, day)
-        if day >= first:
+        if day >= first and out is None:
+            record(inst_info).setdefault("files_without_data", []).append(
+                os.path.basename(path))
+        elif day >= first:
             record_if_empty(inst_info, path, out.get("Temp"))
         return out
 

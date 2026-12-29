@@ -24,6 +24,8 @@ def profile_mean_times(time):
     time = np.asarray(time).astype("datetime64[us]")
     if time.ndim == 1:
         return time
+    if time.shape[1] == 0:  # (no levels, as the loaders return for no data)
+        return np.full(time.shape[0], np.datetime64("NaT", "us"))
     valid = ~np.isnat(time)
     first = time[np.arange(time.shape[0]), np.argmax(valid, axis=1)]
     offset = np.where(valid, (time - first[:, None]).astype(np.int64), 0)

@@ -563,7 +563,11 @@ def _to_dataset(data, settings, call=None):
     if settings["day_night"]:
         v["day_retrieval"] = (ac, t(data["DayNight"]).astype(np.float32))
     for name in settings["additional_vars"]:
-        value = np.asarray(data[name])
+        if name not in data and np.size(data["Lat"]) == 0:
+            # (no file read, so its shape is not known: taken as one value per pixel)
+            value = np.empty(np.shape(data["Lat"]))
+        else:
+            value = np.asarray(data[name])
         if value.ndim >= 2 and value.shape[:2] == np.shape(data["Lat"]):
             v[name] = (ac + tuple(f"{name}_dim{d}" for d in range(2, value.ndim)),
                        t(value))

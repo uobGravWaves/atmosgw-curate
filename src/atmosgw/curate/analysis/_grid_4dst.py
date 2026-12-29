@@ -31,7 +31,6 @@ the other components are signed relative to it (a refined m that comes out
 negative flips the whole wave).
 """
 
-import json
 import warnings
 from importlib.metadata import PackageNotFoundError, version
 from time import perf_counter
@@ -48,6 +47,7 @@ from atmosgw.curate.analysis._grid_3dp1 import (
     _per_dimension,
     _prepare,
 )
+from atmosgw.curate.analysis._waves_common import record_json
 from atmosgw.curate.analysis.detrend import _noop
 
 C_ORDER = ("x", "y", "level", "time")  # of the c option (as grid_3dp1)
@@ -303,6 +303,6 @@ def _assemble(ds, var, opt, matlab_compat, c, spacing, dt, n_s, out, flag):
         "format": "wave_record_grid_4d", "format_version": 1,
         "preset": "grid_4dst", "status": "new and preliminary",
         "detrending": ds[name].attrs.get("detrending", ""),
-        "analysis": json.dumps(record),
+        "analysis": record_json(record),
     })
     return result

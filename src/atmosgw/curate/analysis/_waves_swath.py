@@ -30,6 +30,7 @@ from atmosgw.curate.analysis._waves_common import (
     _positive,
     _ratio,
     _spacing_spread,
+    record_json,
 )
 from atmosgw.curate.analysis.detrend import (
     REGULAR_GRID_TOLERANCE,
@@ -1041,6 +1042,6 @@ def _assemble_swath(ds, var, preset, set_name, opt, scaling, data, out, segments
         "status": "established; interfaces may change",
         "amplitude_scaled_back": "yes" if scaled else "no",
         "detrending": ds[name].attrs.get("detrending", ds.attrs.get("detrending", "")),
-        "analysis": json.dumps(record),
+        "analysis": record_json(record),
     })
     return result

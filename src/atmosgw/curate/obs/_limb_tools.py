@@ -76,8 +76,9 @@ def loop_days(settings, var_names, find_file, read_file, label, inst_info=None):
     """Day loop for one-file-per-day readers; returns (data, file_list).
 
     find_file(day) -> path or None (added to ``files_not_found`` if inst_info);
-    read_file(path, file_count, day) -> conformed variables; file_count is the
-    1-based ``SourceFile``. Days are stacked with ``concat_profiles``.
+    read_file(path, file_count, day) -> conformed variables, or None if the file
+    has no profiles (added to ``files_without_data`` if inst_info); file_count is
+    the 1-based ``SourceFile``. Days are stacked with ``concat_profiles``.
     """
     first, last = (math.floor(t) for t in settings["time_range"])
     days, file_list = [], []
@@ -91,6 +92,11 @@ def loop_days(settings, var_names, find_file, read_file, label, inst_info=None):
             continue
         file_list.append(os.path.basename(path))
         day_data = read_file(path, len(file_list), day)
+        if day_data is None:  # (no profiles in the file)
+            if inst_info is not None:
+                record(inst_info).setdefault("files_without_data", []).append(
+                    os.path.basename(path))
+            continue
         for main in ("Temp", "Temp_Residual"):
             if main in day_data and np.size(day_data[main]) and not np.any(
                     np.isfinite(np.asarray(day_data[main], dtype=float))):

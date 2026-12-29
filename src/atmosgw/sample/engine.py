@@ -624,7 +624,8 @@ def _slanted_steps(flat, index, step, field, method, fine_grid, extent_sigma,
     if footprint is None:
         unit_bytes = slant_bytes(1, nh, widest)
     else:
-        unit_bytes = column_bytes(1, nh, widest, np.bincount(footprint).max())
+        unit_bytes = column_bytes(1, nh, widest,
+                                  np.bincount(footprint).max(initial=1))
     if batch_points is None:
         chunk = max(1, shares.work // unit_bytes)
     else:

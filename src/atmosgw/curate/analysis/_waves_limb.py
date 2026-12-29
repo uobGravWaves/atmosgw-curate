@@ -4,7 +4,6 @@
 """
 
 import itertools
-import json
 import warnings
 from importlib.metadata import PackageNotFoundError, version
 from time import perf_counter
@@ -28,6 +27,7 @@ from atmosgw.curate.analysis._waves_common import (
     _ratio,
     _resolve_options,
     _spacing_spread,
+    record_json,
 )
 from atmosgw.curate.analysis.detrend import (
     REGULAR_GRID_TOLERANCE,
@@ -60,6 +60,7 @@ def _prepare(ds, var, pairs):
                          "first.")
     dims = ("profile", "level")
     pert = np.asarray(ds[name].transpose(*dims).values, dtype=np.float64)
+    n_prof = pert.shape[0]  # (0 on a day with no data: nothing to check)
     alt = np.asarray(ds["altitude"].transpose(*dims).values, dtype=np.float64)
 
     # regular, ascending levels (no regridding here)
@@ -75,10 +76,10 @@ def _prepare(ds, var, pairs):
     with np.errstate(invalid="ignore"):
         dz = np.array([np.nanmean(np.diff(a)) if np.isfinite(np.diff(a)).any()
                        else np.nan for a in alt])
-    if np.nanmean(dz) <= 0:
+    if n_prof and np.nanmean(dz) <= 0:
         raise ValueError("the levels are in descending height order: reverse "
                          "the level dimension first.")
-    if pairs:  # pairs combine spectra by level index: one height grid for all
+    if pairs and n_prof:  # pairs combine spectra by level index: one height grid
         with warnings.catch_warnings(), np.errstate(invalid="ignore"):
             warnings.simplefilter("ignore", RuntimeWarning)  # (all-NaN levels)
             offset = np.nanmax(np.abs(alt - np.nanmedian(alt, axis=0)))
@@ -121,7 +122,7 @@ def _taper(data, opt, set_name):
     n_prof, n_lev = tp.shape
     data["core"] = data["count"] = slice(0, n_lev)
     data["taper_levels"] = None
-    if opt["taper"] is False:
+    if opt["taper"] is False or n_prof == 0:
         return
     # as MATLAB: altitudes filled linearly along each profile, their range, mean step
     alt = _fill_linear(data["altitude"])
@@ -669,7 +670,7 @@ def _analyse_triplets(ds, var, options, say, start):
         "format": "wave_record", "format_version": 1, "preset": "limb_triplets",
         "status": "established; interfaces may change",
         "detrending": ds[name].attrs.get("detrending", ds.attrs.get("detrending", "")),
-        "analysis": json.dumps(record),
+        "analysis": record_json(record),
     })
     say(f"--> Wave analysis done in {perf_counter() - start:.1f} s")
     return result
@@ -779,6 +780,9 @@ def _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, dims):
         ndst_version = version("ndst")
     except PackageNotFoundError:
         ndst_version = None
+    spacing = [None, None]  # (no profiles)
+    if data["dz"].size:
+        spacing = [float(np.nanmin(data["dz"])), float(np.nanmax(data["dz"]))]
     record = {
         "preset": preset, "matlab_compat": set_name == "legacy",
         "options": {k: (v.tolist() if isinstance(v, np.ndarray) else v)
@@ -786,8 +790,7 @@ def _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, dims):
         "boost": bool(opt["boost"]),
         "variable": var, "scales_used": [float(scales[0]), float(scales[-1]),
                                          int(scales.size)],
-        "level_spacing_km": [float(np.nanmin(data["dz"])),
-                             float(np.nanmax(data["dz"]))],
+        "level_spacing_km": spacing,
         "waves_per_point": int(opt["n_waves"]),
         "taper_levels_below_above_ramp": data.get("taper_levels"),
         "ndst_version": ndst_version,
@@ -801,6 +804,6 @@ def _assemble(ds, var, preset, set_name, opt, scales, data, out_vars, dims):
         "format": "wave_record", "format_version": 1, "preset": preset,
         "status": "established; interfaces may change",
         "detrending": ds[name].attrs.get("detrending", ds.attrs.get("detrending", "")),
-        "analysis": json.dumps(record),
+        "analysis": record_json(record),
     })
     return result

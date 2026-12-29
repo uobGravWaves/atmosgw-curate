@@ -35,7 +35,6 @@ linked, the whole wave's sign is flipped where needed so that
 wavenumber_level >= 0, as before.
 """
 
-import json
 import warnings
 from importlib.metadata import PackageNotFoundError, version
 from time import perf_counter
@@ -47,6 +46,7 @@ from ndst import nph_hilbertmask
 from ndst._core import _zero_scale_window, fft_scale_vector, hermitian_fftn
 
 from atmosgw.curate import __version__
+from atmosgw.curate.analysis._waves_common import record_json
 from atmosgw.curate.analysis.detrend import (
     REGULAR_GRID_TOLERANCE,
     _noop,
@@ -493,6 +493,6 @@ def _assemble(ds, var, opt, c, spacing, dt, n_s, weights, out, flag, link_step):
         "format": "wave_record_grid_4d", "format_version": 1,
         "preset": "grid_3dp1", "status": "new and preliminary",
         "detrending": ds[name].attrs.get("detrending", ""),
-        "analysis": json.dumps(record),
+        "analysis": record_json(record),
     })
     return result
