@@ -28,8 +28,14 @@ that separate them higher up are weak at those heights.
 - **Response (share kept):** the fraction of a known wave that survives the
   detrend, computed as sum(x y) / sum(x²), where x is the true wave and y the
   perturbation the method returns (the regression of y on x). A response of
-  1 keeps the wave whole, and 0 removes it. Values slightly above 1 or below
-  0 are sampling noise.
+  1 keeps the wave whole, and 0 removes it. For the zonal fits,
+  values slightly above 1 or below 0 are sampling noise. For the vertical
+  filters, values above 1 belong to the filter itself: it amplifies those
+  waves. The default Savitzky-Golay detrend (order 2, 18 km frame, 0.5 km
+  grid) keeps 0.89 of a wave of 6 km vertical wavelength, 1.11 at 7 km, 1.24
+  at 8 km, 1.21 at 9 km, 1.10 at 10 km and 0.80 at 12 km, so an 8 km wave
+  comes out with 1.24 times its amplitude and 1.53 times its potential energy
+  and momentum flux.
 - **Vertical filters** work on each profile alone (`detrend` presets
   `savgol`, `wang05`, `zink01`). They cannot tell a gravity wave from
   background with the same vertical wavelength. So they lose long vertical

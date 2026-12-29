@@ -73,9 +73,8 @@ def load(settings, inst_info, var_names):
             if day > first and f"{month}{year}" not in months_reported:
                 months_reported.add(f"{month}{year}")
                 record(inst_info)["files_not_found"].append(f"{month}{year}")
-            continue
-
-        if chosen not in files:  # monthly files: each is read once
+            # (no continue: the file of the month before can hold this day's events)
+        elif chosen not in files:  # monthly files: each is read once
             file_list.append(os.path.basename(chosen))
             version = read_attrs(chosen).get("Data_Product_Version", "")
             note_version(inst_info, chosen,

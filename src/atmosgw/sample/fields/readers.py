@@ -4,8 +4,10 @@ Common to all readers: ``time_range`` is ``(first, last)`` datetime64, one
 time, or a Dataset with ``time`` (observations or a plan: the span of its
 valid times). The steps returned bracket the whole range (last step at or
 before ``first`` to first at or after ``last``), using the day before and
-after when present; a missing day's file, or no step at or after ``last``,
-raises ``FileNotFoundError`` listing the files looked for. Folder: ``path``,
+after when present; a missing day's file, or no step at or before ``first`` or at
+or after ``last``, raises ``FileNotFoundError`` listing the files looked for. Time
+``calendar`` attributes: the standard ones and ``noleap``; others (``360_day``) raise
+``ValueError``. Folder: ``path``,
 else ``atmosgw.curate.paths.dataset_dir(name)``, else the data root /
 ERA5, JAWARA/regular, JRA-3Q/regular or MERRA2. Only coordinates and the
 first step's level mask are read on opening; ``field.description`` and
@@ -34,6 +36,9 @@ _FOLDERS = {"era5": ("ERA5", ""), "jawara": ("JAWARA", "regular"),
 # crashed the HDF5 library inside netCDF4 after many sample_model calls)
 _HANDLES = {}
 _UNITS = {"seconds": 1.0, "minutes": 60.0, "hours": 3600.0, "days": 86400.0}
+# "calendar" attributes of the time variable (CF conventions, lower case)
+_STANDARD_CALENDARS = ("standard", "gregorian", "proleptic_gregorian")
+_NOLEAP_CALENDARS = ("noleap", "365_day")
 _HPA = ("hpa", "millibar", "millibars", "mbar", "mb")
 _PA = ("pa", "pascal", "pascals")
 _PRESSURE_UNITS = {1.0: _HPA, 0.01: _PA}  # by the factor to hPa
@@ -345,10 +350,29 @@ def _decode_times(var):
     if rest and not re.fullmatch(r"Z|UTC|[+-]0{1,2}:?0{2}", rest, re.IGNORECASE):
         raise ValueError(f"cannot read the time units {var.units!r}: the reference "
                          "time must be YYYY-MM-DD or YYYY-MM-DD hh:mm[:ss].")
-    base = np.datetime64(match.group(2) + ("T" + match.group(3)
-                                           if match.group(3) else ""), "us")
+    reference = match.group(2) + ("T" + match.group(3) if match.group(3) else "")
+    calendar = str(getattr(var, "calendar", "standard")).strip().lower()
+    if calendar in _NOLEAP_CALENDARS:
+        return _decode_noleap(np.asarray(var[:], dtype=np.float64), match.group(1),
+                              reference)
+    if calendar not in _STANDARD_CALENDARS:
+        raise ValueError(f"cannot read times in the calendar {calendar!r} (only "
+                         f"{', '.join(_STANDARD_CALENDARS + _NOLEAP_CALENDARS)}): its "
+                         "dates do not all match real ones (e.g. 30 February).")
+    base = np.datetime64(reference, "us")
     seconds = np.asarray(var[:], dtype=np.float64) * _UNITS[match.group(1)]
     return base + np.round(seconds * 1e6).astype(np.int64).astype("timedelta64[us]")
+
+
+def _decode_noleap(values, unit, reference):
+    """datetime64 of times counted in years without 29 February (CAM and other
+    climate models). Each such date also exists in the standard calendar."""
+    dates = netCDF4.num2date(values, f"{unit} since {reference.replace('T', ' ')}",
+                             calendar="noleap")
+    times = np.empty(values.shape, dtype="datetime64[us]")
+    for i, date in np.ndenumerate(dates):
+        times[i] = np.datetime64(date.isoformat(), "us")
+    return times
 
 
 def _collect(root, time_range, file_of):
@@ -374,6 +398,10 @@ def _collect(root, time_range, file_of):
     times = np.concatenate([s["times"] for s in sources])
     if np.any(np.diff(times.astype(np.int64)) <= 0):
         raise ValueError("the time steps of the files are not ascending.")
+    if times[0] > first:
+        raise FileNotFoundError(
+            f"no model step at or before {first}: {file_of(d0 - one_day)} is "
+            "needed and not found.")
     if times[-1] < last:
         raise FileNotFoundError(
             f"no model step at or after {last}: {file_of(d1 + one_day)} is "

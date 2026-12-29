@@ -219,6 +219,18 @@ def test_saber_event_in_previous_month_file_is_returned_once(tmp_path):
     assert sorted(ds.source_file.values[:, 0].tolist()) == [1, 1, 1, 1, 2, 2]
 
 
+def test_saber_event_in_previous_month_file_without_its_own_month(tmp_path):
+    # 1 January's first event is in the December file: returned although the January
+    # file is missing, which is still reported
+    kw = _saber_two_months(tmp_path)
+    (tmp_path / "2007" / "SABER_Temp_O3_H2O_January2007_v2.0.nc").unlink()
+    with pytest.warns(UserWarning, match="January2007"):
+        ds = load_limb_sounders("2007-01-01", "SABER", **kw)
+    np.testing.assert_array_equal(
+        _times(ds), np.array(["2007-01-01T00:00:30"], dtype="datetime64[us]"))
+    assert ds.attrs["files_not_found"] == "January2007"
+
+
 def test_real_saber_event_dated_30_november_belongs_to_1_december():
     # November 2007 file, event 41354 (0-based; orbit 32383, date 30 Nov, 86,408,909 ms)
     from atmosgw.curate.paths import DataDirNotSetError, dataset_dir

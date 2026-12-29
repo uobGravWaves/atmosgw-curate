@@ -191,7 +191,7 @@ plain, good value; several bits may be set.
 | 2 | `missing` | NaN | gap inside what was measured: a fill value, or NaN between a profile's (flight's) first and last value |
 | 4 | `outside_requested_range` | NaN | outside the height, latitude or longitude range asked for |
 | 8 | `bad_geolocation` | NaN | latitude or longitude out of range (nadir: also NaN, missing time, implausible scan width) |
-| 16 | `outside_physical_range` | NaN | temperature < 100 K (IASI <= 100 K) or > 400 K (limb, time-height, trajectory: only below 100 km) |
+| 16 | `outside_physical_range` | NaN | temperature < 100 K (IASI <= 100 K) or > 400 K (limb, time-height, trajectory: not at 100 km and above; a point without an altitude counts as below) |
 | 32 | `statistical_outlier` | NaN | the instrument's statistical screen (IASI by default) |
 | 64 | `instrument_flag` | NaN | the provider's QC (with `instrument_qc`: MLS, SOFIE, ROMEX, Aeolus; always: USsondes, Rocketsondes, FAAM, IAGOS, with our check of MOZAIC temperatures); rule in the variable's `comment` |
 | 128 | `derived` | value | computed, not measured or retrieved (e.g. pressure from height; sampled model data) |

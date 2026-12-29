@@ -359,3 +359,60 @@ def test_from_dataset_with_the_users_own_regular_dataset():
     with pytest.raises(ValueError, match="hPa"):
         from_dataset(pa, level="pressure", latitude="lat", longitude="lon")
     assert height_to_pressure(30.0) > 0
+
+
+class _TimeVariable:
+    """Stands in for a netCDF time variable."""
+
+    def __init__(self, values, units, calendar=None):
+        self.values = np.asarray(values)
+        self.units = units
+        if calendar is not None:
+            self.calendar = calendar
+
+    def __getitem__(self, key):
+        return self.values[key]
+
+
+def test_standard_calendars_are_read_as_without_the_attribute():
+    values, units = np.array([0.0, 58.25, 59.0, 4000.5]), "days since 2000-01-01"
+    plain = readers._decode_times(_TimeVariable(values, units))
+    assert plain[2] == np.datetime64("2000-02-29")
+    for calendar in ("standard", "gregorian", "proleptic_gregorian", "Standard"):
+        np.testing.assert_array_equal(
+            readers._decode_times(_TimeVariable(values, units, calendar)), plain)
+
+
+@pytest.mark.parametrize("calendar", ["noleap", "365_day"])
+def test_noleap_times_skip_29_february(calendar):
+    # 2010-06-15 12:00 is 10 noleap years and 165.5 days after 2000-01-01 (it was
+    # read as 12 June, the three 29 Februaries counted)
+    values = [58, 59, 10 * 365 + 165.5]
+    expected = np.array(["2000-02-28", "2000-03-01", "2010-06-15T12:00"],
+                        dtype="datetime64[us]")
+    times = readers._decode_times(
+        _TimeVariable(values, "days since 2000-01-01 00:00:00", calendar))
+    np.testing.assert_array_equal(times, expected)
+    assert times.dtype == np.dtype("datetime64[us]")
+    hours = readers._decode_times(_TimeVariable(
+        np.array(values) * 24 - 6, "hours since 2000-01-01T06:00:00Z", calendar))
+    np.testing.assert_array_equal(hours, expected)
+
+
+def test_calendars_with_dates_that_do_not_exist_are_refused():
+    for calendar in ("360_day", "all_leap", "julian"):
+        with pytest.raises(ValueError, match=calendar):
+            readers._decode_times(_TimeVariable([0], "days since 2000-01-01", calendar))
+
+
+def test_no_model_step_at_or_before_the_start_is_refused(tmp_path):
+    # the file starts at 03:00 and the previous day's is absent: a request at 00:30
+    # gave a one-step field, valid for all times
+    folder = tmp_path / "2007"
+    folder.mkdir()
+    write_era5(folder / "era5_2007d001.nc", DAY1, range(3, 24, 3))
+    early = (np.datetime64("2007-01-01T00:30"),) * 2
+    with pytest.raises(FileNotFoundError, match="at or before.*era5_2006d365.nc"):
+        open_era5(early, path=tmp_path)
+    field = open_era5((np.datetime64("2007-01-01T03:00"),) * 2, path=tmp_path)
+    assert field.times.tolist() == [np.datetime64("2007-01-01T03:00", "us").item()]
