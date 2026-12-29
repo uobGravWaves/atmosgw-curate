@@ -30,8 +30,11 @@ wavelength), 0.94 at 5 km; otherwise linear; gaps in a variable of up to
 ``max_gap_km``, 2 km, bridged linearly; a longer gap splits that
 variable's leg into pieces
 analysed on their own if at least ``min_leg_km`` long, else NaN, so patchy w
-is not filled across), each piece linearly detrended, wavelengths
-5-200 km (UNVERIFIED band), coefficients within the cone of influence
+is not filled across; of samples repeating a position only the first is used,
+and a leg with positions mostly over ``max_gap_km`` apart is left out: many
+IAGOS flights of 1994-2001, with positions held for several samples), each piece
+linearly detrended, wavelengths 5-200 km (UNVERIFIED band), coefficients within
+the cone of influence
 (0.93 x wavelength of a leg end, Torrence and Compo 1998 Sect. 3g for the
 omega0 = 4 Morlet) set to NaN. w is FAAM's measured ``upward_wind``; IAGOS has
 none (variances only).
@@ -283,10 +286,14 @@ def _aircraft(ds, opt, say):
         if idx.size > 2:
             d = np.r_[0.0, np.cumsum(haversine(lat[idx[:-1]], lon[idx[:-1]],
                                                lat[idx[1:]], lon[idx[1:]]))]
+            moved = np.r_[True, np.diff(d) > 0]  # (repeated positions: the first)
+            idx, d = idx[moved], d[moved]
             for leg in _legs(d, lat[idx], lon[idx], alt[idx], opt):
                 sel = idx[leg]
                 dd = d[leg]
-                if dd[-1] - dd[0] < opt["min_leg_km"] or np.any(np.diff(dd) <= 0):
+                # (positions mostly further apart than max_gap_km: nothing to analyse)
+                if (dd[-1] - dd[0] < opt["min_leg_km"]
+                        or np.median(np.diff(dd)) > opt["max_gap_km"]):
                     continue
                 gd = np.arange(dd[0], dd[-1] + 1e-9, step)
                 # (samples finer than the grid: cell means, not point samples)

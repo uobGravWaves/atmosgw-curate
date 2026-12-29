@@ -126,6 +126,26 @@ def test_aircraft_flux_known_answer():
     assert np.all(np.isfinite(par.momentum_flux_zonal.values[0][mid]))
 
 
+def test_aircraft_repeated_positions():
+    # one repeated position does not lose the leg; positions updated only
+    # every 14 km leave nothing to analyse
+    x = np.arange(400) * 1.0  # km
+    k = 2 * np.pi / 20.0
+
+    def run(position):
+        ds = track(x.size, 4.0, "IAGOS", 50.0 + position / 111.2, -3.0,
+                   np.full(x.size, 10.0), 3.0 * np.cos(k * x), np.zeros(x.size))
+        return analyse_waves(ds, "trajectory_wavelet")
+
+    frozen = x.copy()
+    frozen[201] = x[200]
+    full, rec = run(x), run(frozen)
+    assert int(rec.segment.max()) == 1
+    a, b = (np.abs(r["wavelet_eastward_wind"].values[0]) for r in (full, rec))
+    np.testing.assert_allclose(b, a, atol=0.05 * 3.0)  # (5 % of the amplitude)
+    assert int(run(x // 14 * 14).segment.max()) == 0
+
+
 def test_aircraft_fine_samples_are_averaged_not_point_sampled():
     # 1 Hz at 125 m/s: a 1.25 km wave in w, point-sampled onto the 1 km grid,
     # appeared at 5 km with its full amplitude; a 5 km wave keeps its amplitude
