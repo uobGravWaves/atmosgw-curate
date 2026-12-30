@@ -164,6 +164,9 @@ def _fit_heights(ds, name):
                          "Dataset's altitudes differ between profiles: grid it with "
                          "grid_limb_sounders.")
     heights = heights[np.isfinite(heights)]
+    if heights.size == 0:
+        raise ValueError(f"{name!r} has nothing to fit: the Dataset has no profiles "
+                         "with heights (no data on the days loaded?).")
     if heights.size < 2 or np.any(np.diff(heights) <= 0):
         raise ValueError(f"{name!r} needs at least two levels with increasing "
                          "heights.")

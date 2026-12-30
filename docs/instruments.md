@@ -21,6 +21,11 @@ gives: [usage.md, Waves and parameters](usage.md#waves-and-parameters).
 | Balloons (Loon) | `trajectory_wavelet` | none: as loaded |
 | Aircraft (FAAM, IAGOS) | `trajectory_wavelet` (no published comparison yet; IAGOS no flux) | none: as loaded |
 
+`limb_pairs` runs on every limb sounder, but at its default limits (300 km,
+900 s) gives no usable pairs for ACE and SOFIE (successive profiles about
+90 minutes apart) or MIPAS (about 400 km apart): use `limb_1d` or
+`limb_triplets` with GNSS-RO there.
+
 ## Where the loaders look
 
 - **Data root**: `ATMOSGW_DATA`, else `data_dir` in `~/.config/atmosgw/config.toml`
@@ -121,7 +126,7 @@ open-ended.
 | Instrument | Dates | Product / version checked | File name pattern |
 |---|---|---|---|
 | Misc `"Misc"` | any | your own MAT (`matlab` extra) or netCDF day files (`Lat`, `Lon`, `Alt`, `Time`, `Temp`, optionally `Pres`; [extending.md](extending.md)) | `*<identifier>*yyyydddd*.mat` or `.nc` below `misc_path` |
-| Sampler `"Sampler"` | any | model output in an instrument's layout (e.g. SWANS); for `sample_model` output use `to_netcdf` / `load_netcdf` | `*yyyydddd.nc` |
+| Sampler `"Sampler"` | any | model output in an instrument's layout (e.g. SWANS); `Prs` in hPa or log10 of hPa (SWANS; recognised from `Alt` and converted); for `sample_model` output use `to_netcdf` / `load_netcdf` | `*yyyydddd.nc` |
 
 ### Models (`sample_model`: `open_era5`, `open_jawara`, `open_jra3q`, `open_merra2`)
 

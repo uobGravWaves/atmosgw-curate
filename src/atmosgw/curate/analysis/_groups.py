@@ -850,7 +850,7 @@ def _anchor(lat, lon, t_s, instrument, opt):
     """Each non-track profile with its nearest track profile and that profile's
     neighbours along the track (Alexander 2015)."""
     track_name = opt["track_instrument"]
-    names = list(dict.fromkeys(instrument))
+    names = [str(n) for n in dict.fromkeys(instrument)]
     if track_name is None:
         others = [n for n in names if n.upper() != "GNSS"]
         if len(others) != 1:
@@ -858,7 +858,9 @@ def _anchor(lat, lon, t_s, instrument, opt):
                              f"fixed-track one of {names}).")
         track_name = others[0]
     if track_name not in names:
-        raise ValueError(f"track_instrument {track_name!r} is not among {names}.")
+        raise ValueError(f"track_instrument {track_name!r} has no profiles in this "
+                         f"Dataset, which holds {names}: no data on the days loaded, "
+                         "or a misspelt name.")
     ok = np.isfinite(lat) & np.isfinite(lon) & np.isfinite(t_s)
     track = np.flatnonzero((instrument == track_name) & ok)
     anchors = np.flatnonzero((instrument != track_name) & ok)

@@ -430,6 +430,10 @@ def analyse_waves(ds, preset, var=None, *, engine="ndst", matlab_compat=False,
 
     # 2a choose voices: the same scales for every profile (over the tapered length)
     if juwavelet:  # (wavelengths, km)
+        if not np.isfinite(data["dz"]).any():
+            raise ValueError("engine='juwavelet' has nothing to analyse: the Dataset "
+                             "has no profiles with heights (no data on the days "
+                             "loaded?).")
         scales = juwavelet_engine.wavelengths(np.nanmean(data["dz"]),
                                               data["tp"].shape[1], opt)
     else:

@@ -5,6 +5,8 @@ Conversions between the common data formats: ``to_profiles`` relabels gridded
 by ``grid_trajectories``. Formats: docs/formats.md.
 """
 
+import warnings
+
 import numpy as np
 import xarray as xr
 
@@ -35,7 +37,8 @@ def to_profiles(ds):
     US Standard Atmosphere [C-R1] (``origin`` "derived", ``derived`` state).
     ``source_profile`` is ``not_provided`` for swaths; absent variables keep
     the input's ``availability`` reason. ``additional_vars`` and winds
-    (time_height) are not carried.
+    (time_height) are not carried, nor is anything ``detrend`` made: convert
+    first, then detrend (a warning says so).
 
     >>> profiles = to_profiles(grid_nadir_sounders(load_nadir_sounders(
     ...     ["2007-01-01T00:00", "2007-01-01T01:00"], "AIRS")))  # doctest: +SKIP
@@ -51,6 +54,10 @@ def to_profiles(ds):
     if kind not in ("swath", "time_height"):
         raise ValueError("to_profiles needs a Dataset in the 'swath' or "
                          "'time_height' format.")
+    made = [str(n) for n in ds.data_vars if "detrending" in ds[n].attrs]
+    if made:
+        warnings.warn(f"to_profiles does not carry {', '.join(made)}: convert first, "
+                      "then detrend the profiles.", stacklevel=2)
     if kind == "swath":
         return _swath_to_profiles(ds)
     return _time_height_to_profiles(ds)

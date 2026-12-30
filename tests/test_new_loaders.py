@@ -312,7 +312,8 @@ def test_romex(tmp_path):
 # --------------------------------------------------- sampled data (SWANS)
 
 
-def test_sampler_netcdf_and_sampled_from(tmp_path):
+@pytest.mark.parametrize("stored_as", ["hPa", "log10 of hPa"])
+def test_sampler_netcdf_and_sampled_from(tmp_path, stored_as):
     n_lev, n_prof = 4, 3
     with netCDF4.Dataset(tmp_path / "HIRDLS-test_model-2020d020.nc", "w") as f:
         f.createDimension("dim_3", n_lev)
@@ -326,7 +327,10 @@ def test_sampler_netcdf_and_sampled_from(tmp_path):
         var("Lon", np.tile(np.array([4.0, 5, 6]), (n_lev, 1)))
         day = 737810.0  # 2020-01-20
         var("Time", np.tile(day + np.array([0.1, 0.2, 0.3]), (n_lev, 1)))
-        var("Prs", 1013.25 * np.exp(-alt / 7))
+        pressure = 1013.25 * np.exp(-alt / 7)
+        prs = pressure if stored_as == "hPa" else np.log10(pressure)
+        prs[0, 2] = -9999.0
+        var("Prs", prs)
         temp = 200 + alt + np.arange(n_prof)[None, :]
         temp[0, 2] = -9999.0
         var("Temp", temp)
@@ -337,6 +341,9 @@ def test_sampler_netcdf_and_sampled_from(tmp_path):
     assert ds.sizes["profile"] == 3
     assert ds.temperature.values[1, 2] == 231.0  # (profile 2, 30 km)
     assert np.isnan(ds.temperature.values[2, 0])  # (-9999 fill)
+    assert np.isnan(ds.pressure.values[2, 0])
+    expected = 1013.25 * np.exp(-ds.altitude.values[:2] / 7)
+    np.testing.assert_allclose(ds.pressure.values[:2], expected, rtol=1e-6)
     assert ds.latitude.values[2, 0] == 3.0
     assert list(ds.source_profile.values[:, 0]) == [1, 2, 3]
     assert ds.attrs["data"] == "sampled" and ds.attrs["sampled_from"] == "test model"
