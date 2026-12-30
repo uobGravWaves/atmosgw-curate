@@ -109,7 +109,10 @@ def _day_store(path, info, events, var_names):
     """The variables of the chosen events (0-based rows) of one monthly file."""
     names = ["date", "time"] + [FILE_NAMES.get(n, n) for n in var_names
                                 if n not in ("Time", "SourceProf", "SourceFile")]
-    working = read_netcdf(path, list(dict.fromkeys(names)), rows=events)
+    try:
+        working = read_netcdf(path, list(dict.fromkeys(names)), rows=events)
+    except KeyError as error:
+        raise KeyError(f"Variable {error} not found in {path}") from error
     n_lev = working["time"].shape[1]
 
     store = {}

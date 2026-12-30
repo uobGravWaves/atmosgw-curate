@@ -176,3 +176,30 @@ def test_saber_per_event_variable_from_two_month_files(tmp_path):
     ds = gw.load_limb_sounders("2007-01-01", "SABER", additional_vars=["orbit"],
                                **options)
     np.testing.assert_array_equal(ds["orbit"].values, [[2, 2], [3, 3], [4, 4]])
+
+
+# ------------------------------------------- messages that say what is wrong
+
+
+def test_messages_when_there_is_no_data(tmp_path, monkeypatch):
+    _saber(tmp_path)  # (events on 1 and 2 January only)
+    raw = gw.load_limb_sounders("2007-01-20", "SABER", file_path=tmp_path,
+                                date_warning=False)
+    empty = gw.grid_limb_sounders(raw)
+    with pytest.raises(ValueError, match="no profiles with heights"):
+        gw.detrend(empty, "ern18")
+    monkeypatch.setattr("atmosgw.curate.analysis.juwavelet_engine._load", lambda: None)
+    with pytest.raises(ValueError, match="no profiles with heights"):
+        gw.analyse_waves(gw.detrend(empty), "limb_1d", engine="juwavelet")
+
+    ro_only = test_triplets.make([0, 1, 2], [0, 1, 0], [0, 10, 20],
+                                 instrument=["GNSS"] * 3)
+    with pytest.raises(ValueError, match="'ACE' has no profiles.*holds .'GNSS'.:"):
+        gw.find_profile_groups(ro_only, select="anchor", track_instrument="ACE")
+
+
+def test_unknown_saber_variable_names_the_file(tmp_path):
+    _saber(tmp_path)
+    with pytest.raises(KeyError, match="tpAD.*SABER_Temp_O3_H2O_January2007"):
+        gw.load_limb_sounders("2007-01-01", "SABER", file_path=tmp_path,
+                              additional_vars=["tpAD"])

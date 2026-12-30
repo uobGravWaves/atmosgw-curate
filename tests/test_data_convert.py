@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from test_nadir_known import D, seconds, write_granule
 
+from atmosgw.curate.analysis import detrend
 from atmosgw.curate.atmosphere import height_to_pressure
 from atmosgw.curate.data import states, to_profiles, validate
 from atmosgw.curate.grid import grid_nadir_sounders
@@ -153,3 +154,9 @@ def test_time_height_without_temperature_refused(series):
                                    "temperature_uncertainty"])
     with pytest.raises(ValueError, match="temperature"):
         to_profiles(winds_only)
+
+
+def test_a_perturbation_is_not_carried_and_a_warning_says_so(swath):
+    with pytest.warns(UserWarning, match="temperature_perturbation.*convert first"):
+        profiles = to_profiles(detrend(swath))
+    assert "temperature_perturbation" not in profiles

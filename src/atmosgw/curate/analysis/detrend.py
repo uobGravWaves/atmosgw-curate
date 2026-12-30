@@ -465,6 +465,14 @@ def detrend(ds, preset=None, var=None, *, steps=None, skip_nan=False,
             ds, current, background, flag, dims, names, outside, fill_nan,
             fill_dim, fill_max_points, fill_ends)
         _warn_filled(fill_info, int(np.count_nonzero(np.isfinite(current))))
+    if np.isfinite(start_values).any() and not np.isfinite(current).any():
+        warnings.warn(
+            f"detrend: the perturbation of {base} is NaN everywhere, although the "
+            "input has values: " + ", ".join(name for name, _ in chain)
+            + " could not be computed at any point. Planetary-wave fits need more "
+            "profiles than sparse instruments (e.g. ACE, SOFIE) have; vertical "
+            "filters need profiles without gaps (try skip_nan=True or a shorter "
+            "window).", UserWarning, stacklevel=2)
 
     # the input's per-point uncertainty, propagated exactly (independent errors)
     sds, uncertainty_note = {}, None

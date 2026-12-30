@@ -1914,3 +1914,11 @@ def test_savgol_uncertainty_is_that_of_the_operator_applied():
         m[:, k] = _savgol_quiet(example_profile(x, alt))[
             "temperature_perturbation"].values[0]
     np.testing.assert_allclose(sd, np.sqrt((m ** 2).sum(1)), atol=1e-5)  # K (float32)
+
+
+def test_warning_when_nothing_could_be_detrended():
+    temperature = np.tile(250 - Z / 10, (2, 1))
+    temperature[:, ::2] = np.nan  # (a gap in every 18 km window)
+    with pytest.warns(UserWarning, match="NaN everywhere"):
+        out = detrend(example_profile(temperature, Z), "savgol")
+    assert np.isnan(out["temperature_perturbation"]).all()
