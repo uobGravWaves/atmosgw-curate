@@ -49,6 +49,7 @@ def medians(r, sl=None):
     (1 / 250, 0.0, 1 / 10, 1 / (8 * 3600)),  # along x
     (1 / 300, 1 / 200, 1 / 12, 0.0),  # stationary
 ])
+@pytest.mark.slow
 def test_known_wave_refined(k, l, m, f):
     # (2026-12-21) refined medians within 1 % (|l| = 0: exact); the bin values
     # are up to 20 % off (f: bins 1/25 h apart, m: 1/26 km)
@@ -99,6 +100,7 @@ def test_matlab_compat_is_ndst_guided_mode():
     np.testing.assert_allclose(r.wavenumber_level.values, st["F4"], rtol=1e-6)
 
 
+@pytest.mark.slow
 def test_matches_grid_3dp1_through_wave_parameters():
     d = plane_wave(1 / 200, 1 / 300, 1 / 8, 1 / 36000)
     sl = dict(time=slice(4, -4), x=slice(6, -6), y=slice(6, -6),
@@ -110,6 +112,7 @@ def test_matches_grid_3dp1_through_wave_parameters():
                                    float(p3[v].isel(**sl).median()), rtol=0.01)
 
 
+@pytest.mark.slow
 def test_two_frequencies_at_one_wavevector_are_told_apart():
     # the case 3D+1 cannot separate: the same (k, l, m) at 6 h early in the
     # record and 3 h late; each half gets its own period

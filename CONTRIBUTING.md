@@ -43,7 +43,8 @@ the job, no new layers, tooling or process unless agreed.
   bearings clockwise from north.
 
 ## Tests and Git
-- `uv sync --extra dev`, then `uv run ruff check .` and `uv run pytest`.
+- `uv sync --extra dev`, then `uv run ruff check .` and `uv run pytest`
+  (`-m "not slow"` leaves out the slowest tests, for everyday use).
   About 220 tests need the group's data and MATLAB references (`data_dir`,
   `reference_dir` in the settings file, `help(atmosgw.curate.paths)`) and skip
   without them; a skip is not a pass. Run the full suite with data before any

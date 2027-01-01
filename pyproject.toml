@@ -84,5 +84,5 @@ select = ["E", "W", "F", "I"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# `-m "not slow"` leaves out the few atmosgw.sample tests that take most of the run time
+# `-m "not slow"` leaves out the few tests that take most of the run time
 markers = ["slow: takes several seconds or more (CI: Linux only)"]

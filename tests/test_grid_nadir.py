@@ -896,6 +896,7 @@ def test_two_d_main_variable_can_be_temperature(tmp_path):
     assert any("'temperature' has dimensions" in p for p in problems(flat, "swath"))
 
 
+@pytest.mark.slow
 def test_native_rows_split_where_a_scan_step_is_irregular(tmp_path):
     # n_along "native": a scan step far from the others (here 25 km among 18 km,
     # as at a misplaced or missing AIRS scan, which the 180 s time rule does not
@@ -923,6 +924,7 @@ def test_native_rows_split_where_a_scan_step_is_irregular(tmp_path):
 
 
 @pytest.mark.parametrize("missing", [1, 70, 133])
+@pytest.mark.slow
 def test_native_rows_split_at_a_missing_scan_anywhere(tmp_path, missing):
     # a missing scan leaves a 36 km step among 18 km ones; one next to the end of
     # the granule (scan 1 or 133 of 0-134) used to stay in one segment. The lone

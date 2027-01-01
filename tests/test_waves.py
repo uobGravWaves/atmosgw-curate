@@ -186,6 +186,7 @@ def test_pair_unknown_geometry_without_data_is_not_counted():
     assert (flag[0, top:] & waves_module._BIT["input_missing_or_filled"]).all()
 
 
+@pytest.mark.slow
 def test_noise_only_runs_and_flags_are_sensible():
     rng = np.random.default_rng(1)
     ds = make(rng.normal(0, 1, (200, N_LEV)), dlat=0.9)
@@ -1283,7 +1284,8 @@ def test_compact_packet_unboosted_reads_low_boosted_closer(preset):
     assert voice + PACKET_GAIN_MIN < boosted < 1.0, (voice, boosted)  # (0.69-0.78)
 
 
-@pytest.mark.parametrize("preset", BOOST_PRESETS)
+@pytest.mark.parametrize("preset", [pytest.param("limb_1d", marks=pytest.mark.slow),
+                                    *SWATH_PRESETS])
 def test_noise_boosted_exceeds_unboosted(preset):
     """Noise only (fixed seed): boosting raises the amplitude of nothing, so a
     detection must use amplitude_voice."""
