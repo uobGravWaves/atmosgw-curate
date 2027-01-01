@@ -75,6 +75,7 @@ def test_planetary_waves_recovered_exactly():
     np.testing.assert_allclose(got, planetary[q], atol=1e-3)
 
 
+@pytest.mark.slow
 def test_tides_recovered():
     # leg-dependent tides look like noise to the planetary-wave fit (as in the
     # method), so the recovery is statistical
@@ -133,6 +134,7 @@ def test_options():
     assert ern.check_options({"long_vertical_km": None})["long_vertical_km"] is None
 
 
+@pytest.mark.slow
 def test_fit_and_evaluate_on_an_orbit():
     # profiles every 2 minutes along a 95-minute orbit precessing slowly, 33 days
     minutes = np.arange(0, 33 * 1440, 2.0)
@@ -191,6 +193,7 @@ def test_legs_from_the_full_load_for_a_boxed_load():
     np.testing.assert_array_equal(legs, ern.orbit_legs(full)[boxed])
 
 
+@pytest.mark.slow
 def test_shared_day_sums_match_day_by_day_fits(monkeypatch):
     # several output days (the sums of each day shared between windows, and in
     # chunks) give the fits made day by day, to rounding; profiles at midnight
@@ -243,6 +246,7 @@ def _orbit_dataset(n_days=36, step_minutes=3.0, levels=np.arange(20.0, 29.0, 1.0
                        "time": (dims, np.repeat(time[:, None], levels.size, 1))}), days
 
 
+@pytest.mark.slow
 def test_parallel_workers_and_solvers_agree(monkeypatch):
     # latitudes fitted in parallel (LU solves) give the serial (Cholesky) fits
     ds, days = _orbit_dataset()
@@ -258,6 +262,7 @@ def test_parallel_workers_and_solvers_agree(monkeypatch):
     np.testing.assert_allclose(parallel, serial, rtol=0, atol=1e-8)
 
 
+@pytest.mark.slow
 def test_level_sums_need_not_match_fit_heights(monkeypatch):
     # data on 1 km levels, fits on 0.5 km heights from 19 km: the per-level sums,
     # weighted to the heights, give the point-by-point fits (_fit_grid_points)

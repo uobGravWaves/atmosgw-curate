@@ -226,7 +226,8 @@ def test_intrinsic_frequency_with_background_wind():
 @pytest.mark.parametrize("k, l", [
     (1 / 200, 0.0),                          # along x, exactly
     (0.0, 1 / 200),                          # along y, exactly
-    (np.cos(np.radians(3)) / 200, np.sin(np.radians(3)) / 200),  # 3 deg off x
+    pytest.param(np.cos(np.radians(3)) / 200, np.sin(np.radians(3)) / 200,
+                 marks=pytest.mark.slow),    # 3 deg off x
 ])
 def test_axis_aligned_wave(k, l):
     # ndst drops scales with a zero component; grid_3dp1 allows horizontal zeros
@@ -243,6 +244,7 @@ def test_axis_aligned_wave(k, l):
         assert abs(np.median(interior(r[name])) - value) <= step / 2, name
 
 
+@pytest.mark.slow
 def test_axis_aligned_packet_is_localised():
     # a packet along x, Gaussian across it (sigma 100 km). The zero-l window is as
     # wide as scale 1's (ndst 'zeroscales'), so the packet is found where it is but
@@ -424,6 +426,7 @@ def _on_grid(values):
                       steps=[("polynomial", {"order": 0, "dim": "x"})])
 
 
+@pytest.mark.slow
 def test_link_metamorphic_time_level_swap():
     # the same samples with the time and level axes exchanged, linked along
     # level, give the default's answer with the two roles exchanged (per

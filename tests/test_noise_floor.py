@@ -82,6 +82,7 @@ def track():
     return records, analyse_waves(records, "limb_pairs", full_spectrum=True)
 
 
+@pytest.mark.slow
 def test_values_pool_matches_the_analytic_99th_percentile(null_floor):
     """For independent circular Gaussian voices the 99th percentile of
     amplitude_covarying is sqrt(u99 P / 2), u99 K1(u99) = 0.01, P = E|S|^2 of a
@@ -150,6 +151,7 @@ def test_false_positive_rates(null_floor, track):
     assert np.array_equal(bit(applied, 64), picks < values99[level, scale])  # (no ties)
 
 
+@pytest.mark.slow
 def test_coherent_wave_is_far_above_the_floor_and_noise_is_not():
     floor = make_noise_floor(make(noise(300, 4, 0.1)), partners=10, min_tail=2,
                              bootstrap=0, **ONE_CELL)
@@ -264,6 +266,7 @@ def test_default_sliding_centres():
     assert in_day[:, 0].sum() == 2  # day 161: centres 151 and 166 (|d| <= 15.5)
 
 
+@pytest.mark.slow
 def test_normalise_makes_the_percentile_independent_of_a_profile_scale():
     sigma = 2.0
     records = make(noise(200, 20, sigma))
@@ -311,6 +314,7 @@ def white_floor():
                             bootstrap=0, **ONE_CELL)
 
 
+@pytest.mark.slow
 def test_noise_std_gives_the_white_noise_floor(white_floor):
     assert white_floor.attrs["null_source"] == "white_noise"
     assert white_floor.attrs["noise_std"] == 1.0
@@ -579,6 +583,7 @@ def test_apply_mask_threshold_and_wave_parameters(known_floor, pair_waves):
                           physical["momentum_flux"].values, equal_nan=True)
 
 
+@pytest.mark.slow
 def test_apply_with_several_waves_and_other_options_raises():
     records = make(noise(80, 10))
     floor = make_noise_floor(records, partners=5, bootstrap=0, min_tail=1, n_waves=2,

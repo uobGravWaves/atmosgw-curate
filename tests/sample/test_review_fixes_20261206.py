@@ -139,6 +139,7 @@ def test_limb_diagnostics_have_fixed_gridding_rules():
         np.testing.assert_array_equal(g[:, on_level], np.broadcast_to(value, (2, n)))
 
 
+@pytest.mark.slow
 def test_nadir_viewing_angles_and_time_offset_are_gridded_by_nearest():
     obs = make_swath(n_rows=6, product="3d")
     field = GriddedField(np.arange(0.0, 360.0, 0.5), np.arange(-90.0, 90.1, 0.5),

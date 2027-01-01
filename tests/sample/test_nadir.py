@@ -245,6 +245,7 @@ def test_horizontal_wave_phase_shift_of_the_spherical_slant():
 
 
 @pytest.mark.parametrize("product", ["3d", "2d"])
+@pytest.mark.slow
 def test_native_swath_through_grid_nadir_sounders_like_the_observations(product):
     """A load-like native swath, then plan, sample (direct; ERA5-like fixed
     levels, 250 K everywhere, so every value is 250 K to float32), then
@@ -322,7 +323,8 @@ def _two_step_field(kind):
 
 @pytest.mark.parametrize("time", ["nearest", "linear"])
 @pytest.mark.parametrize("kind", ["hybrid", "fixed"])
-@pytest.mark.parametrize("product", ["3d", "2d"])
+@pytest.mark.parametrize("product", [pytest.param("3d", marks=pytest.mark.slow),
+                                     "2d"])
 def test_slant_column_equals_the_direct_method(product, kind, time):
     """The column method is the direct method's sum in another order: every
     output to rounding (temperature 1e-10 K, observed 3.3e-12 K: sums of up to
@@ -405,6 +407,7 @@ def test_other_methods_refuse_nadir_plans():
 
 
 @pytest.mark.parametrize("product", ["3d", "2d"])
+@pytest.mark.slow
 def test_automatic_node_counts_for_nadir_plans(product):
     """choose_fine_grid on a swath plan: checked with the column method on a
     subsample of whole footprints (all their levels or channels); the counts
