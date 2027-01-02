@@ -3,7 +3,9 @@ CDC open data, CC BY: credit DWD). Files (docs/instruments.md):
 ``produkt_sec_aero_*_<station>.txt`` (``;``-separated, one row per sample,
 -999 missing, sorted by reference time) with ``Metadaten_Sekunde_Aero_*``
 (launch times, sonde type) and ``Metadaten_Geographie_*`` (station position)
-beside it.
+beside it. A product file may instead be left inside its download,
+``sekundenwerte_aero_<station>_<from>_<to>_hist.zip``, in the same folder: it
+is then read from the zip (whole, into memory), with the same result.
 
 No field description is published; meanings inferred from the files:
 
@@ -22,9 +24,11 @@ geopotential), ``Pres`` = AE_P (hPa), ``Temp`` = AE_TT + 273.15, ``U``,
 (``AE_RF``, ``AE_TD``, ``AE_FF``, ``AE_DD``, ``QN_1``, ``MESSZEITPUNKT``).
 """
 
+import io
 import math
 import os
 import re
+import zipfile
 
 import numpy as np
 import pandas as pd
@@ -38,6 +42,8 @@ COLUMNS = ("STATIONS_ID", "BEZUGSDATUM_SYNOP", "MESSZEITPUNKT", "QN_1", "AE_GB_P
            "AE_GL_POS", "AE_GPM", "AE_P", "AE_TT", "AE_RF", "AE_TD", "AE_FF", "AE_DD")
 EXTRAS = ("AE_RF", "AE_TD", "AE_FF", "AE_DD", "QN_1", "MESSZEITPUNKT")
 _PRODUCT = re.compile(r"produkt_sec_aero_(\d{8})_(\d{8})_(\d{5})\.txt$")
+_ZIP = re.compile(r"sekundenwerte_aero_(\d{5})_(\d{8})_(\d{8})_hist\.zip$")
+_IN_ZIP = "::"  # (a product read from a zip: "<zip path>::<product name>")
 _ENCODING = "latin-1"  # (the metadata files use ISO 8859-1)
 
 
@@ -65,23 +71,20 @@ def load(settings, inst_info):
                            for t in (start - 1, end + 1))
     wanted = _station_filter(settings.get("stations"))
     by_name = {}
-    for path in find_in(inst_info, "produkt_sec_aero_*.txt"):
-        found = _PRODUCT.search(os.path.basename(path))
-        if not found or not os.path.isfile(path):
-            continue
+    for path in _product_sources(inst_info):
+        found = _PRODUCT.search(_name(path))
         begin, finish = int(found.group(1)), int(found.group(2))
         if finish < first_day or begin > last_day:
             continue
-        by_name.setdefault(os.path.basename(path), []).append(
-            (found.group(3), begin, path))
+        by_name.setdefault(_name(path), []).append((found.group(3), begin, path))
     products = []
     for file_name, copies in sorted(by_name.items()):
         # the same file in several folders (e.g. 1995/ holds older, shorter
         # copies of 1993 files): the copy in the folder of its own year, else
         # the largest; recorded
         def rank(copy):
-            in_year = os.path.basename(os.path.dirname(copy[2])) == str(copy[1])[:4]
-            return (not in_year, -os.path.getsize(copy[2]))
+            in_year = os.path.basename(_folder(copy[2])) == str(copy[1])[:4]
+            return (not in_year, -_size(copy[2]))
         chosen = sorted(copies, key=rank)[0]
         if len(copies) > 1:
             record(inst_info)["multiple_matches"].append(
@@ -95,7 +98,7 @@ def load(settings, inst_info):
     counts = {"filled_positions": 0, "no_launch_time": 0, "flights": 0}
     names_seen = {}
     for station, _, path in products:
-        folder = os.path.dirname(path)
+        folder = _folder(path)
         geography = _read_geography(os.path.join(
             folder, f"Metadaten_Geographie_{station}.txt"))
         name = geography[0][3] if geography else ""
@@ -104,7 +107,7 @@ def load(settings, inst_info):
             continue
         if settings["verbose"]:
             print(f"----> Loading DWD radiosondes: {station} {name} "
-                  f"({os.path.basename(path)})")
+                  f"({_name(path)})")
         rows = read_rows(path, ref_lo, ref_hi)
         if rows.shape[0] == 0:
             continue
@@ -127,7 +130,7 @@ def load(settings, inst_info):
             if not start <= launch <= end:
                 continue
             if not file_used:
-                file_list.append(os.path.basename(path))
+                file_list.append(_name(path))
                 file_used = True
             flight = _flight(rows[chunk], launch, settings)
             if np.all(np.isnan(flight["Lat"])) or np.all(np.isnan(flight["Lon"])):
@@ -167,17 +170,18 @@ def load(settings, inst_info):
 
 
 def read_rows(path, ref_lo, ref_hi):
-    """Rows of one product file with reference time in [ref_lo, ref_hi] as float
-    [rows x 13] (COLUMNS), -999 as NaN; blank lines skipped. The first row is
-    found by bisection on byte offsets; if any line looked at (probes, rows
-    scanned, last row) is out of order the whole file is read. Disorder only
-    among unread rows is not detected.
+    """Rows of one product file (or "<zip>::<name>") with reference time in
+    [ref_lo, ref_hi] as float [rows x 13] (COLUMNS), -999 as NaN; blank lines
+    skipped. The first row is found by bisection on byte offsets; if any line
+    looked at (probes, rows scanned, last row) is out of order the whole file is
+    read. Disorder only among unread rows is not detected.
     """
     probes = []  # (offset, reference) of each line looked at
-    with open(path, "rb") as handle:
+    with _open(path) as handle:
         header = handle.readline()
         body = len(header)
-        size = os.fstat(handle.fileno()).st_size
+        size = handle.seek(0, os.SEEK_END)
+        handle.seek(body)
         lo, hi = body, size
         while hi - lo > 65536:  # (then scan forward from lo)
             mid = (lo + hi) // 2
@@ -218,7 +222,7 @@ def read_rows(path, ref_lo, ref_hi):
     unsorted |= any(b < a for a, b in zip(refs, refs[1:], strict=False))
     rows = _parse(lines)
     if unsorted:  # (not sorted)
-        with open(path, "rb") as handle:
+        with _open(path) as handle:
             handle.readline()
             lines = [line for line in handle
                      if line.strip() and ref_lo <= _ref_of(line) <= ref_hi]
@@ -226,6 +230,55 @@ def read_rows(path, ref_lo, ref_hi):
         order = np.argsort(rows[:, 1], kind="stable")
         rows = rows[order]
     return rows
+
+
+def _product_sources(inst_info):
+    """Product files below the dataset folder: each produkt_sec_aero_*.txt, and
+    "<zip>::<product name>" for each download zip whose product is not beside it.
+    """
+    sources, texts = [], set()
+    for path in find_in(inst_info, "produkt_sec_aero_*.txt"):
+        if _PRODUCT.search(os.path.basename(path)) and os.path.isfile(path):
+            sources.append(path)
+            texts.add(os.path.normpath(path))
+    for path in find_in(inst_info, "sekundenwerte_aero_*_hist.zip"):
+        found = _ZIP.search(os.path.basename(path))
+        if not found:
+            continue
+        station, begin, finish = found.groups()
+        name = f"produkt_sec_aero_{begin}_{finish}_{station}.txt"
+        if os.path.normpath(os.path.join(os.path.dirname(path), name)) not in texts:
+            sources.append(path + _IN_ZIP + name)
+    return sources
+
+
+def _name(path):
+    """The product file name of a product source."""
+    return os.path.basename(path.split(_IN_ZIP)[-1])
+
+
+def _folder(path):
+    """The folder of a product source (the zip's folder for one in a zip)."""
+    return os.path.dirname(path.split(_IN_ZIP)[0])
+
+
+def _size(path):
+    """Size of a product source, in bytes (uncompressed for one in a zip)."""
+    if _IN_ZIP in path:
+        archive, name = path.split(_IN_ZIP)
+        with zipfile.ZipFile(archive) as z:
+            return z.getinfo(name).file_size
+    return os.path.getsize(path)
+
+
+def _open(path):
+    """A binary file object for a product source (one in a zip read into memory)."""
+    path = os.fspath(path)
+    if _IN_ZIP in path:
+        archive, name = path.split(_IN_ZIP)
+        with zipfile.ZipFile(archive) as z:
+            return io.BytesIO(z.read(name))
+    return open(path, "rb")
 
 
 def _last_line(handle, body, size):
@@ -342,10 +395,8 @@ def list_stations(inst_info):
     files cover. Reads only file names and the geography metadata.
     """
     rows = {}
-    for path in find_in(inst_info, "produkt_sec_aero_*.txt"):
-        found = _PRODUCT.search(os.path.basename(path))
-        if not found:
-            continue
+    for path in _product_sources(inst_info):
+        found = _PRODUCT.search(_name(path))
         station, begin, finish = found.group(3), found.group(1), found.group(2)
         row = rows.setdefault(station, {"station_id": station, "name": "",
                                         "latitude": np.nan, "longitude": np.nan,
@@ -354,7 +405,7 @@ def list_stations(inst_info):
         row["last_day"] = max(row["last_day"], finish)
         if not row["name"]:
             geography = _read_geography(os.path.join(
-                os.path.dirname(path), f"Metadaten_Geographie_{station}.txt"))
+                _folder(path), f"Metadaten_Geographie_{station}.txt"))
             if geography:
                 latest = max(geography, key=lambda g: g[0])
                 row["name"] = latest[3]

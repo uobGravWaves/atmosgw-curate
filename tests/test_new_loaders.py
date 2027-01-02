@@ -13,6 +13,7 @@ times; everything else exactly.
 
 import os
 import warnings
+import zipfile
 
 import netCDF4
 import numpy as np
@@ -454,6 +455,26 @@ def test_sondes_load(tmp_path):
     assert np.isfinite(ds.pressure.values[0, 5])
     assert ds.temperature.attrs["origin"] == "measured"
     assert ds.AE_RF.values[0, 0] == 80.0 and ds.original_files.size == 1
+
+
+def test_sondes_read_from_the_download_zip(tmp_path):
+    # the product left inside its download zip reads the same as the text file
+    path = write_sondes(tmp_path)
+    options = dict(additional_vars=["AE_RF"], file_source=True)
+    text = load_trajectories(["2020-01-02", "2020-01-20"], "DWDsondes",
+                             file_path=tmp_path, **options)
+    download = path.parent / "sekundenwerte_aero_01234_20200101_20201231_hist.zip"
+    with zipfile.ZipFile(download, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(path, path.name)
+    path.unlink()
+    zipped = load_trajectories(["2020-01-02", "2020-01-20"], "DWDsondes",
+                               file_path=tmp_path, **options)
+    for name in text.variables:
+        np.testing.assert_array_equal(zipped[name].values, text[name].values)
+    assert list(zipped.original_files.values) == [path.name]
+    import atmosgw as gw
+    table = gw.list_stations("DWDsondes", file_path=tmp_path)
+    assert list(table["station_id"]) == ["01234"]
 
 
 def test_sondes_station_position_and_filters(tmp_path):
