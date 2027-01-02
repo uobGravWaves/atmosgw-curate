@@ -494,16 +494,14 @@ def test_producer_variables_not_filled(tmp_path):
     native = load_nadir_sounders(None, "AIRS", product="2d", file_path=tmp_path,
                                  granules=[(DAY_2D, 121)])
     assert np.isnan(native.brightness_temperature.values[60, 45, 0])
-    for name in ("brightness_temperature_perturbation",
-                 "brightness_temperature_variance"):
-        assert np.isnan(native[name].values[60, 45, 0])  # (the file's value removed)
+    for name in ("brightness_temperature_perturbation",):
+        assert np.isnan(native[name].values[60, 45, 0])  # (no value there)
     grid = grid_nadir_sounders(native, fill_gaps="linear")
     validate(grid, "swath")
     filled = states.has_state(grid.brightness_temperature_flag.values, "filled")
     assert filled.any()
     assert np.isfinite(grid.brightness_temperature.values[filled]).all()
-    for name in ("brightness_temperature_perturbation",
-                 "brightness_temperature_variance"):
+    for name in ("brightness_temperature_perturbation",):
         assert np.isnan(grid[name].values[filled]).all()
         assert not states.has_state(grid[f"{name}_flag"].values, "filled").any()
 

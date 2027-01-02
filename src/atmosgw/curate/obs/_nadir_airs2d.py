@@ -5,15 +5,19 @@ granule or daily perturbation files; which files: docs/instruments.md).
 Channel groups (``channels`` option; default all, in this order): ``4mu``
 (4.3 micron, 2343.94 cm-1), ``8mu`` (8.1 micron, nominal 1234.6 cm-1, no
 perturbation), ``15mu_low`` and ``15mu_high`` (15 micron, low and high
-altitudes, 668.53 and 667.91 cm-1), from file variables ``bt_<group>`` (K),
-with ``bt_<group>_pt`` (K) and ``bt_<group>_var`` (K^2). Wavenumbers are the
-means of the averaged channels from the producer's kernel files
-(``kernel_clim.zip``, Hoffmann 2021,
+altitudes, 668.53 and 667.91 cm-1), from file variables ``bt_<group>`` (K).
+Wavenumbers are the means of the averaged channels from the producer's kernel
+files (``kernel_clim.zip``, Hoffmann 2021,
 https://doi.org/10.26165/JUELICH-DATA/LQAAJA); 8mu is
 nominal (10^4 / wavelength; no kernel published).
-Perturbation and variance are returned as
-``brightness_temperature_perturbation`` / ``_variance``, ``origin``
-"derived" (NaN for 8mu). Granules are chosen as for 3-D AIRS.
+The perturbation is computed here, not read (the files' ``bt_<group>_pt`` and
+``bt_<group>_var`` are ignored, so packed files without them read the same):
+the brightness temperature minus a polynomial of order ``PERT_ORDER`` fitted
+by least squares across track to each scan row, as the producer's ``_pt``
+(4th order: matches it to 2.5e-5 K on 2003, 2008 and 2025 day 1). A row with
+any footprint missing or outside the physical range gets NaN. Returned as
+``brightness_temperature_perturbation``, ``origin`` "derived" (NaN for 8mu).
+Granules are chosen as for 3-D AIRS.
 """
 
 import os
@@ -28,6 +32,7 @@ from atmosgw.curate.obs._common import (
     note,
     note_fill_counts,
     note_sources,
+    outside_physical_range,
     record,
     year_and_day,
 )
@@ -48,20 +53,17 @@ CHANNELS = {
     "15mu_high": ("bt_15mu_high", 667.909, "15 micron, high altitudes"),
 }
 
+# order of the cross-track polynomial removed for the perturbation (the
+# producer's files use 4)
+PERT_ORDER = 4
+
 DERIVED = {
-    "BTPert": {"output": "brightness_temperature_perturbation", "suffix": "_pt",
-               "units": "K",
+    "BTPert": {"output": "brightness_temperature_perturbation", "units": "K",
                "long_name": "brightness temperature perturbation",
-               "comment": "from the files: computed by their producer (L. "
-                          "Hoffmann's processing); in the daily files of "
-                          "2016-01-01 and 2019-01-01, the brightness "
-                          "temperature minus a 4th-order polynomial fitted "
-                          "across track to each row, to 1e-4 K"},
-    "BTVar": {"output": "brightness_temperature_variance", "suffix": "_var",
-              "units": "K2",
-              "long_name": "brightness temperature variance",
-              "comment": "from the files: computed by their producer (L. "
-                         "Hoffmann's processing); method not checked"},
+               "comment": f"computed on loading: the brightness temperature minus "
+                          f"a {PERT_ORDER}th-order polynomial fitted across track "
+                          f"to each scan row (as L. Hoffmann's files' _pt); rows "
+                          f"with a missing or out-of-range footprint NaN"},
 }
 
 
@@ -126,10 +128,7 @@ def load(settings, inst_info, var_names):
             if requested:
                 rec["files_not_found"].append(f"{day_label(day)} granule {g}")
             continue
-        names = ["time", "lat", "lon"]
-        for c in channels:
-            base = CHANNELS[c][0]
-            names += [base] + [base + d["suffix"] for d in DERIVED.values()]
+        names = ["time", "lat", "lon"] + [CHANNELS[c][0] for c in channels]
         values = read_netcdf_present(path, names, rows)
         if rows is not None and not _granule_rows_match(values["time"], day, g):
             if requested:
@@ -149,6 +148,10 @@ def load(settings, inst_info, var_names):
                 values[name][fill] = np.nan
         for key, n in counts.items():
             fill_counts[key] = fill_counts.get(key, 0) + n
+        for c in channels:  # (8mu: no perturbation)
+            base = CHANNELS[c][0]
+            if c != "8mu" and base in values:
+                values[base + "_pert"] = cross_track_perturbation(values[base])
         time = J2000 + values["time"].T / 86400  # [cross x along]
         mean = np.nanmean(time) if np.any(np.isfinite(time)) else np.nan
         if not explicit and not (t0 <= mean <= t1):
@@ -171,8 +174,7 @@ def load(settings, inst_info, var_names):
                 "Day": np.full(n_along, float(day)),
                 "SourceFile": np.full(n_along, float(file_list.index(name) + 1)),
                 "SourceRow": np.arange(1, n_along + 1, dtype=float)}
-        for key, d in DERIVED.items():
-            part[key] = stack(d["suffix"])
+        part["BTPert"] = stack("_pert")
         granules.append((mean, part))
 
     note_fill_counts(inst_info, fill_counts)
@@ -191,9 +193,25 @@ def load(settings, inst_info, var_names):
     data["ChannelName"] = np.array(channels)
     data["DerivedVars"] = DERIVED
     if "8mu" in channels:
-        note(inst_info, "BTPert", "no perturbation or variance in the files for 8mu "
-                                  "(NaN)")
+        note(inst_info, "BTPert", "no perturbation for 8mu (NaN)")
     return data, file_list
+
+
+def cross_track_perturbation(bt):
+    """bt [along x cross] (K) minus a PERT_ORDER polynomial in footprint index,
+    fitted by least squares to each scan row; rows with a NaN or out-of-range
+    footprint are NaN. Returns float64 [along x cross] (K)."""
+    x = np.arange(bt.shape[1], dtype=float)
+    x = (x - x.mean()) / x.std()  # (scaled index: better conditioned, same fit)
+    basis = x[:, None] ** np.arange(PERT_ORDER + 1)  # [cross x order+1]
+    with np.errstate(invalid="ignore"):
+        good = np.all(np.isfinite(bt), axis=1) & ~np.any(outside_physical_range(bt),
+                                                         axis=1)
+    pert = np.full(bt.shape, np.nan)
+    if good.any():
+        coef = np.linalg.lstsq(basis, bt[good].T, rcond=None)[0]  # [order+1 x rows]
+        pert[good] = bt[good] - (basis @ coef).T
+    return pert
 
 
 def _granule_rows_match(seconds, day, granule):

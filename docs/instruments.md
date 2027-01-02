@@ -178,7 +178,11 @@ ERA5, not ESA documentation. The files have no data from 2022-10-05 to 11-26.
 the day's published file, used only if its mean time is within 3 minutes of
 the granule's nominal middle. Files: [Hoffmann (2021)](https://doi.org/10.26165/JUELICH-DATA/LQAAJA)
 (brightness temperatures: [Hoffmann et al. 2013](https://doi.org/10.1029/2012JD018658), JGR 118, 416); channel-group
-wavenumbers are the means from its `kernel_clim.zip` (8mu nominal).
+wavenumbers are the means from its `kernel_clim.zip` (8mu nominal). The
+perturbation is computed on loading (brightness temperature minus a 4th-order
+cross-track polynomial per scan row, as the files' `_pt`; a row with a missing
+footprint is NaN), so files packed without `_pt` and `_var` read the same; no
+variance is returned.
 
 **AIRS 3-D.** Daily files store times as float32 (8-32 s off) and temperatures
 rounded to whole kelvin (`data` "preprocessed"). SWANS model output sampled as

@@ -9,6 +9,7 @@ from atmosgw.curate.data import states, validate
 from atmosgw.curate.geodesy import km2deg, reckon
 from atmosgw.curate.grid import grid_nadir_sounders
 from atmosgw.curate.obs import load_nadir_sounders
+from atmosgw.curate.obs._nadir_airs2d import PERT_ORDER, cross_track_perturbation
 
 DAY = "2020-01-31"
 GROUPS = ("4mu", "8mu", "15mu_low", "15mu_high")
@@ -63,13 +64,28 @@ def test_channels_derived_variables_and_format(tmp_path):
                                [2343.94, 1e4 / 8.1, 668.533, 667.909])
     for k in range(4):  # constant fields stay exactly constant through regridding
         assert np.all(ds.brightness_temperature.values[..., k] == np.float32(230 + k))
+    # computed from the constant brightness temperature (the files' _pt, 0.5,
+    # and _var ignored)
     pt = ds.brightness_temperature_perturbation.values
-    assert np.all(pt[..., 0] == np.float32(0.5)) and np.isnan(pt[..., 1]).all()
+    assert np.all(np.abs(pt[..., [0, 2, 3]]) < 1e-9) and np.isnan(pt[..., 1]).all()
     flag = ds.brightness_temperature_perturbation_flag.values
     assert states.has_state(flag[..., [0, 2, 3]], "derived").all()
     assert states.has_state(flag[..., 1], "no_observation").all()
     assert ds.brightness_temperature_perturbation.attrs["origin"] == "derived"
-    assert ds.brightness_temperature_variance.attrs["units"] == "K2"
+    assert "brightness_temperature_variance" not in ds
+
+
+def test_perturbation_is_residual_of_cross_track_quartic():
+    rng = np.random.default_rng(0)
+    x = np.arange(90.0)
+    wave = rng.normal(size=(3, 90))
+    wave -= np.polynomial.polynomial.polyval(  # (made orthogonal to quartics)
+        x, np.polynomial.polynomial.polyfit(x, wave.T, PERT_ORDER)).reshape(3, 90)
+    bt = 230 + 1e-2 * x - 1e-6 * (x - 45) ** 4 + wave
+    bt[1, 10] = np.nan  # a missing footprint: the whole row NaN
+    pert = cross_track_perturbation(bt)
+    np.testing.assert_allclose(pert[[0, 2]], wave[[0, 2]], atol=1e-9)
+    assert np.isnan(pert[1]).all()
 
 
 def test_channel_choice_and_year_folders(tmp_path):
@@ -93,6 +109,8 @@ def test_bad_value_removed_everywhere_it_matters(tmp_path):
     assert states.has_state(flag[60, 45, 0], "outside_physical_range")
     assert np.isnan(ds.brightness_temperature.values[60, 45, 0])
     assert np.isnan(ds.brightness_temperature_perturbation.values[60, 45, 0])
+    # (the bad footprint's scan row is left out of the fit: NaN across it)
+    assert np.isnan(ds.brightness_temperature_perturbation.values[60, :, 0]).all()
 
 
 def write_daily(root, granules, shift_minutes=None):
