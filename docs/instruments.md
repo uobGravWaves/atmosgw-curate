@@ -220,7 +220,10 @@ numbers (DWD's are not WMO numbers), so prefer `lat_range` and `lon_range`.
 format, read by the same code.
 
 **DWD radiosondes.** Unzip as from the DWD CDC, keeping the `Metadaten_*`
-files beside each product file. Field meanings are inferred from the files (no
+files beside each product file. The product file may be left inside its
+download zip (`sekundenwerte_aero_*_hist.zip`, same folder): it is then read
+from the zip, with the same result, and the unzipped copy can be deleted (the
+text is about 17 times the size of the zip). Field meanings are inferred from the files (no
 description is published); times are UTC (ERA5 check). Of several copies of a
 file, the one in its own year's folder is used, else the largest.
 
